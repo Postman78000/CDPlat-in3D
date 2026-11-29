@@ -35,7 +35,9 @@ bool PluginLibrary::open(const std::filesystem::path& path) {
     close();
     error_.clear();
 #if CDP_OS_WINDOWS
-    handle_ = reinterpret_cast<void*>(LoadLibraryW(path.c_str()));
+    // Chemin absolu : les DLL voisines du plugin sont aussi recherchées
+    handle_ = reinterpret_cast<void*>(LoadLibraryExW(
+        path.c_str(), nullptr, path.is_absolute() ? LOAD_WITH_ALTERED_SEARCH_PATH : 0));
     if (!handle_) {
         error_ = lastWindowsError();
     }

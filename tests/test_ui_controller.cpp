@@ -153,8 +153,16 @@ void testButtons(const LayoutModel& layout) {
 
     f.click("play");
     CHECK(f.engine.take() == "p");
+    CHECK(!f.on("play"));                    // l'état vient du moteur
+    // D19 : la réponse du moteur arrive avant le relâchement
+    f.input(Type::PointerDown, "play");
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 1, true));
+    f.advance(100);
+    f.input(Type::PointerUp, "play");
+    CHECK(f.on("play"));
     f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 0, false));
     CHECK(!f.on("play"));                    // réconcilié avec le moteur
+    f.engine.take();
 
     f.input(Type::PointerDown, "stop");
     f.advance(3500);
@@ -270,6 +278,7 @@ void testUnavailable(const LayoutModel& layout) {
     f.click("bluetooth");
     CHECK(f.engine.take().empty());
     CHECK(f.vm()["lcd"]["bottom"] == "BLUETOOTH INDISPONIBLE");
+    CHECK(f.vm()["lcd"]["message"]);
     f.advance(3000);
     CHECK(f.vm()["lcd"]["bottom"] != "BLUETOOTH INDISPONIBLE");
 

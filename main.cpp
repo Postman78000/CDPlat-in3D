@@ -18,6 +18,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #endif
+#if CDP_OS_WINDOWS
+#include <windows.h>
+#endif
 #include "src/runtime_log.h"
 
 std::atomic<bool> g_running{true};
@@ -25,6 +28,28 @@ std::atomic<bool> g_running{true};
 void signalHandler(int sig) {
     if (sig == SIGINT || sig == SIGTERM) {
         g_running = false;
+    }
+}
+
+#if CDP_OS_WINDOWS
+static BOOL WINAPI consoleHandler(DWORD) {
+    g_running = false;
+    return TRUE;
+}
+#endif
+
+// Boucle de mise à jour du moteur et de l'interface (environ 60 Hz)
+static void updateLoop(PlayerEngine& engine, IInterfacePlugin& plugin) {
+    auto lastTime = std::chrono::steady_clock::now();
+    while (g_running && plugin.isRunning()) {
+        const auto currentTime = std::chrono::steady_clock::now();
+        const float deltaTime = std::chrono::duration<float>(currentTime - lastTime).count();
+        lastTime = currentTime;
+
+        engine.update(deltaTime);   // événements périodiques de lecture
+        plugin.update(deltaTime);
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
 }
 
@@ -82,6 +107,7 @@ int main(int argc, char* argv[]) {
     bool fullscreen = false;
     bool debugFps = false;
     bool showHelp = false;
+    const char* webRoot = nullptr;
     
     
     for (int i = 1; i < argc; ++i) {
@@ -101,6 +127,8 @@ int main(int argc, char* argv[]) {
             fullscreen = true;
         } else if (strcmp(argv[i], "--debug-fps") == 0) {
             debugFps = true;
+        } else if (strcmp(argv[i], "--webroot") == 0 && i + 1 < argc) {
+            webRoot = argv[++i];
         } else if (strcmp(argv[i], "--help") == 0) {
             showHelp = true;
         }
@@ -108,18 +136,21 @@ int main(int argc, char* argv[]) {
 
     const std::filesystem::path pluginFile = pluginPath
         ? cdp::pathFromUtf8(pluginPath)
-        : cdp::findPlugin("player_champagne");
+        : cdp::findPlugin("player_champagne_web");
 
-    useFramebufferOutput = (strcmp(interfaceType, "sdl2") != 0 && strcmp(interfaceType, "sdl") != 0);
+    // Le framebuffer n'est effacé en sortie que pour l'ancien plugin LCD
+    useFramebufferOutput = cdp::pathToUtf8(pluginFile.stem()) == "player_champagne" &&
+                           strcmp(interfaceType, "sdl2") != 0 && strcmp(interfaceType, "sdl") != 0;
 
     if (showHelp) {
         std::cout << "Usage: cdplayer [options]\n"
                   << "  --device <path>         CD device (default: /dev/cdrom)\n"
                   << "  --plugin <path>         Plugin path (.so / .dll)\n"
-                  << "  --touchscreen <path>    Touchscreen device path\n"
-                  << "  --mouse                 Force mouse input mode\n"
-                  << "  --interface <type>      framebuffer (default) or sdl2\n"
-                  << "  --fullscreen            SDL2: start in fullscreen mode (toggle with F)\n"
+                  << "  --webroot <dir>         Web interface directory\n"
+                  << "  --touchscreen <path>    Legacy plugin: touchscreen device path\n"
+                  << "  --mouse                 Legacy plugin: force mouse input\n"
+                  << "  --interface <type>      Legacy plugin: framebuffer or sdl2\n"
+                  << "  --fullscreen            Start in fullscreen mode (toggle with F)\n"
                   << "  --debug-fps             SDL2: show FPS counter in debug output\n"
                   << "  -v, --verbose           Enable verbose output\n";
         return exitWithFramebufferClear(0);
@@ -128,6 +159,12 @@ int main(int argc, char* argv[]) {
     // Setup signal handlers
     signal(SIGINT, signalHandler);
     signal(SIGTERM, signalHandler);
+#if CDP_OS_WINDOWS
+    SetConsoleCtrlHandler(consoleHandler, TRUE);
+#endif
+    if (webRoot) {
+        cdp::setEnv("INTERFACE_LCD_WEBROOT", webRoot);
+    }
     
     if (forceMouse) {
         cdp::setEnv("INTERFACE_LCD_FORCE_MOUSE", "1");
@@ -206,23 +243,19 @@ int main(int argc, char* argv[]) {
     }
 
     // Main loop
-    auto lastTime = std::chrono::steady_clock::now();
-    
-    while (g_running && plugin->isRunning()) {
-        auto currentTime = std::chrono::steady_clock::now();
-        float deltaTime = std::chrono::duration<float>(currentTime - lastTime).count();
-        lastTime = currentTime;
-        
-        // Update player engine (sends periodic display updates)
-        engine.update(deltaTime);
-        
-        // Update plugin
-        plugin->update(deltaTime);
-        
-        // Sleep to limit CPU usage (60 FPS)
-        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    if (plugin->wantsMainThread()) {
+        // La boucle graphique occupe ce thread ; les mises à jour vont ailleurs
+        std::thread updates([&engine, plugin]() {
+            updateLoop(engine, *plugin);
+            plugin->requestStop();
+        });
+        plugin->runMainThread();
+        g_running = false;
+        updates.join();
+    } else {
+        updateLoop(engine, *plugin);
     }
-    
+
     // Cleanup
     releaseEngine();
     plugin->shutdown();

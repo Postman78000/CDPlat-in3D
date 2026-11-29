@@ -290,6 +290,77 @@ target_link_libraries(cdp_ui_core PUBLIC nlohmann_json::nlohmann_json)
 list(APPEND CDP_TARGETS cdp_ui_core)
 
 # ============================================================================
+# Plugin d'interface WebView
+# ============================================================================
+set(_cdp_web_default ON)
+if(CDP_OS_LINUX)
+    set(_cdp_web_default OFF)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(WEBKITGTK QUIET webkit2gtk-4.1 gtk+-3.0)
+        if(WEBKITGTK_FOUND)
+            set(_cdp_web_default ON)
+        endif()
+    endif()
+endif()
+option(CDP_BUILD_WEB_PLUGIN "Construire l'interface WebView" ${_cdp_web_default})
+
+if(CDP_BUILD_WEB_PLUGIN)
+    if(CDP_OS_LINUX AND NOT WEBKITGTK_FOUND)
+        message(FATAL_ERROR "Interface WebView : installer libgtk-3-dev et libwebkit2gtk-4.1-dev")
+    endif()
+
+    include(FetchContent)
+    set(WEBVIEW_WEBKITGTK_API "4.1" CACHE STRING "API WebKitGTK")
+    foreach(_unused BUILD_TESTS BUILD_EXAMPLES BUILD_DOCS BUILD_SHARED_LIBRARY
+                    BUILD_STATIC_LIBRARY BUILD_AMALGAMATION INSTALL_TARGETS
+                    ENABLE_PACKAGING ENABLE_CHECKS)
+        set(WEBVIEW_${_unused} OFF CACHE BOOL "")
+    endforeach()
+    FetchContent_Declare(webview
+        GIT_REPOSITORY https://github.com/webview/webview
+        GIT_TAG 0.12.0
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(webview)
+
+    # Ne lie pas player_engine : le plugin ne voit que l'interface IPlayerEngine
+    add_library(player_champagne_web MODULE
+        plugins/player_champagne_web/cover_art_service.cpp
+        plugins/player_champagne_web/web_bridge.cpp
+        plugins/player_champagne_web/web_plugin.cpp
+    )
+    target_link_libraries(player_champagne_web PRIVATE
+        webview::core cdp_ui_core cdp_platform CURL::libcurl Threads::Threads)
+    if(CDP_WEBVIEW_DEVTOOLS)
+        target_compile_definitions(player_champagne_web PRIVATE CDP_WEBVIEW_DEVTOOLS_ENABLED=1)
+    else()
+        target_compile_definitions(player_champagne_web PRIVATE CDP_WEBVIEW_DEVTOOLS_ENABLED=0)
+    endif()
+    set_target_properties(player_champagne_web PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
+        PREFIX "")
+    list(APPEND CDP_TARGETS player_champagne_web)
+
+    # Fichiers web : sources, ressources graphiques et police générée
+    set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
+    set(_resources "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources")
+    file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
+    file(GLOB _web_assets CONFIGURE_DEPENDS "${_resources}/*.png" "${_resources}/*.json")
+    add_custom_target(web_assets
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
+        COMMAND ${CMAKE_COMMAND}
+            "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/matrix_display.h"
+            "-DOUTPUT=${CMAKE_BINARY_DIR}/web/font5x7.js"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_font_js.cmake"
+        COMMENT "Assemblage de l'interface web"
+        VERBATIM)
+    add_dependencies(player_champagne_web web_assets)
+else()
+    message(STATUS "Interface WebView : non construite")
+endif()
+
+# ============================================================================
 # Ancien plugin LCD framebuffer / SDL2 (optionnel)
 # ============================================================================
 if(CDP_BUILD_LEGACY_FB_PLUGIN)
@@ -338,6 +409,14 @@ target_include_directories(cdplayer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/core
 )
 list(APPEND CDP_TARGETS cdplayer)
+if(TARGET player_champagne_web)
+    add_dependencies(cdplayer player_champagne_web)
+endif()
+if(CDP_OS_WINDOWS)
+    # En Release, pas de fenêtre de console ; main() reste le point d'entrée
+    target_link_options(cdplayer PRIVATE
+        "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS;/ENTRY:mainCRTStartup>")
+endif()
 
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_toc)

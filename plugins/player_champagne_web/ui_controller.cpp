@@ -258,6 +258,11 @@ void UiController::toggleButton(Button& button) {
         button.autoOffAt = now_ + kMomentaryPulse;
         return;
     }
+    // Play suit uniquement le moteur : la commande part à l'appui, sa réponse
+    // précède souvent le relâchement et une bascule locale l'annulerait (D19)
+    if (button.spec.name == "play") {
+        return;
+    }
     button.on = !button.on;
     if (button.spec.name == "power") {
         applyPowerState(button.on, button.on);
@@ -772,6 +777,7 @@ json UiController::viewModel() const {
         {"lcd",
          {{"top", toLcdAscii(lcdTop_)},
           {"bottom", message_.empty() ? toLcdAscii(lcdBottom_) : message_},
+          {"message", !message_.empty()},
           {"enabled", power || !message_.empty()},
           {"hidden", popupVisible || debugLcdHidden_}}},
         {"eq",
