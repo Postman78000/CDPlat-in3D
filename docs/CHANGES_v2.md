@@ -55,11 +55,31 @@ bibliothèque avant de détruire le plugin.
 - Windows : pas de correction d'erreurs « paranoia » à la lecture ; seule la
   sortie audio par défaut est gérée.
 
+## Livraison (P5)
+- Règles `install()` et CPack ; zip Windows autonome. Les DLL sont relevées dans
+  les binaires (`TARGET_RUNTIME_DLLS` oubliait zlib et le paquet ne démarrait pas).
+- Le moteur cherche `ressources.json` (correspondances des télécommandes HID et
+  SPP) dans le dossier web installé.
+- `build_deb.sh` part de `cmake --install` et déduit l'architecture et les
+  dépendances du build.
+- CDC §9.2 : l'exclusion `rsync 'build*'` écartait aussi `build_deb*.sh`.
+- Non mis à jour : `deploy_*.sh`, `simple_deploy.sh`, `lanceur-deploy.sh` et les
+  guides de déploiement de la version 1.
+
 ## Non vérifié
+- **Interface sous Linux (WebKitGTK)** : ni compilée ni exécutée (paquets
+  `libgtk-3-dev` et `libwebkit2gtk-4.1-dev` absents de la VM). Le paquet `.deb`
+  complet n'a donc pas été construit.
+- **Linux x86_64 via CMake** : paquets `-dev` amd64 absents de la VM.
 - **Lecture de CD sous Windows** : l'accès au lecteur brut a été refusé
   (erreur 5) sur la machine de développement, avec un compte non élevé. À tester
   avec `cd_probe.exe` depuis un terminal ordinaire, puis administrateur.
 - **Lecture de CD sous Linux** : pas de lecteur dans la VM.
 - **Sortie audio** (ALSA et miniaudio) : aucun son n'a été joué.
 - **Bluetooth, IR** : compilés, jamais exécutés sur du matériel.
-- **Linux x86_64 via CMake** : paquets `-dev` absents de la VM.
+- **Raspberry Pi** : aucun essai (kiosque, tactile).
+- **Poste Windows vierge** : le zip a été testé sur la machine de développement,
+  dans un dossier neuf et avec un `PATH` réduit à Windows.
+- **Pochette** : téléchargement réel non exercé.
+- Critères « fluidité à 60 images/s » et « aucune fuite sous ASan » : non mesurés
+  sur l'application complète.

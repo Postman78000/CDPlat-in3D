@@ -1,59 +1,34 @@
 #!/usr/bin/env bash
+# Installé sous /usr/local/bin/cdplayer-launch : lance le lecteur en plein écran.
+# L'interface WebView exige une session graphique (Wayland ou X11).
+# Variables : ALSA_DEVICE (sortie audio), CDPLAYER_WINDOWED=1 (fenêtre).
 set -euo pipefail
 
+CDPLAYER_BIN="/usr/local/bin/cdplayer"
 
-INSTALL_PREFIX="/usr/local"
-CDPLAYER_BIN="$INSTALL_PREFIX/bin/cdplayer"
-# Utilisation du DAC JCALLY USB par défaut si non spécifié
-DEFAULT_ALSA_DEVICE="plughw:CARD=JCALLY,DEV=0"
-DEFAULT_DEVICE="${CD_DEVICE:-/dev/cdrom}"
-ALSA_DEVICE="${ALSA_DEVICE:-$DEFAULT_ALSA_DEVICE}"
+if [ ! -x "$CDPLAYER_BIN" ]; then
+    echo "Erreur : $CDPLAYER_BIN introuvable. Installez le paquet interface-lcd." >&2
+    exit 1
+fi
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m'
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    echo "Erreur : aucune session graphique (DISPLAY et WAYLAND_DISPLAY vides)." >&2
+    exit 1
+fi
 
-print_success() { echo -e "${GREEN}✓ $1${NC}"; }
-print_error() { echo -e "${RED}✗ $1${NC}"; }
-print_warning() { echo -e "${YELLOW}⚠ $1${NC}"; }
-print_info() { echo -e "${BLUE}ℹ $1${NC}"; }
-
-ensure_executable() {
-    local path="$1"
-
-    [ -f "$path" ] || return 1
-    [ -x "$path" ] || return 1
-}
-
-main() {
-    echo "════════════════════════════════════════════════════════════"
-    print_info "CD Player Interface - Debian Package Launcher"
-    echo "════════════════════════════════════════════════════════════"
-    echo
-
-    if ! ensure_executable "$CDPLAYER_BIN"; then
-        print_error "Installed binary not found or not executable: $CDPLAYER_BIN"
-        print_info "Install the Debian package on the target machine first."
-        exit 1
-    fi
-
-    print_success "Installed binary found: $CDPLAYER_BIN"
-
-    if [ ! -e "$DEFAULT_DEVICE" ]; then
-        print_warning "CD device not found: $DEFAULT_DEVICE"
+# DAC USB JCALLY s'il est branché, sinon la sortie ALSA par défaut
+if [ -z "${ALSA_DEVICE:-}" ]; then
+    if grep -qi "jcally" /proc/asound/cards 2>/dev/null; then
+        ALSA_DEVICE="plughw:CARD=JCALLY,DEV=0"
     else
-        print_success "Device available: $DEFAULT_DEVICE"
+        ALSA_DEVICE="default"
     fi
+fi
+export INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE"
 
-    echo
-    print_info "Launching installed package binary (JCALLY DAC par défaut)"
-    echo "Command: INTERFACE_LCD_ALSA_DEVICE=$ALSA_DEVICE $CDPLAYER_BIN $*"
-    echo
+ARGS=()
+if [ "${CDPLAYER_WINDOWED:-0}" != "1" ]; then
+    ARGS+=(--fullscreen)
+fi
 
-    # Passe la variable d'environnement pour ALSA
-    INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "$@"
-}
-
-main "$@"
+exec "$CDPLAYER_BIN" ${ARGS[@]+"${ARGS[@]}"} "$@"

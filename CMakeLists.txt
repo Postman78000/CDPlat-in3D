@@ -458,3 +458,70 @@ endif()
 foreach(_target IN LISTS CDP_TARGETS)
     target_compile_options(${_target} PRIVATE ${CDP_WARNING_FLAGS})
 endforeach()
+
+# ============================================================================
+# Installation et paquets
+# ============================================================================
+if(CDP_OS_WINDOWS)
+    # Arborescence plate : cdplayer.exe, plugins\, web\ et les DLL
+    set(CDP_INSTALL_BINDIR ".")
+    set(CDP_INSTALL_PLUGINDIR "plugins")
+    set(CDP_INSTALL_WEBDIR "web")
+else()
+    set(CDP_INSTALL_BINDIR "bin")
+    set(CDP_INSTALL_PLUGINDIR "lib/interface_lcd/plugins")
+    set(CDP_INSTALL_WEBDIR "share/interface_lcd/web")
+endif()
+
+install(TARGETS cdplayer cd_probe RUNTIME DESTINATION ${CDP_INSTALL_BINDIR})
+if(TARGET player_champagne_web)
+    install(TARGETS player_champagne_web
+        LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
+        RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/web/" DESTINATION ${CDP_INSTALL_WEBDIR})
+endif()
+
+if(CDP_OS_WINDOWS)
+    # Dépendances relevées dans les binaires eux-mêmes : les DLL indirectes
+    # (zlib pour libcurl) échappent à TARGET_RUNTIME_DLLS
+    set(_cdp_modules "")
+    if(TARGET player_champagne_web)
+        set(_cdp_modules $<TARGET_FILE:player_champagne_web>)
+    endif()
+    install(CODE "
+        file(GET_RUNTIME_DEPENDENCIES
+            EXECUTABLES $<TARGET_FILE:cdplayer> $<TARGET_FILE:cd_probe>
+            MODULES ${_cdp_modules}
+            DIRECTORIES \"${CMAKE_BINARY_DIR}\"
+            RESOLVED_DEPENDENCIES_VAR _resolved
+            UNRESOLVED_DEPENDENCIES_VAR _unresolved
+            CONFLICTING_DEPENDENCIES_PREFIX _conflict
+            # Le runtime Visual C++ est ajouté par InstallRequiredSystemLibraries
+            PRE_EXCLUDE_REGEXES \"^api-ms-\" \"^ext-ms-\" \"^[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]\"
+                \"^[Mm][Ss][Vv][Cc][Pp]\" \"^[Cc][Oo][Nn][Cc][Rr][Tt]\"
+            POST_EXCLUDE_REGEXES \"[Ss]ystem32\" \"[Ww]in[Ss]x[Ss]\")
+        # Même DLL à côté de l'exécutable et du plugin : une copie suffit
+        foreach(_name IN LISTS _conflict_FILENAMES)
+            list(GET _conflict_\${_name} 0 _first)
+            list(APPEND _resolved \"\${_first}\")
+        endforeach()
+        if(_unresolved)
+            message(FATAL_ERROR \"DLL introuvables : \${_unresolved}\")
+        endif()
+        foreach(_file IN LISTS _resolved)
+            file(INSTALL DESTINATION \"\${CMAKE_INSTALL_PREFIX}\" TYPE SHARED_LIBRARY FILES \"\${_file}\")
+        endforeach()
+    ")
+    # Runtime Visual C++ pour un poste sans Visual Studio
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
+    include(InstallRequiredSystemLibraries)
+    install(FILES lanceur.ps1 DESTINATION ".")
+    set(CPACK_GENERATOR ZIP)
+else()
+    install(PROGRAMS lanceur-package.sh DESTINATION ${CDP_INSTALL_BINDIR} RENAME cdplayer-launch)
+    set(CPACK_GENERATOR TGZ)
+endif()
+set(CPACK_PACKAGE_NAME "interface-lcd")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+include(CPack)
+

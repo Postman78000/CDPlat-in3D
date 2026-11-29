@@ -1,50 +1,17 @@
-#!/bin/bash
-# Installation script for Interface LCD on Raspbian
+#!/usr/bin/env bash
+# Dépendances de compilation natives (Debian 13, Raspberry Pi OS 64 bits)
+set -euo pipefail
 
-echo "Interface LCD - Raspbian Dependencies Installer"
-echo "================================================"
-
-# Update package lists
-echo "Updating package lists..."
 sudo apt-get update
+sudo apt-get install -y \
+    build-essential cmake ninja-build pkg-config git file \
+    libgtk-3-dev libwebkit2gtk-4.1-dev \
+    libcurl4-openssl-dev nlohmann-json3-dev libfftw3-dev \
+    libasound2-dev libcdio-dev libcdio-paranoia-dev libdiscid-dev libssl-dev \
+    libbluetooth-dev libgpiod-dev \
+    xvfb xauth
 
-# Install essential build tools
-echo "Installing build tools..."
-sudo apt-get install -y build-essential cmake git
-
-# Install PNG library
-echo "Installing libpng development files..."
-sudo apt-get install -y libpng-dev
-
-# Install FFTW3 for spectrum analyzer
-echo "Installing FFTW3 library for audio spectrum analysis..."
-sudo apt-get install -y libfftw3-dev libfftw3-single3 libfftw3-double3
-
-# Install framebuffer utilities (optional but useful)
-echo "Installing framebuffer utilities..."
-sudo apt-get install -y fbi fbcat
-
-# Check if running on Raspberry Pi
-if grep -q "Raspberry" /proc/device-tree/model 2>/dev/null; then
-    echo "Raspberry Pi detected!"
-    echo "Installing additional Raspbian packages..."
-    
-    # GPU-related packages for better graphics performance
-    sudo apt-get install -y libraspberrypi-dev libraspberrypi-doc
-fi
-
-echo ""
-echo "Installation complete!"
-echo ""
-echo "Next steps:"
-echo "1. Navigate to the project directory"
-echo "2. Run: cmake -S . -B build"
-echo "3. Run: cmake --build build"
-echo "4. Run the application with: ./build/interface_lcd"
-echo ""
-echo "Note: The application requires access to /dev/fb0"
-echo "If you get permission denied, try:"
-echo "  sudo ./build/interface_lcd"
-echo "Or add your user to the video group:"
-echo "  sudo usermod -a -G video $USER"
-echo "  # Then log out and log in again"
+echo
+echo "Construire : cmake --preset linux-release && cmake --build --preset linux-release"
+echo "Tester     : cmake --preset linux-debug && cmake --build --preset linux-debug && ctest --preset linux-debug"
+echo "Voir docs/README_BUILD.md"

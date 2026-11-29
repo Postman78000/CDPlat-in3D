@@ -19,7 +19,7 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Configuration
-DEFAULT_PLUGIN_NAME="player_champagne"
+DEFAULT_PLUGIN_NAME="player_champagne_web"
 DEVICE="/dev/cdrom"
 VERBOSE=false
 LOG_FILE=""

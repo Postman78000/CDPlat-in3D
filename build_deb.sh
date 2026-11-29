@@ -1,150 +1,63 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# Paquet Debian à partir d'un build CMake.
+# Usage : ./build_deb.sh [version] [dossier_de_build]
+#   amd64 : cmake --preset linux-release && cmake --build --preset linux-release
+#           ./build_deb.sh 2.0.0 build/linux-release
+#   arm64 : ./build_deb_arm64.sh 2.0.0
+# L'architecture du paquet est déduite du binaire.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PKG_NAME="interface-lcd"
-PLUGIN_NAME="player_champagne"
-VERSION="${VERSION:-1.0.0}"
-TARGET_ARCH="armhf"
+VERSION="${1:-2.0.0}"
+BUILD_DIR="${2:-$ROOT_DIR/build/linux-release}"
+BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
 
-detect_deb_arch() {
-	local elf_desc="$1"
-	case "$elf_desc" in
-		*"ARM aarch64"*) echo "arm64" ;;
-		*"ARM,"*|*" ARM "*) echo "armhf" ;;
-		*"x86-64"*) echo "amd64" ;;
-		*"Intel 80386"*) echo "i386" ;;
-		*) return 1 ;;
-	esac
-}
-
-BUILD_DIR="$ROOT_DIR/build"
-STAGE_DIR="$ROOT_DIR/.deb_stage"
-
-INSTALL_PREFIX="/usr/local"
-BIN_DIR="$INSTALL_PREFIX/bin"
-LIB_DIR="$INSTALL_PREFIX/lib/interface_lcd"
-PLUGIN_DIR="$LIB_DIR/plugins"
-ETC_DIR="/etc/interface_lcd"
-
-CDPLAYER_BIN="$BUILD_DIR/cdplayer"
-PLUGIN_SO="$BUILD_DIR/plugins/${PLUGIN_NAME}.so"
-PLUGIN_RESOURCES="$ROOT_DIR/plugins/${PLUGIN_NAME}/ressources"
-PLUGIN_BUNDLE="$ROOT_DIR/plugins/${PLUGIN_NAME}/ressources.bin"
-LAUNCHER_SRC="$ROOT_DIR/cdplayer.sh"
-LAUNCHER_PKG_TMP=""
-CONFIG_SRC="$ROOT_DIR/config/plugins.conf"
-
-if [ ! -f "$CDPLAYER_BIN" ]; then
-	echo "Erreur: binaire introuvable: $CDPLAYER_BIN" >&2
-	exit 1
+[ -x "$BUILD_DIR/cdplayer" ] || { echo "Erreur : $BUILD_DIR/cdplayer introuvable" >&2; exit 1; }
+if [ ! -f "$BUILD_DIR/plugins/player_champagne_web.so" ]; then
+    echo "Erreur : interface web absente de $BUILD_DIR." >&2
+    echo "Installez libgtk-3-dev et libwebkit2gtk-4.1-dev (architecture cible), puis reconstruisez." >&2
+    exit 1
 fi
 
-if [ ! -f "$PLUGIN_SO" ]; then
-	echo "Erreur: plugin introuvable: $PLUGIN_SO" >&2
-	exit 1
-fi
+case "$(LC_ALL=C file -b "$BUILD_DIR/cdplayer")" in
+    *"ARM aarch64"*) ARCH=arm64 ;;
+    *"x86-64"*) ARCH=amd64 ;;
+    *) echo "Erreur : architecture non prise en charge" >&2; exit 1 ;;
+esac
 
-if [ ! -d "$PLUGIN_RESOURCES" ]; then
-	echo "Erreur: ressources introuvables: $PLUGIN_RESOURCES" >&2
-	exit 1
-fi
+STAGE_DIR="$(mktemp -d /tmp/interface-lcd-deb.XXXXXX)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+chmod 755 "$STAGE_DIR"
 
-if [ ! -f "$LAUNCHER_SRC" ]; then
-	echo "Erreur: script de lancement introuvable: $LAUNCHER_SRC" >&2
-	exit 1
-fi
+DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR" --prefix /usr/local >/dev/null
 
-CDPLAYER_DESC="$(LC_ALL=C file -b "$CDPLAYER_BIN")"
-if ! BIN_ARCH="$(detect_deb_arch "$CDPLAYER_DESC")"; then
-	echo "Erreur: architecture non supportee pour $CDPLAYER_BIN" >&2
-	echo "        Description ELF: $CDPLAYER_DESC" >&2
-	exit 1
-fi
+# Dépendances d'exécution, d'après les bibliothèques liées par le build
+DEPS="libc6, libstdc++6"
+DEPS="$DEPS, libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64"
+DEPS="$DEPS, libcurl4 | libcurl4t64, libfftw3-double3, libasound2 | libasound2t64"
+DEPS="$DEPS, libcdio19 | libcdio19t64, libcdio-cdda2 | libcdio-cdda2t64"
+DEPS="$DEPS, libcdio-paranoia2 | libcdio-paranoia2t64, libssl3 | libssl3t64"
+cached() { grep -qE "^$1:BOOL=(ON|TRUE|1)$" "$BUILD_DIR/CMakeCache.txt"; }
+if cached CDP_WITH_LIBDISCID; then DEPS="$DEPS, libdiscid0"; fi
+if cached CDP_WITH_BLUETOOTH; then DEPS="$DEPS, libbluetooth3"; fi
+if cached CDP_WITH_IR_GPIO; then DEPS="$DEPS, libgpiod3"; fi
 
-PLUGIN_DESC="$(LC_ALL=C file -b "$PLUGIN_SO")"
-if ! PLUGIN_ARCH="$(detect_deb_arch "$PLUGIN_DESC")"; then
-	echo "Erreur: architecture non supportee pour $PLUGIN_SO" >&2
-	echo "        Description ELF: $PLUGIN_DESC" >&2
-	exit 1
-fi
-
-if [ "$BIN_ARCH" != "$TARGET_ARCH" ]; then
-	echo "Erreur: $CDPLAYER_BIN n'est pas en $TARGET_ARCH" >&2
-	echo "        Detecte: $BIN_ARCH ($CDPLAYER_DESC)" >&2
-	echo "        Ce script fabrique uniquement un package 32 bits depuis $BUILD_DIR" >&2
-	echo "        Recompilez avec: ./tools/build_debian_armhf.sh" >&2
-	exit 1
-fi
-
-if [ "$PLUGIN_ARCH" != "$TARGET_ARCH" ]; then
-	echo "Erreur: $PLUGIN_SO n'est pas en $TARGET_ARCH" >&2
-	echo "        Detecte: $PLUGIN_ARCH ($PLUGIN_DESC)" >&2
-	echo "        Ce script fabrique uniquement un package 32 bits depuis $BUILD_DIR" >&2
-	exit 1
-fi
-
-if [ "$PLUGIN_ARCH" != "$BIN_ARCH" ]; then
-	echo "Erreur: architecture incoherente entre binaire et plugin" >&2
-	echo "        cdplayer: $BIN_ARCH ($CDPLAYER_DESC)" >&2
-	echo "        plugin  : $PLUGIN_ARCH ($PLUGIN_DESC)" >&2
-	exit 1
-fi
-
-ARCH="$TARGET_ARCH"
-
-OUT_DEB="$ROOT_DIR/${PKG_NAME}_${VERSION}_${ARCH}.deb"
-
-rm -rf "$STAGE_DIR"
-mkdir -p "$STAGE_DIR/DEBIAN" \
-		 "$STAGE_DIR$BIN_DIR" \
-		 "$STAGE_DIR$PLUGIN_DIR/$PLUGIN_NAME/ressources" \
-		 "$STAGE_DIR$ETC_DIR"
-
-install -m 0755 "$CDPLAYER_BIN" "$STAGE_DIR$BIN_DIR/cdplayer"
-install -m 0755 "$PLUGIN_SO" "$STAGE_DIR$PLUGIN_DIR/${PLUGIN_NAME}.so"
-LAUNCHER_PKG_TMP="$(mktemp)"
-cp "$LAUNCHER_SRC" "$LAUNCHER_PKG_TMP"
-sed -i '1a\
-# Generated for Debian package (do not edit)\
-PACKAGED_LAUNCHER=true\
-' "$LAUNCHER_PKG_TMP"
-install -m 0755 "$LAUNCHER_PKG_TMP" "$STAGE_DIR$BIN_DIR/cdplayer-launch"
-rm -f "$LAUNCHER_PKG_TMP"
-install -m 0644 "$CONFIG_SRC" "$STAGE_DIR$ETC_DIR/plugins.conf"
-
-if [ -f "$PLUGIN_BUNDLE" ]; then
-	install -m 0644 "$PLUGIN_BUNDLE" "$STAGE_DIR$PLUGIN_DIR/$PLUGIN_NAME/ressources.bin"
-fi
-
-rsync -a "$PLUGIN_RESOURCES/" "$STAGE_DIR$PLUGIN_DIR/$PLUGIN_NAME/ressources/"
-
-DEPS="libasound2, libcdio19, libcdio-cdda2, libfftw3-double3, libssl3, libmusicbrainz5-2, libmusicbrainz5cc2v5, libdiscid0, libstdc++6, libcurl4, libpng16-16, libjpeg62-turbo"
-
+mkdir -p "$STAGE_DIR/DEBIAN"
 cat > "$STAGE_DIR/DEBIAN/control" <<EOF
-Package: $PKG_NAME
+Package: interface-lcd
 Version: $VERSION
 Section: sound
 Priority: optional
 Architecture: $ARCH
 Depends: $DEPS
-Maintainer: Frederic <frederic@example.com>
-Description: CD player interface with LCD plugin system
- Application CD avec architecture de plugins et ressources intégrées.
- Version 1.0.0 inclut:
-  - Parser JSON natif (nlohmann/json)
-  - Support écrans > 1024x600 avec centrage automatique
-  - Configuration flexible via JSON (ordre des champs libre)
-  - Positionnement absolu des widgets (msg1_top_left, msg2_top_left)
-  - Configuration égaliseur via JSON (eq_top_left, eq_display_width, eq_display_height)
+Recommends: bluez
+Maintainer: Interface LCD <noreply@example.invalid>
+Description: Lecteur de CD audio avec interface WebView
+ Lecture de CD audio, métadonnées MusicBrainz, pochettes, analyseur de
+ spectre, Bluetooth et télécommande infrarouge.
 EOF
 
-chmod 0755 "$STAGE_DIR/DEBIAN"
-
-rm -f "$OUT_DEB"
-dpkg-deb --build --root-owner-group -Zgzip "$STAGE_DIR" "$OUT_DEB"
-
-# Write checksum for transfer verification (relative path)
-(cd "$ROOT_DIR" && sha256sum "$(basename "$OUT_DEB")" > "$(basename "$OUT_DEB").sha256")
-
-echo "Debian package created: $OUT_DEB"
+OUT_DEB="$ROOT_DIR/interface-lcd_${VERSION}_${ARCH}.deb"
+dpkg-deb --root-owner-group --build "$STAGE_DIR" "$OUT_DEB"
+sha256sum "$OUT_DEB" > "$OUT_DEB.sha256"
+echo "Paquet créé : $OUT_DEB"

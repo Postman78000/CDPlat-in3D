@@ -17,7 +17,8 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Configuration
-DEFAULT_PLUGIN_NAME="player_champagne"
+DEFAULT_PLUGIN_NAME="player_champagne_web"
+FULLSCREEN=false
 DEVICE="/dev/cdrom"
 VERBOSE=false
 LOG_FILE=""
@@ -36,8 +37,8 @@ PLUGIN_PATH=""
 
 resolve_build_paths() {
     case "$BUILD_VARIANT" in
-        native) BUILD_DIR="$SCRIPT_DIR/build" ;;
-        arm64) BUILD_DIR="$SCRIPT_DIR/build-arm64" ;;
+        native) BUILD_DIR="$SCRIPT_DIR/build/linux-release" ;;
+        arm64) BUILD_DIR="$SCRIPT_DIR/build/linux-arm64-release" ;;
         *)
             print_error "Valeur invalide pour --arch: $BUILD_VARIANT"
             echo "        Valeurs acceptées: native, arm64"
@@ -153,6 +154,7 @@ while [[ $# -gt 0 ]]; do
         --plugin|-p) DEFAULT_PLUGIN_NAME="$2"; shift 2 ;;
         --alsa-device) ALSA_DEVICE="$2"; AUDIO_PRESET="custom"; shift 2 ;;
         --jack-audio) ALSA_DEVICE="$JACK_ALSA_DEVICE"; AUDIO_PRESET="jack"; shift ;;
+        --fullscreen) FULLSCREEN=true; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
         --touchscreen) TOUCHSCREEN_DEVICE="$2"; shift 2 ;;
         --mouse) 
@@ -254,6 +256,7 @@ hide_cursor
 CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
 [ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
 [ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
+[ "$FULLSCREEN" = true ] && CMD_ARGS+=("--fullscreen")
 export INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE"
 "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
 EXIT_CODE=$?

@@ -1,0 +1,90 @@
+# Construire Interface LCD
+
+Un seul code source ; les différences entre systèmes sont choisies à la
+compilation (macros `CDP_*`, voir `core/platform.h`).
+
+## Debian 13 / Raspberry Pi OS 64 bits (natif)
+
+```bash
+./install_dependencies.sh
+cmake --preset linux-release
+cmake --build --preset linux-release
+./build/linux-release/cdplayer --fullscreen
+```
+
+Tests : `cmake --preset linux-debug && cmake --build --preset linux-debug && ctest --preset linux-debug`.
+Recherche de fuites : presets `linux-asan`.
+
+Sans `libwebkit2gtk-4.1-dev` et `libgtk-3-dev`, tout se construit sauf
+l'interface web (message « Interface WebView : non construite »).
+
+## Compilation croisée arm64 (WSL Debian)
+
+```bash
+./tools/setup_wsl_cross_compile.sh
+cmake --preset linux-arm64-release
+cmake --build --preset linux-arm64-release
+./build_deb_arm64.sh 2.0.0
+```
+
+Pour exécuter les tests avec qemu, ajouter à la configuration
+`-DCMAKE_CROSSCOMPILING_EMULATOR=/usr/bin/qemu-aarch64`.
+
+## Windows 10 / 11 (MSVC)
+
+Prérequis : Visual Studio ou Build Tools 2022 avec la charge « Développement
+Desktop en C++ » (CMake, Ninja et vcpkg inclus). Le runtime WebView2 est
+préinstallé sous Windows 11.
+
+Depuis un « Developer PowerShell for VS 2022 » :
+
+```powershell
+$env:VCPKG_ROOT = "$env:VSINSTALLDIR\VC\vcpkg"
+cmake --preset windows-msvc-release
+cmake --build --preset windows-msvc-release
+cd build\windows-msvc-release
+cpack -G ZIP          # interface-lcd-<version>-win64.zip
+```
+
+La première configuration compile les dépendances vcpkg (plusieurs minutes) et
+télécharge `webview`. Pour déboguer : presets `windows-msvc-debug` puis
+`ctest --preset windows-msvc-debug`.
+
+L'exécutable et le plugin doivent venir du même build : des objets `std::` et
+le runtime C++ dynamique traversent la frontière entre eux.
+
+## Utilisation
+
+| Option | Effet |
+|---|---|
+| `--device <chemin>` | Lecteur CD (`/dev/sr0`, `E:`) ; détecté par défaut |
+| `--fullscreen` | Plein écran (touche **F** pour basculer) |
+| `--webroot <dir>` | Dossier de l'interface web |
+| `--plugin <chemin>` | Autre plugin d'interface |
+| `--verbose` | Journal détaillé ; active les touches de test L, M, R |
+
+Clavier : **Ctrl+Q** quitte, **Espace** lecture/pause, **E** éjecte, touches
+multimédia prises en charge.
+
+Journal et cache : `~/.cache/interface-lcd/` (Linux),
+`%LOCALAPPDATA%\InterfaceLCD\cache\` (Windows). WebView2 place en plus son
+profil sous `%APPDATA%`.
+
+Variables d'environnement : `INTERFACE_LCD_ALSA_DEVICE` (sortie ALSA),
+`INTERFACE_LCD_USER_AGENT` (identifiant envoyé à MusicBrainz, par exemple pour
+y ajouter un contact).
+
+## Diagnostic du lecteur CD
+
+`cd_probe [périphérique] [--musicbrainz]` affiche la table des matières et le
+Disc ID, lit quelques secteurs et vérifie l'ordre des octets. Lecture seule,
+sans son. Sous Windows, si l'ouverture échoue avec l'erreur 5 (accès refusé),
+essayer depuis un terminal administrateur pour savoir s'il s'agit d'un droit
+d'accès.
+
+## Windows : fonctions indisponibles
+Bluetooth et télécommande infrarouge (l'interface le signale), serveur SPP.
+
+## Ancienne interface framebuffer (Linux)
+`-DCDP_BUILD_LEGACY_FB_PLUGIN=ON`, puis `--plugin .../player_champagne.so`.
+Le paquet `ressources.bin` se régénère avec `./regenerate_ressources.sh`.

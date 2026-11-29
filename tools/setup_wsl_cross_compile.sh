@@ -23,6 +23,8 @@ readonly COMMON_PACKAGES=(
 )
 
 readonly ARM64_DEV_PACKAGES=(
+    libgtk-3-dev:arm64
+    libwebkit2gtk-4.1-dev:arm64
     zlib1g-dev:arm64
     libpng-dev:arm64
     libjpeg-dev:arm64
@@ -33,10 +35,7 @@ readonly ARM64_DEV_PACKAGES=(
     libcdio-dev:arm64
     libcdio-cdda-dev:arm64
     libcdio-paranoia-dev:arm64
-    libmusicbrainz5-dev:arm64
     libdiscid-dev:arm64
-    libcoverart-dev:arm64
-    libneon27-gnutls-dev:arm64
     libbluetooth-dev:arm64
     libgpiod-dev:arm64
     libsdl2-dev:arm64
@@ -75,5 +74,5 @@ done
 
 echo
 echo "WSL Debian ARM64 cross-compilation environment is ready!"
-echo "Configure and build with: cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake"
-echo "Then run: cmake --build build-arm64"
+echo "Configure: cmake --preset linux-arm64-release"
+echo "Build:     cmake --build --preset linux-arm64-release"

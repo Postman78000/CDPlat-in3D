@@ -677,11 +677,16 @@ void PlayerEngine::removePreferredDeviceEntry(const std::string& key,
 }
 
 void PlayerEngine::loadBluetoothCommandsFromResources() {
-    const std::vector<std::string> candidates = {
-        "./plugins/player_champagne/ressources/ressources.json",
-        "../plugins/player_champagne/ressources/ressources.json",
-        "/usr/local/lib/interface_lcd/plugins/player_champagne/ressources/ressources.json"
-    };
+    // Interface web (build ou installation), puis arbre des sources
+    std::vector<std::filesystem::path> candidates;
+    if (const char* webRoot = std::getenv("INTERFACE_LCD_WEBROOT")) {
+        candidates.push_back(cdp::pathFromUtf8(webRoot) / "assets" / "ressources.json");
+    }
+    for (const auto& webRoot : cdp::webRootCandidates()) {
+        candidates.push_back(webRoot / "assets" / "ressources.json");
+    }
+    candidates.push_back("plugins/player_champagne/ressources/ressources.json");
+    candidates.push_back("../plugins/player_champagne/ressources/ressources.json");
 
     for (const auto& path : candidates) {
         std::ifstream in(path);
@@ -779,7 +784,7 @@ void PlayerEngine::loadBluetoothCommandsFromResources() {
 
             verboseLog(verbose_,
                        "[PlayerEngine] Bluetooth cmd map loaded (%s): toggle=%c input=%c output=%c cancel=%c selectBase=%c max=%d sppAliases=%zu hidKeys=%zu\n",
-                       path.c_str(),
+                       cdp::pathToUtf8(path).c_str(),
                        bt_cmd_toggle_,
                        bt_cmd_scan_input_,
                        bt_cmd_scan_output_,

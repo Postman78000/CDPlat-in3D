@@ -545,7 +545,7 @@ Les `-dev` amd64 sont nécessaires car la VM n'a aujourd'hui que des `-dev` arm6
 ### 9.2 Build et exécution
 Construire dans le système de fichiers Linux (plus rapide et sans effet sur les dossiers `build*` Windows). Copier l'arbre de travail Windows (branche courante, y compris les modifications non commitées) ; alternative : `git clone https://github.com/Postman78000/CDPlat-in` dans la VM après `gh auth login` (dépôt privé) :
 ```bash
-rsync -a --delete --exclude 'build*' --exclude '.deb_stage' --exclude '*.deb' \
+rsync -a --delete --exclude '/build/' --exclude '/build-*/' --exclude '.deb_stage' --exclude '*.deb' \
   /mnt/c/Users/Frederic/Developpements/CDPlat-in/ ~/cdplat/
 cd ~/cdplat
 cmake --preset linux-debug && cmake --build --preset linux-debug
