@@ -18,7 +18,7 @@
 3. **Le build ARM64 existant doit continuer de passer** à chaque étape (référence actuelle : 0 erreur, 0 warning, §2.3).
 4. **Ne pas casser le contrat plugin** (`createPlugin`/`destroyPlugin`, `PlayerEvent`, protocole de commandes par caractère). Les extensions d'interface se font **en ajoutant des méthodes virtuelles en fin de classe**, avec une implémentation par défaut.
 5. **Fidélité visuelle et comportementale** : la nouvelle UI doit reproduire l'interface actuelle (géométrie 1024×600 de `ressources.json`, couleurs, matrice de points 5×7, égaliseur 14×12, temporisations). Les références de code sont données dans chaque section ; s'y reporter pour les détails au pixel près.
-6. Le dépôt **n'est pas sous git**. Avant toute modification massive, faire une copie de sauvegarde (`../CDPlat-in.backup-<date>/`, hors `build*`). Ne pas supprimer de fichiers : les fichiers obsolètes sont déplacés dans `legacy/` (§11).
+6. **Dépôt git** : `https://github.com/Postman78000/CDPlat-in` (privé, branche `main` = état Raspbian d'origine). Travailler sur une branche par phase (`feature/p0-platform`, `feature/p1-services`, … cf. §10), un commit par étape cohérente, une pull request par phase vers `main` avec le résultat des builds Linux/arm64/Windows et des tests dans la description. Ne jamais pousser directement sur `main`, ne jamais réécrire l'historique publié. Ne pas supprimer de fichiers : les fichiers obsolètes sont déplacés dans `legacy/` avec `git mv` (§11). Les artefacts (`build*/`, `*.deb`, `*.so`, `*.dll`, `ressources.bin`, logs) sont exclus par `.gitignore` ; les fins de ligne sont fixées par `.gitattributes` (LF pour sources et scripts).
 7. Valider chaque phase dans la VM Debian (§9) **et** sous Windows MSVC (§9.4), puis cocher les critères d'acceptation (§10).
 
 ---
@@ -541,7 +541,7 @@ sudo apt install -y libwebkit2gtk-4.1-dev:arm64 libgtk-3-dev:arm64
 Les `-dev` amd64 sont nécessaires car la VM n'a aujourd'hui que des `-dev` arm64 (§2.3).
 
 ### 9.2 Build et exécution
-Construire dans le système de fichiers Linux (plus rapide et sans effet sur les dossiers `build*` Windows) :
+Construire dans le système de fichiers Linux (plus rapide et sans effet sur les dossiers `build*` Windows). Copier l'arbre de travail Windows (branche courante, y compris les modifications non commitées) ; alternative : `git clone https://github.com/Postman78000/CDPlat-in` dans la VM après `gh auth login` (dépôt privé) :
 ```bash
 rsync -a --delete --exclude 'build*' --exclude '.deb_stage' --exclude '*.deb' \
   /mnt/c/Users/Frederic/Developpements/CDPlat-in/ ~/cdplat/
