@@ -2009,7 +2009,7 @@ private:
         }
 
         // Dedicated remote power command: use the exact power button callback path.
-        if (cmd == 'P' && powerButton_ && powerButton_->isVisible()) {
+        if (cmd == 'w' && powerButton_ && powerButton_->isVisible()) {
             powerButton_->toggle();
             return true;
         }

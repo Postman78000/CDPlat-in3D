@@ -146,7 +146,7 @@ Boucle principale (`main.cpp:285-300`) : `engine.update(dt)` puis `plugin->updat
 | ID | Défaut | Emplacement | Action |
 |---|---|---|---|
 | D1 | `ir_remote_handler.cpp` compilé sans condition alors qu'il inclut `<gpiod.h>` : build cassé sans libgpiod malgré le message « IR remote control will be disabled » | `CMakeLists.txt:83`, `src/ir_remote_handler.cpp:3` | N'ajouter le fichier que si `CDP_HAS_GPIOD` |
-| D2 | Le bouton POWER IR envoie `P`, qui est aussi la commande « PIN soumis » du moteur ; le plugin interprète `REMOTE_COMMAND 'P'` comme Power. Fonctionne par accident ; la télécommande SPP/HID mappe POWER sur `d` | `ir_remote_handler.cpp:158`, `player_engine.cpp:1415`, `lcd_interface_plugin.cpp:2025` | Créer une commande dédiée `W` (power toggle UI) ; le moteur l'ignore et la relaie en `REMOTE_COMMAND` ; garder `P` = PIN |
+| D2 | Le bouton POWER IR envoie `P`, qui est aussi la commande « PIN soumis » du moteur ; le plugin interprète `REMOTE_COMMAND 'P'` comme Power. Fonctionne par accident ; la télécommande SPP/HID mappe POWER sur `d` | `ir_remote_handler.cpp:158`, `player_engine.cpp:1415`, `lcd_interface_plugin.cpp:2025` | Commande dédiée `w` (minuscule : `W` serait pris pour la sélection de l'appareil 23) ; le moteur l'ignore après l'avoir relayée en `REMOTE_COMMAND` ; `P` reste le PIN |
 | D3 | L'entrée « Nouvelle telecommande (IR) » (`__ir_learning__`) ajoutée à la liste BT envoie un index de sélection inconnu du moteur → `PLAYER_ERROR` « Bluetooth index invalide », l'apprentissage IR ne démarre jamais | `lcd_interface_plugin.cpp:870-877`, `2974-3011` | Dans le contrôleur UI, intercepter cette adresse et appeler `engine->startIrLearning()` |
 | D4 | `+`, `-`, `m` mappés partout mais non traités par le moteur | `player_engine.cpp` | Hors périmètre, journaliser en verbose |
 | D5 | Tout `PLAYER_ERROR` est traité comme un échec de connexion BT | `lcd_interface_plugin.cpp:2005` | Ajouter un sous-type à l'événement (`errorDomain`) ou tester le message ; en tout cas afficher l'erreur 3 s sur la ligne 2 du LCD |
@@ -161,6 +161,8 @@ Boucle principale (`main.cpp:285-300`) : `engine.update(dt)` puis `plugin->updat
 | D14 | Le plugin lie la lib statique `player_engine` : sous Windows (DLL) l'état statique (logs, etc.) serait dupliqué | `CMakeLists.txt:121` | Le plugin web ne doit plus lier `player_engine` (§5.1) |
 | D15 | `AudioPlayer` écrit les échantillons sur stdout si la sortie audio n'est pas initialisée | `AudioPlayer.cpp:326` | Supprimer ; journaliser et arrêter la lecture |
 | D16 | Fuite de fichier : `static FILE* logfile = fopen("/tmp/mouse_events.log","a")` jamais fermé | plugin legacy l. 1076 | Sans objet dans le plugin web |
+| D17 | La sélection Bluetooth envoie `'A' + index`, mais `processCommand` intercepte avant la sélection les lettres `C`, `L`, `V`, `I`, `O`, `P`, `T`, `X` : par exemple le 3ᵉ appareil (`C`) annule l'apprentissage IR au lieu d'être connecté | `player_engine.cpp` (`processCommand`), `lcd_interface_plugin.cpp` (`sendBluetoothSelectionCommand`) | Ajouter `IPlayerEngine::selectBluetoothDevice(int index)` (P3), sans passer par un caractère |
+| D18 | Segfault à l'arrêt : le plugin était détruit et déchargé alors que le moteur gardait son callback (et son analyseur de spectre) | `main.cpp` | Corrigé en P2 : arrêter le moteur et effacer le callback avant de détruire le plugin |
 
 ---
 
@@ -365,7 +367,7 @@ class IInterfacePlugin {
   - `CDP_HAS_LIBDISCID` → libdiscid (actuel) ;
   - sinon chaîne TOC actuelle → SHA-1 : OpenSSL `SHA1()` sous Linux, **CNG** `BCryptOpenAlgorithmProvider(BCRYPT_SHA1_ALGORITHM)` / `BCryptHash` sous Windows (même fonction, `#if`) → Base64 MusicBrainz (code actuel, `._-`).
   - **Test obligatoire** : la fixture `src/sample.json` contient `"id":"JfiJMdwq9Wb0gtPvOzCo5CtmV7U-"` ainsi que `offsets`, `offset-count` = 9 et `sectors` pour le disque de premier niveau ; le calcul interne doit retrouver cet identifiant (attention : plusieurs objets `offsets` existent dans le fichier, prendre ceux de l'objet racine).
-- **Requête** : `GET https://musicbrainz.org/ws/2/discid/<id>?inc=artist-credits+recordings&fmt=json` via libcurl ; en-tête `User-Agent: CDPlayer-InterfaceLCD/2.0 ( https://github.com/… )` (valeur configurable, sans donnée personnelle) ; timeout 10 s ; au plus 1 requête/s. Parsing nlohmann : `releases[0].id` → releaseId, `releases[0].title` → album, `artist-credit[0].name` (ou `artist.name`) → artiste, `media[]` dont `discs[].id == discId` sinon `media[0]` → `tracks[].title` (repli `recording.title`). Les accents restent en UTF-8 (translittération côté affichage seulement).
+- **Requête** : `GET https://musicbrainz.org/ws/2/discid/<id>?inc=artist-credits+recordings&fmt=json` via libcurl ; en-tête `User-Agent: CDPlayer-InterfaceLCD/2.0`, sans donnée personnelle (surcharge par `INTERFACE_LCD_USER_AGENT`, par exemple pour ajouter un contact) ; timeout 10 s ; au plus 1 requête/s. Parsing nlohmann : `releases[0].id` → releaseId, `releases[0].title` → album, `artist-credit[0].name` (ou `artist.name`) → artiste, `media[]` dont `discs[].id == discId` sinon `media[0]` → `tracks[].title` (repli `recording.title`). Les accents restent en UTF-8 (translittération côté affichage seulement).
 - **Cache** : `cacheDir()/musicbrainz_<discId>.json` lu/écrit avec nlohmann (remplace les regex) ; lecture compatible avec l'ancien format (`discid`, `musicbrainzid`, `releaseid`, `artist`, `album`, `tracks`).
 - **Asynchrone (D11)** : dans `processCommand('d')`, émettre `CD_INSERTED` tout de suite avec ce que le cache fournit (métadonnées si présentes), puis lancer la requête dans un `std::thread` worker (un seul à la fois, annulé/ignoré si le disque change, vérifié par discId) ; à la réponse, émettre `CD_METADATA`. Le moteur reste réactif pendant la requête.
 - libmusicbrainz5, libcoverart et OpenSSL (Windows) ne sont plus requis. Sous Linux, OpenSSL reste requise seulement si `CDP_HAS_LIBDISCID=0`.
@@ -375,7 +377,7 @@ class IInterfacePlugin {
 - `BluetoothSppServer.cpp` : `INTERFACE_LCD_HAS_BLUEZ` → `CDP_HAS_BLUEZ` ; inclure `<sys/socket.h>`/`<unistd.h>` seulement sous Linux.
 - `BluetoothHidHostListener.cpp` : implémentation sous `CDP_OS_LINUX`, stub `start()` → `false` sinon.
 - `ir_remote_handler.*` : compilé seulement si `CDP_HAS_GPIOD` (D1) ; les appels du moteur sont déjà sous `#ifdef HAVE_GPIOD`, gardés.
-- Commande `W` (D2) : `IRButton::POWER` → `W` ; `PlayerEngine::processCommand('W')` ne fait rien (le `REMOTE_COMMAND` est déjà émis par `notifyRemoteCommand`) ; le contrôleur UI bascule Power sur `REMOTE_COMMAND 'W'`. Garder la compatibilité : `REMOTE_COMMAND 'P'` provenant de l'IR n'existe plus.
+- Commande `w` (D2) : `IRButton::POWER` → `w` ; `PlayerEngine::processCommand('w')` ne fait rien (le `REMOTE_COMMAND` est déjà émis par `notifyRemoteCommand`) ; le contrôleur UI bascule Power sur `REMOTE_COMMAND 'w'`. `REMOTE_COMMAND 'P'` provenant de l'IR n'existe plus.
 - `PlayerEngine::capabilities()` renvoie les bits selon `CDP_HAS_BLUEZ`, `CDP_HAS_GPIOD`, CD et audio initialisés.
 
 ### 5.7 Plugin web `plugins/player_champagne_web/`
@@ -491,7 +493,7 @@ La lecture de stdin (`pollDebugKey`) n'est plus utilisée par le plugin web ; el
 | Bibliothèque | Debian (amd64 et arm64) | Windows (vcpkg, triplet `x64-windows`) |
 |---|---|---|
 | webview 0.12.0 | FetchContent + `libgtk-3-dev libwebkit2gtk-4.1-dev` | FetchContent (SDK WebView2 récupéré par webview via NuGet ; runtime WebView2 préinstallé sur Windows 11) |
-| libcurl | `libcurl4-openssl-dev` | `curl[schannel]` |
+| libcurl | `libcurl4-openssl-dev` | `curl[ssl]` (Schannel sous Windows) |
 | nlohmann/json ≥ 3.11 | `nlohmann-json3-dev` | `nlohmann-json` |
 | FFTW3 | `libfftw3-dev` | `fftw3` |
 | libcdio + paranoia | `libcdio-dev libcdio-paranoia-dev` | — (IOCTL Win32) |
@@ -505,7 +507,7 @@ La lecture de stdin (`pollDebugKey`) n'est plus utilisée par le plugin web ; el
 | libpng, libjpeg, SDL2 | plugin legacy seulement | — |
 | libmusicbrainz5, libcoverart | **supprimées** | — |
 
-`vcpkg.json` (racine) : `{"name":"interface-lcd","version":"2.0.0","dependencies":[{"name":"curl","features":["schannel"]},"nlohmann-json","fftw3","miniaudio"]}` (à ajuster selon les ports réels ; vérifier les noms avec `vcpkg search`). Utiliser le vcpkg fourni avec VS (`VC\vcpkg\vcpkg.exe`, variable `VCPKG_ROOT`).
+`vcpkg.json` (racine) : `{"name":"interface-lcd","version":"2.0.0","dependencies":[{"name":"curl","default-features":false,"features":["ssl"]},"nlohmann-json","fftw3","miniaudio"]}` (à ajuster selon les ports réels ; vérifier les noms avec `vcpkg search`). Utiliser le vcpkg fourni avec VS (`VC\vcpkg\vcpkg.exe`, variable `VCPKG_ROOT`).
 
 ### 8.2 CMake
 - `cmake_minimum_required(VERSION 3.21)`, C++17, `project(interface_lcd VERSION 2.0.0 LANGUAGES C CXX)`.
@@ -560,7 +562,7 @@ Pas de lecteur CD dans WSL : `cdplayer` doit démarrer, afficher l'interface « 
 | `test_discid` | Calcul interne du Disc ID sur la TOC de `src/sample.json` = `JfiJMdwq9Wb0gtPvOzCo5CtmV7U-` ; sous Linux avec libdiscid, résultat identique entre les deux méthodes |
 | `test_mb_parse` | Parsing de `src/sample.json` : artiste, album « So », releaseId `96b57c58-…`, nombre de titres |
 | `test_spectrum` | `db_to_display_level` : −70 dB → 0, −25 dB → 12, monotonie |
-| `test_ui_controller` | Avec moteur factice : Power OFF/ON (+`d` après 500 ms), momentané auto-off 1000 ms, appui long BT 3000 ms → `I` + popup PIN, PIN 6 chiffres → cache + `P`, sélection BT → `A+index`, « Annuler » → `X`, entrée IR de la liste → `startIrLearning` (D3), `REMOTE_COMMAND 'W'` → bascule Power (D2), textes LCD de `CD_INSERTED`/`TRACK_CHANGED` |
+| `test_ui_controller` | Avec moteur factice : Power OFF/ON (+`d` après 500 ms), momentané auto-off 1000 ms, appui long BT 3000 ms → `I` + popup PIN, PIN 6 chiffres → cache + `P`, sélection BT → `A+index`, « Annuler » → `X`, entrée IR de la liste → `startIrLearning` (D3), `REMOTE_COMMAND 'w'` → bascule Power (D2), textes LCD de `CD_INSERTED`/`TRACK_CHANGED` |
 | `test_text_utils` | `formatDuration` (59 s, 3600 s), translittération (« Éléphant » → « Elephant ») |
 | `plugin_harness --smoke N` | Charge le plugin réel, émet une séquence d'événements factices (CD_INSERTED, CD_METADATA, TRACK_CHANGED × N, BLUETOOTH_DEVICE_LIST), vérifie l'absence de crash, quitte via `requestStop()` |
 
@@ -583,7 +585,7 @@ Avec un lecteur CD (interne ou USB) : insertion → texte LCD, lecture/pause/sui
 |---|---|---|
 | P0 | Sauvegarde, `legacy/`, `core/platform.h`, options CMake, presets, D1, D8, D10, D12, D13 | arm64 OK 0 warning ; Linux x86_64 configure et compile (plugin legacy OFF) |
 | P1 | `platform_paths`, `plugin_loader`, `std::thread` partout, `runtime_log`, migration cache (D6) | Build Linux + arm64 OK ; `plugin_harness` charge le plugin legacy (sous `CDP_BUILD_LEGACY_FB_PLUGIN=ON`) |
-| P2 | CDDrive pimpl + backend Win32, AudioOutput neutre + miniaudio, AudioPlayer (D15), MusicBrainz HTTP + Disc ID interne + asynchrone (D11), BT/IR stubs, commande `W` (D2) | `player_engine` + `cdplayer` (sans plugin) compilent sous MSVC ; `test_discid`, `test_mb_parse`, `test_spectrum` passent sur les 2 OS |
+| P2 | CDDrive pimpl + backend Win32, AudioOutput neutre + miniaudio, AudioPlayer (D15), MusicBrainz HTTP + Disc ID interne + asynchrone (D11), BT/IR stubs, commande `w` (D2) | `player_engine` + `cdplayer` (sans plugin) compilent sous MSVC ; `test_discid`, `test_mb_parse`, `test_spectrum` passent sur les 2 OS |
 | P3 | Extensions `IPlayerEngine`/`IInterfacePlugin`, `UiController`, `test_ui_controller` | Tests verts sur les 2 OS, sans WebView |
 | P4 | `web_bridge`, `web_plugin`, `cover_art_service`, `web/` (rendu complet, popups), main thread / thread tick | Interface visible et pilotable dans la VM (WSLg) et sous Windows ; comparaison visuelle avec captures du plugin legacy (positions ±1 px, couleurs identiques) |
 | P5 | Install, paquets `.deb` amd64/arm64, zip Windows, lanceurs, README | Paquet arm64 installé sur Pi : lecture d'un CD de bout en bout en mode kiosque ; zip Windows lancé sur une machine propre Windows 11 |
@@ -596,7 +598,7 @@ Critères globaux :
 4. Aucun appel réseau ou disque bloquant sur le thread GUI ; UI fluide (60 fps du défilement) pendant une requête MusicBrainz.
 5. Aucun fichier écrit hors de `cacheDir()` (plus de `/tmp/*.log`).
 6. Fermer la fenêtre, Ctrl+Q ou SIGINT ferment proprement (threads joints, lecteur arrêté, pas de fuite signalée par ASan en Debug Linux : preset `linux-asan` recommandé).
-7. Défauts D1–D16 corrigés ou documentés comme hors périmètre dans `docs/CHANGES_v2.md`.
+7. Défauts D1–D18 corrigés ou documentés comme hors périmètre dans `docs/CHANGES_v2.md`.
 
 ---
 

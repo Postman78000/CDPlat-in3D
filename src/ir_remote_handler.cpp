@@ -156,7 +156,7 @@ IRButton IRRemoteHandler::mapCommandToButton(uint8_t cmd, uint16_t addr) {
 char IRRemoteHandler::mapButtonToCommand(IRButton button) {
     // Map IR buttons to CD player commands
     switch (button) {
-        case IRButton::POWER:         return 'P';  // Dedicated power command for UI/plugin
+        case IRButton::POWER:         return 'w';  // Power de l'interface (hors plage A..Z)
         case IRButton::PLAY:          return 'p';  // Play/Pause
         case IRButton::STOP:          return 's';  // Stop
         case IRButton::NEXT:          return 'n';  // Next track

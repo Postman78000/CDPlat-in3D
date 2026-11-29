@@ -50,15 +50,14 @@ private:
     std::atomic<bool> paused_;
     std::atomic<bool> stop_requested_;
     std::atomic<int> current_track_;
-    std::atomic<lsn_t> resume_lsn_;
+    std::atomic<cdp_lsn_t> resume_lsn_;
     std::atomic<int> resume_skip_frames_;
     
     std::thread audio_thread_;
     bool verbose_;
     std::function<void(int)> track_end_callback_;
     
-    static constexpr int BUFFER_SIZE = 4096;
-    static constexpr int FRAMES_PER_SECTOR = CDIO_CD_FRAMESIZE_RAW / 4; // 588 frames
+    static constexpr int FRAMES_PER_SECTOR = kCdSectorBytes / 4; // 588 frames
 };
 
 #endif // AUDIO_PLAYER_HPP

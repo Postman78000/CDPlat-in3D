@@ -44,6 +44,13 @@
   #define CDP_AUDIO_MINIAUDIO CDP_OS_WINDOWS
 #endif
 
+#if (CDP_CD_LIBCDIO + CDP_CD_WIN32) != 1
+  #error "Exactement un backend CD doit etre actif"
+#endif
+#if (CDP_AUDIO_ALSA + CDP_AUDIO_MINIAUDIO) != 1
+  #error "Exactement un backend audio doit etre actif"
+#endif
+
 // Compatibilité avec le code existant
 #if CDP_HAS_GPIOD && !defined(HAVE_GPIOD)
   #define HAVE_GPIOD 1

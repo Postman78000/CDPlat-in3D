@@ -211,13 +211,13 @@ void AudioPlayer::joinAudioThread() {
 
 void AudioPlayer::audioThread() {
     int track = current_track_;
-    lsn_t first_lsn, last_lsn, current_lsn;
-    char buffer[BUFFER_SIZE];
+    cdp_lsn_t first_lsn, last_lsn, current_lsn;
+    int16_t buffer[kCdSectorBytes / sizeof(int16_t)];
     
     first_lsn = drive_.getTrackFirstSector(track);
     last_lsn = drive_.getTrackLastSector(track);
     
-    if (first_lsn == (lsn_t)-1 || last_lsn == (lsn_t)-1) {
+    if (first_lsn == -1 || last_lsn == -1) {
         ERROR_PRINT("Invalid track %d\n", track);
         return;
     }
@@ -244,7 +244,7 @@ void AudioPlayer::audioThread() {
         }
         
         if (output_.isInitialized()) {
-            const char* data_ptr = buffer;
+            const int16_t* data_ptr = buffer;
             int frames_to_write = FRAMES_PER_SECTOR;
             
             if (resume_skip_frames_ > 0) {
@@ -253,33 +253,32 @@ void AudioPlayer::audioThread() {
                     current_lsn++;
                     continue;
                 }
-                data_ptr = buffer + (resume_skip_frames_.load() * 4);
+                data_ptr = buffer + (resume_skip_frames_.load() * 2);
                 frames_to_write = FRAMES_PER_SECTOR - resume_skip_frames_;
                 resume_skip_frames_ = 0;
                 logVerbose("resume: skipping %d frames\n", frames_to_write);
             }
             
-            snd_pcm_sframes_t written = output_.write(data_ptr, frames_to_write);
+            const long written = output_.write(data_ptr, static_cast<size_t>(frames_to_write));
             if (written < 0) {
                 // If stop was requested, don't try to recover or log errors
                 if (stop_requested_) {
                     logVerbose("Stop requested, exiting audio thread\n");
                     break;
                 }
-                snd_pcm_sframes_t rec = output_.recover(written);
-                if (rec < 0) {
+                if (!output_.recover(written)) {
                     // Double-check stop_requested_ before logging (another thread might have called stop)
                     if (!stop_requested_) {
-                        ERROR_PRINT("ALSA: write recovery failed: %s\n", snd_strerror(rec));
+                        ERROR_PRINT("Audio: write recovery failed: %s\n", output_.lastError().c_str());
                     }
                     break;
                 }
-                logVerbose("ALSA recovered from error\n");
+                logVerbose("audio output recovered from error\n");
             } else if (written == 0) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             } else if (spectrum_adapter_ && written > 0) {
                 // Alimenter l'analyseur de spectre avec les données audio
-                spectrum_adapter_->push_audio_samples((const int16_t*)data_ptr, written);
+                spectrum_adapter_->push_audio_samples(data_ptr, static_cast<size_t>(written));
             }
         } else {
             ERROR_PRINT("Audio output not initialized, playback stopped\n");
@@ -307,18 +306,18 @@ void AudioPlayer::audioThread() {
 int AudioPlayer::getCurrentTime() const {
     // CD audio: 44.1 kHz sample rate, 588 frames per sector
     // Time = LSN / 75 (CD sectors per second)
-    lsn_t current_lsn = resume_lsn_.load();
+    cdp_lsn_t current_lsn = resume_lsn_.load();
     if (current_lsn == 0) {
         return 0;
     }
     // Get first sector of current track to calculate offset
     int track = current_track_;
-    lsn_t first_lsn = drive_.getTrackFirstSector(track);
-    if (first_lsn == (lsn_t)-1) {
+    cdp_lsn_t first_lsn = drive_.getTrackFirstSector(track);
+    if (first_lsn == -1) {
         return 0;
     }
     // Calculate elapsed sectors and convert to seconds (75 sectors/sec in CD audio)
-    lsn_t elapsed_sectors = (current_lsn > first_lsn) ? (current_lsn - first_lsn) : 0;
+    cdp_lsn_t elapsed_sectors = (current_lsn > first_lsn) ? (current_lsn - first_lsn) : 0;
     return static_cast<int>(elapsed_sectors / 75);
 }
 

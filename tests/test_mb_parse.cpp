@@ -1,0 +1,75 @@
+#include "../src/MusicBrainzClient.hpp"
+#include "platform_env.h"
+#include "platform_paths.h"
+#include "test_check.h"
+
+#include <cstdio>
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace fs = std::filesystem;
+
+int main() {
+    std::ifstream in(CDP_TEST_FIXTURE, std::ios::binary);
+    CHECK(in.is_open());
+    std::ostringstream content;
+    content << in.rdbuf();
+
+    const std::string discId = "JfiJMdwq9Wb0gtPvOzCo5CtmV7U-";
+    MusicBrainzDiscInfo info;
+    CHECK(MusicBrainzClient::parseResponse(content.str(), discId, info));
+    CHECK(info.found);
+    CHECK(info.discId == discId);
+    CHECK(info.releaseId == "96b57c58-961b-35ec-8ec4-244c9e166cdd");
+    CHECK(info.album == "So");
+    CHECK(info.artist == "Peter Gabriel");
+    CHECK(info.trackTitles.size() == 9);
+
+    MusicBrainzDiscInfo other;
+    CHECK(!MusicBrainzClient::parseResponse("pas du JSON", discId, other));
+    CHECK(!MusicBrainzClient::parseResponse("{\"releases\":[]}", discId, other));
+    CHECK(!MusicBrainzClient::parseResponse("{\"releases\":[{}]}", discId, other));
+    // Types inattendus : pas d'exception
+    CHECK(!MusicBrainzClient::parseResponse(
+        "{\"releases\":[{\"title\":null,\"media\":[1,2],\"artist-credit\":[3]}]}", discId, other));
+    CHECK(!other.found);
+
+#if CDP_OS_LINUX
+    // Aller-retour du cache dans un répertoire isolé (sous Windows le cache
+    // utilisateur réel n'est pas touché par les tests)
+    const fs::path root = fs::temp_directory_path() / "cdp_test_mb";
+    fs::remove_all(root);
+    cdp::setEnv("XDG_CACHE_HOME", root.c_str());
+
+    info.album = "Titre \"cit\xC3\xA9\"";
+    MusicBrainzClient::saveToCache(info);
+    MusicBrainzDiscInfo cached;
+    CHECK(MusicBrainzClient::loadFromCache(discId, cached));
+    CHECK(cached.album == info.album);
+    CHECK(cached.trackTitles == info.trackTitles);
+
+    // Format écrit par la version précédente
+    std::ofstream(cdp::cacheFile("musicbrainz_ancien.json"))
+        << "{\"discid\":\"ancien\",\"musicbrainzid\":\"ancien\",\"releaseid\":\"r1\","
+           "\"artist\":\"A\",\"album\":\"B\",\"tracks\":[\"un\",\"deux\"]}";
+    CHECK(MusicBrainzClient::loadFromCache("ancien", cached));
+    CHECK(cached.releaseId == "r1" && cached.trackTitles.size() == 2);
+    CHECK(!MusicBrainzClient::loadFromCache("absent", cached));
+    fs::remove_all(root);
+#endif
+
+    // Requête réelle, hors de la suite par défaut : CDP_TEST_NETWORK=1
+    if (std::getenv("CDP_TEST_NETWORK")) {
+        MusicBrainzClient client;
+        const MusicBrainzDiscInfo online = client.queryDiscInfo(discId);
+        CHECK(online.found);
+        CHECK(!online.releaseId.empty() && !online.trackTitles.empty());
+        std::printf("reseau : %s - %s (%zu pistes)\n", online.artist.c_str(),
+                    online.album.c_str(), online.trackTitles.size());
+    }
+
+    return TEST_RESULT();
+}

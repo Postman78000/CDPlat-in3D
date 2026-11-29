@@ -190,10 +190,18 @@ int main(int argc, char* argv[]) {
     }
 
 
+    // Le moteur garde un callback et parfois un analyseur de spectre qui
+    // appartiennent au plugin : l'arrêter et oublier le callback avant de
+    // détruire le plugin puis de décharger sa bibliothèque
+    auto releaseEngine = [&engine]() {
+        engine.stop();
+        engine.setEventCallback(nullptr);
+    };
+
     if (!plugin->initialize(&engine)) {
         runtime_log::errorf("Failed to initialize plugin");
+        releaseEngine();
         destroyPlugin(plugin);
-        engine.stop();
         return exitWithFramebufferClear(1);
     }
 
@@ -216,10 +224,9 @@ int main(int argc, char* argv[]) {
     }
     
     // Cleanup
+    releaseEngine();
     plugin->shutdown();
     destroyPlugin(plugin);
 
-    engine.stop();
-    
     return exitWithFramebufferClear(0);
 }

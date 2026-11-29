@@ -20,6 +20,8 @@ class BluetoothManager;
 class BluetoothSppServer;
 class BluetoothHidHostListener;
 
+struct MusicBrainzDiscInfo;
+
 // Forward declarations
 class CDDrive;
 class AudioOutput;
@@ -72,6 +74,10 @@ private:
 
     void run();
     void processCommand(char cmd);
+    // Recherche MusicBrainz hors du thread moteur (une seule à la fois)
+    void startMetadataLookup(const std::string& mbDiscId);
+    void cancelMetadataLookup();
+    void sendMetadataEvent(const MusicBrainzDiscInfo& info);
     char mapSppTextCommand(const std::string& command) const;
     std::string handleSppRemoteCommand(const std::string& rawCommand);
     void loadBluetoothCommandsFromResources();
@@ -98,6 +104,8 @@ private:
                                   const std::string& secondaryValue = std::string());
     
     std::thread thread_;
+    std::thread metadata_thread_;
+    std::atomic<bool> metadata_cancel_{false};
     std::atomic<bool> running_;
     std::atomic<bool> cd_initialized_;
     

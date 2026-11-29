@@ -60,6 +60,11 @@ public:
     std::vector<int> getLevels() override;
     
     /**
+     * @brief Convertit une valeur dB (-70..-25 utiles) en niveau 0..maxLevel
+     */
+    static int dbToDisplayLevel(float db, int maxLevel);
+
+    /**
      * @brief Vérifie si l'analyseur est actif
      */
     bool is_running() const;
@@ -76,13 +81,7 @@ private:
     size_t num_bands_;
     int max_level_;
     
-    /**
-     * @brief Convertit une valeur dB (-80..0) en niveau affichage (1..12)
-     * 
-     * @param db Valeur en décibels
-     * @return Niveau 1-12 pour affichage LCD
-     */
-    int db_to_display_level(float db);
+    int db_to_display_level(float db) const { return dbToDisplayLevel(db, max_level_); }
 };
 
 #endif // SPECTRUM_LCD_ADAPTER_H

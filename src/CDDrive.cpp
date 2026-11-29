@@ -1,217 +1,361 @@
 #include "CDDrive.hpp"
-#include "MusicBrainzClient.hpp"
+#include "../core/platform.h"
 #include "Debug.hpp"
-#include <cstdio>
-#include <cstring>
 
-CDDrive::CDDrive() : cdio_(nullptr), drive_(nullptr), track_count_(0) {
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <system_error>
+
+#if CDP_CD_LIBCDIO
+  #include <filesystem>
+  #include <cdio/cdio.h>
+  #if LIBCDIO_VERSION_NUM >= 90
+    #include <cdio/paranoia/cdda.h>
+    #include <cdio/paranoia/paranoia.h>
+  #else
+    #include <cdio/cdda.h>
+    #include <cdio/paranoia.h>
+  #endif
+#elif CDP_CD_WIN32
+  #include <windows.h>
+  #include <winioctl.h>
+  #include <ntddcdrm.h>
+  #include <ntddstor.h>
+#endif
+
+namespace {
+constexpr const char* kDefaultDeviceSentinel = "/dev/cdrom";
+
+#if CDP_CD_WIN32
+// "D", "D:", "D:\" ou "\\.\D:" -> L"\\.\D:" ; vide si non reconnu
+std::wstring toWindowsDevice(const std::string& device) {
+    std::string name = device;
+    if (name.rfind("\\\\.\\", 0) == 0) {
+        name = name.substr(4);
+    }
+    if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0]))) {
+        return std::wstring();
+    }
+    if (name.size() > 3 || (name.size() >= 2 && name[1] != ':')) {
+        return std::wstring();
+    }
+    std::wstring path = L"\\\\.\\";
+    path.push_back(static_cast<wchar_t>(std::toupper(static_cast<unsigned char>(name[0]))));
+    path.push_back(L':');
+    return path;
+}
+
+HANDLE openDevice(const std::string& device, DWORD access) {
+    const std::wstring path = toWindowsDevice(device);
+    if (path.empty()) {
+        return INVALID_HANDLE_VALUE;
+    }
+    return CreateFileW(path.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                       OPEN_EXISTING, 0, nullptr);
+}
+
+// Adresse TOC (Msf = FALSE) : LBA sur 4 octets, gros-boutiste
+cdp_lsn_t tocAddress(const UCHAR address[4]) {
+    return static_cast<cdp_lsn_t>((static_cast<uint32_t>(address[0]) << 24) |
+                                  (static_cast<uint32_t>(address[1]) << 16) |
+                                  (static_cast<uint32_t>(address[2]) << 8) |
+                                  static_cast<uint32_t>(address[3]));
+}
+#endif
+}
+
+struct CDDrive::Impl {
+#if CDP_CD_LIBCDIO
+    CdIo_t* cdio{nullptr};
+    cdrom_drive_t* drive{nullptr};
+#elif CDP_CD_WIN32
+    HANDLE handle{INVALID_HANDLE_VALUE};
+#endif
+};
+
+CDDrive::CDDrive() : impl_(std::make_unique<Impl>()) {
 }
 
 CDDrive::~CDDrive() {
     close();
 }
 
+std::string CDDrive::resolveDevicePath(const char* requestedDevice) {
+    if (requestedDevice && requestedDevice[0] != '\0' &&
+        std::strcmp(requestedDevice, kDefaultDeviceSentinel) != 0) {
+        return requestedDevice;
+    }
+
+#if CDP_CD_LIBCDIO
+    for (const char* candidate : {"/dev/sr0", "/dev/sr1"}) {
+        std::error_code ec;
+        if (std::filesystem::exists(candidate, ec)) {
+            return candidate;
+        }
+    }
+    return "/dev/sr0";
+#elif CDP_CD_WIN32
+    const DWORD drives = GetLogicalDrives();
+    for (int index = 0; index < 26; ++index) {
+        if ((drives & (1u << index)) == 0) {
+            continue;
+        }
+        const wchar_t root[] = {static_cast<wchar_t>(L'A' + index), L':', L'\\', L'\0'};
+        if (GetDriveTypeW(root) == DRIVE_CDROM) {
+            return std::string(1, static_cast<char>('A' + index)) + ":";
+        }
+    }
+    return "D:";
+#endif
+}
+
+bool CDDrive::isOpen() const {
+#if CDP_CD_LIBCDIO
+    return impl_->drive != nullptr;
+#elif CDP_CD_WIN32
+    return impl_->handle != INVALID_HANDLE_VALUE;
+#endif
+}
+
 bool CDDrive::open(const char* device) {
+    close();
+    if (!device) {
+        return false;
+    }
+
+#if CDP_CD_LIBCDIO
     char* msg = nullptr;
-    
-    cdio_ = cdio_open(device, DRIVER_UNKNOWN);
-    if (!cdio_) {
+
+    impl_->cdio = cdio_open(device, DRIVER_UNKNOWN);
+    if (!impl_->cdio) {
         ERROR_PRINT("Failed to open device %s\n", device);
         return false;
     }
-    
-    cdio_set_speed(cdio_, 1);
-    
-    drive_ = cdio_cddap_identify_cdio(cdio_, CDDA_MESSAGE_LOGIT, &msg);
-    if (!drive_) {
+
+    cdio_set_speed(impl_->cdio, 1);
+
+    impl_->drive = cdio_cddap_identify_cdio(impl_->cdio, CDDA_MESSAGE_LOGIT, &msg);
+    if (!impl_->drive) {
         ERROR_PRINT("Failed to identify drive\n");
-        cdio_destroy(cdio_);
-        cdio_ = nullptr;
+        close();
         return false;
     }
-    
-    if (msg) {
-    }
-    
-    cdio_cddap_verbose_set(drive_, CDDA_MESSAGE_LOGIT, CDDA_MESSAGE_LOGIT);
-    drive_->b_swap_bytes = 1;
-    
-    if (cdio_cddap_open(drive_)) {
+
+    cdio_cddap_verbose_set(impl_->drive, CDDA_MESSAGE_LOGIT, CDDA_MESSAGE_LOGIT);
+    impl_->drive->b_swap_bytes = 1;
+
+    if (cdio_cddap_open(impl_->drive)) {
         ERROR_PRINT("Unable to open disc\n");
-        cdio_cddap_close_no_free_cdio(drive_);
-        drive_ = nullptr;
-        cdio_destroy(cdio_);
-        cdio_ = nullptr;
+        close();
         return false;
     }
-    
-    track_count_ = cdio_get_num_tracks(cdio_);
-    // INFO_PRINT("Disc opened, %d tracks found\n", track_count_);
-    
+
+    const int trackCount = cdio_get_num_tracks(impl_->cdio);
+    if (trackCount <= 0 || trackCount > CDIO_CD_MAX_TRACKS) {
+        ERROR_PRINT("Invalid track count: %d\n", trackCount);
+        close();
+        return false;
+    }
+
+    for (int number = 1; number <= trackCount; ++number) {
+        TocTrack track{};
+        track.number = number;
+        track.firstLsn = cdio_cddap_track_firstsector(impl_->drive, static_cast<track_t>(number));
+        track.lastLsn = cdio_cddap_track_lastsector(impl_->drive, static_cast<track_t>(number));
+        track.audio = cdio_cddap_track_audiop(impl_->drive, static_cast<track_t>(number)) == 1;
+        toc_.tracks.push_back(track);
+    }
+    toc_.first = 1;
+    toc_.last = trackCount;
+    toc_.leadout = cdio_get_track_lsn(impl_->cdio, CDIO_CDROM_LEADOUT_TRACK);
     return true;
+
+#elif CDP_CD_WIN32
+    impl_->handle = openDevice(device, GENERIC_READ);
+    if (impl_->handle == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        ERROR_PRINT("Failed to open device %s (error %lu%s)\n", device, error,
+                    error == ERROR_ACCESS_DENIED ? " : access denied to the raw drive" : "");
+        return false;
+    }
+
+    CDROM_READ_TOC_EX request{};
+    request.Format = CDROM_READ_TOC_EX_FORMAT_TOC;
+    request.Msf = 0;
+    request.SessionTrack = 1;
+
+    CDROM_TOC raw{};
+    DWORD returned = 0;
+    if (!DeviceIoControl(impl_->handle, IOCTL_CDROM_READ_TOC_EX, &request, sizeof(request),
+                         &raw, sizeof(raw), &returned, nullptr)) {
+        ERROR_PRINT("Unable to read disc TOC (error %lu)\n", GetLastError());
+        close();
+        return false;
+    }
+
+    const int first = raw.FirstTrack;
+    const int count = raw.LastTrack - raw.FirstTrack + 1;
+    // TrackData[count] est l'entrée du lead-out
+    if (first < 1 || count <= 0 || count >= MAXIMUM_NUMBER_TRACKS) {
+        ERROR_PRINT("Invalid TOC (tracks %d..%d)\n", raw.FirstTrack, raw.LastTrack);
+        close();
+        return false;
+    }
+
+    bool hasAudio = false;
+    for (int i = 0; i < count; ++i) {
+        TocTrack track{};
+        track.number = first + i;
+        track.firstLsn = tocAddress(raw.TrackData[i].Address);
+        track.lastLsn = tocAddress(raw.TrackData[i + 1].Address) - 1;
+        track.audio = (raw.TrackData[i].Control & 0x4) == 0;
+        hasAudio = hasAudio || track.audio;
+        toc_.tracks.push_back(track);
+    }
+    if (!hasAudio) {
+        ERROR_PRINT("No audio track on disc\n");
+        close();
+        return false;
+    }
+    toc_.first = first;
+    toc_.last = first + count - 1;
+    toc_.leadout = tocAddress(raw.TrackData[count].Address);
+    return true;
+#endif
 }
 
 void CDDrive::close() {
-    if (drive_) {
-        cdio_cddap_close_no_free_cdio(drive_);
-        drive_ = nullptr;
+#if CDP_CD_LIBCDIO
+    if (impl_->drive) {
+        cdio_cddap_close_no_free_cdio(impl_->drive);
+        impl_->drive = nullptr;
     }
-    if (cdio_) {
-        cdio_destroy(cdio_);
-        cdio_ = nullptr;
+    if (impl_->cdio) {
+        cdio_destroy(impl_->cdio);
+        impl_->cdio = nullptr;
     }
-    track_count_ = 0;
+#elif CDP_CD_WIN32
+    if (impl_->handle != INVALID_HANDLE_VALUE) {
+        CloseHandle(impl_->handle);
+        impl_->handle = INVALID_HANDLE_VALUE;
+    }
+#endif
+    toc_ = Toc{};
 }
 
 void CDDrive::eject() {
-    if (cdio_) {
-        cdio_eject_media(&cdio_);
-    } else {
+#if CDP_CD_LIBCDIO
+    if (impl_->cdio) {
+        cdio_eject_media(&impl_->cdio);
     }
+#elif CDP_CD_WIN32
+    if (impl_->handle == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    DWORD returned = 0;
+    PREVENT_MEDIA_REMOVAL allow{};
+    allow.PreventMediaRemoval = FALSE;
+    DeviceIoControl(impl_->handle, IOCTL_STORAGE_MEDIA_REMOVAL, &allow, sizeof(allow),
+                    nullptr, 0, &returned, nullptr);
+    if (!DeviceIoControl(impl_->handle, IOCTL_STORAGE_EJECT_MEDIA, nullptr, 0,
+                         nullptr, 0, &returned, nullptr)) {
+        ERROR_PRINT("Eject failed (error %lu)\n", GetLastError());
+    }
+#endif
 }
 
 bool CDDrive::hasMedia(const char* device) const {
-    // Try to open device temporarily to check for media
-    CdIo_t* temp_cdio = cdio_open(device, DRIVER_UNKNOWN);
-    if (!temp_cdio) {
-        return false;  // Can't open device
+    if (!device) {
+        return false;
     }
-    
-    // Check disc mode to see if there's a disc
-    discmode_t disc_mode = cdio_get_discmode(temp_cdio);
-    cdio_destroy(temp_cdio);
-    
-    // Return true if there's an audio CD or data CD
-    return (disc_mode == CDIO_DISC_MODE_CD_DA || 
-            disc_mode == CDIO_DISC_MODE_CD_DATA ||
-            disc_mode == CDIO_DISC_MODE_CD_MIXED);
+#if CDP_CD_LIBCDIO
+    // Ouverture temporaire pour interroger le type de disque
+    CdIo_t* probe = cdio_open(device, DRIVER_UNKNOWN);
+    if (!probe) {
+        return false;
+    }
+    const discmode_t mode = cdio_get_discmode(probe);
+    cdio_destroy(probe);
+    return mode == CDIO_DISC_MODE_CD_DA ||
+           mode == CDIO_DISC_MODE_CD_DATA ||
+           mode == CDIO_DISC_MODE_CD_MIXED;
+#elif CDP_CD_WIN32
+    const HANDLE probe = openDevice(device, FILE_READ_ATTRIBUTES);
+    if (probe == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    DWORD returned = 0;
+    const BOOL present = DeviceIoControl(probe, IOCTL_STORAGE_CHECK_VERIFY2, nullptr, 0,
+                                         nullptr, 0, &returned, nullptr);
+    CloseHandle(probe);
+    return present != FALSE;
+#endif
 }
 
-lsn_t CDDrive::getTrackFirstSector(int track) const {
-    if (!drive_) {
-        return (lsn_t)-1;
+const TocTrack* CDDrive::findTrack(int track) const {
+    for (const TocTrack& entry : toc_.tracks) {
+        if (entry.number == track) {
+            return &entry;
+        }
     }
-    return cdio_cddap_track_firstsector(drive_, track);
+    return nullptr;
 }
 
-lsn_t CDDrive::getTrackLastSector(int track) const {
-    if (!drive_) {
-        return (lsn_t)-1;
-    }
-    return cdio_cddap_track_lastsector(drive_, track);
+cdp_lsn_t CDDrive::getTrackFirstSector(int track) const {
+    const TocTrack* entry = findTrack(track);
+    return entry ? entry->firstLsn : -1;
 }
 
-int CDDrive::readSector(void* buffer, lsn_t lsn, int sectors) {
-    if (!drive_) {
+cdp_lsn_t CDDrive::getTrackLastSector(int track) const {
+    const TocTrack* entry = findTrack(track);
+    return entry ? entry->lastLsn : -1;
+}
+
+int CDDrive::readSector(void* buffer, cdp_lsn_t lsn, int sectors) {
+    if (!isOpen() || !buffer || sectors <= 0) {
         return -1;
     }
-    return cdio_cddap_read(drive_, static_cast<char*>(buffer), lsn, sectors);
+#if CDP_CD_LIBCDIO
+    return static_cast<int>(cdio_cddap_read(impl_->drive, buffer, lsn, sectors));
+#elif CDP_CD_WIN32
+    constexpr int kMaxSectorsPerRead = 20;
+    constexpr int kAttempts = 3;
+    unsigned char* out = static_cast<unsigned char*>(buffer);
+    int done = 0;
+    while (done < sectors) {
+        const int chunk = (std::min)(sectors - done, kMaxSectorsPerRead);
+        RAW_READ_INFO info{};
+        info.DiskOffset.QuadPart = static_cast<LONGLONG>(lsn + done) * 2048;
+        info.SectorCount = static_cast<ULONG>(chunk);
+        info.TrackMode = CDDA;
+
+        bool ok = false;
+        for (int attempt = 0; attempt < kAttempts && !ok; ++attempt) {
+            DWORD returned = 0;
+            ok = DeviceIoControl(impl_->handle, IOCTL_CDROM_RAW_READ, &info, sizeof(info),
+                                 out + static_cast<size_t>(done) * kCdSectorBytes,
+                                 static_cast<DWORD>(chunk) * kCdSectorBytes,
+                                 &returned, nullptr) &&
+                 returned == static_cast<DWORD>(chunk) * kCdSectorBytes;
+        }
+        if (!ok) {
+            return done > 0 ? done : -1;
+        }
+        done += chunk;
+    }
+    return done;
+#endif
 }
+
 std::string CDDrive::getDiscId() const {
-    if (!drive_ || !cdio_ || track_count_ == 0) {
-        return "";
-    }
-    
-    // Calculate CDDB discid: 
-    // offset0 = sum of all track offsets (mod 256)
-    // offset1 = total_time in seconds (lead-out start / 75)
-    // discid = (offset0 << 24) | (offset1 << 8) | num_tracks
-    
-    unsigned int offset0 = 0;
-    unsigned int total_time = 0;
-    
-    // Sum all track offsets
-    for (int track = 1; track <= track_count_; track++) {
-        lsn_t first_sector = cdio_cddap_track_firstsector(drive_, track);
-        offset0 += (first_sector / 75) % 256;
-    }
-    
-    // Get lead-out (end of disc) position
-    lsn_t lead_out = cdio_cddap_track_lastsector(drive_, track_count_);
-    total_time = (lead_out / 75);
-    
-    // Calculate CDDB discid as hex string
-    unsigned int discid = (offset0 << 24) | (total_time << 8) | track_count_;
-    
-    char buffer[16];
-    snprintf(buffer, sizeof(buffer), "%08x", discid);
-    
-    // INFO_PRINT("Calculated discid: %s (offset0=%u, time=%u, tracks=%d)\n", 
-    //            buffer, offset0, total_time, track_count_);
-    
-    return std::string(buffer);
+    return isOpen() ? cd_toc::cddbDiscId(toc_) : std::string();
 }
 
 std::vector<int> CDDrive::getTrackDurations() const {
-    std::vector<int> durations;
-    if (!drive_ || track_count_ <= 0) {
-        return durations;
-    }
-    durations.reserve(track_count_);
-    for (int track = 1; track <= track_count_; ++track) {
-        lsn_t first = cdio_cddap_track_firstsector(drive_, track);
-        lsn_t last = cdio_cddap_track_lastsector(drive_, track);
-        if (first < 0 || last < first) {
-            durations.push_back(0);
-            continue;
-        }
-        // 75 sectors per second in CD-DA
-        int seconds = static_cast<int>((last - first + 1) / 75);
-        durations.push_back(seconds);
-    }
-    return durations;
+    return cd_toc::trackDurations(toc_);
 }
 
-MusicBrainzDiscInfo CDDrive::getMusicBrainzInfo() const {
-    MusicBrainzDiscInfo info;
-    
-    if (!drive_ || !cdio_ || track_count_ == 0) {
-        ERROR_PRINT("Cannot get MusicBrainz info: CD not open\n");
-        return info;
-    }
-    
-    // Récupération de la TOC selon la spec MusicBrainz
-    // Les offsets doivent être en frames (sectors) avec +150 pour le lead-in
-    
-    int first_track = 1;
-    int last_track = track_count_;
-    std::vector<int> track_offsets;
-    
-    // Pour chaque piste, récupérer l'offset (LSN + 150)
-    for (int track = 1; track <= track_count_; track++) {
-        lsn_t lsn = cdio_get_track_lsn(cdio_, track);
-        int offset = lsn + 150;  // Ajout du lead-in standard
-        track_offsets.push_back(offset);
-        DEBUG_PRINT("Track %d: LSN=%d, Offset=%d\n", track, (int)lsn, offset);
-    }
-    
-    // Lead-out offset (fin du disque + 150)
-    lsn_t leadout_lsn = cdio_get_track_lsn(cdio_, CDIO_CDROM_LEADOUT_TRACK);
-    int leadout_offset = leadout_lsn + 150;
-    DEBUG_PRINT("Lead-out: LSN=%d, Offset=%d\n", (int)leadout_lsn, leadout_offset);
-    
-    // Calcul du Disc ID MusicBrainz
-    MusicBrainzClient mb_client;
-    std::string disc_id = mb_client.calculateDiscId(first_track, last_track, 
-                                                     track_offsets, leadout_offset);
-    
-    // INFO_PRINT("MusicBrainz Disc ID calculated: %s\n", disc_id.c_str());
-    
-    // Simple interrogation de l'API MusicBrainz (une seule tentative)
-    info = mb_client.queryDiscInfo(disc_id);
-    
-    if (info.found) {
-        // INFO_PRINT("=== MusicBrainz Info Retrieved ===\n");
-        // INFO_PRINT("Artist: %s\n", info.artist.c_str());
-        // INFO_PRINT("Album:  %s\n", info.album.c_str());
-        // INFO_PRINT("Tracks: %zu\n", info.trackTitles.size());
-        // for (size_t i = 0; i < info.trackTitles.size(); i++) {
-        //     INFO_PRINT("  %2zu. %s\n", i + 1, info.trackTitles[i].c_str());
-        // }
-        // INFO_PRINT("==================================\n");
-    } else {
-        // INFO_PRINT("No MusicBrainz data found for Disc ID: %s\n", disc_id.c_str());
-    }
-    
-    return info;
+MusicBrainzToc CDDrive::getMusicBrainzToc() const {
+    return cd_toc::musicBrainzToc(toc_);
 }

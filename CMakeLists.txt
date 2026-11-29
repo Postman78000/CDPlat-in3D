@@ -71,18 +71,20 @@ else()
     message(STATUS "Debug output: DISABLED")
 endif()
 
-# Macros toujours définies à 0 ou 1
-function(cdp_bool out)
-    if(${ARGN})
-        set(${out} 1 PARENT_SCOPE)
+# Macros toujours définies à 0 ou 1.
+# La comparaison passe par des guillemets : sans eux, "WIN32" désignerait la
+# variable CMake WIN32.
+foreach(_pair "_cd_libcdio;CDP_CD_BACKEND;LIBCDIO" "_cd_win32;CDP_CD_BACKEND;WIN32"
+              "_audio_alsa;CDP_AUDIO_BACKEND;ALSA" "_audio_mini;CDP_AUDIO_BACKEND;MINIAUDIO")
+    list(GET _pair 0 _out)
+    list(GET _pair 1 _var)
+    list(GET _pair 2 _expected)
+    if("${${_var}}" STREQUAL "${_expected}")
+        set(${_out} 1)
     else()
-        set(${out} 0 PARENT_SCOPE)
+        set(${_out} 0)
     endif()
-endfunction()
-cdp_bool(_cd_libcdio CDP_CD_BACKEND STREQUAL "LIBCDIO")
-cdp_bool(_cd_win32 CDP_CD_BACKEND STREQUAL "WIN32")
-cdp_bool(_audio_alsa CDP_AUDIO_BACKEND STREQUAL "ALSA")
-cdp_bool(_audio_mini CDP_AUDIO_BACKEND STREQUAL "MINIAUDIO")
+endforeach()
 add_compile_definitions(
     CDP_CD_LIBCDIO=${_cd_libcdio}
     CDP_CD_WIN32=${_cd_win32}
@@ -126,8 +128,8 @@ if(CDP_BUILD_TESTS)
         add_executable(${name} tests/${name}.cpp)
         target_link_libraries(${name} PRIVATE cdp_platform ${ARGN})
         target_compile_options(${name} PRIVATE ${CDP_WARNING_FLAGS})
-        # Les tests ne s'exécutent pas en compilation croisée
-        if(NOT CMAKE_CROSSCOMPILING)
+        # En compilation croisée, les tests exigent un émulateur (qemu)
+        if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
             add_test(NAME ${name} COMMAND ${name})
         endif()
     endfunction()
@@ -138,7 +140,7 @@ if(CDP_BUILD_TESTS)
     set_target_properties(fake_plugin PROPERTIES PREFIX "")
     target_include_directories(fake_plugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_options(fake_plugin PRIVATE ${CDP_WARNING_FLAGS})
-    if(NOT CMAKE_CROSSCOMPILING)
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
         add_test(NAME harness_fake_plugin
                  COMMAND plugin_harness --plugin $<TARGET_FILE:fake_plugin> --frames 500)
         # 8 événements simulés : le plugin chargé doit tous les recevoir
@@ -148,55 +150,91 @@ if(CDP_BUILD_TESTS)
 endif()
 
 # ============================================================================
-# Windows : le portage du moteur arrive en phase P2
+# Dépendances communes
+# ============================================================================
+find_package(Threads REQUIRED)
+find_package(CURL REQUIRED)
+find_package(nlohmann_json 3.11 CONFIG REQUIRED)
+
+set(CDP_ENGINE_LIBS cdp_platform Threads::Threads CURL::libcurl nlohmann_json::nlohmann_json)
+set(CDP_ENGINE_INCLUDES "")
+set(CDP_ENGINE_DEFINES "")
+
+# ============================================================================
+# Dépendances Windows (vcpkg + SDK)
 # ============================================================================
 if(CDP_OS_WINDOWS)
-    message(WARNING "Windows : moteur et cdplayer ne sont pas encore construits (phase P2).")
-    return()
+    find_package(FFTW3 CONFIG REQUIRED)
+    list(APPEND CDP_ENGINE_LIBS FFTW3::fftw3 bcrypt)
+    set(CDP_WITH_BLUETOOTH OFF)
+    set(CDP_WITH_IR_GPIO OFF)
+endif()
+if(CDP_AUDIO_BACKEND STREQUAL "MINIAUDIO")
+    find_path(MINIAUDIO_INCLUDE_DIR miniaudio.h PATH_SUFFIXES miniaudio REQUIRED)
+    list(APPEND CDP_ENGINE_INCLUDES ${MINIAUDIO_INCLUDE_DIR})
 endif()
 
 # ============================================================================
 # Dépendances Linux
 # ============================================================================
-find_package(Threads REQUIRED)
-find_package(ALSA REQUIRED)
-find_package(OpenSSL REQUIRED)
-find_package(nlohmann_json 3.11 CONFIG REQUIRED)
+if(CDP_OS_LINUX)
+    find_package(OpenSSL REQUIRED)
+    find_library(FFTW3_LIB fftw3 REQUIRED)
 
-find_library(FFTW3_LIB fftw3 REQUIRED)
+    # Some environments expose only versioned SONAME files (e.g. libcdio.so.19)
+    # without development symlinks (libcdio.so). Keep lookup robust for cross-builds.
+    find_library(CDIO_LIB NAMES cdio libcdio.so.19 libcdio.so REQUIRED)
+    find_library(CDIO_CDDA_LIB NAMES cdio_cdda libcdio_cdda.so.2 libcdio_cdda.so REQUIRED)
+    find_library(CDIO_PARANOIA_LIB NAMES cdio_paranoia libcdio_paranoia.so.2 libcdio_paranoia.so REQUIRED)
 
-# Some environments expose only versioned SONAME files (e.g. libcdio.so.19)
-# without development symlinks (libcdio.so). Keep lookup robust for cross-builds.
-find_library(CDIO_LIB NAMES cdio libcdio.so.19 libcdio.so REQUIRED)
-find_library(CDIO_CDDA_LIB NAMES cdio_cdda libcdio_cdda.so.2 libcdio_cdda.so REQUIRED)
-find_library(CDIO_PARANOIA_LIB NAMES cdio_paranoia libcdio_paranoia.so.2 libcdio_paranoia.so REQUIRED)
+    list(APPEND CDP_ENGINE_LIBS ${FFTW3_LIB} OpenSSL::Crypto
+         ${CDIO_LIB} ${CDIO_CDDA_LIB} ${CDIO_PARANOIA_LIB})
 
-# IR GPIO : nécessite libgpiod >= 2
-find_library(GPIOD_LIB gpiod)
-if(GPIOD_LIB)
-    option(CDP_WITH_IR_GPIO "Télécommande IR via GPIO (libgpiod)" ON)
-else()
-    option(CDP_WITH_IR_GPIO "Télécommande IR via GPIO (libgpiod)" OFF)
-endif()
-if(CDP_WITH_IR_GPIO AND NOT GPIOD_LIB)
-    message(FATAL_ERROR "CDP_WITH_IR_GPIO=ON mais libgpiod est introuvable (libgpiod-dev)")
-endif()
+    if(CDP_AUDIO_BACKEND STREQUAL "ALSA")
+        find_package(ALSA REQUIRED)
+        list(APPEND CDP_ENGINE_LIBS ${ALSA_LIBRARIES})
+        list(APPEND CDP_ENGINE_INCLUDES ${ALSA_INCLUDE_DIRS})
+    else()
+        list(APPEND CDP_ENGINE_LIBS ${CMAKE_DL_LIBS} m)
+    endif()
 
-find_library(BLUETOOTH_LIB bluetooth)
-if(BLUETOOTH_LIB)
-    option(CDP_WITH_BLUETOOTH "Bluetooth via BlueZ" ON)
-else()
-    option(CDP_WITH_BLUETOOTH "Bluetooth via BlueZ" OFF)
-endif()
-if(CDP_WITH_BLUETOOTH AND NOT BLUETOOTH_LIB)
-    message(FATAL_ERROR "CDP_WITH_BLUETOOTH=ON mais libbluetooth est introuvable (libbluetooth-dev)")
+    # Disc ID : libdiscid si présente, sinon calcul interne
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(DISCID libdiscid>=0.6.0)
+    endif()
+    option(CDP_WITH_LIBDISCID "Calculer le Disc ID avec libdiscid" ${DISCID_FOUND})
+    if(CDP_WITH_LIBDISCID)
+        if(NOT DISCID_FOUND)
+            message(FATAL_ERROR "CDP_WITH_LIBDISCID=ON mais libdiscid est introuvable (libdiscid-dev)")
+        endif()
+        list(APPEND CDP_ENGINE_LIBS ${DISCID_LIBRARIES})
+        list(APPEND CDP_ENGINE_INCLUDES ${DISCID_INCLUDE_DIRS})
+        list(APPEND CDP_ENGINE_DEFINES CDP_HAS_LIBDISCID=1)
+    endif()
+
+    # IR GPIO : nécessite libgpiod >= 2
+    find_library(GPIOD_LIB gpiod)
+    if(GPIOD_LIB)
+        option(CDP_WITH_IR_GPIO "Télécommande IR via GPIO (libgpiod)" ON)
+    else()
+        option(CDP_WITH_IR_GPIO "Télécommande IR via GPIO (libgpiod)" OFF)
+    endif()
+    if(CDP_WITH_IR_GPIO AND NOT GPIOD_LIB)
+        message(FATAL_ERROR "CDP_WITH_IR_GPIO=ON mais libgpiod est introuvable (libgpiod-dev)")
+    endif()
+
+    find_library(BLUETOOTH_LIB bluetooth)
+    if(BLUETOOTH_LIB)
+        option(CDP_WITH_BLUETOOTH "Bluetooth via BlueZ" ON)
+    else()
+        option(CDP_WITH_BLUETOOTH "Bluetooth via BlueZ" OFF)
+    endif()
+    if(CDP_WITH_BLUETOOTH AND NOT BLUETOOTH_LIB)
+        message(FATAL_ERROR "CDP_WITH_BLUETOOTH=ON mais libbluetooth est introuvable (libbluetooth-dev)")
+    endif()
 endif()
 message(STATUS "IR GPIO: ${CDP_WITH_IR_GPIO} ; Bluetooth: ${CDP_WITH_BLUETOOTH}")
-
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(MUSICBRAINZ REQUIRED libmusicbrainz5>=5.1.0)
-pkg_check_modules(DISCID REQUIRED libdiscid>=0.6.0)
-pkg_check_modules(COVERART REQUIRED libcoverart>=1.0.0)
 
 # ============================================================================
 # Core Player Engine (static library)
@@ -215,22 +253,8 @@ add_library(player_engine STATIC
 )
 
 set_target_properties(player_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
-
-target_link_libraries(player_engine PUBLIC
-    cdp_platform
-    Threads::Threads
-    nlohmann_json::nlohmann_json
-    ${ALSA_LIBRARIES}
-    ${CDIO_LIB}
-    ${CDIO_CDDA_LIB}
-    ${CDIO_PARANOIA_LIB}
-    ${FFTW3_LIB}
-    OpenSSL::SSL
-    OpenSSL::Crypto
-    ${MUSICBRAINZ_LIBRARIES}
-    ${DISCID_LIBRARIES}
-    ${COVERART_LIBRARIES}
-)
+target_link_libraries(player_engine PUBLIC ${CDP_ENGINE_LIBS})
+target_compile_definitions(player_engine PUBLIC ${CDP_ENGINE_DEFINES})
 
 if(CDP_WITH_BLUETOOTH)
     target_compile_definitions(player_engine PUBLIC CDP_HAS_BLUEZ=1)
@@ -247,10 +271,7 @@ target_include_directories(player_engine PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/core
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${ALSA_INCLUDE_DIRS}
-    ${MUSICBRAINZ_INCLUDE_DIRS}
-    ${DISCID_INCLUDE_DIRS}
-    ${COVERART_INCLUDE_DIRS}
+    ${CDP_ENGINE_INCLUDES}
 )
 
 set(CDP_TARGETS player_engine)
@@ -262,7 +283,6 @@ if(CDP_BUILD_LEGACY_FB_PLUGIN)
     find_package(PNG REQUIRED)
     find_package(JPEG REQUIRED)
     find_package(ZLIB REQUIRED)
-    find_package(CURL REQUIRED)
 
     add_library(player_champagne SHARED
         plugins/player_champagne/lcd_interface_plugin.cpp
@@ -306,10 +326,28 @@ target_include_directories(cdplayer PRIVATE
 )
 list(APPEND CDP_TARGETS cdplayer)
 
+if(CDP_BUILD_TESTS)
+    cdp_add_test(test_toc)
+    cdp_add_test(test_discid player_engine)
+    cdp_add_test(test_mb_parse player_engine)
+    cdp_add_test(test_spectrum player_engine)
+    foreach(_test test_discid test_mb_parse)
+        target_compile_definitions(${_test} PRIVATE
+            CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")
+    endforeach()
+endif()
+
+# ============================================================================
+# Diagnostic du lecteur de CD (Linux et Windows)
+# ============================================================================
+add_executable(cd_probe tools/cd_probe.cpp)
+target_link_libraries(cd_probe PRIVATE player_engine)
+list(APPEND CDP_TARGETS cd_probe)
+
 # ============================================================================
 # Outils Linux
 # ============================================================================
-if(CDP_BUILD_TOOLS)
+if(CDP_BUILD_TOOLS AND CDP_OS_LINUX)
     add_executable(auto_pairing_test tools/auto_pairing_test.cpp)
     target_link_libraries(auto_pairing_test PRIVATE player_engine)
     target_include_directories(auto_pairing_test PRIVATE

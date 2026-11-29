@@ -7,7 +7,7 @@
 #include <memory>
 
 // Forward declarations
-class AudioStream;
+struct AudioStream;
 class SpectrumLCDAdapter;
 
 // Bluetooth device structure

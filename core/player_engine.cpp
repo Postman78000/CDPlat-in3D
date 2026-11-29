@@ -53,25 +53,6 @@ char parseCommandChar(const json& node, const char* key, char fallback) {
     return value[0];
 }
 
-std::string resolveCdDevicePath(const char* requestedDevice) {
-    if (requestedDevice && requestedDevice[0] != '\0') {
-        const std::string requested(requestedDevice);
-        if (requested != "/dev/cdrom") {
-            return requested;
-        }
-    }
-
-    const char* candidates[] = {"/dev/sr0", "/dev/sr1"};
-    for (const char* candidate : candidates) {
-        std::error_code ec;
-        if (std::filesystem::exists(candidate, ec)) {
-            return candidate;
-        }
-    }
-
-    return "/dev/sr0";
-}
-
 void verboseLog(bool enabled, const char* fmt, ...) {
     if (!enabled || !fmt) {
         return;
@@ -120,7 +101,7 @@ PlayerEngine::PlayerEngine(const char* device)
     , analog_audio_device_((std::getenv("INTERFACE_LCD_ALSA_DEVICE") && std::getenv("INTERFACE_LCD_ALSA_DEVICE")[0] != '\0')
                                ? std::getenv("INTERFACE_LCD_ALSA_DEVICE")
                                : "default")
-    , resolved_device_path_(resolveCdDevicePath(device))
+    , resolved_device_path_(CDDrive::resolveDevicePath(device))
     , device_(resolved_device_path_.c_str())
     , spectrum_adapter_(std::make_unique<SpectrumLCDAdapter>(14, true, 5))
     , external_spectrum_adapter_(nullptr)
@@ -194,6 +175,8 @@ void PlayerEngine::stop() {
     if (thread_.joinable()) {
         thread_.join();
     }
+
+    cancelMetadataLookup();
 
     if (bluetooth_startup_thread_.joinable()) {
         bluetooth_startup_thread_.join();
@@ -599,11 +582,17 @@ bool PlayerEngine::configureAudioOutputDevice(const std::string& deviceName, con
 }
 
 bool PlayerEngine::routeAudioToBluetooth(const std::string& address, const char* reason) {
+#if CDP_HAS_BLUEZ && CDP_AUDIO_ALSA
     if (address.empty()) {
         return false;
     }
     const std::string bluealsaPcm = "bluealsa:DEV=" + address + ",PROFILE=a2dp";
     return configureAudioOutputDevice(bluealsaPcm, reason);
+#else
+    (void)address;
+    (void)reason;
+    return false;
+#endif
 }
 
 bool PlayerEngine::routeAudioToAnalog(const char* reason) {
@@ -1017,6 +1006,7 @@ void PlayerEngine::run() {
     player_ = new AudioPlayer(*drive_, *output_);
     player_->setVerbose(verbose_);
 
+#if CDP_HAS_BLUEZ
     if (bluetooth_spp_server_) {
         const bool sppStarted = bluetooth_spp_server_->start([this](const std::string& rawCmd) {
             return handleSppRemoteCommand(rawCmd);
@@ -1026,7 +1016,9 @@ void PlayerEngine::run() {
             runtime_log::errorf("[PlayerEngine][SPP] RFCOMM server disabled (failed to start)");
         }
     }
+#endif
 
+#if CDP_OS_LINUX
     if (bluetooth_hid_host_listener_) {
         const std::string preferredInputName = loadPreferredDeviceEntry("input_name");
         const bool hidStarted = bluetooth_hid_host_listener_->start(
@@ -1055,6 +1047,7 @@ void PlayerEngine::run() {
             runtime_log::errorf("[PlayerEngine][HID] host listener disabled (failed to start)");
         }
     }
+#endif
     
     // Connecter l'adaptateur spectre au lecteur audio
     // Utiliser l'adaptateur externe si fourni par le plugin, sinon l'interne
@@ -1169,6 +1162,42 @@ void PlayerEngine::run() {
     }
 }
 
+void PlayerEngine::sendMetadataEvent(const MusicBrainzDiscInfo& info) {
+    PlayerEvent event{PlayerEvent::CD_METADATA, 0, true, ""};
+    event.mbDiscId = info.discId;
+    event.releaseId = info.releaseId;
+    event.artist = info.artist;
+    event.album = info.album;
+    event.trackTitles = info.trackTitles;
+    sendEvent(event);
+}
+
+void PlayerEngine::startMetadataLookup(const std::string& mbDiscId) {
+    cancelMetadataLookup();
+    if (mbDiscId.empty()) {
+        return;
+    }
+    metadata_cancel_.store(false);
+    try {
+        metadata_thread_ = std::thread([this, mbDiscId]() {
+            MusicBrainzClient client;
+            const MusicBrainzDiscInfo info = client.queryDiscInfo(mbDiscId, &metadata_cancel_);
+            if (info.found && !metadata_cancel_.load()) {
+                sendMetadataEvent(info);
+            }
+        });
+    } catch (const std::system_error& e) {
+        runtime_log::errorf("[PlayerEngine] metadata lookup thread failed: %s", e.what());
+    }
+}
+
+void PlayerEngine::cancelMetadataLookup() {
+    metadata_cancel_.store(true);
+    if (metadata_thread_.joinable()) {
+        metadata_thread_.join();
+    }
+}
+
 void PlayerEngine::processCommand(char cmd) {
     if (cmd == '\n' || cmd == '\r') {
         return;
@@ -1192,16 +1221,20 @@ void PlayerEngine::processCommand(char cmd) {
                 if (drive_->open(device_)) {
                     cd_initialized_ = true;
                     
-                    // Get MusicBrainz information
-                    MusicBrainzDiscInfo mb_info = drive_->getMusicBrainzInfo();
-                    
+                    // Métadonnées : seul le cache est lu ici, le réseau passe
+                    // par un thread dédié pour ne pas bloquer les commandes
+                    const std::string mbDiscId =
+                        MusicBrainzClient::calculateDiscId(drive_->getMusicBrainzToc());
+                    MusicBrainzDiscInfo mb_info;
+                    const bool cached = MusicBrainzClient::loadFromCache(mbDiscId, mb_info);
+
                     // Send CD_INSERTED event with discid, track count, durations
                     // Also include album/artist and track titles if available so the first message has them
                     PlayerEvent event{PlayerEvent::CD_INSERTED, 0, true, ""};
                     event.discId = drive_->getDiscId();
                     event.trackCount = drive_->getTrackCount();
                     event.trackDurations = drive_->getTrackDurations();
-                    if (mb_info.found) {
+                    if (cached) {
                         event.mbDiscId = mb_info.discId;
                         event.releaseId = mb_info.releaseId;
                         event.artist = mb_info.artist;
@@ -1209,23 +1242,19 @@ void PlayerEngine::processCommand(char cmd) {
                         event.trackTitles = mb_info.trackTitles;
                     }
                     sendEvent(event);
-                    
-                    // Send CD_METADATA event with MusicBrainz information
-                    if (mb_info.found) {
-                        PlayerEvent metadata_event{PlayerEvent::CD_METADATA, 0, true, ""};
-                        metadata_event.mbDiscId = mb_info.discId;
-                        metadata_event.releaseId = mb_info.releaseId;
-                        metadata_event.artist = mb_info.artist;
-                        metadata_event.album = mb_info.album;
-                        metadata_event.trackTitles = mb_info.trackTitles;
-                        sendEvent(metadata_event);
+
+                    if (cached) {
+                        sendMetadataEvent(mb_info);
+                    } else {
+                        startMetadataLookup(mbDiscId);
                     }
                 } else {
                 }
             }
             break;
-            
+
         case 'e':
+            cancelMetadataLookup();
             if (cd_initialized_) {
                 player_->stop();
             }
@@ -1435,6 +1464,9 @@ void PlayerEngine::processCommand(char cmd) {
             sendEvent(event);
             break;
         }
+
+        case 'w':
+            break;
 
         case 'l':
         case 'L':

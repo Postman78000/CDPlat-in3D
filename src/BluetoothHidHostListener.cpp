@@ -1,5 +1,8 @@
 #include "BluetoothHidHostListener.hpp"
+#include "../core/platform.h"
+#include "runtime_log.h"
 
+#if CDP_OS_LINUX
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -13,7 +16,6 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
-#include "runtime_log.h"
 
 namespace {
 struct InputSource {
@@ -196,3 +198,14 @@ void BluetoothHidHostListener::listenLoop() {
 
     closeInputEventSources(sources);
 }
+
+#else // les touches multimédia arrivent par l'interface sous Windows
+
+BluetoothHidHostListener::BluetoothHidHostListener() : running_(false) {}
+BluetoothHidHostListener::~BluetoothHidHostListener() = default;
+bool BluetoothHidHostListener::start(KeyEventCallback, const std::string&) { return false; }
+void BluetoothHidHostListener::stop() {}
+bool BluetoothHidHostListener::isRunning() const { return false; }
+void BluetoothHidHostListener::listenLoop() {}
+
+#endif // CDP_OS_LINUX

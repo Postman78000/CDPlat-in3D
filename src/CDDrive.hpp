@@ -1,48 +1,49 @@
 #ifndef CD_DRIVE_HPP
 #define CD_DRIVE_HPP
 
-#include <cdio/cdio.h>
+#include "CDToc.hpp"
+
+#include <memory>
 #include <string>
 #include <vector>
-#if LIBCDIO_VERSION_NUM >= 90
-#include <cdio/paranoia/cdda.h>
-#include <cdio/paranoia/paranoia.h>
-#else
-#include <cdio/cdda.h>
-#include <cdio/paranoia.h>
-#endif
 
-// Forward declaration
-struct MusicBrainzDiscInfo;
-
+// Lecteur de CD audio. Backend choisi à la compilation :
+// CDP_CD_LIBCDIO (Linux) ou CDP_CD_WIN32 (IOCTL Windows).
 class CDDrive {
 public:
     CDDrive();
     ~CDDrive();
+    CDDrive(const CDDrive&) = delete;
+    CDDrive& operator=(const CDDrive&) = delete;
+
+    // Périphérique à utiliser : "requested", sauf s'il est vide ou vaut la
+    // valeur par défaut "/dev/cdrom" (alors détection automatique)
+    static std::string resolveDevicePath(const char* requested);
 
     bool open(const char* device);
     void close();
     void eject();
-    int getTrackCount() const { return track_count_; }
-    bool isOpen() const { return drive_ != nullptr; }
-    CdIo_t* getCdio() const { return cdio_; }  // Get cdio handle for media detection
-    bool hasMedia(const char* device) const;   // Check if media is present without opening
-    
-    lsn_t getTrackFirstSector(int track) const;
-    lsn_t getTrackLastSector(int track) const;
-    int readSector(void* buffer, lsn_t lsn, int sectors);
-    
-    // CDDB discid calculation - identifies CD for metadata lookup
-    std::string getDiscId() const;
-    std::vector<int> getTrackDurations() const; // Duration per track in seconds
-    
-    // MusicBrainz Disc ID and metadata retrieval
-    MusicBrainzDiscInfo getMusicBrainzInfo() const;
+    int getTrackCount() const { return static_cast<int>(toc_.tracks.size()); }
+    bool isOpen() const;
+    bool hasMedia(const char* device) const;   // sans ouvrir le disque
+
+    cdp_lsn_t getTrackFirstSector(int track) const;   // -1 si invalide
+    cdp_lsn_t getTrackLastSector(int track) const;    // -1 si invalide
+
+    // Lit `sectors` secteurs CD-DA (S16LE stéréo, 2352 octets chacun).
+    // Retourne le nombre de secteurs lus ou -1.
+    int readSector(void* buffer, cdp_lsn_t lsn, int sectors);
+
+    std::string getDiscId() const;                // identifiant de type CDDB
+    std::vector<int> getTrackDurations() const;   // secondes
+    MusicBrainzToc getMusicBrainzToc() const;
 
 private:
-    CdIo_t* cdio_;
-    cdrom_drive_t* drive_;
-    int track_count_;
+    struct Impl;
+    const TocTrack* findTrack(int track) const;
+
+    std::unique_ptr<Impl> impl_;
+    Toc toc_;
 };
 
 #endif // CD_DRIVE_HPP

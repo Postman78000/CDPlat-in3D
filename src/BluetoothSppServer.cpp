@@ -4,6 +4,9 @@
 #if CDP_HAS_BLUEZ
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/rfcomm.h>
+#include <sys/select.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 #include <algorithm>
@@ -13,9 +16,6 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
-#include <sys/select.h>
-#include <sys/socket.h>
-#include <unistd.h>
 #include "runtime_log.h"
 
 #if CDP_HAS_BLUEZ
@@ -163,10 +163,12 @@ void BluetoothSppServer::stop() {
 
     running_ = false;
 
+#if CDP_HAS_BLUEZ
     if (serverFd_ >= 0) {
         close(serverFd_);
         serverFd_ = -1;
     }
+#endif
 
     if (acceptThread_.joinable()) {
         acceptThread_.join();
@@ -226,6 +228,9 @@ void BluetoothSppServer::acceptLoop() {
 }
 
 void BluetoothSppServer::clientLoop(int clientFd) {
+#if !CDP_HAS_BLUEZ
+    (void)clientFd;
+#else
     std::string lineBuffer;
     std::array<char, 256> buf{};
 
@@ -294,4 +299,5 @@ void BluetoothSppServer::clientLoop(int clientFd) {
             }
         }
     }
+#endif
 }
