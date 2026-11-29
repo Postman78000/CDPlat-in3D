@@ -201,7 +201,8 @@ try {
     $lines = foreach ($file in $setup, $zip) {
         '{0}  {1}' -f (Get-FileHash $file -Algorithm SHA256).Hash.ToLower(), (Split-Path $file -Leaf)
     }
-    [IO.File]::WriteAllLines($sums, [string[]]$lines)
+    # Fins de ligne LF : « sha256sum -c » refuse les retours chariot
+    [IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"))
 
     foreach ($file in $setup, $zip, $sums) {
         Write-Host ('  {0}  ({1:N0} Ko)' -f $file, ((Get-Item $file).Length / 1KB))
