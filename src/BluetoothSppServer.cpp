@@ -1,11 +1,9 @@
 #include "BluetoothSppServer.hpp"
 
-#if __has_include(<bluetooth/bluetooth.h>) && __has_include(<bluetooth/rfcomm.h>)
-#define INTERFACE_LCD_HAS_BLUEZ 1
+#include "../core/platform.h"
+#if CDP_HAS_BLUEZ
 #include <bluetooth/bluetooth.h>
 #include <bluetooth/rfcomm.h>
-#else
-#define INTERFACE_LCD_HAS_BLUEZ 0
 #endif
 
 #include <algorithm>
@@ -20,6 +18,7 @@
 #include <unistd.h>
 #include "runtime_log.h"
 
+#if CDP_HAS_BLUEZ
 namespace {
 void runBestEffortCommand(const char* command, const char* label) {
     if (!command || !label) {
@@ -32,6 +31,7 @@ void runBestEffortCommand(const char* command, const char* label) {
     }
 }
 }
+#endif
 
 BluetoothSppServer::BluetoothSppServer()
     : running_(false)
@@ -43,7 +43,7 @@ BluetoothSppServer::~BluetoothSppServer() {
 }
 
 bool BluetoothSppServer::start(CommandCallback callback, int channel) {
-#if !INTERFACE_LCD_HAS_BLUEZ
+#if !CDP_HAS_BLUEZ
     (void)callback;
     (void)channel;
     runtime_log::warningf("[BluetoothSPP] BlueZ headers not available, RFCOMM server disabled");
@@ -108,7 +108,7 @@ bool BluetoothSppServer::start(CommandCallback callback, int channel) {
 }
 
 void BluetoothSppServer::configureControllerForIncomingConnections() {
-#if !INTERFACE_LCD_HAS_BLUEZ
+#if !CDP_HAS_BLUEZ
     return;
 #else
     // Force a receiver/slave-friendly posture so a master remote can discover and connect.
@@ -145,7 +145,7 @@ void BluetoothSppServer::configureControllerForIncomingConnections() {
 }
 
 void BluetoothSppServer::publishSppService() {
-#if !INTERFACE_LCD_HAS_BLUEZ
+#if !CDP_HAS_BLUEZ
     return;
 #else
     // Publish SPP SDP record so master clients can discover RFCOMM channel 1.
@@ -178,7 +178,7 @@ bool BluetoothSppServer::isRunning() const {
 }
 
 void BluetoothSppServer::acceptLoop() {
-#if !INTERFACE_LCD_HAS_BLUEZ
+#if !CDP_HAS_BLUEZ
     return;
 #else
     while (running_) {

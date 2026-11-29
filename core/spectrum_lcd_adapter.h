@@ -2,7 +2,8 @@
 #define SPECTRUM_LCD_ADAPTER_H
 
 #include "audio_spectrum_analyzer.h"
-#include "../plugins/player_champagne/widget.h"
+#include "audio_stream.h"
+#include <cstdint>
 #include <memory>
 #include <vector>
 

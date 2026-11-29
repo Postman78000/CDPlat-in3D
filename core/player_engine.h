@@ -1,6 +1,7 @@
 #ifndef PLAYER_ENGINE_H
 #define PLAYER_ENGINE_H
 
+#include "platform.h"
 #include "plugin_interface.h"
 #include "spectrum_lcd_adapter.h"
 #include <functional>
@@ -118,8 +119,10 @@ private:
     std::function<void(const PlayerEvent&)> event_callback_;
     std::mutex callback_mutex_;
     
+#ifdef HAVE_GPIOD
     // IR remote handler (GPIO)
     std::unique_ptr<IRRemoteHandler> ir_remote_handler_;
+#endif
 
     // Spectrum analyzer (for LCD equalizer display)
     std::unique_ptr<SpectrumLCDAdapter> spectrum_adapter_;

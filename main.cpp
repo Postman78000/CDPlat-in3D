@@ -2,6 +2,7 @@
 #include "core/plugin_interface.h"
 #include <dlfcn.h>
 #include <iostream>
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include <signal.h>
@@ -19,7 +20,7 @@
 #include <sys/mman.h>
 #include "src/runtime_log.h"
 
-bool g_running = true;
+std::atomic<bool> g_running{true};
 
 void signalHandler(int sig) {
     if (sig == SIGINT || sig == SIGTERM) {

@@ -1,3 +1,6 @@
+#ifndef _USE_MATH_DEFINES
+#define _USE_MATH_DEFINES  // M_PI avec MSVC
+#endif
 #include "audio_spectrum_analyzer.h"
 #include <cmath>
 #include <algorithm>

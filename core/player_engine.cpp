@@ -197,10 +197,12 @@ void PlayerEngine::stop() {
 
     stopBluetoothInputListenWindow();
 
+#ifdef HAVE_GPIOD
     if (ir_remote_handler_) {
         ir_remote_handler_->stop();
         ir_remote_handler_.reset();
     }
+#endif
 
     if (player_) {
         delete player_;
