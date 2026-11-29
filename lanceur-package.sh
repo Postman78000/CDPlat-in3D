@@ -7,7 +7,7 @@ set -euo pipefail
 CDPLAYER_BIN="/usr/local/bin/cdplayer"
 
 if [ ! -x "$CDPLAYER_BIN" ]; then
-    echo "Erreur : $CDPLAYER_BIN introuvable. Installez le paquet interface-lcd." >&2
+    echo "Erreur : $CDPLAYER_BIN introuvable. Installez le paquet cdplat-in." >&2
     exit 1
 fi
 
@@ -24,7 +24,7 @@ if [ -z "${ALSA_DEVICE:-}" ]; then
         ALSA_DEVICE="default"
     fi
 fi
-export INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE"
+export CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE"
 
 ARGS=()
 if [ "${CDPLAYER_WINDOWED:-0}" != "1" ]; then

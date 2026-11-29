@@ -134,13 +134,13 @@ Le `~/lanceur` (system-aware) détecte automatiquement:
 Mode: system
 Exécutable: /usr/local/bin/cdplayer
 Backend: framebuffer (défaut) ou sdl2
-Plugins: /usr/local/lib/interface_lcd/plugins/
+Plugins: /usr/local/lib/cdplat-in/plugins/
 ```
 
 ### Affichage au Lancement
 ```
 Mode: system
-Démarrage de l'interface LCD...
+Démarrage de CDPlat-in...
 
 Configuration:
   Exécutable   : /usr/local/bin/cdplayer
@@ -169,7 +169,7 @@ Quand SDL2 est en mode fenêtré/fullscreen:
 
 ### Vérifier Installation
 ```bash
-ssh frederic@192.168.1.92 'dpkg -l | grep interface-lcd'
+ssh frederic@192.168.1.92 'dpkg -l | grep cdplat-in'
 ```
 
 ### Vérifier Binaire
@@ -194,7 +194,7 @@ ssh frederic@192.168.1.92 '~/lanceur --help'
 Dans le répertoire de développement (Windows):
 
 ```
-interface-lcd_1.0.2_arm64.deb      (paquet déployé)
+cdplat-in_1.0.2_arm64.deb      (paquet déployé)
 lanceur.sh                         (original)
 lanceur-system.sh                  (system-aware, renommé à ~/lanceur)
 deploy_v1.0.2.sh                   (script de déploiement)
@@ -232,7 +232,7 @@ Après déploiement du paquet v1.0.2:
 
 ```
 /usr/local/bin/cdplayer                      (executable, ARM64)
-/usr/local/lib/interface_lcd/plugins/
+/usr/local/lib/cdplat-in/plugins/
 └── player_champagne.so                      (plugin, ARM64)
 └── player_champagne/
     ├── ressources/                          (images, fonts, configs)
@@ -279,13 +279,13 @@ ssh frederic@192.168.1.92 'pkill -9 cdplayer'
 | **Lanceur SDL2** | ✅ | ~/lanceur |
 | **Lanceur Original** | ✅ | ~/lanceur.sh |
 | **Binaire** | ✅ | /usr/local/bin/cdplayer |
-| **Plugin** | ✅ | /usr/local/lib/interface_lcd/plugins/ |
-| **Configuration** | ✅ | /etc/interface_lcd/ |
+| **Plugin** | ✅ | /usr/local/lib/cdplat-in/plugins/ |
+| **Configuration** | ✅ | /etc/cdplat-in/ |
 
 **Prêt pour utilisation complète!** 🚀
 
 ---
 
 **Généré**: April 23, 2026  
-**System**: Interface_LCD v1.0.2  
+**System**: CDPlat-in v1.0.2  
 **Target**: frederic@192.168.1.92

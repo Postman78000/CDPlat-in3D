@@ -1,7 +1,7 @@
 {
   "version": "2.0",
   "metadata": {
-    "title": "Interface LCD CDPlayer",
+    "title": "CDPlat-in CDPlayer",
     "description": "Ressources graphiques et configuration du lecteur CD avec télécommande SPP",
     "bluetooth": "SPP (Serial Port Profile) support",
     "last_updated": "2025-02-13"
@@ -41,7 +41,7 @@
     "cache": {
       "home_fallback": "/tmp",
       "cache_dir": ".cache",
-      "app_cache_dir": ".cache/interface-lcd",
+      "app_cache_dir": ".cache/cdplat-in",
       "app_bluetooth_device_file": ".cache/cdplayer/bluetooth_device.txt",
       "permissions": "0755"
     },

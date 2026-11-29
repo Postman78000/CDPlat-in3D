@@ -1,5 +1,5 @@
 {
-  "name": "interface-lcd",
+  "name": "cdplat-in",
   "version": "2.0.0",
   "dependencies": [
     {

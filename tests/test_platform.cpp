@@ -44,7 +44,7 @@ int main() {
     cdp::setEnv("HOME", (root / "home").c_str());
     fs::create_directories(root / "home" / ".cache" / "cdplayer");
     std::ofstream(root / "home" / ".cache" / "cdplayer" / "preferred_devices.json") << "{}";
-    CHECK(cdp::cacheDir() == root / "home" / ".cache" / "interface-lcd");
+    CHECK(cdp::cacheDir() == root / "home" / ".cache" / "cdplat-in");
     cdp::migrateLegacyCaches();
     CHECK(fs::exists(cdp::cacheFile("preferred_devices.json")));
 #else

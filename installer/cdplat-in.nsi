@@ -1,4 +1,4 @@
-; Installeur Windows d'Interface LCD (NSIS 3).
+; Installeur Windows de CDPlat-in (NSIS 3).
 ; Appelé par publish_windows.ps1, qui définit :
 ;   VERSION       version affichée (x.y.z)
 ;   OUTFILE       chemin du setup.exe produit
@@ -17,9 +17,9 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "LogicLib.nsh"
 
-!define APPNAME "Interface LCD"
+!define APPNAME "CDPlat-in"
 !define APPEXE "cdplayer.exe"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\InterfaceLCD"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CDPlat-in"
 !define WEBVIEW2_CLIENT "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${APPNAME} ${VERSION}"
@@ -144,7 +144,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro RequireClosed
   ; Seuls les fichiers installés sont supprimés ; un dossier n'est retiré que
-  ; s'il est vide. Le cache (%LOCALAPPDATA%\InterfaceLCD) est conservé.
+  ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in) est conservé.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

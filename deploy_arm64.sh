@@ -13,8 +13,8 @@ fi
 SSH_PASSWORD="$1"
 TARGET_HOST="${2:-frederic@192.168.1.92}"
 VERSION="${3:-1.0.0}"
-PROJECT_DIR="/mnt/c/Users/Frederic/Developpements/projets_gcc/Interface_LCD"
-DEB_FILE="interface-lcd_${VERSION}_arm64.deb"
+PROJECT_DIR="/mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in"
+DEB_FILE="cdplat-in_${VERSION}_arm64.deb"
 DEB_PATH="$PROJECT_DIR/$DEB_FILE"
 
 if [ ! -f "$DEB_PATH" ]; then
@@ -24,7 +24,7 @@ if [ ! -f "$DEB_PATH" ]; then
 fi
 
 echo "════════════════════════════════════════════════════════════"
-echo "Deploying interface-lcd $VERSION to $TARGET_HOST"
+echo "Deploying cdplat-in $VERSION to $TARGET_HOST"
 echo "════════════════════════════════════════════════════════════"
 echo ""
 
@@ -68,7 +68,7 @@ if sshpass -e ssh "$TARGET_HOST" "$INSTALL_CMD" 2>&1 | tail -20; then
     echo "   /usr/local/bin/cdplayer-launch"
     echo ""
     echo "3. To uninstall:"
-    echo "   sudo dpkg -r interface-lcd"
+    echo "   sudo dpkg -r cdplat-in"
 else
     echo "❌ Installation failed"
     exit 1

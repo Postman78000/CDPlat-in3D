@@ -5,8 +5,8 @@
 PASSWORD="${1:-}"
 TARGET="${2:-frederic@192.168.1.92}"
 VERSION="${3:-1.0.0}"
-PROJECT_DIR="/mnt/c/Users/Frederic/Developpements/projets_gcc/Interface_LCD"
-DEB_FILE="interface-lcd_${VERSION}_arm64.deb"
+PROJECT_DIR="/mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in"
+DEB_FILE="cdplat-in_${VERSION}_arm64.deb"
 DEB_PATH="$PROJECT_DIR/$DEB_FILE"
 
 if [ -z "$PASSWORD" ]; then

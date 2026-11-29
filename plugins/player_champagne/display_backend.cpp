@@ -100,7 +100,7 @@ public:
         height_ = preferredHeight > 0 ? preferredHeight : 600;
 
         window_ = SDL_CreateWindow(
-            "Interface LCD (SDL2/GLES)",
+            "CDPlat-in (SDL2/GLES)",
             SDL_WINDOWPOS_CENTERED,
             SDL_WINDOWPOS_CENTERED,
             width_,
@@ -109,7 +109,7 @@ public:
         );
 
         // Check for fullscreen request
-        const char* fullscreenEnv = std::getenv("INTERFACE_LCD_FULLSCREEN");
+        const char* fullscreenEnv = std::getenv("CDPLAT_IN_FULLSCREEN");
         if (fullscreenEnv && fullscreenEnv[0] != '\0' && std::strcmp(fullscreenEnv, "0") != 0) {
             SDL_SetWindowFullscreen(window_, SDL_WINDOW_FULLSCREEN_DESKTOP);
             fullscreen_ = true;
@@ -279,7 +279,7 @@ public:
         glDisableVertexAttribArray(uvLoc);
 
         // Draw FPS overlay if debug is enabled
-        const char* showFpsEnv = std::getenv("INTERFACE_LCD_DEBUG_FPS");
+        const char* showFpsEnv = std::getenv("CDPLAT_IN_DEBUG_FPS");
         if (showFpsEnv && showFpsEnv[0] != '\0' && std::strcmp(showFpsEnv, "0") != 0) {
             drawFPSOverlay();
         }
@@ -429,7 +429,7 @@ DisplayBackend::~DisplayBackend() {
 bool DisplayBackend::init(int preferredWidth, int preferredHeight) {
     close();
 
-    const char* rendererEnv = std::getenv("INTERFACE_LCD_RENDERER");
+    const char* rendererEnv = std::getenv("CDPLAT_IN_RENDERER");
     const std::string requested = rendererEnv ? toLower(rendererEnv) : "framebuffer";
 
 #ifdef HAVE_SDL2_GLES

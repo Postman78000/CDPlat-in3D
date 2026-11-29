@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Construit le setup.exe d'Interface LCD et, avec -Publish, le publie dans le dépôt des versions.
+Construit le setup.exe de CDPlat-in et, avec -Publish, le publie dans le dépôt des versions.
 
 .DESCRIPTION
 1. Compile la version Release (MSVC, CMake, vcpkg).
@@ -159,7 +159,7 @@ $makensis = Find-MakeNsis
 # --------------------------------------------------------------------------
 Push-Location $root
 try {
-    Write-Step "Interface LCD $Version (commit $($commit.Substring(0,7)))"
+    Write-Step "CDPlat-in $Version (commit $($commit.Substring(0,7)))"
     Import-VisualStudio
     if (-not $SkipBuild) {
         Write-Step 'Compilation Release'
@@ -186,12 +186,12 @@ try {
     Write-NsisFileLists -Stage $stage -InstallList $installList -UninstallList $uninstallList
 
     $suffix = if ($PerUser) { '-essai-utilisateur' } else { '' }
-    $setup = Join-Path $dist "InterfaceLCD-$Version-win64-setup$suffix.exe"
-    $zip = Join-Path $dist "InterfaceLCD-$Version-win64-portable.zip"
+    $setup = Join-Path $dist "CDPlat-in-$Version-win64-setup$suffix.exe"
+    $zip = Join-Path $dist "CDPlat-in-$Version-win64-portable.zip"
     $nsisArguments = @('/V2', '/WX', '/INPUTCHARSET', 'UTF8', "/DVERSION=$Version", "/DOUTFILE=$setup",
                        "/DFILES_NSH=$installList", "/DUNFILES_NSH=$uninstallList")
     if ($PerUser) { $nsisArguments += '/DPERUSER' }
-    $nsisArguments += Join-Path $root 'installer\interface-lcd.nsi'
+    $nsisArguments += Join-Path $root 'installer\cdplat-in.nsi'
     Invoke-Tool $makensis $nsisArguments
 
     if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -252,7 +252,7 @@ $repositoryJson = & gh repo view $ReleasesRepo --json visibility,isEmpty 2>$null
 if ($LASTEXITCODE -ne 0) {
     if (-not $CreateRepo) { throw "Dépôt $ReleasesRepo introuvable. Ajoutez -CreateRepo pour le créer (privé)." }
     Invoke-Tool gh @('repo', 'create', $ReleasesRepo, '--private',
-                     '--description', 'Versions installables d''Interface LCD')
+                     '--description', 'Versions installables de CDPlat-in')
     $repositoryJson = & gh repo view $ReleasesRepo --json visibility,isEmpty
 }
 $repository = $repositoryJson | ConvertFrom-Json
@@ -268,7 +268,7 @@ if ($releaseExists -and -not $Replace) {
 
 $setupName = Split-Path $setup -Leaf
 $notes = @"
-## Interface LCD $Version pour Windows 64 bits
+## CDPlat-in $Version pour Windows 64 bits
 
 | Fichier | Usage |
 |---|---|
@@ -292,9 +292,9 @@ Code source : commit ``$commit``.
 "@
 
 $readme = @"
-# Versions d'Interface LCD
+# Versions de CDPlat-in
 
-Installeurs du lecteur de CD Interface LCD. Le code source est dans un dépôt séparé.
+Installeurs du lecteur de CD CDPlat-in. Le code source est dans un dépôt séparé.
 
 ## Dernière version publiée : $Version
 
@@ -308,7 +308,7 @@ Toutes les versions : [releases](https://github.com/$ReleasesRepo/releases).
 
 # Une release exige au moins un commit : le README est écrit en premier
 if ($repository.isEmpty) {
-    Set-RepositoryFile -Path 'README.md' -Content "# Versions d'Interface LCD`n" -Message 'Initialisation du dépôt des versions'
+    Set-RepositoryFile -Path 'README.md' -Content "# Versions de CDPlat-in`n" -Message 'Initialisation du dépôt des versions'
 }
 
 $notesFile = Join-Path $dist 'release-notes.md'
@@ -320,7 +320,7 @@ if ($releaseExists) {
 }
 else {
     $createArguments = @('release', 'create', $tag, $setup, $zip, $sums, '-R', $ReleasesRepo,
-                         '--title', "Interface LCD $Version", '--notes-file', $notesFile)
+                         '--title', "CDPlat-in $Version", '--notes-file', $notesFile)
     if ($PreRelease) { $createArguments += '--prerelease' }
     Invoke-Tool gh $createArguments
 }

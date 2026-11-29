@@ -35,22 +35,22 @@ fs::path cacheDir() {
 #if CDP_OS_WINDOWS
     PWSTR localAppData = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData))) {
-        dir = fs::path(localAppData) / L"InterfaceLCD" / L"cache";
+        dir = fs::path(localAppData) / L"CDPlat-in" / L"cache";
     }
     CoTaskMemFree(localAppData);
     if (dir.empty()) {
         std::error_code ec;
-        dir = fs::temp_directory_path(ec) / L"InterfaceLCD";
+        dir = fs::temp_directory_path(ec) / L"CDPlat-in";
     }
 #else
     const fs::path xdg = envPath("XDG_CACHE_HOME");
     const fs::path home = envPath("HOME");
     if (xdg.is_absolute()) {
-        dir = xdg / "interface-lcd";
+        dir = xdg / "cdplat-in";
     } else if (!home.empty()) {
-        dir = home / ".cache" / "interface-lcd";
+        dir = home / ".cache" / "cdplat-in";
     } else {
-        dir = "/tmp/interface-lcd";
+        dir = "/tmp/cdplat-in";
     }
 #endif
     std::error_code ec;
@@ -102,7 +102,7 @@ std::vector<fs::path> pluginCandidates(const std::string& name) {
     out.push_back(fs::path("build") / "plugins" / file);
     out.push_back(fs::path("plugins") / file);
 #if CDP_OS_LINUX
-    const fs::path installed = "/usr/local/lib/interface_lcd/plugins";
+    const fs::path installed = "/usr/local/lib/cdplat-in/plugins";
     out.push_back(installed / name / file);
     out.push_back(installed / file);
 #endif
@@ -114,10 +114,10 @@ std::vector<fs::path> webRootCandidates() {
     const fs::path exe = executableDir();
     if (!exe.empty()) {
         out.push_back(exe / "web");
-        out.push_back(exe.parent_path() / "share" / "interface_lcd" / "web");
+        out.push_back(exe.parent_path() / "share" / "cdplat-in" / "web");
     }
 #if CDP_OS_LINUX
-    out.push_back("/usr/local/share/interface_lcd/web");
+    out.push_back("/usr/local/share/cdplat-in/web");
 #endif
     return out;
 }

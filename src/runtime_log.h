@@ -11,7 +11,7 @@
 namespace runtime_log {
 
 inline bool isVerboseEnabled() {
-    const char* value = std::getenv("INTERFACE_LCD_VERBOSE");
+    const char* value = std::getenv("CDPLAT_IN_VERBOSE");
     return value && value[0] != '\0' && std::strcmp(value, "0") != 0;
 }
 

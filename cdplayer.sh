@@ -28,8 +28,8 @@ AUDIO_PRESET="jcally"
 # Paths (installed only)
 INSTALL_PREFIX="/usr/local"
 CDPLAYER_BIN="$INSTALL_PREFIX/bin/cdplayer"
-PLUGIN_DIR="$INSTALL_PREFIX/lib/interface_lcd/plugins"
-RESOURCE_BASE="$INSTALL_PREFIX/lib/interface_lcd/plugins"
+PLUGIN_DIR="$INSTALL_PREFIX/lib/cdplat-in/plugins"
+RESOURCE_BASE="$INSTALL_PREFIX/lib/cdplat-in/plugins"
 
 PLUGIN_PATH="$PLUGIN_DIR/${DEFAULT_PLUGIN_NAME}.so"
 
@@ -62,7 +62,7 @@ ${GREEN}USAGE:${NC}
 
 ${GREEN}OPTIONS:${NC}
   (no option)         Launch with default plugin (${DEFAULT_PLUGIN_NAME})
-    -v, --verbose       Launch in verbose mode (logs to ~/.cache/interface-lcd/cdplayer-YYYYMMDD-HHMMSS.log)
+    -v, --verbose       Launch in verbose mode (logs to ~/.cache/cdplat-in/cdplayer-YYYYMMDD-HHMMSS.log)
   --list, -l          List all available plugins
   --plugin, -p NAME   Launch with specific plugin
         --alsa-device ALSA  Force ALSA output (custom ALSA device string)
@@ -181,7 +181,7 @@ echo ""
 # Setup logging if verbose mode is enabled
 if [ "$VERBOSE" = true ]; then
     # Ensure cache directory exists
-    CACHE_DIR="$HOME/.cache/interface-lcd"
+    CACHE_DIR="$HOME/.cache/cdplat-in"
     if [ ! -d "$CACHE_DIR" ]; then
         mkdir -p "$CACHE_DIR" 2>/dev/null || {
             print_warning "Impossible de créer le répertoire .cache"
@@ -222,14 +222,14 @@ if [ "$VERBOSE" = true ] && [ -n "$LOG_FILE" ]; then
     CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
     [ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
     [ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
-    INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}" 2>&1 | tee -a "$LOG_FILE"
+    CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}" 2>&1 | tee -a "$LOG_FILE"
     EXIT_CODE=${PIPESTATUS[0]}
 else
     # Normal mode: no logging, just run
     CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
     [ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
     [ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
-    INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
+    CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
     EXIT_CODE=$?
 fi
 
