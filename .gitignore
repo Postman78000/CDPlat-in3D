@@ -31,3 +31,6 @@ output_logs.txt
 *.bak
 .vs/
 .vscode/
+
+# Installeurs produits par publish_windows.ps1
+dist/

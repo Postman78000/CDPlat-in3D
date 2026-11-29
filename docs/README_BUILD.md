@@ -65,6 +65,23 @@ télécharge `webview`. Pour déboguer : presets `windows-msvc-debug` puis
 L'exécutable et le plugin doivent venir du même build : des objets `std::` et
 le runtime C++ dynamique traversent la frontière entre eux.
 
+## Setup Windows et publication
+
+Prérequis en plus : NSIS (`winget install --id NSIS.NSIS --exact`) et, pour
+publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
+
+```powershell
+.\publish_windows.ps1                         # setup.exe, zip et empreintes dans dist\<version>.\publish_windows.ps1 -Publish -PreRelease    # et publication dans CDPlat-in-Releases
+```
+
+- La version vient de `project(... VERSION x.y.z)` dans `CMakeLists.txt`.
+- `-Publish` exige un arbre propre et un commit poussé ; la release indique ce commit.
+- Une release existante n'est modifiée qu'avec `-Replace`.
+- `-CreateRepo` crée le dépôt des versions, toujours privé. Avant de le rendre
+  public, traiter la licence GPL de FFTW.
+- `-PerUser` produit un setup d'essai sans droits administrateur.
+- Le setup n'est pas signé.
+
 ## Utilisation
 
 | Option | Effet |
