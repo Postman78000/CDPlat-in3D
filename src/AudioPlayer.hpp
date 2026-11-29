@@ -3,10 +3,10 @@
 
 #include "CDDrive.hpp"
 #include "AudioOutput.hpp"
-#include <pthread.h>
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <thread>
 
 // Forward declaration
 class SpectrumLCDAdapter;
@@ -36,7 +36,8 @@ public:
     void setSpectrumAdapter(SpectrumLCDAdapter* adapter) { spectrum_adapter_ = adapter; }
 
 private:
-    static void* audioThreadFunc(void* arg);
+    bool startAudioThread();
+    void joinAudioThread();
     void audioThread();
     void logVerbose(const char* fmt, ...);
 
@@ -52,7 +53,7 @@ private:
     std::atomic<lsn_t> resume_lsn_;
     std::atomic<int> resume_skip_frames_;
     
-    pthread_t audio_tid_;
+    std::thread audio_thread_;
     bool verbose_;
     std::function<void(int)> track_end_callback_;
     

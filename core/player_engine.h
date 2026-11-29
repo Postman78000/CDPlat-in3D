@@ -10,7 +10,6 @@
 #include <queue>
 #include <mutex>
 #include <condition_variable>
-#include <pthread.h>
 #include <memory>
 #include <thread>
 #include <unordered_map>
@@ -71,7 +70,6 @@ private:
         Output
     };
 
-    static void* threadFunc(void* arg);
     void run();
     void processCommand(char cmd);
     char mapSppTextCommand(const std::string& command) const;
@@ -99,7 +97,7 @@ private:
                                   const std::string& secondaryKey = std::string(),
                                   const std::string& secondaryValue = std::string());
     
-    pthread_t thread_;
+    std::thread thread_;
     std::atomic<bool> running_;
     std::atomic<bool> cd_initialized_;
     

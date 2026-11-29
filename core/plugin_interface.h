@@ -117,7 +117,12 @@ extern "C" {
 }
 
 // Macros to simplify plugin creation
-#define PLUGIN_EXPORT extern "C"
+#if defined(_WIN32)
+#define CDP_PLUGIN_EXPORT extern "C" __declspec(dllexport)
+#else
+#define CDP_PLUGIN_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+#define PLUGIN_EXPORT CDP_PLUGIN_EXPORT
 
 #define DECLARE_PLUGIN(PluginClass) \
     PLUGIN_EXPORT IInterfacePlugin* createPlugin() { \

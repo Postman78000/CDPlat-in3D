@@ -91,10 +91,67 @@ add_compile_definitions(
 )
 
 # ============================================================================
+# Services de plateforme (communs Linux / Windows)
+# ============================================================================
+if(CDP_OS_WINDOWS)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+    set(CDP_WARNING_FLAGS /W4 /permissive- /utf-8 /EHsc)
+else()
+    set(CDP_WARNING_FLAGS -Wall -Wextra -O2)
+endif()
+
+add_library(cdp_platform STATIC
+    core/platform_paths.cpp
+    core/plugin_loader.cpp
+)
+set_target_properties(cdp_platform PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_platform PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/core
+)
+target_link_libraries(cdp_platform PUBLIC ${CMAKE_DL_LIBS})
+if(CDP_OS_WINDOWS)
+    target_link_libraries(cdp_platform PUBLIC shell32 ole32)
+endif()
+target_compile_options(cdp_platform PRIVATE ${CDP_WARNING_FLAGS})
+
+if(CDP_BUILD_TESTS)
+    enable_testing()
+
+    add_executable(plugin_harness tests/plugin_harness.cpp)
+    target_link_libraries(plugin_harness PRIVATE cdp_platform)
+    target_compile_options(plugin_harness PRIVATE ${CDP_WARNING_FLAGS})
+
+    function(cdp_add_test name)
+        add_executable(${name} tests/${name}.cpp)
+        target_link_libraries(${name} PRIVATE cdp_platform ${ARGN})
+        target_compile_options(${name} PRIVATE ${CDP_WARNING_FLAGS})
+        # Les tests ne s'exécutent pas en compilation croisée
+        if(NOT CMAKE_CROSSCOMPILING)
+            add_test(NAME ${name} COMMAND ${name})
+        endif()
+    endfunction()
+
+    cdp_add_test(test_platform)
+
+    add_library(fake_plugin MODULE tests/fake_plugin.cpp)
+    set_target_properties(fake_plugin PROPERTIES PREFIX "")
+    target_include_directories(fake_plugin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(fake_plugin PRIVATE ${CDP_WARNING_FLAGS})
+    if(NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME harness_fake_plugin
+                 COMMAND plugin_harness --plugin $<TARGET_FILE:fake_plugin> --frames 500)
+        # 8 événements simulés : le plugin chargé doit tous les recevoir
+        set_tests_properties(harness_fake_plugin PROPERTIES
+                             PASS_REGULAR_EXPRESSION "frames=500 events=7")
+    endif()
+endif()
+
+# ============================================================================
 # Windows : le portage du moteur arrive en phase P2
 # ============================================================================
 if(CDP_OS_WINDOWS)
-    message(WARNING "Windows : aucune cible n'est encore construite (portage du moteur en phase P2).")
+    message(WARNING "Windows : moteur et cdplayer ne sont pas encore construits (phase P2).")
     return()
 endif()
 
@@ -160,6 +217,7 @@ add_library(player_engine STATIC
 set_target_properties(player_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_link_libraries(player_engine PUBLIC
+    cdp_platform
     Threads::Threads
     nlohmann_json::nlohmann_json
     ${ALSA_LIBRARIES}
@@ -249,20 +307,6 @@ target_include_directories(cdplayer PRIVATE
 list(APPEND CDP_TARGETS cdplayer)
 
 # ============================================================================
-# Tests
-# ============================================================================
-if(CDP_BUILD_TESTS)
-    enable_testing()
-    add_executable(plugin_harness tests/plugin_harness.cpp)
-    target_link_libraries(plugin_harness PRIVATE ${CMAKE_DL_LIBS})
-    target_include_directories(plugin_harness PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/core
-    )
-    list(APPEND CDP_TARGETS plugin_harness)
-endif()
-
-# ============================================================================
 # Outils Linux
 # ============================================================================
 if(CDP_BUILD_TOOLS)
@@ -276,5 +320,5 @@ if(CDP_BUILD_TOOLS)
 endif()
 
 foreach(_target IN LISTS CDP_TARGETS)
-    target_compile_options(${_target} PRIVATE -Wall -Wextra -O2)
+    target_compile_options(${_target} PRIVATE ${CDP_WARNING_FLAGS})
 endforeach()

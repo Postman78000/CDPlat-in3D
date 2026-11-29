@@ -87,7 +87,7 @@ std::string getCachePath() {
         return std::string();
     }
 
-    return home + "/.cache/cdplayer/preferred_devices.json";
+    return home + "/.cache/interface-lcd/preferred_devices.json";
 }
 
 json loadCacheJson() {

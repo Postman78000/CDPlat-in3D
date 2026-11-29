@@ -1,5 +1,6 @@
 #include "ir_remote_handler.hpp"
 #include "Debug.hpp"
+#include "../core/platform_paths.h"
 #include <gpiod.h>
 #include <cerrno>
 #include <chrono>
@@ -566,9 +567,7 @@ void IRRemoteHandler::cancelLearning() {
 }
 
 std::string IRRemoteHandler::learnedRemoteCachePath() {
-    const char* home = std::getenv("HOME");
-    if (!home) return "/tmp/ir_learned_remote.json";
-    return std::string(home) + "/.cache/cdplayer/ir_learned_remote.json";
+    return cdp::pathToUtf8(cdp::cacheFile("ir_learned_remote.json"));
 }
 
 bool IRRemoteHandler::commitLearnedRemote() {

@@ -6,9 +6,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
+#include "../core/platform_paths.h"
 
 namespace runtime_log {
 
@@ -17,16 +15,8 @@ inline bool isVerboseEnabled() {
     return value && value[0] != '\0' && std::strcmp(value, "0") != 0;
 }
 
-inline std::string logFilePath() {
-    const char* home = std::getenv("HOME");
-    if (home && home[0] != '\0') {
-        const std::string cacheRoot = std::string(home) + "/.cache";
-        const std::string appCache = cacheRoot + "/interface-lcd";
-        mkdir(cacheRoot.c_str(), 0755);
-        mkdir(appCache.c_str(), 0755);
-        return appCache + "/runtime.log";
-    }
-    return "/tmp/interface-lcd-runtime.log";
+inline std::filesystem::path logFilePath() {
+    return cdp::cacheDir() / "runtime.log";
 }
 
 inline std::mutex& logMutex() {
@@ -39,8 +29,11 @@ inline void writeFileLog(const char* level, const char* message) {
         return;
     }
 
-    const std::string path = logFilePath();
-    FILE* file = std::fopen(path.c_str(), "a");
+#if defined(_WIN32)
+    FILE* file = _wfopen(logFilePath().c_str(), L"a");
+#else
+    FILE* file = std::fopen(logFilePath().c_str(), "a");
+#endif
     if (!file) {
         return;
     }

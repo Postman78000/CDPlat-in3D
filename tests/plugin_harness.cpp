@@ -1,6 +1,8 @@
+#include "core/platform_env.h"
+#include "core/platform_paths.h"
 #include "core/plugin_interface.h"
+#include "core/plugin_loader.h"
 
-#include <dlfcn.h>
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -10,7 +12,6 @@
 #include <string>
 #include <thread>
 #include <vector>
-#include <unistd.h>
 
 class MockPlayerEngine : public IPlayerEngine {
 public:
@@ -104,25 +105,6 @@ static void sendMockCdEjected(MockPlayerEngine& engine) {
     engine.emitEvent(event);
 }
 
-static const char* findPluginPath() {
-    static const char* locations[] = {
-        "./build/plugins/player_champagne.so",
-        "./plugins/player_champagne.so",
-        "./plugins/lcd_interface.so",
-        "/usr/local/lib/interface_lcd/plugins/player_champagne/player_champagne.so",
-        "/usr/local/lib/interface_lcd/plugins/player_champagne.so",
-        "/usr/local/lib/interface_lcd/plugins/lcd_interface.so"
-    };
-
-    for (const char* path : locations) {
-        if (access(path, F_OK) == 0) {
-            return path;
-        }
-    }
-
-    return locations[0];
-}
-
 int main(int argc, char* argv[]) {
     const char* pluginPath = nullptr;
     bool forceMouse = false;
@@ -141,40 +123,38 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    if (!pluginPath) {
-        pluginPath = findPluginPath();
-    }
+    const std::filesystem::path pluginFile = pluginPath
+        ? cdp::pathFromUtf8(pluginPath)
+        : cdp::findPlugin("player_champagne");
 
     if (forceMouse) {
-        setenv("INTERFACE_LCD_FORCE_MOUSE", "1", 1);
+        cdp::setEnv("INTERFACE_LCD_FORCE_MOUSE", "1");
     }
 
-    void* handle = dlopen(pluginPath, RTLD_LAZY);
-    if (!handle) {
-        std::cerr << "Failed to load plugin: " << dlerror() << std::endl;
+    // Déclarée avant le plugin : déchargée après sa destruction
+    cdp::PluginLibrary library;
+    if (!library.open(pluginFile)) {
+        std::cerr << "Failed to load plugin: " << library.error() << std::endl;
         return 1;
     }
 
-    auto createPlugin = reinterpret_cast<CreatePluginFunc>(dlsym(handle, "createPlugin"));
-    auto destroyPlugin = reinterpret_cast<DestroyPluginFunc>(dlsym(handle, "destroyPlugin"));
+    auto createPlugin = reinterpret_cast<CreatePluginFunc>(library.symbol("createPlugin"));
+    auto destroyPlugin = reinterpret_cast<DestroyPluginFunc>(library.symbol("destroyPlugin"));
 
     if (!createPlugin || !destroyPlugin) {
         std::cerr << "Plugin does not export create/destroy" << std::endl;
-        dlclose(handle);
         return 1;
     }
 
     std::unique_ptr<IInterfacePlugin, DestroyPluginFunc> plugin(createPlugin(), destroyPlugin);
     if (!plugin) {
         std::cerr << "Failed to create plugin instance" << std::endl;
-        dlclose(handle);
         return 1;
     }
 
     MockPlayerEngine engine;
     if (!plugin->initialize(&engine)) {
-        std::cerr << "Plugin initialize failed (framebuffer/touch required)" << std::endl;
-        dlclose(handle);
+        std::cerr << "Plugin initialize failed" << std::endl;
         return 1;
     }
 
@@ -212,7 +192,6 @@ int main(int argc, char* argv[]) {
     }
 
     plugin->shutdown();
-    dlclose(handle);
 
     return 0;
 }

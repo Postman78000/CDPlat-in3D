@@ -8,6 +8,7 @@
 #include "widget.h"
 #include "debug.h"
 #include "../../src/runtime_log.h"
+#include "../../core/platform_paths.h"
 
 #include <memory>
 #include <vector>
@@ -46,7 +47,7 @@ constexpr char kBtCmdInputPinSubmitDefault = 'P';
 constexpr int kBtCmdMaxSelectableDefault = 26;
 constexpr int kBtPopupWaitingTimeoutMs = 30000;
 constexpr float kBtInputBlinkIntervalSeconds = 0.45f;
-constexpr const char* kBluetoothInputPinFile = "/.cache/cdplayer/input_pairing_pin.txt";
+constexpr const char* kBluetoothInputPinFile = "input_pairing_pin.txt";
 constexpr int kIrLearningStageRequired = 0;
 constexpr int kIrLearningStageStep = 1;
 constexpr int kIrLearningStageCompleted = 2;
@@ -337,23 +338,9 @@ protected:
         return false;
     }
 
-    // Get cache directory path in the user's home
+    // Répertoire de cache unique de l'application
     std::string getCacheDirectory() const {
-        const char* home = getenv("HOME");
-        if (!home || home[0] == '\0') {
-            home = "/tmp";
-        }
-
-        const std::string cacheParent = std::string(home) + "/.cache";
-        const std::string cacheDir = cacheParent + "/interface-lcd";
-        struct stat st = {};
-        if (stat(cacheParent.c_str(), &st) != 0) {
-            mkdir(cacheParent.c_str(), 0755);
-        }
-        if (stat(cacheDir.c_str(), &st) != 0) {
-            mkdir(cacheDir.c_str(), 0755);
-        }
-        return cacheDir;
+        return cdp::pathToUtf8(cdp::cacheDir());
     }
 
     // Get cache file path for cover art based on MBID
@@ -2251,12 +2238,7 @@ private:
     }
 
     std::string readPreferredBluetoothDevice() const {
-        const char* home = getenv("HOME");
-        if (!home || home[0] == '\0') {
-            return std::string();
-        }
-        const std::string filePath = std::string(home) + "/.cache/cdplayer/preferred_devices.json";
-        std::ifstream file(filePath);
+        std::ifstream file(cdp::cacheFile("preferred_devices.json"));
         if (!file.is_open()) {
             return std::string();
         }
@@ -2278,18 +2260,7 @@ private:
             return false;
         }
 
-        const char* home = getenv("HOME");
-        if (!home || home[0] == '\0') {
-            return false;
-        }
-
-        const std::string cacheDir = std::string(home) + "/.cache/cdplayer";
-        struct stat st = {};
-        if (stat(cacheDir.c_str(), &st) != 0) {
-            mkdir(cacheDir.c_str(), 0755);
-        }
-
-        const std::string filePath = cacheDir + "/preferred_devices.json";
+        const auto filePath = cdp::cacheFile("preferred_devices.json");
         json data = json::object();
 
         {
@@ -2466,18 +2437,8 @@ private:
             }
         }
 
-        const char* home = getenv("HOME");
-        if (!home || home[0] == '\0') {
-            return false;
-        }
+        const auto filePath = cdp::cacheFile(kBluetoothInputPinFile);
 
-        const std::string cacheDir = std::string(home) + "/.cache/cdplayer";
-        struct stat st = {};
-        if (stat(cacheDir.c_str(), &st) != 0) {
-            mkdir(cacheDir.c_str(), 0755);
-        }
-
-        const std::string filePath = std::string(home) + kBluetoothInputPinFile;
         std::ofstream out(filePath, std::ios::trunc);
         if (!out.is_open()) {
             return false;

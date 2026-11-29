@@ -1,5 +1,6 @@
 #include "MusicBrainzClient.hpp"
 #include "Debug.hpp"
+#include "../core/platform_paths.h"
 #include <openssl/sha.h>
 #include <discid/discid.h>
 #include <musicbrainz5/mb5_c.h>
@@ -137,76 +138,8 @@ std::string MusicBrainzClient::calculateDiscId(int first_track, int last_track,
 }
 
 // Cache MusicBrainz par Disc ID (JSON)
-static std::string getMbCacheDir() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        home = "/tmp";
-    }
-    return std::string(home) + "/.cache/interface-lcd";
-}
-
 static std::string getMbCachePath(const std::string& discId) {
-    return getMbCacheDir() + "/musicbrainz_" + discId + ".json";
-}
-
-static bool copyFileContents(const std::string& src, const std::string& dst) {
-    std::ifstream in(src, std::ios::binary);
-    if (!in.is_open()) {
-        return false;
-    }
-    std::ofstream out(dst, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-        return false;
-    }
-    out << in.rdbuf();
-    return out.good();
-}
-
-static void migrateLegacyMbCache(const std::string& newDir) {
-    const std::string legacyDir = "./.cache";
-    struct stat st = {};
-    if (stat(legacyDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
-        return;
-    }
-
-    DIR* dir = opendir(legacyDir.c_str());
-    if (!dir) {
-        return;
-    }
-
-    dirent* entry = nullptr;
-    while ((entry = readdir(dir)) != nullptr) {
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
-            continue;
-        }
-        if (strncmp(entry->d_name, "musicbrainz_", 12) != 0) {
-            continue;
-        }
-        const std::string srcPath = legacyDir + "/" + entry->d_name;
-        const std::string dstPath = newDir + "/" + entry->d_name;
-        if (stat(srcPath.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
-            continue;
-        }
-        if (rename(srcPath.c_str(), dstPath.c_str()) != 0) {
-            if (copyFileContents(srcPath, dstPath)) {
-                unlink(srcPath.c_str());
-            }
-        }
-    }
-
-    closedir(dir);
-}
-
-static void ensureMbCacheDir() {
-    const std::string cacheDir = getMbCacheDir();
-    const std::string parentDir = cacheDir.substr(0, cacheDir.rfind('/'));
-    if (mkdir(parentDir.c_str(), 0755) != 0 && errno != EEXIST) {
-        return;
-    }
-    if (mkdir(cacheDir.c_str(), 0700) != 0 && errno != EEXIST) {
-        return;
-    }
-    migrateLegacyMbCache(cacheDir);
+    return cdp::pathToUtf8(cdp::cacheFile("musicbrainz_" + discId + ".json"));
 }
 
 static std::string jsonEscape(const std::string& input) {
@@ -317,7 +250,6 @@ void MusicBrainzClient::saveToCache(const MusicBrainzDiscInfo& info) {
         return;
     }
 
-    ensureMbCacheDir();
 
     const std::string cachePath = getMbCachePath(info.discId);
     std::ofstream out(cachePath, std::ios::trunc);

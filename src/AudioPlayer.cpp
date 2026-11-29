@@ -3,12 +3,13 @@
 #include "../core/spectrum_lcd_adapter.h"
 #include <cstdio>
 #include <cstdarg>
-#include <unistd.h>
+#include <chrono>
+#include <system_error>
 
 AudioPlayer::AudioPlayer(CDDrive& drive, AudioOutput& output)
     : drive_(drive), output_(output), spectrum_adapter_(nullptr), playing_(false), paused_(false),
       stop_requested_(false), current_track_(1), resume_lsn_(0),
-      resume_skip_frames_(0), audio_tid_(0), verbose_(false) {
+      resume_skip_frames_(0), verbose_(false) {
 }
 
 AudioPlayer::~AudioPlayer() {
@@ -45,7 +46,7 @@ bool AudioPlayer::play(int track) {
         output_.prepare();
     }
     
-    if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+    if (!startAudioThread()) {
         ERROR_PRINT("Failed to create audio thread\n");
         playing_ = false;
         return false;
@@ -64,10 +65,7 @@ void AudioPlayer::pause() {
     stop_requested_ = true;
     playing_ = false;
     
-    if (audio_tid_) {
-        pthread_join(audio_tid_, nullptr);
-        audio_tid_ = 0;
-    }
+    joinAudioThread();
     
     stop_requested_ = false;
     
@@ -92,7 +90,7 @@ void AudioPlayer::resume() {
         output_.prepare();
     }
     
-    if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+    if (!startAudioThread()) {
         ERROR_PRINT("Failed to create audio thread on resume\n");
         playing_ = false;
         paused_ = false;
@@ -108,10 +106,7 @@ void AudioPlayer::stop() {
         output_.stop();
     }
     
-    if (audio_tid_) {
-        pthread_join(audio_tid_, nullptr);
-        audio_tid_ = 0;
-    }
+    joinAudioThread();
     
     current_track_ = 1;
     resume_lsn_ = 0;
@@ -127,10 +122,7 @@ bool AudioPlayer::nextTrack() {
     
     if (was_playing) {
         stop_requested_ = true;
-        if (audio_tid_) {
-            pthread_join(audio_tid_, nullptr);
-            audio_tid_ = 0;
-        }
+        joinAudioThread();
     }
     
     // Loop to first track if at last track
@@ -151,7 +143,7 @@ bool AudioPlayer::nextTrack() {
             output_.prepare();
         }
         
-        if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+        if (!startAudioThread()) {
             ERROR_PRINT("Failed to create audio thread\n");
             playing_ = false;
             return false;
@@ -169,10 +161,7 @@ bool AudioPlayer::previousTrack() {
     
     if (was_playing) {
         stop_requested_ = true;
-        if (audio_tid_) {
-            pthread_join(audio_tid_, nullptr);
-            audio_tid_ = 0;
-        }
+        joinAudioThread();
     }
     
     // Loop to last track if at first track
@@ -193,7 +182,7 @@ bool AudioPlayer::previousTrack() {
             output_.prepare();
         }
         
-        if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+        if (!startAudioThread()) {
             ERROR_PRINT("Failed to create audio thread\n");
             playing_ = false;
             return false;
@@ -203,10 +192,21 @@ bool AudioPlayer::previousTrack() {
     return true;
 }
 
-void* AudioPlayer::audioThreadFunc(void* arg) {
-    AudioPlayer* player = static_cast<AudioPlayer*>(arg);
-    player->audioThread();
-    return nullptr;
+bool AudioPlayer::startAudioThread() {
+    // Un thread terminé de lui-même (fin de piste, erreur) reste à joindre
+    joinAudioThread();
+    try {
+        audio_thread_ = std::thread(&AudioPlayer::audioThread, this);
+    } catch (const std::system_error&) {
+        return false;
+    }
+    return true;
+}
+
+void AudioPlayer::joinAudioThread() {
+    if (audio_thread_.joinable()) {
+        audio_thread_.join();
+    }
 }
 
 void AudioPlayer::audioThread() {
@@ -233,7 +233,7 @@ void AudioPlayer::audioThread() {
         resume_lsn_ = current_lsn;
         
         if (paused_) {
-            usleep(100000);
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
             continue;
         }
         
@@ -276,15 +276,14 @@ void AudioPlayer::audioThread() {
                 }
                 logVerbose("ALSA recovered from error\n");
             } else if (written == 0) {
-                usleep(1000);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             } else if (spectrum_adapter_ && written > 0) {
                 // Alimenter l'analyseur de spectre avec les données audio
                 spectrum_adapter_->push_audio_samples((const int16_t*)data_ptr, written);
             }
         } else {
-            if (write(STDOUT_FILENO, buffer, CDIO_CD_FRAMESIZE_RAW) != CDIO_CD_FRAMESIZE_RAW) {
-                break;
-            }
+            ERROR_PRINT("Audio output not initialized, playback stopped\n");
+            break;
         }
         
         current_lsn++;

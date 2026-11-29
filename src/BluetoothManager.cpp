@@ -1,4 +1,5 @@
 #include "BluetoothManager.hpp"
+#include "../core/platform_paths.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -38,17 +39,7 @@ std::string BluetoothManager::executeCommand(const std::string& command) {
 }
 
 std::string BluetoothManager::getCacheDir() {
-    const char* home = getenv("HOME");
-    if (!home) {
-        home = "/tmp";
-    }
-    
-    std::string cacheDir = std::string(home) + "/.cache/cdplayer";
-    
-    // Create directory if it doesn't exist
-    mkdir(cacheDir.c_str(), 0755);
-    
-    return cacheDir;
+    return cdp::pathToUtf8(cdp::cacheDir());
 }
 
 bool BluetoothManager::runBluetoothctl(const std::vector<std::string>& commands, std::string& output) {

@@ -1,4 +1,5 @@
 #include "player_engine.h"
+#include "platform_paths.h"
 #include "../src/CDDrive.hpp"
 #include "../src/AudioOutput.hpp"
 #include "../src/AudioPlayer.hpp"
@@ -10,13 +11,13 @@
 #include <chrono>
 #include <thread>
 #include <fstream>
-#include <sys/stat.h>
+#include <filesystem>
+#include <system_error>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <unordered_map>
 #include <unordered_set>
-#include <unistd.h>
 #include <cstdarg>
 #include <nlohmann/json.hpp>
 #include "../src/ir_remote_handler.hpp"
@@ -38,9 +39,8 @@ constexpr char kCmdBluetoothSelectBase = 'A';
 constexpr int kCmdBluetoothMaxSelectable = 26;
 constexpr char kCmdBluetoothInputPinSubmit = 'P';
 
-constexpr const char* kPreferredDevicesDir = "/.cache/cdplayer";
-constexpr const char* kPreferredDevicesFile = "/.cache/cdplayer/preferred_devices.json";
-constexpr const char* kBluetoothInputPinFile = "/.cache/cdplayer/input_pairing_pin.txt";
+constexpr const char* kPreferredDevicesFile = "preferred_devices.json";
+constexpr const char* kBluetoothInputPinFile = "input_pairing_pin.txt";
 
 char parseCommandChar(const json& node, const char* key, char fallback) {
     if (!node.contains(key) || !node[key].is_string()) {
@@ -63,7 +63,8 @@ std::string resolveCdDevicePath(const char* requestedDevice) {
 
     const char* candidates[] = {"/dev/sr0", "/dev/sr1"};
     for (const char* candidate : candidates) {
-        if (access(candidate, F_OK) == 0) {
+        std::error_code ec;
+        if (std::filesystem::exists(candidate, ec)) {
             return candidate;
         }
     }
@@ -157,14 +158,15 @@ bool PlayerEngine::start() {
     }
     
     running_ = true;
-    
-    int result = pthread_create(&thread_, nullptr, threadFunc, this);
-    if (result != 0) {
-        runtime_log::errorf("Failed to create player engine thread");
+
+    try {
+        thread_ = std::thread(&PlayerEngine::run, this);
+    } catch (const std::system_error& e) {
+        runtime_log::errorf("Failed to create player engine thread: %s", e.what());
         running_ = false;
         return false;
     }
-    
+
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return true;
 }
@@ -189,7 +191,9 @@ void PlayerEngine::stop() {
         queue_cv_.notify_one();
     }
     
-    pthread_join(thread_, nullptr);
+    if (thread_.joinable()) {
+        thread_.join();
+    }
 
     if (bluetooth_startup_thread_.joinable()) {
         bluetooth_startup_thread_.join();
@@ -479,18 +483,7 @@ void PlayerEngine::savePreferredDeviceEntry(const std::string& key, const std::s
         return;
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string cacheDir = std::string(home) + kPreferredDevicesDir;
-    struct stat st = {};
-    if (stat(cacheDir.c_str(), &st) != 0) {
-        mkdir(cacheDir.c_str(), 0755);
-    }
-
-    const std::string filePath = std::string(home) + kPreferredDevicesFile;
+    const auto filePath = cdp::cacheFile(kPreferredDevicesFile);
     json data = json::object();
 
     {
@@ -519,12 +512,7 @@ void PlayerEngine::savePreferredDeviceEntry(const std::string& key, const std::s
 }
 
 void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string legacyPath = std::string(home) + kPreferredDevicesDir + "/bluetooth_device.txt";
+    const auto legacyPath = cdp::cacheFile("bluetooth_device.txt");
     std::ifstream legacy(legacyPath);
     if (!legacy.is_open()) {
         return;
@@ -532,6 +520,8 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
 
     std::string legacyValue;
     std::getline(legacy, legacyValue);
+    legacy.close();  // requis sous Windows avant suppression
+    std::error_code removeError;
 
     while (!legacyValue.empty()) {
         const char tail = legacyValue.back();
@@ -543,7 +533,7 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
     }
 
     if (legacyValue.empty()) {
-        std::remove(legacyPath.c_str());
+        std::filesystem::remove(legacyPath, removeError);
         return;
     }
 
@@ -554,7 +544,7 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
                legacyValue.c_str());
     }
 
-    std::remove(legacyPath.c_str());
+    std::filesystem::remove(legacyPath, removeError);
 }
 
 std::string PlayerEngine::loadPreferredDeviceEntry(const std::string& key) const {
@@ -562,12 +552,7 @@ std::string PlayerEngine::loadPreferredDeviceEntry(const std::string& key) const
         return std::string();
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return std::string();
-    }
-
-    const std::string filePath = std::string(home) + kPreferredDevicesFile;
+    const auto filePath = cdp::cacheFile(kPreferredDevicesFile);
     std::ifstream in(filePath);
     if (!in.is_open()) {
         return std::string();
@@ -631,12 +616,7 @@ void PlayerEngine::removePreferredDeviceEntry(const std::string& key,
         return;
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string filePath = std::string(home) + kPreferredDevicesFile;
+    const auto filePath = cdp::cacheFile(kPreferredDevicesFile);
     std::ifstream in(filePath);
     if (!in.is_open()) {
         return;
@@ -825,12 +805,6 @@ void PlayerEngine::update(float deltaTime) {
         }
     }
 }
-void* PlayerEngine::threadFunc(void* arg) {
-    PlayerEngine* self = static_cast<PlayerEngine*>(arg);
-    self->run();
-    return nullptr;
-}
-
 void PlayerEngine::performBluetoothStartupBootstrap() {
     if (!bluetooth_manager_) {
         bluetooth_startup_bootstrap_done_.store(true);
@@ -881,12 +855,7 @@ void PlayerEngine::performBluetoothStartupBootstrap() {
 }
 
 void PlayerEngine::loadBluetoothInputPinFromCache() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string filePath = std::string(home) + kBluetoothInputPinFile;
+    const auto filePath = cdp::cacheFile(kBluetoothInputPinFile);
     std::ifstream file(filePath);
     if (!file.is_open()) {
         return;
