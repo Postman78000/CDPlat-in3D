@@ -1,0 +1,163 @@
+#ifndef PLAYER_ENGINE_H
+#define PLAYER_ENGINE_H
+
+#include "plugin_interface.h"
+#include "spectrum_lcd_adapter.h"
+#include <functional>
+#include <string>
+#include <atomic>
+#include <queue>
+#include <mutex>
+#include <condition_variable>
+#include <pthread.h>
+#include <memory>
+#include <thread>
+#include <unordered_map>
+
+// Forward declaration
+class IRRemoteHandler;
+class BluetoothManager;
+class BluetoothSppServer;
+class BluetoothHidHostListener;
+
+// Forward declarations
+class CDDrive;
+class AudioOutput;
+class AudioPlayer;
+
+class PlayerEngine : public IPlayerEngine {
+public:
+    PlayerEngine(const char* device = "/dev/cdrom");
+    ~PlayerEngine();
+    
+    // IPlayerEngine implementation
+    void executeCommand(char cmd) override;
+    bool isCDInitialized() const override { return cd_initialized_; }
+    bool isPlaying() const override;
+    bool isPaused() const override;
+    int getCurrentTrack() const override;
+    void setEventCallback(std::function<void(const PlayerEvent&)> callback) override;
+    
+    // Thread control
+    bool start();
+    void stop();
+    bool isRunning() const { return running_; }
+    
+    // Periodic update (call from main loop to update display during playback)
+    void update(float deltaTime);
+    
+    // Spectrum analyzer interface (for LCD display)
+    SpectrumLCDAdapter* getSpectrumAdapter() { return spectrum_adapter_.get(); }
+    std::shared_ptr<AudioStream> getSpectrumAsAudioStream() { 
+        return std::shared_ptr<AudioStream>(spectrum_adapter_.get(), [](AudioStream*) {}); 
+    }
+    
+    // Replace spectrum adapter (allows plugin to provide custom configuration)
+    void setSpectrumAdapter(SpectrumLCDAdapter* adapter);
+    
+    // Enable verbose logging
+    void setVerbose(bool verbose);
+
+    // IR remote learning control
+    void startIrLearning() override;
+    void cancelIrLearning() override;
+    void commitIrLearning() override;
+
+private:
+    enum class BluetoothScanMode {
+        None,
+        Input,
+        Output
+    };
+
+    static void* threadFunc(void* arg);
+    void run();
+    void processCommand(char cmd);
+    char mapSppTextCommand(const std::string& command) const;
+    std::string handleSppRemoteCommand(const std::string& rawCommand);
+    void loadBluetoothCommandsFromResources();
+    void migrateLegacyBluetoothCacheToJson();
+    void performBluetoothStartupBootstrap();
+    char normalizeBluetoothCommand(char cmd) const;
+    std::string loadPreferredDeviceEntry(const std::string& key) const;
+    void removePreferredDeviceEntry(const std::string& key,
+                                    const std::string& secondaryKey = std::string());
+    bool configureAudioOutputDevice(const std::string& deviceName, const char* reason);
+    bool routeAudioToBluetooth(const std::string& address, const char* reason);
+    bool routeAudioToAnalog(const char* reason);
+    void loadBluetoothInputPinFromCache();
+    std::string getBluetoothInputPinSnapshot();
+    void startBluetoothInputListenWindow(int timeoutSeconds);
+    void stopBluetoothInputListenWindow();
+    void sendEvent(const PlayerEvent& event);
+    void notifyRemoteCommand(char cmd);
+    void notifyIrLearning(int stage, const std::string& buttonName, int stepIndex, int totalSteps);
+
+    void sendBluetoothDeviceListEvent(const std::vector<BluetoothDeviceInfo>& devices);
+    void savePreferredDeviceEntry(const std::string& key, const std::string& value,
+                                  const std::string& secondaryKey = std::string(),
+                                  const std::string& secondaryValue = std::string());
+    
+    pthread_t thread_;
+    std::atomic<bool> running_;
+    std::atomic<bool> cd_initialized_;
+    
+    // Command queue
+    std::queue<char> command_queue_;
+    std::mutex queue_mutex_;
+    std::condition_variable queue_cv_;
+    
+    // CD player components
+    CDDrive* drive_;
+    AudioOutput* output_;
+    AudioPlayer* player_;
+    std::string analog_audio_device_;
+    
+    std::string resolved_device_path_;
+    const char* device_;
+    std::function<void(const PlayerEvent&)> event_callback_;
+    std::mutex callback_mutex_;
+    
+    // IR remote handler (GPIO)
+    std::unique_ptr<IRRemoteHandler> ir_remote_handler_;
+
+    // Spectrum analyzer (for LCD equalizer display)
+    std::unique_ptr<SpectrumLCDAdapter> spectrum_adapter_;
+    SpectrumLCDAdapter* external_spectrum_adapter_;  // Adapter from plugin (overrides internal one)
+    
+    // Bluetooth manager
+    std::unique_ptr<BluetoothManager> bluetooth_manager_;
+    std::unique_ptr<BluetoothSppServer> bluetooth_spp_server_;
+    std::unique_ptr<BluetoothHidHostListener> bluetooth_hid_host_listener_;
+    std::atomic<bool> bluetooth_enabled_;
+    std::vector<BluetoothDeviceInfo> last_bluetooth_scan_devices_;
+    BluetoothScanMode bluetooth_scan_mode_;
+    char bt_cmd_toggle_;
+    char bt_cmd_scan_input_;
+    char bt_cmd_scan_output_;
+    char bt_cmd_cancel_selection_;
+    char bt_cmd_select_base_;
+    int bt_cmd_max_selectable_;
+    std::unordered_map<std::string, char> spp_text_command_overrides_;
+    std::unordered_map<int, char> hid_keycode_command_overrides_;
+    std::atomic<bool> bluetooth_startup_bootstrap_done_;
+    std::atomic<bool> bluetooth_startup_bootstrap_started_;
+    std::thread bluetooth_startup_thread_;
+    std::thread bluetooth_input_listen_thread_;
+    std::atomic<bool> bluetooth_input_listen_active_;
+    std::atomic<bool> bluetooth_input_listen_cancel_;
+    std::mutex bluetooth_input_pin_mutex_;
+    std::string bluetooth_input_pin_code_;
+    
+    // For periodic display updates during playback
+    float display_update_timer_;
+    static constexpr float DISPLAY_UPDATE_INTERVAL = 0.1f;  // Update every 100ms
+    
+    // Tray detection
+    bool last_tray_open_state_;  // Track media presence state to detect insertion transitions
+    
+    // Verbose logging
+    bool verbose_;
+};
+
+#endif // PLAYER_ENGINE_H

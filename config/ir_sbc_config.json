@@ -1,0 +1,104 @@
+{
+  "default_sbc": "raspberry_pi_3",
+  "sbc_profiles": [
+    {
+      "id": "raspberry_pi_3",
+      "description": "Capteur IR externe NEC via GPIO (style remoteir)",
+      "access_key": "RPI3_GPIO_IR_V1",
+      "sensor": {
+        "type": "gpio_nec",
+        "gpio_chip": "/dev/gpiochip0",
+        "gpio_line": 18,
+        "nec_address": 166,
+        "learning_enabled": true,
+        "learning_sequence": [
+          "POWER",
+          "PLAY",
+          "STOP",
+          "NEXT",
+          "PREVIOUS",
+          "EJECT",
+          "DISC",
+          "AUDIO_PLUS",
+          "AUDIO_MINUS",
+          "MUTE"
+        ],
+        "remotes": [
+          {
+            "id": "0x00A6",
+            "nec_address": 166,
+            "command_map": {
+              "10": "AUDIO_PLUS",
+              "11": "AUDIO_MINUS",
+              "13": "FM",
+              "14": "DISC",
+              "25": "SLEEP",
+              "28": "POWER",
+              "30": "MUTE",
+              "56": "USB",
+              "68": "PLAY",
+              "74": "SPEED_PLUS",
+              "75": "SPEED_MINUS",
+              "83": "EJECT",
+              "144": "STOP",
+              "145": "NEXT",
+              "146": "PREVIOUS",
+              "149": "REPEAT",
+              "150": "SHUFFLE",
+              "151": "PROGRAM",
+              "157": "CLOCK",
+              "158": "DIMMER",
+              "215": "EQ"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "orange_pi_pc",
+      "description": "Récepteur IR intégré via LIRC MODE2 (sun8i-ir)",
+      "access_key": "OPIPC_INTEGRATED_IR_V1",
+      "sensor": {
+        "type": "lirc_mode2",
+        "lirc_device": "/dev/lirc0",
+        "learning_enabled": true,
+        "learning_sequence": [
+          "POWER",
+          "PLAY",
+          "STOP",
+          "NEXT",
+          "PREVIOUS",
+          "EJECT",
+          "DISC",
+          "AUDIO_PLUS",
+          "AUDIO_MINUS",
+          "MUTE"
+        ],
+        "remotes": []
+      }
+    },
+    {
+      "id": "orange_pi_successors",
+      "description": "Profil générique Orange Pi (SoC sunxi) via LIRC MODE2",
+      "access_key": "OPI_SUNXI_INTEGRATED_IR_V1",
+      "sensor": {
+        "type": "lirc_mode2",
+        "lirc_device": "/dev/lirc0",
+        "learning_enabled": true,
+        "learning_sequence": [
+          "POWER",
+          "PLAY",
+          "STOP",
+          "NEXT",
+          "PREVIOUS",
+          "EJECT",
+          "DISC",
+          "AUDIO_PLUS",
+          "AUDIO_MINUS",
+          "MUTE"
+        ],
+        "remotes": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+.cache/
+
+# Build outputs
+build/
+build-*/
+out/
+.deb_stage/
+_deps/
+CMakeUserPresets.json
+
+# Packages and compiled binaries
+*.deb
+*.deb.sha256
+*.so
+*.dll
+*.exe
+*.o
+*.obj
+tools/bluetooth_scan_project
+tools/ir_sensor_test
+
+# Generated resource bundle (rebuild with regenerate_ressources.sh)
+plugins/player_champagne/ressources.bin
+
+# Runtime logs
+*.log
+output_logs.txt
+
+# Backups / editor
+*.backup
+*.bak
+.vs/
+.vscode/

@@ -1,0 +1,130 @@
+#ifndef PLUGIN_INTERFACE_H
+#define PLUGIN_INTERFACE_H
+
+#include <functional>
+#include <string>
+#include <vector>
+#include <memory>
+
+// Forward declarations
+class AudioStream;
+class SpectrumLCDAdapter;
+
+// Bluetooth device structure
+struct BluetoothDeviceInfo {
+    std::string name;
+    std::string address;
+    bool paired;
+    bool connected;
+};
+
+// Player events
+struct PlayerEvent {
+    enum Type {
+        TRACK_CHANGED,
+        PLAY_STATE_CHANGED,
+        CD_INSERTED,
+        CD_EJECTED,
+        PLAYER_ERROR,
+        CD_METADATA,              // MusicBrainz metadata available
+        BLUETOOTH_DEVICE_LIST,     // List of Bluetooth devices available
+        BLUETOOTH_CONNECTED,       // Bluetooth device connected
+        BLUETOOTH_DISCONNECTED,    // Bluetooth device disconnected
+        REMOTE_COMMAND,            // Remote-origin command received by engine
+        IR_LEARNING                // IR remote learning step event
+    };
+    
+    Type type;
+    int intValue;
+    bool boolValue;
+    std::string stringValue;
+    std::string discId{};              // CDDB discid for CD identification (CD_INSERTED event)
+    int trackCount{0};                 // Number of tracks on CD (CD_INSERTED event)
+    std::vector<int> trackDurations{}; // Per-track duration (seconds)
+    int currentTime{0};                // Current playback time in seconds (for TRACK_CHANGED/PLAY_STATE_CHANGED)
+    
+    // MusicBrainz metadata (CD_METADATA event)
+    std::string mbDiscId{};            // MusicBrainz Disc ID
+    std::string releaseId{};           // MusicBrainz Release ID (for cover art)
+    std::string artist{};              // Artist name
+    std::string album{};               // Album title
+    std::vector<std::string> trackTitles{}; // Track titles
+    
+    // Bluetooth devices (BLUETOOTH_DEVICE_LIST event)
+    std::vector<BluetoothDeviceInfo> bluetoothDevices{};
+    char commandChar{'\0'};           // Command key for REMOTE_COMMAND
+
+    // IR_LEARNING fields
+    int irLearningStage{0};           // IRLearningStage cast to int
+    std::string irButtonName{};        // Button name to learn
+    int irStepIndex{0};               // Current step index
+    int irTotalSteps{0};              // Total steps
+};
+
+// Player engine interface - core CD player functionality
+class IPlayerEngine {
+public:
+    virtual ~IPlayerEngine() = default;
+    
+    // Player control
+    virtual void executeCommand(char cmd) = 0;
+    
+    // Player state
+    virtual bool isCDInitialized() const = 0;
+    virtual bool isPlaying() const = 0;
+    virtual bool isPaused() const = 0;
+    virtual int getCurrentTrack() const = 0;
+    
+    // Event callback
+    virtual void setEventCallback(std::function<void(const PlayerEvent&)> callback) = 0;
+    
+    // Spectrum analyzer access (for LCD equalizer display)
+    virtual SpectrumLCDAdapter* getSpectrumAdapter() = 0;
+    
+    // Replace spectrum adapter with custom configuration
+    virtual void setSpectrumAdapter(SpectrumLCDAdapter* adapter) = 0;
+
+    // IR learning controls (optional for implementations)
+    virtual void startIrLearning() {}
+    virtual void cancelIrLearning() {}
+    virtual void commitIrLearning() {}
+};
+
+// Interface plugin - handles user interface
+class IInterfacePlugin {
+public:
+    virtual ~IInterfacePlugin() = default;
+    
+    // Plugin lifecyclecd 
+    virtual bool initialize(IPlayerEngine* engine) = 0;
+    virtual void shutdown() = 0;
+    
+    // Main loop - called every frame
+    virtual void update(float deltaTime) = 0;
+    
+    // Check if plugin should continue running
+    virtual bool isRunning() const = 0;
+    
+    // Plugin info
+    virtual const char* getName() const = 0;
+    virtual const char* getVersion() const = 0;
+};
+
+// Plugin factory functions (must be implemented by each plugin)
+extern "C" {
+    typedef IInterfacePlugin* (*CreatePluginFunc)();
+    typedef void (*DestroyPluginFunc)(IInterfacePlugin*);
+}
+
+// Macros to simplify plugin creation
+#define PLUGIN_EXPORT extern "C"
+
+#define DECLARE_PLUGIN(PluginClass) \
+    PLUGIN_EXPORT IInterfacePlugin* createPlugin() { \
+        return new PluginClass(); \
+    } \
+    PLUGIN_EXPORT void destroyPlugin(IInterfacePlugin* plugin) { \
+        delete plugin; \
+    }
+
+#endif // PLUGIN_INTERFACE_H
