@@ -3,12 +3,13 @@
 #include "../core/spectrum_lcd_adapter.h"
 #include <cstdio>
 #include <cstdarg>
-#include <unistd.h>
+#include <chrono>
+#include <system_error>
 
 AudioPlayer::AudioPlayer(CDDrive& drive, AudioOutput& output)
     : drive_(drive), output_(output), spectrum_adapter_(nullptr), playing_(false), paused_(false),
       stop_requested_(false), current_track_(1), resume_lsn_(0),
-      resume_skip_frames_(0), audio_tid_(0), verbose_(false) {
+      resume_skip_frames_(0), verbose_(false) {
 }
 
 AudioPlayer::~AudioPlayer() {
@@ -45,7 +46,7 @@ bool AudioPlayer::play(int track) {
         output_.prepare();
     }
     
-    if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+    if (!startAudioThread()) {
         ERROR_PRINT("Failed to create audio thread\n");
         playing_ = false;
         return false;
@@ -64,10 +65,7 @@ void AudioPlayer::pause() {
     stop_requested_ = true;
     playing_ = false;
     
-    if (audio_tid_) {
-        pthread_join(audio_tid_, nullptr);
-        audio_tid_ = 0;
-    }
+    joinAudioThread();
     
     stop_requested_ = false;
     
@@ -92,7 +90,7 @@ void AudioPlayer::resume() {
         output_.prepare();
     }
     
-    if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+    if (!startAudioThread()) {
         ERROR_PRINT("Failed to create audio thread on resume\n");
         playing_ = false;
         paused_ = false;
@@ -108,10 +106,7 @@ void AudioPlayer::stop() {
         output_.stop();
     }
     
-    if (audio_tid_) {
-        pthread_join(audio_tid_, nullptr);
-        audio_tid_ = 0;
-    }
+    joinAudioThread();
     
     current_track_ = 1;
     resume_lsn_ = 0;
@@ -127,10 +122,7 @@ bool AudioPlayer::nextTrack() {
     
     if (was_playing) {
         stop_requested_ = true;
-        if (audio_tid_) {
-            pthread_join(audio_tid_, nullptr);
-            audio_tid_ = 0;
-        }
+        joinAudioThread();
     }
     
     // Loop to first track if at last track
@@ -151,7 +143,7 @@ bool AudioPlayer::nextTrack() {
             output_.prepare();
         }
         
-        if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+        if (!startAudioThread()) {
             ERROR_PRINT("Failed to create audio thread\n");
             playing_ = false;
             return false;
@@ -169,10 +161,7 @@ bool AudioPlayer::previousTrack() {
     
     if (was_playing) {
         stop_requested_ = true;
-        if (audio_tid_) {
-            pthread_join(audio_tid_, nullptr);
-            audio_tid_ = 0;
-        }
+        joinAudioThread();
     }
     
     // Loop to last track if at first track
@@ -193,7 +182,7 @@ bool AudioPlayer::previousTrack() {
             output_.prepare();
         }
         
-        if (pthread_create(&audio_tid_, nullptr, audioThreadFunc, this) != 0) {
+        if (!startAudioThread()) {
             ERROR_PRINT("Failed to create audio thread\n");
             playing_ = false;
             return false;
@@ -203,21 +192,32 @@ bool AudioPlayer::previousTrack() {
     return true;
 }
 
-void* AudioPlayer::audioThreadFunc(void* arg) {
-    AudioPlayer* player = static_cast<AudioPlayer*>(arg);
-    player->audioThread();
-    return nullptr;
+bool AudioPlayer::startAudioThread() {
+    // Un thread terminé de lui-même (fin de piste, erreur) reste à joindre
+    joinAudioThread();
+    try {
+        audio_thread_ = std::thread(&AudioPlayer::audioThread, this);
+    } catch (const std::system_error&) {
+        return false;
+    }
+    return true;
+}
+
+void AudioPlayer::joinAudioThread() {
+    if (audio_thread_.joinable()) {
+        audio_thread_.join();
+    }
 }
 
 void AudioPlayer::audioThread() {
     int track = current_track_;
-    lsn_t first_lsn, last_lsn, current_lsn;
-    char buffer[BUFFER_SIZE];
+    cdp_lsn_t first_lsn, last_lsn, current_lsn;
+    int16_t buffer[kCdSectorBytes / sizeof(int16_t)];
     
     first_lsn = drive_.getTrackFirstSector(track);
     last_lsn = drive_.getTrackLastSector(track);
     
-    if (first_lsn == (lsn_t)-1 || last_lsn == (lsn_t)-1) {
+    if (first_lsn == -1 || last_lsn == -1) {
         ERROR_PRINT("Invalid track %d\n", track);
         return;
     }
@@ -233,7 +233,7 @@ void AudioPlayer::audioThread() {
         resume_lsn_ = current_lsn;
         
         if (paused_) {
-            usleep(100000);
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
             continue;
         }
         
@@ -244,7 +244,7 @@ void AudioPlayer::audioThread() {
         }
         
         if (output_.isInitialized()) {
-            const char* data_ptr = buffer;
+            const int16_t* data_ptr = buffer;
             int frames_to_write = FRAMES_PER_SECTOR;
             
             if (resume_skip_frames_ > 0) {
@@ -253,38 +253,36 @@ void AudioPlayer::audioThread() {
                     current_lsn++;
                     continue;
                 }
-                data_ptr = buffer + (resume_skip_frames_.load() * 4);
+                data_ptr = buffer + (resume_skip_frames_.load() * 2);
                 frames_to_write = FRAMES_PER_SECTOR - resume_skip_frames_;
                 resume_skip_frames_ = 0;
                 logVerbose("resume: skipping %d frames\n", frames_to_write);
             }
             
-            snd_pcm_sframes_t written = output_.write(data_ptr, frames_to_write);
+            const long written = output_.write(data_ptr, static_cast<size_t>(frames_to_write));
             if (written < 0) {
                 // If stop was requested, don't try to recover or log errors
                 if (stop_requested_) {
                     logVerbose("Stop requested, exiting audio thread\n");
                     break;
                 }
-                snd_pcm_sframes_t rec = output_.recover(written);
-                if (rec < 0) {
+                if (!output_.recover(written)) {
                     // Double-check stop_requested_ before logging (another thread might have called stop)
                     if (!stop_requested_) {
-                        ERROR_PRINT("ALSA: write recovery failed: %s\n", snd_strerror(rec));
+                        ERROR_PRINT("Audio: write recovery failed: %s\n", output_.lastError().c_str());
                     }
                     break;
                 }
-                logVerbose("ALSA recovered from error\n");
+                logVerbose("audio output recovered from error\n");
             } else if (written == 0) {
-                usleep(1000);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
             } else if (spectrum_adapter_ && written > 0) {
                 // Alimenter l'analyseur de spectre avec les données audio
-                spectrum_adapter_->push_audio_samples((const int16_t*)data_ptr, written);
+                spectrum_adapter_->push_audio_samples(data_ptr, static_cast<size_t>(written));
             }
         } else {
-            if (write(STDOUT_FILENO, buffer, CDIO_CD_FRAMESIZE_RAW) != CDIO_CD_FRAMESIZE_RAW) {
-                break;
-            }
+            ERROR_PRINT("Audio output not initialized, playback stopped\n");
+            break;
         }
         
         current_lsn++;
@@ -308,18 +306,18 @@ void AudioPlayer::audioThread() {
 int AudioPlayer::getCurrentTime() const {
     // CD audio: 44.1 kHz sample rate, 588 frames per sector
     // Time = LSN / 75 (CD sectors per second)
-    lsn_t current_lsn = resume_lsn_.load();
+    cdp_lsn_t current_lsn = resume_lsn_.load();
     if (current_lsn == 0) {
         return 0;
     }
     // Get first sector of current track to calculate offset
     int track = current_track_;
-    lsn_t first_lsn = drive_.getTrackFirstSector(track);
-    if (first_lsn == (lsn_t)-1) {
+    cdp_lsn_t first_lsn = drive_.getTrackFirstSector(track);
+    if (first_lsn == -1) {
         return 0;
     }
     // Calculate elapsed sectors and convert to seconds (75 sectors/sec in CD audio)
-    lsn_t elapsed_sectors = (current_lsn > first_lsn) ? (current_lsn - first_lsn) : 0;
+    cdp_lsn_t elapsed_sectors = (current_lsn > first_lsn) ? (current_lsn - first_lsn) : 0;
     return static_cast<int>(elapsed_sectors / 75);
 }
 

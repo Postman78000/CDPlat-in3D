@@ -1,4 +1,9 @@
 #include "BluetoothManager.hpp"
+#include "../core/platform.h"
+#include "runtime_log.h"
+
+#if CDP_HAS_BLUEZ
+#include "../core/platform_paths.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -12,7 +17,6 @@
 #include <sys/types.h>
 #include <thread>
 #include <chrono>
-#include "runtime_log.h"
 
 BluetoothManager::BluetoothManager() {
 }
@@ -38,17 +42,7 @@ std::string BluetoothManager::executeCommand(const std::string& command) {
 }
 
 std::string BluetoothManager::getCacheDir() {
-    const char* home = getenv("HOME");
-    if (!home) {
-        home = "/tmp";
-    }
-    
-    std::string cacheDir = std::string(home) + "/.cache/cdplayer";
-    
-    // Create directory if it doesn't exist
-    mkdir(cacheDir.c_str(), 0755);
-    
-    return cacheDir;
+    return cdp::pathToUtf8(cdp::cacheDir());
 }
 
 bool BluetoothManager::runBluetoothctl(const std::vector<std::string>& commands, std::string& output) {
@@ -798,3 +792,32 @@ std::string BluetoothManager::loadPreferredDevice() {
     
     return address;
 }
+
+#else // !CDP_HAS_BLUEZ : Bluetooth indisponible sur cette plateforme
+
+BluetoothManager::BluetoothManager() {
+    runtime_log::verboseEnvf("[Bluetooth] indisponible dans cette version\n");
+}
+BluetoothManager::~BluetoothManager() = default;
+
+std::vector<BluetoothManager::BluetoothDevice> BluetoothManager::scanDevices(int) { return {}; }
+std::vector<BluetoothManager::BluetoothDevice> BluetoothManager::scanInputDevices(int) { return {}; }
+std::vector<BluetoothManager::BluetoothDevice> BluetoothManager::scanSPPDevices(int) { return {}; }
+std::vector<BluetoothManager::BluetoothDevice> BluetoothManager::scanOutputDevices(int) { return {}; }
+std::vector<BluetoothManager::BluetoothDevice> BluetoothManager::getPairedDevices() { return {}; }
+std::vector<BluetoothManager::BluetoothDevice> BluetoothManager::getKnownDevices() { return {}; }
+bool BluetoothManager::pairDevice(const std::string&) { return false; }
+bool BluetoothManager::connectDevice(const std::string&) { return false; }
+bool BluetoothManager::pairOutputDevice(const std::string&) { return false; }
+bool BluetoothManager::connectOutputDevice(const std::string&) { return false; }
+bool BluetoothManager::acceptIncomingPairingNoScan(const std::string&) { return false; }
+bool BluetoothManager::acceptIncomingPairingWithPin(const std::string&, const std::string&) { return false; }
+bool BluetoothManager::disconnectDevice(const std::string&) { return false; }
+bool BluetoothManager::isBluetoothEnabled() { return false; }
+bool BluetoothManager::enableBluetooth() { return false; }
+bool BluetoothManager::disableBluetooth() { return false; }
+bool BluetoothManager::setPassiveInputPairingMode(bool) { return false; }
+bool BluetoothManager::savePreferredDevice(const std::string&) { return false; }
+std::string BluetoothManager::loadPreferredDevice() { return {}; }
+
+#endif // CDP_HAS_BLUEZ

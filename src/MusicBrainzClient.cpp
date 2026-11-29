@@ -1,536 +1,362 @@
 #include "MusicBrainzClient.hpp"
+#include "../core/platform.h"
+#include "../core/platform_paths.h"
 #include "Debug.hpp"
-#include <openssl/sha.h>
-#include <discid/discid.h>
-#include <musicbrainz5/mb5_c.h>
-#include <cstring>
+
+#include <curl/curl.h>
+#include <nlohmann/json.hpp>
+
+#include <chrono>
 #include <cstdio>
-#include <sstream>
-#include <iomanip>
+#include <cstdlib>
 #include <fstream>
-#include <ctime>
-#include <unistd.h>
-#include <regex>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <cerrno>
-#include <dirent.h>
+#include <mutex>
+#include <thread>
 
-// Table Base64 MusicBrainz (utilise ._- au lieu de +/=)
-static const char base64_chars_mb[] = 
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._";
+#if CDP_HAS_LIBDISCID
+  #include <discid/discid.h>
+#endif
 
-MusicBrainzClient::MusicBrainzClient() {
-    // Initialization (no longer need CURL)
+#if CDP_OS_WINDOWS
+  #include <windows.h>
+  #include <bcrypt.h>
+#else
+  #include <openssl/sha.h>
+#endif
+
+using json = nlohmann::json;
+
+namespace {
+
+constexpr size_t kSha1Length = 20;
+constexpr int kMaxTracks = 99;
+// Sans donnée personnelle ; surchargeable (MusicBrainz apprécie un contact)
+constexpr const char* kDefaultUserAgent = "CDPlayer-InterfaceLCD/2.0";
+
+bool sha1(const std::string& data, unsigned char (&digest)[kSha1Length]) {
+#if CDP_OS_WINDOWS
+    BCRYPT_ALG_HANDLE algorithm = nullptr;
+    if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA1_ALGORITHM, nullptr, 0) != 0) {
+        return false;
+    }
+    const NTSTATUS status = BCryptHash(
+        algorithm, nullptr, 0,
+        reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())),
+        static_cast<ULONG>(data.size()), digest, static_cast<ULONG>(kSha1Length));
+    BCryptCloseAlgorithmProvider(algorithm, 0);
+    return status == 0;
+#else
+    SHA1(reinterpret_cast<const unsigned char*>(data.data()), data.size(), digest);
+    return true;
+#endif
 }
 
-MusicBrainzClient::~MusicBrainzClient() {
-    // Cleanup (no longer need CURL)
+std::string hexField(int value, int width) {
+    char buffer[16];
+    std::snprintf(buffer, sizeof(buffer), "%0*X", width, static_cast<unsigned int>(value));
+    return buffer;
 }
+
+bool isValidToc(const MusicBrainzToc& toc) {
+    return toc.firstTrack >= 1 && toc.lastTrack >= toc.firstTrack && toc.lastTrack <= kMaxTracks &&
+           toc.offsets.size() == static_cast<size_t>(toc.lastTrack - toc.firstTrack + 1);
+}
+
+std::filesystem::path cachePath(const std::string& discId) {
+    return cdp::cacheFile("musicbrainz_" + discId + ".json");
+}
+
+std::string stringValue(const json& node, const char* key) {
+    if (node.is_object()) {
+        const auto it = node.find(key);
+        if (it != node.end() && it->is_string()) {
+            return it->get<std::string>();
+        }
+    }
+    return std::string();
+}
+
+const json* arrayValue(const json& node, const char* key) {
+    if (node.is_object()) {
+        const auto it = node.find(key);
+        if (it != node.end() && it->is_array()) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+// Support contenant le disque demandé, sinon le premier
+const json* selectMedium(const json& media, const std::string& discId) {
+    for (const json& medium : media) {
+        if (const json* discs = arrayValue(medium, "discs")) {
+            for (const json& disc : *discs) {
+                if (stringValue(disc, "id") == discId) {
+                    return &medium;
+                }
+            }
+        }
+    }
+    return media.empty() ? nullptr : &media.front();
+}
+
+size_t appendToString(char* data, size_t size, size_t count, void* user) {
+    constexpr size_t kMaxBody = 8 * 1024 * 1024;
+    std::string* body = static_cast<std::string*>(user);
+    if (body->size() + size * count > kMaxBody) {
+        return 0;
+    }
+    body->append(data, size * count);
+    return size * count;
+}
+
+int abortIfCancelled(void* user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    const auto* cancel = static_cast<const std::atomic<bool>*>(user);
+    return (cancel && cancel->load()) ? 1 : 0;
+}
+
+bool isCancelled(const std::atomic<bool>* cancel) {
+    return cancel && cancel->load();
+}
+
+// MusicBrainz impose au plus une requête par seconde
+bool waitForRequestSlot(const std::atomic<bool>* cancel) {
+    static std::mutex mutex;
+    static std::chrono::steady_clock::time_point nextSlot;
+    std::lock_guard<std::mutex> lock(mutex);
+    while (std::chrono::steady_clock::now() < nextSlot) {
+        if (isCancelled(cancel)) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    nextSlot = std::chrono::steady_clock::now() + std::chrono::milliseconds(1100);
+    return !isCancelled(cancel);
+}
+
+bool httpGet(const std::string& url, std::string& body, const std::atomic<bool>* cancel) {
+    static std::once_flag curlInit;
+    std::call_once(curlInit, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
+
+    CURL* curl = curl_easy_init();
+    if (!curl) {
+        return false;
+    }
+
+    const char* agentOverride = std::getenv("INTERFACE_LCD_USER_AGENT");
+    const char* agent = (agentOverride && agentOverride[0] != '\0') ? agentOverride : kDefaultUserAgent;
+
+    curl_slist* headers = curl_slist_append(nullptr, "Accept: application/json");
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, agent);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendToString);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, abortIfCancelled);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, const_cast<std::atomic<bool>*>(cancel));
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+
+    const CURLcode result = curl_easy_perform(curl);
+    long status = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+
+    if (result != CURLE_OK) {
+        if (!isCancelled(cancel)) {
+            ERROR_PRINT("MusicBrainz request failed: %s\n", curl_easy_strerror(result));
+        }
+        return false;
+    }
+    if (status != 200) {
+        DEBUG_PRINT("MusicBrainz HTTP status %ld\n", status);
+        return false;
+    }
+    return true;
+}
+
+} // namespace
 
 std::string MusicBrainzClient::base64EncodeMusicBrainz(const unsigned char* data, size_t len) {
-    std::string ret;
-    int i = 0;
-    unsigned char char_array_3[3];
-    unsigned char char_array_4[4];
-    
-    while (len--) {
-        char_array_3[i++] = *(data++);
-        if (i == 3) {
-            char_array_4[0] = (char_array_3[0] & 0xfc) >> 2;
-            char_array_4[1] = ((char_array_3[0] & 0x03) << 4) + ((char_array_3[1] & 0xf0) >> 4);
-            char_array_4[2] = ((char_array_3[1] & 0x0f) << 2) + ((char_array_3[2] & 0xc0) >> 6);
-            char_array_4[3] = char_array_3[2] & 0x3f;
-            
-            for(i = 0; i < 4; i++)
-                ret += base64_chars_mb[char_array_4[i]];
-            i = 0;
-        }
-    }
-    
-    if (i) {
-        for(int j = i; j < 3; j++)
-            char_array_3[j] = '\0';
-        
-        char_array_4[0] = (char_array_3[0] & 0xfc) >> 2;
-        char_array_4[1] = ((char_array_3[0] & 0x03) << 4) + ((char_array_3[1] & 0xf0) >> 4);
-        char_array_4[2] = ((char_array_3[1] & 0x0f) << 2) + ((char_array_3[2] & 0xc0) >> 6);
-        
-        for (int j = 0; j < i + 1; j++)
-            ret += base64_chars_mb[char_array_4[j]];
-        
-        // MusicBrainz utilise '-' pour le padding au lieu de '='
-        while(i++ < 3)
-            ret += '-';
-    }
-    
-    return ret;
-}
-
-std::string MusicBrainzClient::calculateDiscId(int first_track, int last_track,
-                                               const std::vector<int>& track_offsets,
-                                               int leadout_offset) {
-    // Essayer d'utiliser libdiscid pour calculer le Disc ID
-    DiscId *disc = discid_new();
-    if (disc != NULL) {
-        // Convertir le vecteur en tableau C pour libdiscid
-        int *offsets = new int[track_offsets.size()];
-        for (size_t i = 0; i < track_offsets.size(); ++i) {
-            offsets[i] = track_offsets[i];
-        }
-        
-        // Ajouter les offsets de pistes
-        if (discid_put(disc, first_track, last_track, offsets) != 0) {
-            // Mettre à jour le calcul (dans les versions plus récentes c'est automatique)
-            // discid_calc(disc) n'existe pas, c'est automatique après discid_put
-            
-            std::string disc_id = discid_get_id(disc);
-            if (!disc_id.empty() && disc_id.length() == 28) {
-                // INFO_PRINT("Disc ID calculé avec libdiscid: %s\n", disc_id.c_str());
-                delete[] offsets;
-                discid_free(disc);
-                return disc_id;
-            }
-        }
-        
-        delete[] offsets;
-        discid_free(disc);
-    }
-    
-    // Fallback: utiliser SHA1 manuel
-    // ERROR_PRINT("Fallback to manual SHA1 calculation for Disc ID\n");
-    
-    // Construction de la chaîne à hasher selon la spec MusicBrainz
-    std::ostringstream oss;
-    
-    // Premier numéro de piste (1 octet en hex ASCII)
-    oss << std::uppercase << std::setfill('0') << std::setw(2) << std::hex << first_track;
-    
-    // Dernier numéro de piste (1 octet en hex ASCII)
-    oss << std::uppercase << std::setfill('0') << std::setw(2) << std::hex << last_track;
-    
-    // Offset du lead-out (4 octets en hex ASCII)
-    oss << std::uppercase << std::setfill('0') << std::setw(8) << std::hex << leadout_offset;
-    
-    // Offsets des 99 pistes (ou 0 si pas de piste)
-    for (int i = 0; i < 99; i++) {
-        if (i < static_cast<int>(track_offsets.size())) {
-            oss << std::uppercase << std::setfill('0') << std::setw(8) << std::hex << track_offsets[i];
-        } else {
-            oss << "00000000";
-        }
-    }
-    
-    std::string toc_string = oss.str();
-    DEBUG_PRINT("MusicBrainz TOC string: %s\n", toc_string.c_str());
-    
-    // Calcul du SHA-1
-    unsigned char sha1_digest[SHA_DIGEST_LENGTH];
-    SHA1(reinterpret_cast<const unsigned char*>(toc_string.c_str()), 
-         toc_string.length(), sha1_digest);
-    
-    // Encodage en Base64 MusicBrainz
-    std::string disc_id = base64EncodeMusicBrainz(sha1_digest, SHA_DIGEST_LENGTH);
-    DEBUG_PRINT("MusicBrainz Disc ID (SHA1): %s\n", disc_id.c_str());
-    
-    return disc_id;
-}
-
-// Cache MusicBrainz par Disc ID (JSON)
-static std::string getMbCacheDir() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        home = "/tmp";
-    }
-    return std::string(home) + "/.cache/interface-lcd";
-}
-
-static std::string getMbCachePath(const std::string& discId) {
-    return getMbCacheDir() + "/musicbrainz_" + discId + ".json";
-}
-
-static bool copyFileContents(const std::string& src, const std::string& dst) {
-    std::ifstream in(src, std::ios::binary);
-    if (!in.is_open()) {
-        return false;
-    }
-    std::ofstream out(dst, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-        return false;
-    }
-    out << in.rdbuf();
-    return out.good();
-}
-
-static void migrateLegacyMbCache(const std::string& newDir) {
-    const std::string legacyDir = "./.cache";
-    struct stat st = {};
-    if (stat(legacyDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
-        return;
-    }
-
-    DIR* dir = opendir(legacyDir.c_str());
-    if (!dir) {
-        return;
-    }
-
-    dirent* entry = nullptr;
-    while ((entry = readdir(dir)) != nullptr) {
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
-            continue;
-        }
-        if (strncmp(entry->d_name, "musicbrainz_", 12) != 0) {
-            continue;
-        }
-        const std::string srcPath = legacyDir + "/" + entry->d_name;
-        const std::string dstPath = newDir + "/" + entry->d_name;
-        if (stat(srcPath.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
-            continue;
-        }
-        if (rename(srcPath.c_str(), dstPath.c_str()) != 0) {
-            if (copyFileContents(srcPath, dstPath)) {
-                unlink(srcPath.c_str());
-            }
-        }
-    }
-
-    closedir(dir);
-}
-
-static void ensureMbCacheDir() {
-    const std::string cacheDir = getMbCacheDir();
-    const std::string parentDir = cacheDir.substr(0, cacheDir.rfind('/'));
-    if (mkdir(parentDir.c_str(), 0755) != 0 && errno != EEXIST) {
-        return;
-    }
-    if (mkdir(cacheDir.c_str(), 0700) != 0 && errno != EEXIST) {
-        return;
-    }
-    migrateLegacyMbCache(cacheDir);
-}
-
-static std::string jsonEscape(const std::string& input) {
+    // Base64 MusicBrainz : '.' '_' '-' à la place de '+' '/' '='
+    static const char* alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._";
     std::string out;
-    out.reserve(input.size() + 8);
-    for (char c : input) {
-        switch (c) {
-            case '\\': out += "\\\\"; break;
-            case '"': out += "\\\""; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default: out += c; break;
-        }
+    out.reserve((len + 2) / 3 * 4);
+    for (size_t i = 0; i < len; i += 3) {
+        const size_t remaining = len - i;
+        const unsigned int block =
+            (static_cast<unsigned int>(data[i]) << 16) |
+            (remaining > 1 ? static_cast<unsigned int>(data[i + 1]) << 8 : 0u) |
+            (remaining > 2 ? static_cast<unsigned int>(data[i + 2]) : 0u);
+        out.push_back(alphabet[(block >> 18) & 0x3f]);
+        out.push_back(alphabet[(block >> 12) & 0x3f]);
+        out.push_back(remaining > 1 ? alphabet[(block >> 6) & 0x3f] : '-');
+        out.push_back(remaining > 2 ? alphabet[block & 0x3f] : '-');
     }
     return out;
 }
 
-static std::string jsonUnescape(const std::string& input) {
-    std::string out;
-    out.reserve(input.size());
-    for (size_t i = 0; i < input.size(); ++i) {
-        char c = input[i];
-        if (c == '\\' && i + 1 < input.size()) {
-            char n = input[++i];
-            switch (n) {
-                case '\\': out += '\\'; break;
-                case '"': out += '"'; break;
-                case 'n': out += '\n'; break;
-                case 'r': out += '\r'; break;
-                case 't': out += '\t'; break;
-                default: out += n; break;
+std::string MusicBrainzClient::calculateDiscIdInternal(const MusicBrainzToc& toc) {
+    if (!isValidToc(toc)) {
+        return std::string();
+    }
+
+    // Premier et dernier numéro, puis 100 offsets : lead-out et pistes 1..99
+    std::string text = hexField(toc.firstTrack, 2) + hexField(toc.lastTrack, 2) +
+                       hexField(toc.leadoutOffset, 8);
+    for (int number = 1; number <= kMaxTracks; ++number) {
+        const bool present = number >= toc.firstTrack && number <= toc.lastTrack;
+        text += hexField(present ? toc.offsets[static_cast<size_t>(number - toc.firstTrack)] : 0, 8);
+    }
+
+    unsigned char digest[kSha1Length];
+    if (!sha1(text, digest)) {
+        return std::string();
+    }
+    return base64EncodeMusicBrainz(digest, kSha1Length);
+}
+
+std::string MusicBrainzClient::calculateDiscId(const MusicBrainzToc& toc) {
+#if CDP_HAS_LIBDISCID
+    if (isValidToc(toc)) {
+        if (DiscId* disc = discid_new()) {
+            // discid_put attend offsets[0] = lead-out, offsets[n] = piste n
+            int offsets[kMaxTracks + 1] = {0};
+            offsets[0] = toc.leadoutOffset;
+            for (int number = toc.firstTrack; number <= toc.lastTrack; ++number) {
+                offsets[number] = toc.offsets[static_cast<size_t>(number - toc.firstTrack)];
             }
-        } else {
-            out += c;
+            std::string id;
+            if (discid_put(disc, toc.firstTrack, toc.lastTrack, offsets) != 0) {
+                id = discid_get_id(disc);
+            }
+            discid_free(disc);
+            if (!id.empty()) {
+                return id;
+            }
         }
     }
-    return out;
+#endif
+    return calculateDiscIdInternal(toc);
+}
+
+bool MusicBrainzClient::parseResponse(const std::string& body, const std::string& discId,
+                                      MusicBrainzDiscInfo& info) {
+    const json root = json::parse(body, nullptr, false);
+    const json* releases = root.is_discarded() ? nullptr : arrayValue(root, "releases");
+    if (!releases || releases->empty()) {
+        return false;
+    }
+
+    const json& release = releases->front();
+    MusicBrainzDiscInfo parsed;
+    parsed.discId = discId;
+    parsed.releaseId = stringValue(release, "id");
+    parsed.album = stringValue(release, "title");
+
+    const json* credits = arrayValue(release, "artist-credit");
+    if (credits && !credits->empty()) {
+        const json& credit = credits->front();
+        parsed.artist = stringValue(credit, "name");
+        if (parsed.artist.empty() && credit.is_object() && credit.contains("artist")) {
+            parsed.artist = stringValue(credit["artist"], "name");
+        }
+    }
+
+    if (const json* media = arrayValue(release, "media")) {
+        if (const json* medium = selectMedium(*media, discId)) {
+            if (const json* tracks = arrayValue(*medium, "tracks")) {
+                for (const json& track : *tracks) {
+                    std::string title = stringValue(track, "title");
+                    if (title.empty() && track.is_object() && track.contains("recording")) {
+                        title = stringValue(track["recording"], "title");
+                    }
+                    parsed.trackTitles.push_back(title);
+                }
+            }
+        }
+    }
+
+    parsed.found = !parsed.album.empty() || !parsed.artist.empty() || !parsed.trackTitles.empty();
+    if (!parsed.found) {
+        return false;
+    }
+    info = std::move(parsed);
+    return true;
 }
 
 bool MusicBrainzClient::loadFromCache(const std::string& discId, MusicBrainzDiscInfo& info) {
     if (discId.empty()) {
         return false;
     }
-
-    const std::string cachePath = getMbCachePath(discId);
-    std::ifstream in(cachePath);
+    std::ifstream in(cachePath(discId), std::ios::binary);
     if (!in.is_open()) {
         return false;
     }
 
-    std::ostringstream oss;
-    oss << in.rdbuf();
-    const std::string content = oss.str();
-
-    std::smatch match;
-    std::regex artistRegex(R"REGEX("artist"\s*:\s*"([^"]*)")REGEX");
-    std::regex albumRegex(R"REGEX("album"\s*:\s*"([^"]*)")REGEX");
-    std::regex discRegex(R"REGEX("discid"\s*:\s*"([^"]*)")REGEX");
-    std::regex mbidRegex(R"REGEX("musicbrainzid"\s*:\s*"([^"]*)")REGEX");
-    std::regex releaseRegex(R"REGEX("releaseid"\s*:\s*"([^"]*)")REGEX");
-    std::regex tracksRegex(R"REGEX("tracks"\s*:\s*\[([\s\S]*?)\])REGEX");
-
-    if (std::regex_search(content, match, discRegex)) {
-        info.discId = jsonUnescape(match[1].str());
-    } else {
-        info.discId = discId;
+    // Compatible avec les fichiers écrits par la version précédente
+    const json data = json::parse(in, nullptr, false);
+    if (data.is_discarded() || !data.is_object()) {
+        return false;
     }
 
-    if (std::regex_search(content, match, artistRegex)) {
-        info.artist = jsonUnescape(match[1].str());
-    }
-    if (std::regex_search(content, match, albumRegex)) {
-        info.album = jsonUnescape(match[1].str());
-    }
-    if (std::regex_search(content, match, mbidRegex)) {
-        info.discId = jsonUnescape(match[1].str());
-    }
-    if (std::regex_search(content, match, releaseRegex)) {
-        info.releaseId = jsonUnescape(match[1].str());
-    }
-
-    info.trackTitles.clear();
-    if (std::regex_search(content, match, tracksRegex)) {
-        std::string tracksBody = match[1].str();
-        std::regex itemRegex(R"REGEX("([^"]*)")REGEX");
-        auto it = std::sregex_iterator(tracksBody.begin(), tracksBody.end(), itemRegex);
-        auto end = std::sregex_iterator();
-        for (; it != end; ++it) {
-            std::string title = jsonUnescape((*it)[1].str());
-            if (!title.empty()) {
-                info.trackTitles.push_back(title);
-            }
+    MusicBrainzDiscInfo cached;
+    cached.discId = discId;
+    cached.artist = stringValue(data, "artist");
+    cached.album = stringValue(data, "album");
+    cached.releaseId = stringValue(data, "releaseid");
+    if (const json* tracks = arrayValue(data, "tracks")) {
+        for (const json& title : *tracks) {
+            cached.trackTitles.push_back(title.is_string() ? title.get<std::string>() : std::string());
         }
     }
-
-    if (!info.artist.empty() || !info.album.empty() || !info.trackTitles.empty() || !info.releaseId.empty()) {
-        info.found = true;
-        // INFO_PRINT("MusicBrainz cache hit for Disc ID: %s\n", discId.c_str());
-        return true;
+    cached.found = !cached.album.empty() || !cached.artist.empty() || !cached.trackTitles.empty();
+    if (!cached.found) {
+        return false;
     }
-
-    return false;
+    info = std::move(cached);
+    return true;
 }
 
 void MusicBrainzClient::saveToCache(const MusicBrainzDiscInfo& info) {
     if (!info.found || info.discId.empty()) {
         return;
     }
-
-    ensureMbCacheDir();
-
-    const std::string cachePath = getMbCachePath(info.discId);
-    std::ofstream out(cachePath, std::ios::trunc);
-    if (!out.is_open()) {
-        ERROR_PRINT("Unable to open cache file %s for writing\n", cachePath.c_str());
-        return;
+    const json data = {
+        {"discid", info.discId},
+        {"musicbrainzid", info.discId},
+        {"releaseid", info.releaseId},
+        {"artist", info.artist},
+        {"album", info.album},
+        {"tracks", info.trackTitles},
+    };
+    std::ofstream out(cachePath(info.discId), std::ios::binary | std::ios::trunc);
+    if (out.is_open()) {
+        out << data.dump(2, ' ', false, json::error_handler_t::replace) << '\n';
     }
-
-    out << "{\n";
-    out << "  \"discid\": \"" << jsonEscape(info.discId) << "\",\n";
-    out << "  \"musicbrainzid\": \"" << jsonEscape(info.discId) << "\",\n";
-    out << "  \"releaseid\": \"" << jsonEscape(info.releaseId) << "\",\n";
-    out << "  \"artist\": \"" << jsonEscape(info.artist) << "\",\n";
-    out << "  \"album\": \"" << jsonEscape(info.album) << "\",\n";
-    out << "  \"tracks\": [";
-    for (size_t i = 0; i < info.trackTitles.size(); ++i) {
-        out << "\"" << jsonEscape(info.trackTitles[i]) << "\"";
-        if (i + 1 < info.trackTitles.size()) {
-            out << ", ";
-        }
-    }
-    out << "]\n";
-    out << "}\n";
 }
 
-MusicBrainzDiscInfo MusicBrainzClient::queryDiscInfo(const std::string& discId) {
+MusicBrainzDiscInfo MusicBrainzClient::queryDiscInfo(const std::string& discId,
+                                                     const std::atomic<bool>* cancel) {
     MusicBrainzDiscInfo info;
     info.discId = discId;
-    info.found = false;
+    if (discId.empty() || loadFromCache(discId, info)) {
+        return info;
+    }
+    if (!waitForRequestSlot(cancel)) {
+        return info;
+    }
 
-    if (loadFromCache(discId, info)) {
-        // INFO_PRINT("Using cached MusicBrainz data for Disc ID: %s\n", discId.c_str());
-        return info;
-    }
-    
-    // INFO_PRINT("Querying MusicBrainz using libmusicbrainz5 for Disc ID: %s\n", discId.c_str());
-    
-    // Créer une requête MusicBrainz avec l'API C
-    Mb5Query Query = mb5_query_new("CDPlayer-InterfaceLCD/1.0", NULL, 0);
-    if (!Query) {
-        ERROR_PRINT("Failed to create MusicBrainz query object\n");
-        return info;
-    }
-    
-    // Paramètres pour la requête
-    char ParamNameInc[] = "inc";
-    char ParamValueInc[] = "artist-credits recordings";
-    char *ParamNames[] = { ParamNameInc };
-    char *ParamValues[] = { ParamValueInc };
-    
-    // Récupérer les métadonnées du disque
-    Mb5Metadata Metadata = mb5_query_query(Query, "discid", discId.c_str(), "", 
-                                          1, ParamNames, ParamValues);
-    
-    if (!Metadata) {
-        char ErrorMessage[256];
-        mb5_query_get_lasterrormessage(Query, ErrorMessage, sizeof(ErrorMessage));
-        ERROR_PRINT("MusicBrainz query failed: %s\n", ErrorMessage);
-        mb5_query_delete(Query);
-        return info;
-    }
-    
-    // Récupérer le disc depuis les métadonnées
-    Mb5Disc Disc = mb5_metadata_get_disc(Metadata);
-    if (!Disc) {
-        ERROR_PRINT("No disc data in MusicBrainz response\n");
-        mb5_metadata_delete(Metadata);
-        mb5_query_delete(Query);
-        return info;
-    }
-    
-    // Récupérer la liste de releases
-    Mb5ReleaseList ReleaseList = mb5_disc_get_releaselist(Disc);
-    if (!ReleaseList) {
-        // INFO_PRINT("No releases found for this disc\n");
-        mb5_metadata_delete(Metadata);
-        mb5_query_delete(Query);
-        return info;
-    }
-    
-    int release_count = mb5_release_list_size(ReleaseList);
-    // INFO_PRINT("Found %d release(s) for disc ID: %s\n", release_count, discId.c_str());
-    
-    if (release_count == 0) {
-        // INFO_PRINT("No releases found for this disc\n", discId.c_str());
-        mb5_metadata_delete(Metadata);
-        mb5_query_delete(Query);
-        return info;
-    }
-    
-    // Prendre le premier release
-    Mb5Release Release = mb5_release_list_item(ReleaseList, 0);
-    if (!Release) {
-        ERROR_PRINT("Failed to get first release\n");
-        mb5_metadata_delete(Metadata);
-        mb5_query_delete(Query);
-        return info;
-    }
-    
-    info.found = true;
-    
-    // 1. Récupérer le titre de l'album
-    char title_buf[512];
-    mb5_release_get_title(Release, title_buf, sizeof(title_buf));
-    info.album = std::string(title_buf);
-    // INFO_PRINT("Album: %s\n", info.album.c_str());
-    
-    // 2. Récupérer l'ID de release pour la cover art
-    char release_id[40];
-    mb5_release_get_id(Release, release_id, sizeof(release_id));
-    info.releaseId = std::string(release_id);
-    
-    // 3. Récupérer le nom de l'artiste principal
-    Mb5ArtistCredit ArtistCredit = mb5_release_get_artistcredit(Release);
-    if (ArtistCredit) {
-        Mb5NameCreditList NameCreditList = mb5_artistcredit_get_namecreditlist(ArtistCredit);
-        if (NameCreditList && mb5_namecredit_list_size(NameCreditList) > 0) {
-            Mb5NameCredit NameCredit = mb5_namecredit_list_item(NameCreditList, 0);
-            if (NameCredit) {
-                Mb5Artist Artist = mb5_namecredit_get_artist(NameCredit);
-                if (Artist) {
-                    char artist_buf[512];
-                    mb5_artist_get_name(Artist, artist_buf, sizeof(artist_buf));
-                    info.artist = std::string(artist_buf);
-                    // INFO_PRINT("Artist: %s\n", info.artist.c_str());
-                }
-            }
-        }
-    }
-    
-    // 4. Récupérer les titres des pistes du premier média
-    Mb5MediumList MediumList = mb5_release_get_mediumlist(Release);
-    if (MediumList) {
-        int media_count = mb5_medium_list_size(MediumList);
-        // INFO_PRINT("Found %d media\n", media_count);
-        
-        if (media_count > 0) {
-            Mb5Medium Medium = mb5_medium_list_item(MediumList, 0);
-            if (Medium) {
-                Mb5TrackList TrackList = mb5_medium_get_tracklist(Medium);
-                if (TrackList) {
-                    int track_count = mb5_track_list_size(TrackList);
-                    // INFO_PRINT("Found %d tracks in first media\n", track_count);
-                    
-                    for (int i = 0; i < track_count; ++i) {
-                        Mb5Track Track = mb5_track_list_item(TrackList, i);
-                        if (Track) {
-                            Mb5Recording Recording = mb5_track_get_recording(Track);
-                            if (Recording) {
-                                char track_title[512];
-                                mb5_recording_get_title(Recording, track_title, sizeof(track_title));
-                                info.trackTitles.push_back(std::string(track_title));
-                                DEBUG_PRINT("Track %d: %s\n", i + 1, track_title);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    // Logs des résultats
-    if (info.found && (!info.artist.empty() || !info.album.empty())) {
-        // INFO_PRINT("═══════════════════════════════════════════════════════════════\n");
-        // INFO_PRINT("✓ MusicBrainz Info Retrieved Successfully (libmusicbrainz5)\n");
-        // INFO_PRINT("═══════════════════════════════════════════════════════════════\n");
-        // INFO_PRINT("Artist: %s\n", info.artist.c_str());
-        // INFO_PRINT("Album:  %s\n", info.album.c_str());
-        if (!info.trackTitles.empty()) {
-            // INFO_PRINT("Tracks (%zu):\n", info.trackTitles.size());
-            for (size_t i = 0; i < info.trackTitles.size(); ++i) {
-                // INFO_PRINT("  %2zu. %s\n", i + 1, info.trackTitles[i].c_str());
-            }
-        }
-        // INFO_PRINT("═══════════════════════════════════════════════════════════════\n");
-    } else {
-        // INFO_PRINT("No complete MusicBrainz metadata found for Disc ID: %s\n", discId.c_str());
-        info.found = false;
-    }
-    
-    // Cleanup
-    mb5_metadata_delete(Metadata);
-    mb5_query_delete(Query);
-
-    if (info.found) {
+    // Le Disc ID ne contient que des caractères sûrs dans une URL
+    const std::string url = "https://musicbrainz.org/ws/2/discid/" + discId +
+                            "?inc=artist-credits+recordings&fmt=json";
+    std::string body;
+    if (httpGet(url, body, cancel) && parseResponse(body, discId, info)) {
         saveToCache(info);
     }
-    
     return info;
-}
-
-/**
- * Récupère les cover art pour un release ID via l'API Cover Art Archive
- * Utilise libcoverart pour récupérer les images
- */
-std::vector<std::string> MusicBrainzClient::getCoverArt(const std::string& releaseId) {
-    std::vector<std::string> coverUrls;
-    
-    if (releaseId.empty()) {
-        ERROR_PRINT("Cannot get cover art: empty release ID\n");
-        return coverUrls;
-    }
-    
-    // INFO_PRINT("Attempting to fetch cover art for release ID: %s\n", releaseId.c_str());
-    
-    // Construire l'URL directe de la Cover Art Archive
-    // Format: https://coverartarchive.org/release/{releaseId}/front
-    std::string api_url = "https://coverartarchive.org/release/" + releaseId + "/front";
-    
-    // La cover art URL est disponible via l'API MusicBrainz
-    // Pour l'instant, on retourne simplement l'URL de la Cover Art Archive
-    coverUrls.push_back(api_url);
-    // INFO_PRINT("Cover art URL: %s\n", api_url.c_str());
-    
-    return coverUrls;
 }

@@ -3,10 +3,10 @@
 
 #include "CDDrive.hpp"
 #include "AudioOutput.hpp"
-#include <pthread.h>
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <thread>
 
 // Forward declaration
 class SpectrumLCDAdapter;
@@ -36,7 +36,8 @@ public:
     void setSpectrumAdapter(SpectrumLCDAdapter* adapter) { spectrum_adapter_ = adapter; }
 
 private:
-    static void* audioThreadFunc(void* arg);
+    bool startAudioThread();
+    void joinAudioThread();
     void audioThread();
     void logVerbose(const char* fmt, ...);
 
@@ -49,15 +50,14 @@ private:
     std::atomic<bool> paused_;
     std::atomic<bool> stop_requested_;
     std::atomic<int> current_track_;
-    std::atomic<lsn_t> resume_lsn_;
+    std::atomic<cdp_lsn_t> resume_lsn_;
     std::atomic<int> resume_skip_frames_;
     
-    pthread_t audio_tid_;
+    std::thread audio_thread_;
     bool verbose_;
     std::function<void(int)> track_end_callback_;
     
-    static constexpr int BUFFER_SIZE = 4096;
-    static constexpr int FRAMES_PER_SECTOR = CDIO_CD_FRAMESIZE_RAW / 4; // 588 frames
+    static constexpr int FRAMES_PER_SECTOR = kCdSectorBytes / 4; // 588 frames
 };
 
 #endif // AUDIO_PLAYER_HPP

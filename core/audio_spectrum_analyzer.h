@@ -5,6 +5,7 @@
 #include <thread>
 #include <vector>
 #include <memory>
+#include <mutex>
 #include <cstdint>
 #include <fftw3.h>
 
@@ -104,6 +105,7 @@ private:
     
     // Résultats du spectre
     std::vector<float> spectrum_values_;
+    std::mutex spectrum_values_mutex_;
     std::atomic<bool> spectrum_ready_{false};
     
     // Historique pour moyennage temporel

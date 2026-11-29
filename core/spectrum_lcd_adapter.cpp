@@ -61,7 +61,7 @@ std::vector<int> SpectrumLCDAdapter::getLevels() {
     return display_levels_;
 }
 
-int SpectrumLCDAdapter::db_to_display_level(float db) {
+int SpectrumLCDAdapter::dbToDisplayLevel(float db, int maxLevel) {
     // Les décibels sont DÉJÀ une échelle logarithmique
     // D'après les mesures réelles : plage observée de -70 à -30 dB
     constexpr float DB_MIN = -70.0f;  // Silence/bruit de fond
@@ -73,8 +73,8 @@ int SpectrumLCDAdapter::db_to_display_level(float db) {
     float normalized = (db - DB_MIN) / (DB_MAX - DB_MIN); // 0.0 à 1.0
     
     // PAS de courbe de compression supplémentaire car dB = échelle log
-    int level = static_cast<int>(normalized * static_cast<float>(max_level_));
-    return std::clamp(level, 0, max_level_);
+    int level = static_cast<int>(normalized * static_cast<float>(maxLevel));
+    return std::clamp(level, 0, maxLevel);
 }
 
 bool SpectrumLCDAdapter::is_running() const {

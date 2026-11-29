@@ -1,4 +1,5 @@
 #include "player_engine.h"
+#include "platform_paths.h"
 #include "../src/CDDrive.hpp"
 #include "../src/AudioOutput.hpp"
 #include "../src/AudioPlayer.hpp"
@@ -10,13 +11,13 @@
 #include <chrono>
 #include <thread>
 #include <fstream>
-#include <sys/stat.h>
+#include <filesystem>
+#include <system_error>
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <unordered_map>
 #include <unordered_set>
-#include <unistd.h>
 #include <cstdarg>
 #include <nlohmann/json.hpp>
 #include "../src/ir_remote_handler.hpp"
@@ -38,9 +39,8 @@ constexpr char kCmdBluetoothSelectBase = 'A';
 constexpr int kCmdBluetoothMaxSelectable = 26;
 constexpr char kCmdBluetoothInputPinSubmit = 'P';
 
-constexpr const char* kPreferredDevicesDir = "/.cache/cdplayer";
-constexpr const char* kPreferredDevicesFile = "/.cache/cdplayer/preferred_devices.json";
-constexpr const char* kBluetoothInputPinFile = "/.cache/cdplayer/input_pairing_pin.txt";
+constexpr const char* kPreferredDevicesFile = "preferred_devices.json";
+constexpr const char* kBluetoothInputPinFile = "input_pairing_pin.txt";
 
 char parseCommandChar(const json& node, const char* key, char fallback) {
     if (!node.contains(key) || !node[key].is_string()) {
@@ -51,24 +51,6 @@ char parseCommandChar(const json& node, const char* key, char fallback) {
         return fallback;
     }
     return value[0];
-}
-
-std::string resolveCdDevicePath(const char* requestedDevice) {
-    if (requestedDevice && requestedDevice[0] != '\0') {
-        const std::string requested(requestedDevice);
-        if (requested != "/dev/cdrom") {
-            return requested;
-        }
-    }
-
-    const char* candidates[] = {"/dev/sr0", "/dev/sr1"};
-    for (const char* candidate : candidates) {
-        if (access(candidate, F_OK) == 0) {
-            return candidate;
-        }
-    }
-
-    return "/dev/sr0";
 }
 
 void verboseLog(bool enabled, const char* fmt, ...) {
@@ -119,7 +101,7 @@ PlayerEngine::PlayerEngine(const char* device)
     , analog_audio_device_((std::getenv("INTERFACE_LCD_ALSA_DEVICE") && std::getenv("INTERFACE_LCD_ALSA_DEVICE")[0] != '\0')
                                ? std::getenv("INTERFACE_LCD_ALSA_DEVICE")
                                : "default")
-    , resolved_device_path_(resolveCdDevicePath(device))
+    , resolved_device_path_(CDDrive::resolveDevicePath(device))
     , device_(resolved_device_path_.c_str())
     , spectrum_adapter_(std::make_unique<SpectrumLCDAdapter>(14, true, 5))
     , external_spectrum_adapter_(nullptr)
@@ -157,14 +139,15 @@ bool PlayerEngine::start() {
     }
     
     running_ = true;
-    
-    int result = pthread_create(&thread_, nullptr, threadFunc, this);
-    if (result != 0) {
-        runtime_log::errorf("Failed to create player engine thread");
+
+    try {
+        thread_ = std::thread(&PlayerEngine::run, this);
+    } catch (const std::system_error& e) {
+        runtime_log::errorf("Failed to create player engine thread: %s", e.what());
         running_ = false;
         return false;
     }
-    
+
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     return true;
 }
@@ -189,7 +172,11 @@ void PlayerEngine::stop() {
         queue_cv_.notify_one();
     }
     
-    pthread_join(thread_, nullptr);
+    if (thread_.joinable()) {
+        thread_.join();
+    }
+
+    cancelMetadataLookup();
 
     if (bluetooth_startup_thread_.joinable()) {
         bluetooth_startup_thread_.join();
@@ -197,10 +184,12 @@ void PlayerEngine::stop() {
 
     stopBluetoothInputListenWindow();
 
+#ifdef HAVE_GPIOD
     if (ir_remote_handler_) {
         ir_remote_handler_->stop();
         ir_remote_handler_.reset();
     }
+#endif
 
     if (player_) {
         delete player_;
@@ -400,17 +389,61 @@ void PlayerEngine::setSpectrumAdapter(SpectrumLCDAdapter* adapter) {
     external_spectrum_adapter_ = adapter;
     if (player_) {
         player_->setSpectrumAdapter(adapter);
-    } else {
     }
 }
 
+SpectrumLCDAdapter* PlayerEngine::activeSpectrumAdapter() {
+    SpectrumLCDAdapter* external = external_spectrum_adapter_.load();
+    return external ? external : spectrum_adapter_.get();
+}
+
+void PlayerEngine::configureSpectrum(int bands, bool stereo, int maxLevel) {
+    if (bands <= 0 || maxLevel <= 0) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(spectrum_mutex_);
+    auto adapter = std::make_unique<SpectrumLCDAdapter>(static_cast<size_t>(bands), stereo, 5, maxLevel);
+    if (isPlaying()) {
+        adapter->start();
+    }
+    setSpectrumAdapter(adapter.get());
+    configured_spectrum_adapters_.push_back(std::move(adapter));
+}
+
+std::vector<int> PlayerEngine::getSpectrumLevels() {
+    std::lock_guard<std::mutex> lock(spectrum_mutex_);
+    SpectrumLCDAdapter* adapter = activeSpectrumAdapter();
+    return adapter ? adapter->getLevels() : std::vector<int>();
+}
+
+unsigned PlayerEngine::capabilities() const {
+    unsigned caps = CAP_CD | CAP_AUDIO;
+#if CDP_HAS_BLUEZ
+    caps |= CAP_BLUETOOTH;
+#endif
+#if CDP_HAS_GPIOD
+    caps |= CAP_IR;
+#endif
+    return caps;
+}
+
 void PlayerEngine::executeCommand(char cmd) {
+    enqueue(static_cast<unsigned char>(cmd));
+}
+
+void PlayerEngine::selectBluetoothDevice(int index) {
+    if (index >= 0 && index < kCmdBluetoothMaxSelectable) {
+        enqueue(kSelectionEntry + index);
+    }
+}
+
+void PlayerEngine::enqueue(int entry) {
     if (!running_) {
         return;
     }
-    
+
     std::lock_guard<std::mutex> lock(queue_mutex_);
-    command_queue_.push(cmd);
+    command_queue_.push(entry);
     queue_cv_.notify_one();
 }
 
@@ -477,18 +510,7 @@ void PlayerEngine::savePreferredDeviceEntry(const std::string& key, const std::s
         return;
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string cacheDir = std::string(home) + kPreferredDevicesDir;
-    struct stat st = {};
-    if (stat(cacheDir.c_str(), &st) != 0) {
-        mkdir(cacheDir.c_str(), 0755);
-    }
-
-    const std::string filePath = std::string(home) + kPreferredDevicesFile;
+    const auto filePath = cdp::cacheFile(kPreferredDevicesFile);
     json data = json::object();
 
     {
@@ -517,12 +539,7 @@ void PlayerEngine::savePreferredDeviceEntry(const std::string& key, const std::s
 }
 
 void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string legacyPath = std::string(home) + kPreferredDevicesDir + "/bluetooth_device.txt";
+    const auto legacyPath = cdp::cacheFile("bluetooth_device.txt");
     std::ifstream legacy(legacyPath);
     if (!legacy.is_open()) {
         return;
@@ -530,6 +547,8 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
 
     std::string legacyValue;
     std::getline(legacy, legacyValue);
+    legacy.close();  // requis sous Windows avant suppression
+    std::error_code removeError;
 
     while (!legacyValue.empty()) {
         const char tail = legacyValue.back();
@@ -541,7 +560,7 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
     }
 
     if (legacyValue.empty()) {
-        std::remove(legacyPath.c_str());
+        std::filesystem::remove(legacyPath, removeError);
         return;
     }
 
@@ -552,7 +571,7 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
                legacyValue.c_str());
     }
 
-    std::remove(legacyPath.c_str());
+    std::filesystem::remove(legacyPath, removeError);
 }
 
 std::string PlayerEngine::loadPreferredDeviceEntry(const std::string& key) const {
@@ -560,12 +579,7 @@ std::string PlayerEngine::loadPreferredDeviceEntry(const std::string& key) const
         return std::string();
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return std::string();
-    }
-
-    const std::string filePath = std::string(home) + kPreferredDevicesFile;
+    const auto filePath = cdp::cacheFile(kPreferredDevicesFile);
     std::ifstream in(filePath);
     if (!in.is_open()) {
         return std::string();
@@ -612,11 +626,17 @@ bool PlayerEngine::configureAudioOutputDevice(const std::string& deviceName, con
 }
 
 bool PlayerEngine::routeAudioToBluetooth(const std::string& address, const char* reason) {
+#if CDP_HAS_BLUEZ && CDP_AUDIO_ALSA
     if (address.empty()) {
         return false;
     }
     const std::string bluealsaPcm = "bluealsa:DEV=" + address + ",PROFILE=a2dp";
     return configureAudioOutputDevice(bluealsaPcm, reason);
+#else
+    (void)address;
+    (void)reason;
+    return false;
+#endif
 }
 
 bool PlayerEngine::routeAudioToAnalog(const char* reason) {
@@ -629,12 +649,7 @@ void PlayerEngine::removePreferredDeviceEntry(const std::string& key,
         return;
     }
 
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string filePath = std::string(home) + kPreferredDevicesFile;
+    const auto filePath = cdp::cacheFile(kPreferredDevicesFile);
     std::ifstream in(filePath);
     if (!in.is_open()) {
         return;
@@ -662,11 +677,16 @@ void PlayerEngine::removePreferredDeviceEntry(const std::string& key,
 }
 
 void PlayerEngine::loadBluetoothCommandsFromResources() {
-    const std::vector<std::string> candidates = {
-        "./plugins/player_champagne/ressources/ressources.json",
-        "../plugins/player_champagne/ressources/ressources.json",
-        "/usr/local/lib/interface_lcd/plugins/player_champagne/ressources/ressources.json"
-    };
+    // Interface web (build ou installation), puis arbre des sources
+    std::vector<std::filesystem::path> candidates;
+    if (const char* webRoot = std::getenv("INTERFACE_LCD_WEBROOT")) {
+        candidates.push_back(cdp::pathFromUtf8(webRoot) / "assets" / "ressources.json");
+    }
+    for (const auto& webRoot : cdp::webRootCandidates()) {
+        candidates.push_back(webRoot / "assets" / "ressources.json");
+    }
+    candidates.push_back("plugins/player_champagne/ressources/ressources.json");
+    candidates.push_back("../plugins/player_champagne/ressources/ressources.json");
 
     for (const auto& path : candidates) {
         std::ifstream in(path);
@@ -764,7 +784,7 @@ void PlayerEngine::loadBluetoothCommandsFromResources() {
 
             verboseLog(verbose_,
                        "[PlayerEngine] Bluetooth cmd map loaded (%s): toggle=%c input=%c output=%c cancel=%c selectBase=%c max=%d sppAliases=%zu hidKeys=%zu\n",
-                       path.c_str(),
+                       cdp::pathToUtf8(path).c_str(),
                        bt_cmd_toggle_,
                        bt_cmd_scan_input_,
                        bt_cmd_scan_output_,
@@ -823,12 +843,6 @@ void PlayerEngine::update(float deltaTime) {
         }
     }
 }
-void* PlayerEngine::threadFunc(void* arg) {
-    PlayerEngine* self = static_cast<PlayerEngine*>(arg);
-    self->run();
-    return nullptr;
-}
-
 void PlayerEngine::performBluetoothStartupBootstrap() {
     if (!bluetooth_manager_) {
         bluetooth_startup_bootstrap_done_.store(true);
@@ -879,12 +893,7 @@ void PlayerEngine::performBluetoothStartupBootstrap() {
 }
 
 void PlayerEngine::loadBluetoothInputPinFromCache() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        return;
-    }
-
-    const std::string filePath = std::string(home) + kBluetoothInputPinFile;
+    const auto filePath = cdp::cacheFile(kBluetoothInputPinFile);
     std::ifstream file(filePath);
     if (!file.is_open()) {
         return;
@@ -1046,6 +1055,7 @@ void PlayerEngine::run() {
     player_ = new AudioPlayer(*drive_, *output_);
     player_->setVerbose(verbose_);
 
+#if CDP_HAS_BLUEZ
     if (bluetooth_spp_server_) {
         const bool sppStarted = bluetooth_spp_server_->start([this](const std::string& rawCmd) {
             return handleSppRemoteCommand(rawCmd);
@@ -1055,7 +1065,9 @@ void PlayerEngine::run() {
             runtime_log::errorf("[PlayerEngine][SPP] RFCOMM server disabled (failed to start)");
         }
     }
+#endif
 
+#if CDP_OS_LINUX
     if (bluetooth_hid_host_listener_) {
         const std::string preferredInputName = loadPreferredDeviceEntry("input_name");
         const bool hidStarted = bluetooth_hid_host_listener_->start(
@@ -1084,10 +1096,11 @@ void PlayerEngine::run() {
             runtime_log::errorf("[PlayerEngine][HID] host listener disabled (failed to start)");
         }
     }
+#endif
     
     // Connecter l'adaptateur spectre au lecteur audio
     // Utiliser l'adaptateur externe si fourni par le plugin, sinon l'interne
-    SpectrumLCDAdapter* adapter_to_use = external_spectrum_adapter_ ? external_spectrum_adapter_ : spectrum_adapter_.get();
+    SpectrumLCDAdapter* adapter_to_use = activeSpectrumAdapter();
     if (adapter_to_use) {
         player_->setSpectrumAdapter(adapter_to_use);
     }
@@ -1146,7 +1159,7 @@ void PlayerEngine::run() {
             }
         }
 
-        char cmd = '\0';
+        int entry = 0;
         
         {
             std::unique_lock<std::mutex> lock(queue_mutex_);
@@ -1159,14 +1172,16 @@ void PlayerEngine::run() {
                 }
                 
                 if (!command_queue_.empty()) {
-                    cmd = command_queue_.front();
+                    entry = command_queue_.front();
                     command_queue_.pop();
                 }
             }
         }
         
-        if (cmd != '\0') {
-            processCommand(cmd);
+        if (entry >= kSelectionEntry) {
+            processBluetoothSelection(entry - kSelectionEntry);
+        } else if (entry != 0) {
+            processCommand(static_cast<char>(entry));
         }
         
         // Check if CD tray was just closed (and we don't have CD initialized)
@@ -1198,6 +1213,42 @@ void PlayerEngine::run() {
     }
 }
 
+void PlayerEngine::sendMetadataEvent(const MusicBrainzDiscInfo& info) {
+    PlayerEvent event{PlayerEvent::CD_METADATA, 0, true, ""};
+    event.mbDiscId = info.discId;
+    event.releaseId = info.releaseId;
+    event.artist = info.artist;
+    event.album = info.album;
+    event.trackTitles = info.trackTitles;
+    sendEvent(event);
+}
+
+void PlayerEngine::startMetadataLookup(const std::string& mbDiscId) {
+    cancelMetadataLookup();
+    if (mbDiscId.empty()) {
+        return;
+    }
+    metadata_cancel_.store(false);
+    try {
+        metadata_thread_ = std::thread([this, mbDiscId]() {
+            MusicBrainzClient client;
+            const MusicBrainzDiscInfo info = client.queryDiscInfo(mbDiscId, &metadata_cancel_);
+            if (info.found && !metadata_cancel_.load()) {
+                sendMetadataEvent(info);
+            }
+        });
+    } catch (const std::system_error& e) {
+        runtime_log::errorf("[PlayerEngine] metadata lookup thread failed: %s", e.what());
+    }
+}
+
+void PlayerEngine::cancelMetadataLookup() {
+    metadata_cancel_.store(true);
+    if (metadata_thread_.joinable()) {
+        metadata_thread_.join();
+    }
+}
+
 void PlayerEngine::processCommand(char cmd) {
     if (cmd == '\n' || cmd == '\r') {
         return;
@@ -1221,16 +1272,20 @@ void PlayerEngine::processCommand(char cmd) {
                 if (drive_->open(device_)) {
                     cd_initialized_ = true;
                     
-                    // Get MusicBrainz information
-                    MusicBrainzDiscInfo mb_info = drive_->getMusicBrainzInfo();
-                    
+                    // Métadonnées : seul le cache est lu ici, le réseau passe
+                    // par un thread dédié pour ne pas bloquer les commandes
+                    const std::string mbDiscId =
+                        MusicBrainzClient::calculateDiscId(drive_->getMusicBrainzToc());
+                    MusicBrainzDiscInfo mb_info;
+                    const bool cached = MusicBrainzClient::loadFromCache(mbDiscId, mb_info);
+
                     // Send CD_INSERTED event with discid, track count, durations
                     // Also include album/artist and track titles if available so the first message has them
                     PlayerEvent event{PlayerEvent::CD_INSERTED, 0, true, ""};
                     event.discId = drive_->getDiscId();
                     event.trackCount = drive_->getTrackCount();
                     event.trackDurations = drive_->getTrackDurations();
-                    if (mb_info.found) {
+                    if (cached) {
                         event.mbDiscId = mb_info.discId;
                         event.releaseId = mb_info.releaseId;
                         event.artist = mb_info.artist;
@@ -1238,23 +1293,19 @@ void PlayerEngine::processCommand(char cmd) {
                         event.trackTitles = mb_info.trackTitles;
                     }
                     sendEvent(event);
-                    
-                    // Send CD_METADATA event with MusicBrainz information
-                    if (mb_info.found) {
-                        PlayerEvent metadata_event{PlayerEvent::CD_METADATA, 0, true, ""};
-                        metadata_event.mbDiscId = mb_info.discId;
-                        metadata_event.releaseId = mb_info.releaseId;
-                        metadata_event.artist = mb_info.artist;
-                        metadata_event.album = mb_info.album;
-                        metadata_event.trackTitles = mb_info.trackTitles;
-                        sendEvent(metadata_event);
+
+                    if (cached) {
+                        sendMetadataEvent(mb_info);
+                    } else {
+                        startMetadataLookup(mbDiscId);
                     }
                 } else {
                 }
             }
             break;
-            
+
         case 'e':
+            cancelMetadataLookup();
             if (cd_initialized_) {
                 player_->stop();
             }
@@ -1281,7 +1332,7 @@ void PlayerEngine::processCommand(char cmd) {
             }
             if (!player_->isPlaying() && !player_->isPaused()) {
                 // Démarrer l'analyseur de spectre (utiliser external si disponible)
-                SpectrumLCDAdapter* activeAdapter = external_spectrum_adapter_ ? external_spectrum_adapter_ : spectrum_adapter_.get();
+                SpectrumLCDAdapter* activeAdapter = activeSpectrumAdapter();
                 if (activeAdapter) {
                     activeAdapter->start();
                 }
@@ -1294,7 +1345,7 @@ void PlayerEngine::processCommand(char cmd) {
                 sendEvent(event);
             } else if (player_->isPlaying()) {
                 // Arrêter l'analyseur de spectre en pause (utiliser external si disponible)
-                SpectrumLCDAdapter* activeAdapter = external_spectrum_adapter_ ? external_spectrum_adapter_ : spectrum_adapter_.get();
+                SpectrumLCDAdapter* activeAdapter = activeSpectrumAdapter();
                 if (activeAdapter) {
                     activeAdapter->stop();
                 }
@@ -1307,7 +1358,7 @@ void PlayerEngine::processCommand(char cmd) {
                 sendEvent(event);
             } else if (player_->isPaused()) {
                 // Redémarrer l'analyseur de spectre (utiliser external si disponible)
-                SpectrumLCDAdapter* activeAdapter = external_spectrum_adapter_ ? external_spectrum_adapter_ : spectrum_adapter_.get();
+                SpectrumLCDAdapter* activeAdapter = activeSpectrumAdapter();
                 if (activeAdapter) {
                     activeAdapter->start();
                 }
@@ -1324,7 +1375,7 @@ void PlayerEngine::processCommand(char cmd) {
         case 's':
         {
             // Arrêter l'analyseur de spectre (utiliser external si disponible)
-            SpectrumLCDAdapter* activeAdapter = external_spectrum_adapter_ ? external_spectrum_adapter_ : spectrum_adapter_.get();
+            SpectrumLCDAdapter* activeAdapter = activeSpectrumAdapter();
             if (activeAdapter) {
                 activeAdapter->stop();
             }
@@ -1465,6 +1516,9 @@ void PlayerEngine::processCommand(char cmd) {
             break;
         }
 
+        case 'w':
+            break;
+
         case 'l':
         case 'L':
             startIrLearning();
@@ -1481,72 +1535,79 @@ void PlayerEngine::processCommand(char cmd) {
             break;
 
         default:
+            // Anciennes commandes 'A'..'Z' pour les lettres sans autre sens
             if (normalizedCmd >= kCmdBluetoothSelectBase &&
                 normalizedCmd < static_cast<char>(kCmdBluetoothSelectBase + kCmdBluetoothMaxSelectable)) {
-                const int selectedIndex = normalizedCmd - kCmdBluetoothSelectBase;
-                if (selectedIndex < 0 ||
-                    selectedIndex >= static_cast<int>(last_bluetooth_scan_devices_.size())) {
-                    PlayerEvent event{PlayerEvent::PLAYER_ERROR, 0, false, "Bluetooth index invalide"};
-                    sendEvent(event);
-                    break;
-                }
-
-                const BluetoothDeviceInfo& selected = last_bluetooth_scan_devices_[selectedIndex];
-                if (selected.address.empty()) {
-                    PlayerEvent event{PlayerEvent::PLAYER_ERROR, 0, false, "Adresse Bluetooth vide"};
-                    sendEvent(event);
-                    break;
-                }
-
-                bluetooth_manager_.get()->enableBluetooth();
-
-                bool pairOk = selected.paired;
-                bool connectOk = false;
-                if (bluetooth_scan_mode_ == BluetoothScanMode::Output) {
-                    pairOk = bluetooth_manager_.get()->pairOutputDevice(selected.address);
-                    connectOk = pairOk && bluetooth_manager_.get()->connectOutputDevice(selected.address);
-                } else {
-                    if (!pairOk) {
-                        verboseLog(verbose_,
-                                   "[PlayerEngine][BT][INPUT] skip auto-pair for %s (avoid PIN prompt)\n",
-                                   selected.address.c_str());
-                    }
-                    connectOk = bluetooth_manager_.get()->connectDevice(selected.address);
-                }
-
-                if (!connectOk && bluetooth_scan_mode_ == BluetoothScanMode::Input) {
-                    runtime_log::warningf("[PlayerEngine] Input connect failed, retry connect-only for %s",
-                                          selected.address.c_str());
-                    connectOk = bluetooth_manager_.get()->connectDevice(selected.address);
-                }
-
-                if (connectOk) {
-                    if (bluetooth_scan_mode_ == BluetoothScanMode::Output) {
-                        savePreferredDeviceEntry("output", selected.address);
-                        routeAudioToBluetooth(selected.address, "manual-output-selection");
-                    } else if (bluetooth_scan_mode_ == BluetoothScanMode::Input) {
-                        savePreferredDeviceEntry("input", selected.address, "input_name", selected.name);
-                    }
-
-                    PlayerEvent event{PlayerEvent::BLUETOOTH_CONNECTED, selectedIndex, true, ""};
-                    event.stringValue = selected.address;
-                    sendEvent(event);
-                } else {
-                    if (bluetooth_scan_mode_ == BluetoothScanMode::Output) {
-                        removePreferredDeviceEntry("output");
-                        routeAudioToAnalog("output-selection-failed");
-                        runtime_log::errorf("[PlayerEngine][BT][CMD] Removed preferred output from cache after failure");
-                    } else if (bluetooth_scan_mode_ == BluetoothScanMode::Input) {
-                        removePreferredDeviceEntry("input", "input_name");
-                        runtime_log::errorf("[PlayerEngine][BT][CMD] Removed preferred input from cache after failure");
-                    }
-                    PlayerEvent event{PlayerEvent::PLAYER_ERROR, selectedIndex, false,
-                                      "Echec connexion Bluetooth"};
-                    event.stringValue = selected.address;
-                    sendEvent(event);
-                }
-                break;
+                processBluetoothSelection(normalizedCmd - kCmdBluetoothSelectBase);
             }
             break;
     }
 }
+
+void PlayerEngine::processBluetoothSelection(int selectedIndex) {
+    if (selectedIndex < 0 ||
+        selectedIndex >= static_cast<int>(last_bluetooth_scan_devices_.size())) {
+        PlayerEvent event{PlayerEvent::PLAYER_ERROR, 0, false, "Bluetooth index invalide"};
+        event.errorDomain = 1;
+        sendEvent(event);
+        return;
+    }
+
+    const BluetoothDeviceInfo& selected = last_bluetooth_scan_devices_[selectedIndex];
+    if (selected.address.empty()) {
+        PlayerEvent event{PlayerEvent::PLAYER_ERROR, 0, false, "Adresse Bluetooth vide"};
+        event.errorDomain = 1;
+        sendEvent(event);
+        return;
+    }
+
+    bluetooth_manager_.get()->enableBluetooth();
+
+    bool pairOk = selected.paired;
+    bool connectOk = false;
+    if (bluetooth_scan_mode_ == BluetoothScanMode::Output) {
+        pairOk = bluetooth_manager_.get()->pairOutputDevice(selected.address);
+        connectOk = pairOk && bluetooth_manager_.get()->connectOutputDevice(selected.address);
+    } else {
+        if (!pairOk) {
+            verboseLog(verbose_,
+                       "[PlayerEngine][BT][INPUT] skip auto-pair for %s (avoid PIN prompt)\n",
+                       selected.address.c_str());
+        }
+        connectOk = bluetooth_manager_.get()->connectDevice(selected.address);
+    }
+
+    if (!connectOk && bluetooth_scan_mode_ == BluetoothScanMode::Input) {
+        runtime_log::warningf("[PlayerEngine] Input connect failed, retry connect-only for %s",
+                              selected.address.c_str());
+        connectOk = bluetooth_manager_.get()->connectDevice(selected.address);
+    }
+
+    if (connectOk) {
+        if (bluetooth_scan_mode_ == BluetoothScanMode::Output) {
+            savePreferredDeviceEntry("output", selected.address);
+            routeAudioToBluetooth(selected.address, "manual-output-selection");
+        } else if (bluetooth_scan_mode_ == BluetoothScanMode::Input) {
+            savePreferredDeviceEntry("input", selected.address, "input_name", selected.name);
+        }
+
+        PlayerEvent event{PlayerEvent::BLUETOOTH_CONNECTED, selectedIndex, true, ""};
+        event.stringValue = selected.address;
+        sendEvent(event);
+    } else {
+        if (bluetooth_scan_mode_ == BluetoothScanMode::Output) {
+            removePreferredDeviceEntry("output");
+            routeAudioToAnalog("output-selection-failed");
+            runtime_log::errorf("[PlayerEngine][BT][CMD] Removed preferred output from cache after failure");
+        } else if (bluetooth_scan_mode_ == BluetoothScanMode::Input) {
+            removePreferredDeviceEntry("input", "input_name");
+            runtime_log::errorf("[PlayerEngine][BT][CMD] Removed preferred input from cache after failure");
+        }
+        PlayerEvent event{PlayerEvent::PLAYER_ERROR, selectedIndex, false,
+                          "Echec connexion Bluetooth"};
+        event.stringValue = selected.address;
+        event.errorDomain = 1;
+        sendEvent(event);
+    }
+}
+

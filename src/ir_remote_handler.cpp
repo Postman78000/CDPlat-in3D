@@ -1,5 +1,6 @@
 #include "ir_remote_handler.hpp"
 #include "Debug.hpp"
+#include "../core/platform_paths.h"
 #include <gpiod.h>
 #include <cerrno>
 #include <chrono>
@@ -155,7 +156,7 @@ IRButton IRRemoteHandler::mapCommandToButton(uint8_t cmd, uint16_t addr) {
 char IRRemoteHandler::mapButtonToCommand(IRButton button) {
     // Map IR buttons to CD player commands
     switch (button) {
-        case IRButton::POWER:         return 'P';  // Dedicated power command for UI/plugin
+        case IRButton::POWER:         return 'w';  // Power de l'interface (hors plage A..Z)
         case IRButton::PLAY:          return 'p';  // Play/Pause
         case IRButton::STOP:          return 's';  // Stop
         case IRButton::NEXT:          return 'n';  // Next track
@@ -566,9 +567,7 @@ void IRRemoteHandler::cancelLearning() {
 }
 
 std::string IRRemoteHandler::learnedRemoteCachePath() {
-    const char* home = std::getenv("HOME");
-    if (!home) return "/tmp/ir_learned_remote.json";
-    return std::string(home) + "/.cache/cdplayer/ir_learned_remote.json";
+    return cdp::pathToUtf8(cdp::cacheFile("ir_learned_remote.json"));
 }
 
 bool IRRemoteHandler::commitLearnedRemote() {

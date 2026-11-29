@@ -1,0 +1,146 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+/* Scène en coordonnées de ressources.json, mise à l'échelle par app.js */
+#stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1024px;
+  height: 600px;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.layer {
+  position: absolute;
+  display: block;
+}
+
+img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+.layer > img.fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.button img.icon {
+  position: absolute;
+}
+
+.passthrough {
+  pointer-events: none;
+}
+
+.hidden {
+  display: none !important;
+}
+
+canvas {
+  position: absolute;
+  display: block;
+}
+
+/* Pochette : 85 % du cadre, ratio conservé */
+.cover-art {
+  position: absolute;
+  left: 7.5%;
+  top: 7.5%;
+  width: 85%;
+  height: 85%;
+  object-fit: contain;
+}
+
+/* Assombrissement hors popup, sans bloquer les boutons en dessous */
+.dim {
+  position: absolute;
+  box-shadow: 0 0 0 2000px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.popup {
+  position: absolute;
+  overflow: hidden;
+}
+
+/* Popup du code Bluetooth */
+.pin {
+  box-sizing: border-box;
+  background: rgb(36, 36, 36);
+  border: 2px solid rgb(200, 200, 200);
+  font-family: Consolas, "DejaVu Sans Mono", monospace;
+  color: #fff;
+}
+
+.pin div, .pin button {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.pin .title {
+  font-size: 15px;
+}
+
+.pin .digits {
+  background: rgb(20, 20, 20);
+  border: 1px solid rgb(130, 130, 130);
+  color: rgb(120, 220, 255);
+  font-size: 18px;
+  line-height: 26px;
+  padding-left: 10px;
+  letter-spacing: 3px;
+}
+
+.pin button {
+  background: rgb(66, 66, 66);
+  border: 1px solid rgb(170, 170, 170);
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  padding: 0;
+}
+
+.pin button:active {
+  background: rgb(110, 110, 110);
+}
+
+/* Popup d'apprentissage IR */
+.ir {
+  box-sizing: border-box;
+  background: rgb(28, 28, 28);
+  border: 5px solid rgb(220, 220, 220);
+}
+
+.ir button {
+  position: absolute;
+  box-sizing: border-box;
+  background: rgb(66, 66, 66);
+  border: 2px solid rgb(170, 170, 170);
+  color: #fff;
+  font: bold 24px Consolas, "DejaVu Sans Mono", monospace;
+  letter-spacing: 3px;
+}
+
+.ir button:active {
+  background: rgb(25, 90, 220);
+}
+
+.ir button:disabled {
+  color: rgb(110, 110, 110);
+  border-color: rgb(90, 90, 90);
+}

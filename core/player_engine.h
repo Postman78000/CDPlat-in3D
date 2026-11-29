@@ -1,6 +1,7 @@
 #ifndef PLAYER_ENGINE_H
 #define PLAYER_ENGINE_H
 
+#include "platform.h"
 #include "plugin_interface.h"
 #include "spectrum_lcd_adapter.h"
 #include <functional>
@@ -9,16 +10,18 @@
 #include <queue>
 #include <mutex>
 #include <condition_variable>
-#include <pthread.h>
 #include <memory>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 // Forward declaration
 class IRRemoteHandler;
 class BluetoothManager;
 class BluetoothSppServer;
 class BluetoothHidHostListener;
+
+struct MusicBrainzDiscInfo;
 
 // Forward declarations
 class CDDrive;
@@ -63,6 +66,11 @@ public:
     void cancelIrLearning() override;
     void commitIrLearning() override;
 
+    void selectBluetoothDevice(int index) override;
+    void configureSpectrum(int bands, bool stereo, int maxLevel) override;
+    std::vector<int> getSpectrumLevels() override;
+    unsigned capabilities() const override;
+
 private:
     enum class BluetoothScanMode {
         None,
@@ -70,9 +78,15 @@ private:
         Output
     };
 
-    static void* threadFunc(void* arg);
     void run();
     void processCommand(char cmd);
+    void processBluetoothSelection(int selectedIndex);
+    void enqueue(int entry);
+    SpectrumLCDAdapter* activeSpectrumAdapter();
+    // Recherche MusicBrainz hors du thread moteur (une seule à la fois)
+    void startMetadataLookup(const std::string& mbDiscId);
+    void cancelMetadataLookup();
+    void sendMetadataEvent(const MusicBrainzDiscInfo& info);
     char mapSppTextCommand(const std::string& command) const;
     std::string handleSppRemoteCommand(const std::string& rawCommand);
     void loadBluetoothCommandsFromResources();
@@ -98,12 +112,16 @@ private:
                                   const std::string& secondaryKey = std::string(),
                                   const std::string& secondaryValue = std::string());
     
-    pthread_t thread_;
+    std::thread thread_;
+    std::thread metadata_thread_;
+    std::atomic<bool> metadata_cancel_{false};
     std::atomic<bool> running_;
     std::atomic<bool> cd_initialized_;
     
     // Command queue
-    std::queue<char> command_queue_;
+    // Caractère de commande, ou kSelectionEntry + index d'appareil
+    static constexpr int kSelectionEntry = 0x100;
+    std::queue<int> command_queue_;
     std::mutex queue_mutex_;
     std::condition_variable queue_cv_;
     
@@ -118,12 +136,18 @@ private:
     std::function<void(const PlayerEvent&)> event_callback_;
     std::mutex callback_mutex_;
     
+#ifdef HAVE_GPIOD
     // IR remote handler (GPIO)
     std::unique_ptr<IRRemoteHandler> ir_remote_handler_;
+#endif
 
     // Spectrum analyzer (for LCD equalizer display)
     std::unique_ptr<SpectrumLCDAdapter> spectrum_adapter_;
-    SpectrumLCDAdapter* external_spectrum_adapter_;  // Adapter from plugin (overrides internal one)
+    std::atomic<SpectrumLCDAdapter*> external_spectrum_adapter_;  // Adapter from plugin (overrides internal one)
+    // Adaptateurs créés par configureSpectrum, conservés jusqu'à la
+    // destruction : le thread audio peut encore en tenir un pointeur
+    std::vector<std::unique_ptr<SpectrumLCDAdapter>> configured_spectrum_adapters_;
+    std::mutex spectrum_mutex_;
     
     // Bluetooth manager
     std::unique_ptr<BluetoothManager> bluetooth_manager_;

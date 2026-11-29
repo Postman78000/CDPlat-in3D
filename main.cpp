@@ -1,25 +1,29 @@
+#include "core/platform.h"
+#include "core/platform_env.h"
+#include "core/platform_paths.h"
 #include "core/player_engine.h"
 #include "core/plugin_interface.h"
-#include <dlfcn.h>
-#include <iostream>
+#include "core/plugin_loader.h"
+#include <atomic>
 #include <chrono>
-#include <thread>
-#include <signal.h>
+#include <csignal>
 #include <cstring>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>  // For access()
-#include <cstdlib>
-#include <cerrno>
-#include <dirent.h>
-#include <fstream>
+#include <iostream>
+#include <string>
+#include <thread>
+#if CDP_OS_LINUX
 #include <fcntl.h>
-#include <sys/ioctl.h>
 #include <linux/fb.h>
+#include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <unistd.h>
+#endif
+#if CDP_OS_WINDOWS
+#include <windows.h>
+#endif
 #include "src/runtime_log.h"
 
-bool g_running = true;
+std::atomic<bool> g_running{true};
 
 void signalHandler(int sig) {
     if (sig == SIGINT || sig == SIGTERM) {
@@ -27,90 +31,29 @@ void signalHandler(int sig) {
     }
 }
 
-static std::string getUserCacheDir() {
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        home = "/tmp";
+#if CDP_OS_WINDOWS
+static BOOL WINAPI consoleHandler(DWORD) {
+    g_running = false;
+    return TRUE;
+}
+#endif
+
+// Boucle de mise à jour du moteur et de l'interface (environ 60 Hz)
+static void updateLoop(PlayerEngine& engine, IInterfacePlugin& plugin) {
+    auto lastTime = std::chrono::steady_clock::now();
+    while (g_running && plugin.isRunning()) {
+        const auto currentTime = std::chrono::steady_clock::now();
+        const float deltaTime = std::chrono::duration<float>(currentTime - lastTime).count();
+        lastTime = currentTime;
+
+        engine.update(deltaTime);   // événements périodiques de lecture
+        plugin.update(deltaTime);
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
-    return std::string(home) + "/.cache/interface-lcd";
 }
 
-static bool ensureDirExists(const std::string& path, mode_t mode) {
-    struct stat st = {};
-    if (stat(path.c_str(), &st) == 0) {
-        return S_ISDIR(st.st_mode);
-    }
-    if (mkdir(path.c_str(), mode) == 0) {
-        return true;
-    }
-    if (errno == EEXIST) {
-        return stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
-    }
-    return false;
-}
-
-static bool copyFileContents(const std::string& src, const std::string& dst) {
-    std::ifstream in(src, std::ios::binary);
-    if (!in.is_open()) {
-        return false;
-    }
-    std::ofstream out(dst, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-        return false;
-    }
-    out << in.rdbuf();
-    return out.good();
-}
-
-static void moveLegacyCacheContents(const std::string& legacyDir, const std::string& newDir) {
-    struct stat st = {};
-    if (stat(legacyDir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
-        return;
-    }
-
-    DIR* dir = opendir(legacyDir.c_str());
-    if (!dir) {
-        return;
-    }
-
-    dirent* entry = nullptr;
-    while ((entry = readdir(dir)) != nullptr) {
-        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
-            continue;
-        }
-        const std::string srcPath = legacyDir + "/" + entry->d_name;
-        const std::string dstPath = newDir + "/" + entry->d_name;
-
-        if (stat(srcPath.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
-            continue;
-        }
-
-        if (rename(srcPath.c_str(), dstPath.c_str()) != 0) {
-            if (copyFileContents(srcPath, dstPath)) {
-                unlink(srcPath.c_str());
-            }
-        }
-    }
-
-    closedir(dir);
-}
-
-void ensureCacheDirectory() {
-    const std::string cacheParent = getUserCacheDir().substr(0, getUserCacheDir().rfind('/'));
-    if (!ensureDirExists(cacheParent, 0755)) {
-        runtime_log::warningf("Failed to create cache parent: %s", cacheParent.c_str());
-        return;
-    }
-
-    const std::string cacheDir = getUserCacheDir();
-    if (!ensureDirExists(cacheDir, 0755)) {
-        runtime_log::warningf("Failed to create cache directory: %s", cacheDir.c_str());
-        return;
-    }
-
-    moveLegacyCacheContents("./.cache", cacheDir);
-}
-
+#if CDP_OS_LINUX
 static void clearFramebufferOnExit(const char* device = "/dev/fb0") {
     int fbFd = open(device, O_RDWR);
     if (fbFd < 0) {
@@ -137,19 +80,22 @@ static void clearFramebufferOnExit(const char* device = "/dev/fb0") {
     munmap(fbMem, screenSize);
     close(fbFd);
 }
+#endif
 
 int main(int argc, char* argv[]) {
     bool useFramebufferOutput = true;
 
     auto exitWithFramebufferClear = [&useFramebufferOutput](int code) {
+#if CDP_OS_LINUX
         if (useFramebufferOutput) {
             clearFramebufferOnExit();
         }
+#endif
         return code;
     };
     
-    // Ensure cache directory exists
-    ensureCacheDirectory();
+    // Regroupe les anciens caches dans le répertoire unique (à faire avant le moteur)
+    cdp::migrateLegacyCaches();
     
     // Parse arguments
     const char* device = "/dev/cdrom";
@@ -161,28 +107,8 @@ int main(int argc, char* argv[]) {
     bool fullscreen = false;
     bool debugFps = false;
     bool showHelp = false;
+    const char* webRoot = nullptr;
     
-    // Try multiple plugin locations in order of preference
-    const char* pluginLocations[] = {
-        "./build/plugins/player_champagne.so",    // Fresh local build output
-        "./plugins/player_champagne.so",          // Build directory
-        "./plugins/lcd_interface.so",             // Legacy name
-        "/usr/local/lib/interface_lcd/plugins/player_champagne/player_champagne.so", // Installed subdir
-        "/usr/local/lib/interface_lcd/plugins/player_champagne.so",  // Installed
-        "/usr/local/lib/interface_lcd/plugins/lcd_interface.so"      // Installed legacy
-    };
-    
-    for (const char* location : pluginLocations) {
-        if (access(location, F_OK) == 0) {
-            pluginPath = location;
-            break;
-        }
-    }
-    
-    // Fallback to default if none found
-    if (!pluginPath) {
-        pluginPath = "./build/plugins/player_champagne.so";
-    }
     
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--device") == 0 && i + 1 < argc) {
@@ -201,21 +127,30 @@ int main(int argc, char* argv[]) {
             fullscreen = true;
         } else if (strcmp(argv[i], "--debug-fps") == 0) {
             debugFps = true;
+        } else if (strcmp(argv[i], "--webroot") == 0 && i + 1 < argc) {
+            webRoot = argv[++i];
         } else if (strcmp(argv[i], "--help") == 0) {
             showHelp = true;
         }
     }
 
-    useFramebufferOutput = (strcmp(interfaceType, "sdl2") != 0 && strcmp(interfaceType, "sdl") != 0);
+    const std::filesystem::path pluginFile = pluginPath
+        ? cdp::pathFromUtf8(pluginPath)
+        : cdp::findPlugin("player_champagne_web");
+
+    // Le framebuffer n'est effacé en sortie que pour l'ancien plugin LCD
+    useFramebufferOutput = cdp::pathToUtf8(pluginFile.stem()) == "player_champagne" &&
+                           strcmp(interfaceType, "sdl2") != 0 && strcmp(interfaceType, "sdl") != 0;
 
     if (showHelp) {
         std::cout << "Usage: cdplayer [options]\n"
                   << "  --device <path>         CD device (default: /dev/cdrom)\n"
-                  << "  --plugin <path>         Plugin .so path\n"
-                  << "  --touchscreen <path>    Touchscreen device path\n"
-                  << "  --mouse                 Force mouse input mode\n"
-                  << "  --interface <type>      framebuffer (default) or sdl2\n"
-                  << "  --fullscreen            SDL2: start in fullscreen mode (toggle with F)\n"
+                  << "  --plugin <path>         Plugin path (.so / .dll)\n"
+                  << "  --webroot <dir>         Web interface directory\n"
+                  << "  --touchscreen <path>    Legacy plugin: touchscreen device path\n"
+                  << "  --mouse                 Legacy plugin: force mouse input\n"
+                  << "  --interface <type>      Legacy plugin: framebuffer or sdl2\n"
+                  << "  --fullscreen            Start in fullscreen mode (toggle with F)\n"
                   << "  --debug-fps             SDL2: show FPS counter in debug output\n"
                   << "  -v, --verbose           Enable verbose output\n";
         return exitWithFramebufferClear(0);
@@ -224,23 +159,29 @@ int main(int argc, char* argv[]) {
     // Setup signal handlers
     signal(SIGINT, signalHandler);
     signal(SIGTERM, signalHandler);
+#if CDP_OS_WINDOWS
+    SetConsoleCtrlHandler(consoleHandler, TRUE);
+#endif
+    if (webRoot) {
+        cdp::setEnv("INTERFACE_LCD_WEBROOT", webRoot);
+    }
     
     if (forceMouse) {
-        setenv("INTERFACE_LCD_FORCE_MOUSE", "1", 1);
+        cdp::setEnv("INTERFACE_LCD_FORCE_MOUSE", "1");
     }
 
     if (touchscreenDevice) {
-        setenv("INTERFACE_LCD_TOUCHSCREEN_DEVICE", touchscreenDevice, 1);
+        cdp::setEnv("INTERFACE_LCD_TOUCHSCREEN_DEVICE", touchscreenDevice);
     }
 
-    setenv("INTERFACE_LCD_VERBOSE", verbose ? "1" : "0", 1);
-    setenv("INTERFACE_LCD_RENDERER", interfaceType, 1);
+    cdp::setEnv("INTERFACE_LCD_VERBOSE", verbose ? "1" : "0");
+    cdp::setEnv("INTERFACE_LCD_RENDERER", interfaceType);
 
     if (fullscreen) {
-        setenv("INTERFACE_LCD_FULLSCREEN", "1", 1);
+        cdp::setEnv("INTERFACE_LCD_FULLSCREEN", "1");
     }
     if (debugFps) {
-        setenv("INTERFACE_LCD_DEBUG_FPS", "1", 1);
+        cdp::setEnv("INTERFACE_LCD_DEBUG_FPS", "1");
     }
 
     // Create player engine
@@ -257,21 +198,22 @@ int main(int argc, char* argv[]) {
         return exitWithFramebufferClear(1);
     }
     
-    // Load interface plugin
-    void* pluginHandle = dlopen(pluginPath, RTLD_LAZY);
-    if (!pluginHandle) {
-        runtime_log::errorf("Failed to load plugin: %s", dlerror());
+    // Load interface plugin (la bibliothèque doit survivre au plugin)
+    cdp::PluginLibrary library;
+    if (!library.open(pluginFile)) {
+        runtime_log::errorf("Failed to load plugin: %s", library.error().c_str());
+        std::cerr << "Failed to load plugin " << cdp::pathToUtf8(pluginFile)
+                  << ": " << library.error() << "\n";
         engine.stop();
         return exitWithFramebufferClear(1);
     }
-    
+
     // Get plugin factory functions
-    auto createPlugin = (CreatePluginFunc)dlsym(pluginHandle, "createPlugin");
-    auto destroyPlugin = (DestroyPluginFunc)dlsym(pluginHandle, "destroyPlugin");
+    auto createPlugin = reinterpret_cast<CreatePluginFunc>(library.symbol("createPlugin"));
+    auto destroyPlugin = reinterpret_cast<DestroyPluginFunc>(library.symbol("destroyPlugin"));
     
     if (!createPlugin || !destroyPlugin) {
         runtime_log::errorf("Plugin does not export required functions");
-        dlclose(pluginHandle);
         engine.stop();
         return exitWithFramebufferClear(1);
     }
@@ -280,45 +222,44 @@ int main(int argc, char* argv[]) {
     IInterfacePlugin* plugin = createPlugin();
     if (!plugin) {
         runtime_log::errorf("Failed to create plugin instance");
-        dlclose(pluginHandle);
         engine.stop();
         return exitWithFramebufferClear(1);
     }
 
 
+    // Le moteur garde un callback et parfois un analyseur de spectre qui
+    // appartiennent au plugin : l'arrêter et oublier le callback avant de
+    // détruire le plugin puis de décharger sa bibliothèque
+    auto releaseEngine = [&engine]() {
+        engine.stop();
+        engine.setEventCallback(nullptr);
+    };
+
     if (!plugin->initialize(&engine)) {
         runtime_log::errorf("Failed to initialize plugin");
+        releaseEngine();
         destroyPlugin(plugin);
-        dlclose(pluginHandle);
-        engine.stop();
         return exitWithFramebufferClear(1);
     }
 
     // Main loop
-    auto lastTime = std::chrono::steady_clock::now();
-    
-    while (g_running && plugin->isRunning()) {
-        auto currentTime = std::chrono::steady_clock::now();
-        float deltaTime = std::chrono::duration<float>(currentTime - lastTime).count();
-        lastTime = currentTime;
-        
-        // Update player engine (sends periodic display updates)
-        engine.update(deltaTime);
-        
-        // Update plugin
-        plugin->update(deltaTime);
-        
-        // Sleep to limit CPU usage (60 FPS)
-        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    if (plugin->wantsMainThread()) {
+        // La boucle graphique occupe ce thread ; les mises à jour vont ailleurs
+        std::thread updates([&engine, plugin]() {
+            updateLoop(engine, *plugin);
+            plugin->requestStop();
+        });
+        plugin->runMainThread();
+        g_running = false;
+        updates.join();
+    } else {
+        updateLoop(engine, *plugin);
     }
-    
+
     // Cleanup
+    releaseEngine();
     plugin->shutdown();
     destroyPlugin(plugin);
-    dlclose(pluginHandle);
-    
 
-    engine.stop();
-    
     return exitWithFramebufferClear(0);
 }

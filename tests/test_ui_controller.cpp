@@ -1,0 +1,446 @@
+// Contrôleur d'interface : moteur factice et horloge simulée
+#include "../plugins/player_champagne_web/layout_model.h"
+#include "../plugins/player_champagne_web/ui_controller.h"
+#include "test_check.h"
+
+#include <fstream>
+#include <memory>
+#include <sstream>
+
+using namespace cdpui;
+using std::chrono::milliseconds;
+using Type = UiInput::Type;
+
+namespace {
+
+class MockEngine : public IPlayerEngine {
+public:
+    std::string commands;
+    std::vector<int> selections;
+    int irStarted{0}, irCancelled{0}, irCommitted{0};
+    unsigned caps{CAP_BLUETOOTH | CAP_IR | CAP_CD | CAP_AUDIO};
+
+    void executeCommand(char cmd) override { commands += cmd; }
+    bool isCDInitialized() const override { return false; }
+    bool isPlaying() const override { return false; }
+    bool isPaused() const override { return false; }
+    int getCurrentTrack() const override { return 0; }
+    void setEventCallback(std::function<void(const PlayerEvent&)>) override {}
+    SpectrumLCDAdapter* getSpectrumAdapter() override { return nullptr; }
+    void setSpectrumAdapter(SpectrumLCDAdapter*) override {}
+    void startIrLearning() override { ++irStarted; }
+    void cancelIrLearning() override { ++irCancelled; }
+    void commitIrLearning() override { ++irCommitted; }
+    void selectBluetoothDevice(int index) override { selections.push_back(index); }
+    unsigned capabilities() const override { return caps; }
+
+    std::string take() {
+        std::string out;
+        out.swap(commands);
+        return out;
+    }
+};
+
+struct Fixture {
+    MockEngine engine;
+    std::string savedPin;
+    std::string preferred;
+    std::vector<std::string> covers;
+    int coverCleared{0};
+    std::unique_ptr<UiController> ui;
+    UiController::TimePoint now{milliseconds(1000000)};
+
+    explicit Fixture(const LayoutModel& layout, bool debug = false) {
+        UiHooks hooks;
+        hooks.savePin = [this](const std::string& pin) { savedPin = pin; return true; };
+        hooks.preferredBluetoothAddress = [this] { return preferred; };
+        hooks.requestCover = [this](const std::string& id, const std::string&, const std::string&) {
+            covers.push_back(id);
+        };
+        hooks.clearCover = [this] { ++coverCleared; };
+        ui = std::make_unique<UiController>(engine, layout, hooks, debug);
+        ui->tick(now);
+    }
+
+    void advance(int ms) {
+        now += milliseconds(ms);
+        ui->tick(now);
+    }
+    void input(Type type, const std::string& text = "", int index = 0, bool ctrl = false) {
+        ui->enqueueInput(UiInput{type, text, index, ctrl});
+        ui->tick(now);
+    }
+    void click(const std::string& target, int held = 100) {
+        input(Type::PointerDown, target);
+        advance(held);
+        input(Type::PointerUp, target);
+    }
+    void event(const PlayerEvent& e) {
+        ui->enqueueEvent(e);
+        ui->tick(now);
+    }
+    nlohmann::json vm() const { return ui->viewModel(); }
+    bool on(const char* name) const { return vm()["buttons"][name]["on"]; }
+    bool enabled(const char* name) const { return vm()["buttons"][name]["enabled"]; }
+    void powerOn() {
+        click("power");
+        advance(600);
+        engine.take();
+    }
+};
+
+PlayerEvent make(PlayerEvent::Type type, int value = 0, bool flag = false,
+                 const std::string& text = "") {
+    PlayerEvent e{type, value, flag, text};
+    return e;
+}
+
+void testLayout(const LayoutModel& layout) {
+    CHECK(layout.button("play") && layout.button("play")->keyEvent == 'p');
+    CHECK(layout.button("next") && layout.button("next")->momentary);
+    CHECK(layout.button("tuner") && layout.button("tuner")->disabled);
+    CHECK(layout.bluetooth.scanInput == 'I' && layout.bluetooth.scanOutput == 'O');
+    CHECK(layout.bluetooth.cancelSelection == 'X');
+    CHECK(layout.equalizerColumns == 14 && layout.equalizerRows == 12);
+    CHECK(layout.popupLines == 5);
+    LayoutModel ignored;
+    CHECK(!LayoutModel::parse("{", ignored));
+}
+
+void testPower(const LayoutModel& layout) {
+    Fixture f(layout);
+    CHECK(f.vm()["lcd"]["top"] == "CD PLAYER" && f.vm()["lcd"]["bottom"] == "READY");
+    CHECK(!f.vm()["buttons"].contains("tuner"));
+    CHECK(!f.enabled("play") && f.enabled("power"));
+    f.click("play");
+    CHECK(f.engine.take().empty());          // éteint : aucun effet
+
+    f.click("power");
+    CHECK(f.on("power") && f.enabled("play"));
+    f.advance(499);
+    CHECK(f.engine.take().empty());
+    f.advance(1);
+    CHECK(f.engine.take() == "d");           // détection 500 ms après
+
+    f.click("power");                        // extinction
+    CHECK(!f.on("power") && !f.enabled("next"));
+    CHECK(f.vm()["powerOffCountdownMs"] == 5000);
+    CHECK(!f.vm()["cover"]["visible"]);
+    f.input(Type::PointerDown, "lcd_top");   // toucher rallume, sans 'd'
+    CHECK(f.on("power") && f.enabled("next"));
+    f.advance(1000);
+    CHECK(f.engine.take().empty());
+
+    f.click("power");
+    f.advance(5000);
+    f.input(Type::PointerDown, "lcd_top");   // compte à rebours terminé
+    CHECK(!f.on("power"));
+}
+
+void testButtons(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.powerOn();
+    f.input(Type::PointerDown, "next");
+    CHECK(f.engine.take() == "n");           // commande dès l'appui
+    CHECK(!f.on("next"));
+    f.advance(100);
+    f.input(Type::PointerUp, "next");
+    CHECK(f.on("next"));
+    f.advance(999);
+    CHECK(f.on("next"));
+    f.advance(1);
+    CHECK(!f.on("next"));                    // auto-off après 1000 ms
+
+    f.click("play");
+    CHECK(f.engine.take() == "p");
+    CHECK(!f.on("play"));                    // l'état vient du moteur
+    // D19 : la réponse du moteur arrive avant le relâchement
+    f.input(Type::PointerDown, "play");
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 1, true));
+    f.advance(100);
+    f.input(Type::PointerUp, "play");
+    CHECK(f.on("play"));
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 0, false));
+    CHECK(!f.on("play"));                    // réconcilié avec le moteur
+    f.engine.take();
+
+    f.input(Type::PointerDown, "stop");
+    f.advance(3500);
+    f.input(Type::PointerUp, "stop");
+    CHECK(!f.on("stop"));                    // appui trop long : pas d'impulsion
+}
+
+void testBluetoothOutput(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.powerOn();
+    f.click("bluetooth");
+    CHECK(f.engine.take() == "O");
+    CHECK(!f.on("bluetooth"));
+    CHECK(f.vm()["popups"]["bt"]["visible"] && f.vm()["popups"]["bt"]["mode"] == "loading");
+    CHECK(f.vm()["lcd"]["hidden"]);
+
+    PlayerEvent list = make(PlayerEvent::BLUETOOTH_DEVICE_LIST);
+    list.bluetoothDevices = {{"JBL", "AA", false, false},
+                             {"Casque", "BB", true, false},
+                             {"Enceinte \xC3\xA9t\xC3\xA9", "CC", true, true}};
+    f.preferred = "BB";
+    f.event(list);
+    auto bt = f.vm()["popups"]["bt"];
+    CHECK(bt["mode"] == "list" && bt["items"].size() == 4);
+    CHECK(bt["selected"] == 1);
+    CHECK(bt["items"][2]["label"] == "Enceinte ete");
+    CHECK(bt["items"][3]["label"] == "Annuler");
+
+    f.input(Type::BtSelect, "", 2);          // garde de 250 ms
+    CHECK(f.engine.selections.empty());
+    f.input(Type::BtScroll, "", 10);
+    CHECK(f.vm()["popups"]["bt"]["selected"] == 3);
+    f.advance(300);
+    f.input(Type::BtSelect, "", 2);          // D17 : 3e appareil
+    CHECK(f.engine.selections == std::vector<int>{2});
+    CHECK(f.engine.take().empty());
+    CHECK(f.vm()["popups"]["bt"]["mode"] == "loading" && f.on("bluetooth"));
+
+    PlayerEvent connected = make(PlayerEvent::BLUETOOTH_CONNECTED, 2, true, "CC");
+    f.event(connected);
+    CHECK(!f.vm()["popups"]["bt"]["visible"] && f.on("bluetooth"));
+    CHECK(!f.vm()["lcd"]["hidden"]);
+
+    // Annulation
+    f.event(make(PlayerEvent::BLUETOOTH_DISCONNECTED));
+    f.click("bluetooth");
+    f.engine.take();
+    f.event(list);
+    f.advance(300);
+    f.input(Type::BtSelect, "", 3);
+    CHECK(f.engine.take() == "X");
+    CHECK(!f.vm()["popups"]["bt"]["visible"] && !f.on("bluetooth"));
+
+    // Sans réponse : la popup se ferme après 30 s
+    f.click("bluetooth");
+    f.advance(30000);
+    CHECK(!f.vm()["popups"]["bt"]["visible"]);
+}
+
+void testBluetoothInput(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.powerOn();
+    f.input(Type::PointerDown, "bluetooth");
+    f.advance(2999);
+    CHECK(f.engine.take().empty());
+    f.advance(1);
+    CHECK(f.engine.take() == "I");           // appui long
+    CHECK(f.vm()["popups"]["pin"]["visible"]);
+    f.input(Type::PointerUp, "bluetooth");   // relâchement ignoré
+    CHECK(f.engine.take().empty());
+    CHECK(f.vm()["buttons"]["bluetooth"]["blinking"]);
+
+    // Clignotement (comme l'ancien code : éteint à 450 ms, allumé à 900 ms)
+    f.advance(450);
+    CHECK(!f.on("bluetooth"));
+    f.advance(450);
+    CHECK(f.on("bluetooth"));
+    f.advance(450);
+    CHECK(!f.on("bluetooth"));
+
+    for (const char* key : {"1", "2", "3", "4", "5"}) {
+        f.input(Type::PinKey, key);
+    }
+    f.input(Type::PinKey, "OK");             // 5 chiffres : refusé
+    CHECK(f.savedPin.empty() && f.engine.take().empty());
+    f.input(Type::PinKey, "6");
+    f.input(Type::PinKey, "7");
+    f.input(Type::PinKey, "EFF");
+    f.input(Type::PinKey, "9");
+    CHECK(f.vm()["popups"]["pin"]["digits"] == "123459");
+    f.input(Type::PinKey, "OK");
+    CHECK(f.savedPin == "123459" && f.engine.take() == "P");
+    CHECK(!f.vm()["popups"]["pin"]["visible"]);
+
+    // Second clic pendant l'écoute : arrêt
+    f.click("bluetooth");
+    CHECK(!f.vm()["buttons"]["bluetooth"]["blinking"] && !f.on("bluetooth"));
+    CHECK(f.engine.take().empty());
+
+    // Fin de la fenêtre d'écoute
+    f.input(Type::PointerDown, "bluetooth");
+    f.advance(3000);
+    f.input(Type::PointerUp, "bluetooth");
+    f.advance(30000);
+    CHECK(!f.vm()["buttons"]["bluetooth"]["blinking"]);
+    CHECK(!f.vm()["popups"]["pin"]["visible"]);
+}
+
+void testUnavailable(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.engine.caps = IPlayerEngine::CAP_CD | IPlayerEngine::CAP_AUDIO;
+    f.powerOn();
+    f.click("bluetooth");
+    CHECK(f.engine.take().empty());
+    CHECK(f.vm()["lcd"]["bottom"] == "BLUETOOTH INDISPONIBLE");
+    CHECK(f.vm()["lcd"]["message"]);
+    f.advance(3000);
+    CHECK(f.vm()["lcd"]["bottom"] != "BLUETOOTH INDISPONIBLE");
+
+    PlayerEvent failed = make(PlayerEvent::IR_LEARNING);
+    failed.irLearningStage = 3;
+    f.event(failed);
+    CHECK(f.vm()["lcd"]["bottom"] == "IR INDISPONIBLE");
+}
+
+void testDisc(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.powerOn();
+    PlayerEvent inserted = make(PlayerEvent::CD_INSERTED, 0, true);
+    inserted.trackCount = 3;
+    inserted.trackDurations = {200, 3000, 400};
+    f.event(inserted);
+    CHECK(f.vm()["lcd"]["top"] == "3 pistes - 1:00:00");
+    CHECK(f.vm()["lcd"]["bottom"] == "UNKNOWN ARTIST - UNKNOWN ALBUM");
+    CHECK(f.covers.empty());
+
+    PlayerEvent meta = make(PlayerEvent::CD_METADATA, 0, true);
+    meta.artist = "Bj\xC3\xB6rk";
+    meta.album = "D\xC3\xA9" "but";
+    meta.releaseId = "r1";
+    meta.trackTitles = {"Un", "Deux"};
+    f.event(meta);
+    f.event(meta);
+    CHECK(f.vm()["lcd"]["bottom"] == "Bjork - Debut");
+    CHECK(f.covers == std::vector<std::string>{"r1"});   // une seule demande
+
+    PlayerEvent track = make(PlayerEvent::TRACK_CHANGED, 2);
+    track.trackCount = 3;
+    track.currentTime = 65;
+    f.event(track);
+    CHECK(f.vm()["lcd"]["top"] == "2/3 - 1:05/50:00");
+    CHECK(f.vm()["lcd"]["bottom"] == "Bjork - Deux");
+    track.intValue = 3;
+    f.event(track);
+    CHECK(f.vm()["lcd"]["bottom"] == "Bjork - Track 3");
+
+    f.event(make(PlayerEvent::CD_EJECTED));
+    CHECK(f.vm()["lcd"]["top"] == "NO DISC" && f.vm()["lcd"]["bottom"] == "");
+    CHECK(f.coverCleared == 1);
+
+    // D5 : une erreur non Bluetooth ne touche pas aux popups
+    f.click("bluetooth");
+    f.event(make(PlayerEvent::PLAYER_ERROR, 0, false, "Lecture impossible"));
+    CHECK(f.vm()["popups"]["bt"]["visible"]);
+    CHECK(f.vm()["lcd"]["bottom"] == "Lecture impossible");
+}
+
+void testRemoteAndKeys(const LayoutModel& layout) {
+    Fixture f(layout);
+    PlayerEvent remote = make(PlayerEvent::REMOTE_COMMAND);
+    remote.commandChar = 'w';                // D2 : Power de la télécommande
+    f.event(remote);
+    CHECK(f.on("power"));
+    f.advance(500);
+    CHECK(f.engine.take() == "d");
+
+    remote.commandChar = 'n';
+    f.event(remote);
+    CHECK(f.on("next") && f.engine.take().empty());
+
+    remote.commandChar = 'P';                // n'est plus la commande Power
+    f.event(remote);
+    CHECK(f.on("power"));
+
+    f.input(Type::Key, " ");
+    f.input(Type::Key, "MediaTrackPrevious");
+    f.input(Type::Key, "E");
+    CHECK(f.engine.take() == "pbe");
+
+    f.input(Type::Key, "r");                 // touches de test désactivées
+    CHECK(f.engine.irStarted == 0);
+    CHECK(!f.ui->quitRequested());
+    f.input(Type::Key, "q", 0, true);
+    CHECK(f.ui->quitRequested());
+
+    Fixture debug(layout, true);
+    debug.input(Type::Key, "r");
+    CHECK(debug.engine.irStarted == 1);
+    debug.input(Type::Key, "m");
+    CHECK(debug.vm()["popups"]["bt"]["visible"]);
+    debug.input(Type::Key, "l");
+    CHECK(debug.vm()["lcd"]["hidden"]);
+}
+
+void testIr(const LayoutModel& layout) {
+    Fixture f(layout);
+    PlayerEvent ir = make(PlayerEvent::IR_LEARNING);
+    ir.irLearningStage = 0;
+    ir.irButtonName = "Stop";
+    ir.irStepIndex = 1;
+    ir.irTotalSteps = 9;
+    f.event(ir);
+    auto popup = f.vm()["popups"]["ir"];
+    CHECK(popup["visible"] && popup["question"] == "APPUYEZ SUR : Stop");
+    CHECK(popup["progress"] == "ETAPE 1 / 9");
+    f.input(Type::IrValidate);               // pas encore terminé
+    CHECK(f.engine.irCommitted == 0);
+    ir.irLearningStage = 2;
+    f.event(ir);
+    CHECK(f.vm()["popups"]["ir"]["decision"]);
+    f.input(Type::IrValidate);
+    CHECK(f.engine.irCommitted == 1 && !f.vm()["popups"]["ir"]["visible"]);
+
+    ir.irLearningStage = 0;
+    f.event(ir);
+    f.input(Type::IrCancel);
+    CHECK(f.engine.irCancelled == 1);
+
+    // D3 : l'entrée IR de la liste Bluetooth démarre l'apprentissage
+    f.powerOn();
+    f.input(Type::PointerDown, "bluetooth");
+    f.advance(3000);
+    f.input(Type::PointerUp, "bluetooth");
+    f.engine.take();
+    f.input(Type::Key, "x");
+    // la liste n'est acceptée que si la popup de liste est ouverte
+    PlayerEvent list = make(PlayerEvent::BLUETOOTH_DEVICE_LIST);
+    f.event(list);
+    CHECK(!f.vm()["popups"]["bt"]["visible"]);
+}
+
+void testIrEntry(const LayoutModel& layout) {
+    Fixture f(layout, true);
+    f.powerOn();
+    f.input(Type::PointerDown, "bluetooth");
+    f.advance(3000);
+    f.input(Type::PointerUp, "bluetooth");
+    f.input(Type::Key, "m");                 // ouvre la popup de liste pendant l'écoute
+    f.engine.take();
+    f.event(make(PlayerEvent::BLUETOOTH_DEVICE_LIST));
+    CHECK(f.vm()["popups"]["bt"]["items"].size() == 2);
+    f.advance(300);
+    f.input(Type::BtSelect, "", 0);
+    CHECK(f.engine.irStarted == 1);
+    CHECK(f.engine.selections.empty() && f.engine.take().empty());
+}
+
+} // namespace
+
+int main() {
+    std::ifstream in(CDP_TEST_LAYOUT, std::ios::binary);
+    std::ostringstream content;
+    content << in.rdbuf();
+    LayoutModel layout;
+    CHECK(LayoutModel::parse(content.str(), layout));
+    if (g_testFailures != 0) {
+        return TEST_RESULT();
+    }
+
+    testLayout(layout);
+    testPower(layout);
+    testButtons(layout);
+    testBluetoothOutput(layout);
+    testBluetoothInput(layout);
+    testUnavailable(layout);
+    testDisc(layout);
+    testRemoteAndKeys(layout);
+    testIr(layout);
+    testIrEntry(layout);
+    return TEST_RESULT();
+}

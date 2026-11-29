@@ -17,6 +17,7 @@
 #include "debug.h"
 #include "matrix_display.h"
 #include "simple_text_renderer.h"
+#include "../../core/audio_stream.h"
 
 // Keyboard event sender using uinput
 class KeyboardEventSender {
@@ -271,14 +272,6 @@ private:
 void drawEqualizerBars(std::vector<unsigned char>& framebuffer, int fbWidth, int fbHeight,
                        const std::vector<int>& levels, int columns, int rectangles,
                        int startX, int startY, int areaW, int areaH);
-
-// Audio stream interface for equalizer (optional)
-struct AudioStream {
-    virtual ~AudioStream() = default;
-    
-    // Get audio levels for all columns
-    virtual std::vector<int> getLevels() = 0;
-};
 
 class EqualizerDisplay : public DisplayWidget {
 public:

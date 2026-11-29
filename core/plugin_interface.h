@@ -7,7 +7,7 @@
 #include <memory>
 
 // Forward declarations
-class AudioStream;
+struct AudioStream;
 class SpectrumLCDAdapter;
 
 // Bluetooth device structure
@@ -53,6 +53,7 @@ struct PlayerEvent {
     // Bluetooth devices (BLUETOOTH_DEVICE_LIST event)
     std::vector<BluetoothDeviceInfo> bluetoothDevices{};
     char commandChar{'\0'};           // Command key for REMOTE_COMMAND
+    int errorDomain{0};               // PLAYER_ERROR : 0 = générique, 1 = Bluetooth
 
     // IR_LEARNING fields
     int irLearningStage{0};           // IRLearningStage cast to int
@@ -88,6 +89,29 @@ public:
     virtual void startIrLearning() {}
     virtual void cancelIrLearning() {}
     virtual void commitIrLearning() {}
+
+    // Sélection d'un appareil de la dernière liste Bluetooth. À préférer aux
+    // commandes 'A'..'Z', dont certaines lettres ont un autre sens.
+    virtual void selectBluetoothDevice(int index) {
+        executeCommand(static_cast<char>('A' + index));
+    }
+
+    // Spectre sans dépendre de SpectrumLCDAdapter
+    virtual void configureSpectrum(int bands, bool stereo, int maxLevel) {
+        (void)bands;
+        (void)stereo;
+        (void)maxLevel;
+    }
+    virtual std::vector<int> getSpectrumLevels() { return {}; }
+
+    // Capacités compilées dans le moteur (champ de bits Capability)
+    enum Capability : unsigned {
+        CAP_BLUETOOTH = 1u,
+        CAP_IR = 2u,
+        CAP_CD = 4u,
+        CAP_AUDIO = 8u
+    };
+    virtual unsigned capabilities() const { return 0; }
 };
 
 // Interface plugin - handles user interface
@@ -108,6 +132,12 @@ public:
     // Plugin info
     virtual const char* getName() const = 0;
     virtual const char* getVersion() const = 0;
+
+    // Interface qui doit occuper le thread principal (boucle graphique) :
+    // l'hôte appelle alors update() depuis un autre thread
+    virtual bool wantsMainThread() const { return false; }
+    virtual int runMainThread() { return 0; }   // bloquant jusqu'à la fermeture
+    virtual void requestStop() {}               // appelable depuis tout thread
 };
 
 // Plugin factory functions (must be implemented by each plugin)
@@ -117,7 +147,12 @@ extern "C" {
 }
 
 // Macros to simplify plugin creation
-#define PLUGIN_EXPORT extern "C"
+#if defined(_WIN32)
+#define CDP_PLUGIN_EXPORT extern "C" __declspec(dllexport)
+#else
+#define CDP_PLUGIN_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+#define PLUGIN_EXPORT CDP_PLUGIN_EXPORT
 
 #define DECLARE_PLUGIN(PluginClass) \
     PLUGIN_EXPORT IInterfacePlugin* createPlugin() { \
