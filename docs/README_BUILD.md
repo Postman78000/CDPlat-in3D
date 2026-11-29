@@ -18,6 +18,18 @@ Recherche de fuites : presets `linux-asan`.
 Sans `libwebkit2gtk-4.1-dev` et `libgtk-3-dev`, tout se construit sauf
 l'interface web (message « Interface WebView : non construite »).
 
+### Machine déjà équipée pour la compilation croisée arm64
+Quand les paquets `-dev:arm64` sont installés, deux conflits Debian empêchent
+`install_dependencies.sh` d'aboutir :
+- `libcdio-dev` (et paranoia) amd64 **désinstallerait** les versions arm64.
+  Installer à la place `libcdio19t64 libcdio-cdda2t64 libcdio-paranoia2t64` :
+  les en-têtes des paquets arm64 servent aux deux architectures.
+- `libpsl-dev` échoue sur une page de manuel différente selon l'architecture :
+  ajouter à `apt-get`
+  `-o Dpkg::Options::=--path-exclude=/usr/share/man/man3/libpsl.3.gz`.
+
+Toujours ajouter `--no-remove`.
+
 ## Compilation croisée arm64 (WSL Debian)
 
 ```bash

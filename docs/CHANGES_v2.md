@@ -66,11 +66,19 @@ bibliothèque avant de détruire le plugin.
 - Non mis à jour : `deploy_*.sh`, `simple_deploy.sh`, `lanceur-deploy.sh` et les
   guides de déploiement de la version 1.
 
+## Validation Linux x86_64 (VM WSL2, Debian 13)
+- Build natif avec l'interface WebKitGTK sans warning, CTest 8/8.
+- Interface pilotée sur un écran Xvfb (X11) par des événements XTest : lecture,
+  liste Bluetooth, pavé PIN avec le moteur factice ; `cdplayer` réel ; Ctrl+Q.
+- Paquet `interface-lcd_2.0.0_amd64.deb` construit ; dépendances résolues par
+  `apt-get -s` (paquet non installé).
+- Corrigé à cette occasion : avec WebKitGTK, `webview` 0.12.0 retourne toujours
+  une erreur depuis `set_size` ; le plugin refusait donc de démarrer.
+
 ## Non vérifié
-- **Interface sous Linux (WebKitGTK)** : ni compilée ni exécutée (paquets
-  `libgtk-3-dev` et `libwebkit2gtk-4.1-dev` absents de la VM). Le paquet `.deb`
-  complet n'a donc pas été construit.
-- **Linux x86_64 via CMake** : paquets `-dev` amd64 absents de la VM.
+- **Linux** : affichage Wayland (WSLg ou Pi), plein écran, fermeture par la croix.
+- **Paquet `.deb` arm64** avec interface : `libwebkit2gtk-4.1-dev:arm64` absent
+  de la VM.
 - **Lecture de CD sous Windows** : l'accès au lecteur brut a été refusé
   (erreur 5) sur la machine de développement, avec un compte non élevé. À tester
   avec `cd_probe.exe` depuis un terminal ordinaire, puis administrateur.

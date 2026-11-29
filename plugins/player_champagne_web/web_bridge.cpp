@@ -65,11 +65,13 @@ bool WebBridge::create(bool debug, const std::string& title, int width, int heig
                        std::string& error) {
     try {
         auto view = std::make_unique<webview::webview>(debug, nullptr);
-        if (!view->window().ok() || !view->set_title(title).ok() ||
-            !view->set_size(width, height, WEBVIEW_HINT_NONE).ok()) {
+        if (!view->window().ok() || !view->set_title(title).ok()) {
             error = "initialisation de la fenêtre WebView impossible";
             return false;
         }
+        // Retour non contrôlé : avec WebKitGTK, webview 0.12.0 applique la
+        // taille puis signale toujours « Invalid hint »
+        view->set_size(width, height, WEBVIEW_HINT_NONE);
         std::lock_guard<std::mutex> lock(state_->mutex);
         state_->view = std::move(view);
         state_->closed = false;
