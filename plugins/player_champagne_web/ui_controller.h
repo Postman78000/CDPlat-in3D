@@ -1,0 +1,193 @@
+#pragma once
+
+// Machine d'état de l'interface, sans WebView ni pixels.
+// Portage de la logique de LCDInterfacePlugin (plugin framebuffer).
+
+#include "layout_model.h"
+#include "../../core/plugin_interface.h"
+
+#include <nlohmann/json.hpp>
+
+#include <chrono>
+#include <deque>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace cdpui {
+
+// Entrée de l'utilisateur, déposée depuis le thread graphique
+struct UiInput {
+    enum class Type {
+        PointerDown,     // target = nom du widget
+        PointerUp,
+        PointerCancel,
+        BtSelect,        // index = ligne choisie dans la liste
+        BtScroll,        // index = nombre de lignes (+ vers le bas)
+        PinKey,          // text = "0".."9", "EFF" ou "OK"
+        IrValidate,
+        IrCancel,
+        Key              // text = KeyboardEvent.key, ctrl
+    };
+    Type type{Type::PointerDown};
+    std::string text;
+    int index{0};
+    bool ctrl{false};
+};
+
+// Effets de bord, remplaçables dans les tests
+struct UiHooks {
+    std::function<bool(const std::string& pin)> savePin;
+    std::function<std::string()> preferredBluetoothAddress;
+    std::function<void(const std::string& releaseId, const std::string& artist,
+                       const std::string& album)> requestCover;
+    std::function<void()> clearCover;
+    std::function<void(const std::string& message)> log;
+};
+
+class UiController {
+public:
+    using Clock = std::chrono::steady_clock;
+    using TimePoint = Clock::time_point;
+
+    UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks hooks, bool debugKeys = false);
+
+    // Appelables depuis n'importe quel thread
+    void enqueueEvent(const PlayerEvent& event);
+    void enqueueInput(const UiInput& input);
+
+    // Tout l'état n'est modifié que par tick(), toujours depuis le même thread
+    void tick(TimePoint now);
+    nlohmann::json viewModel() const;
+    bool quitRequested() const { return quit_; }
+
+private:
+    static constexpr auto kLongPress = std::chrono::milliseconds(3000);
+    static constexpr auto kMomentaryPulse = std::chrono::milliseconds(1000);
+    static constexpr auto kPowerOffCountdown = std::chrono::milliseconds(5000);
+    static constexpr auto kPowerOnDetectDelay = std::chrono::milliseconds(500);
+    static constexpr auto kBtListenWindow = std::chrono::milliseconds(30000);
+    static constexpr auto kBtBlinkInterval = std::chrono::milliseconds(450);
+    static constexpr auto kBtPopupTimeout = std::chrono::milliseconds(30000);
+    static constexpr auto kBtListGuard = std::chrono::milliseconds(250);
+    static constexpr auto kMessageDuration = std::chrono::milliseconds(3000);
+
+    struct Button {
+        ButtonSpec spec;
+        bool on{false};
+        bool enabled{false};
+        bool pressed{false};
+        bool longPressTriggered{false};
+        TimePoint pressStart{};
+        TimePoint autoOffAt{};
+    };
+
+    struct BtPopup {
+        bool visible{false};
+        bool loading{false};
+        std::vector<BluetoothDeviceInfo> items;   // "Annuler" en dernier
+        int selected{-1};
+        TimePoint loadingSince{};
+        TimePoint listShownAt{};
+    };
+
+    struct PinPopup {
+        bool visible{false};
+        std::string digits;
+    };
+
+    struct IrPopup {
+        bool visible{false};
+        bool decision{false};
+        std::string button;
+        std::string status;
+        int step{0};
+        int total{0};
+    };
+
+    Button* findButton(const std::string& name);
+    const Button* findButton(const std::string& name) const;
+    bool isPowerOn() const;
+    bool hasCapability(unsigned capability) const;
+
+    void handleEvent(const PlayerEvent& event);
+    void handleInput(const UiInput& input);
+    void handlePointerDown(const std::string& target);
+    void handlePointerUp(const std::string& target);
+    void handleKey(const std::string& key, bool ctrl);
+    void handleBtSelect(int index);
+    void handlePinKey(const std::string& key);
+    void handleIrEvent(const PlayerEvent& event);
+    void handleRemoteCommand(char command);
+
+    void toggleButton(Button& button);
+    void applyPowerState(bool on, bool detectDisc);
+    void enableControls();
+
+    void bluetoothButtonReleased();
+    void triggerBluetoothOutputSelection();
+    void triggerBluetoothInputSelection();
+    void startBluetoothListening();
+    void stopBluetoothListening();
+    void setBluetoothButton(bool on);
+    void applyBluetoothStateAfterFailure();
+    void bluetoothConnectionFailed();
+    void showDeviceList(const std::vector<BluetoothDeviceInfo>& devices);
+    void closeBluetoothPopups();
+
+    void showMessage(const std::string& text);
+    void lcdShowDisc();
+    void lcdShowPlayback(int track, int seconds);
+    void requestCover();
+    void send(char command);
+    void runTimers();
+
+    IPlayerEngine& engine_;
+    LayoutModel layout_;
+    UiHooks hooks_;
+    const bool debugKeys_;
+    TimePoint now_{};
+    bool quit_{false};
+
+    std::mutex queueMutex_;
+    std::deque<PlayerEvent> events_;
+    std::deque<UiInput> inputs_;
+
+    std::vector<Button> buttons_;
+    std::string pressedButton_;
+
+    // Power
+    TimePoint powerOffUntil_{};
+    TimePoint detectDiscAt_{};
+
+    // LCD
+    std::string lcdTop_{"CD PLAYER"};
+    std::string lcdBottom_{"READY"};
+    std::string message_;
+    TimePoint messageUntil_{};
+    bool debugLcdHidden_{false};
+
+    // Disque
+    std::string artist_, album_, releaseId_, requestedCover_;
+    std::vector<std::string> trackTitles_;
+    std::vector<int> trackDurations_;
+    int trackCount_{0};
+    int currentTrack_{0};
+
+    // Bluetooth
+    bool btListening_{false};
+    bool btBlinkOn_{false};
+    bool btIgnoreRelease_{false};
+    bool btAnyConnected_{false};
+    bool btPreferredConnected_{false};
+    TimePoint btListenUntil_{};
+    TimePoint btNextBlink_{};
+
+    BtPopup bt_;
+    PinPopup pin_;
+    IrPopup ir_;
+};
+
+} // namespace cdpui

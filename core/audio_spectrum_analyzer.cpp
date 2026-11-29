@@ -189,8 +189,11 @@ void AudioSpectrumAnalyzer::analysis_thread_function() {
             averaged_spectrum[i] /= static_cast<float>(values_per_band_);
         }
         
-        // Mettre à jour les résultats (pas de mutex car lecture atomique du vector complet)
-        spectrum_values_ = averaged_spectrum;
+        // Mettre à jour les résultats (lus par le thread d'affichage)
+        {
+            std::lock_guard<std::mutex> lock(spectrum_values_mutex_);
+            spectrum_values_ = averaged_spectrum;
+        }
         spectrum_ready_.store(true, std::memory_order_release);
     }
 }
@@ -340,6 +343,7 @@ std::vector<std::pair<size_t, size_t>> AudioSpectrumAnalyzer::calculate_band_lim
 }
 
 std::vector<float> AudioSpectrumAnalyzer::get_spectrum_values() {
+    std::lock_guard<std::mutex> lock(spectrum_values_mutex_);
     if (!spectrum_ready_.load(std::memory_order_acquire)) {
         // Retourner des valeurs par défaut si pas encore de données
         return std::vector<float>(num_bands_, MIN_DB);

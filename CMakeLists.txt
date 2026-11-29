@@ -277,6 +277,19 @@ target_include_directories(player_engine PUBLIC
 set(CDP_TARGETS player_engine)
 
 # ============================================================================
+# Logique d'interface, indépendante du moteur et de la WebView
+# ============================================================================
+add_library(cdp_ui_core STATIC
+    plugins/player_champagne_web/layout_model.cpp
+    plugins/player_champagne_web/text_utils.cpp
+    plugins/player_champagne_web/ui_controller.cpp
+)
+set_target_properties(cdp_ui_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cdp_ui_core PUBLIC nlohmann_json::nlohmann_json)
+list(APPEND CDP_TARGETS cdp_ui_core)
+
+# ============================================================================
 # Ancien plugin LCD framebuffer / SDL2 (optionnel)
 # ============================================================================
 if(CDP_BUILD_LEGACY_FB_PLUGIN)
@@ -328,6 +341,12 @@ list(APPEND CDP_TARGETS cdplayer)
 
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_toc)
+
+    # Logique d'interface, sans WebView
+    cdp_add_test(test_text_utils cdp_ui_core)
+    cdp_add_test(test_ui_controller cdp_ui_core)
+    target_compile_definitions(test_ui_controller PRIVATE
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
     cdp_add_test(test_discid player_engine)
     cdp_add_test(test_mb_parse player_engine)
     cdp_add_test(test_spectrum player_engine)

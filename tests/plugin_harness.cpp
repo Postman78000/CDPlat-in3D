@@ -32,6 +32,9 @@ public:
 
     SpectrumLCDAdapter* getSpectrumAdapter() override { return nullptr; }
     void setSpectrumAdapter(SpectrumLCDAdapter* /*adapter*/) override {}
+    unsigned capabilities() const override {
+        return CAP_BLUETOOTH | CAP_IR | CAP_CD | CAP_AUDIO;
+    }
 
     void emitEvent(const PlayerEvent& event) {
         if (eventCallback_) {

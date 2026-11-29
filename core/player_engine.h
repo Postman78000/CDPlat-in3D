@@ -13,6 +13,7 @@
 #include <memory>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 // Forward declaration
 class IRRemoteHandler;
@@ -65,6 +66,11 @@ public:
     void cancelIrLearning() override;
     void commitIrLearning() override;
 
+    void selectBluetoothDevice(int index) override;
+    void configureSpectrum(int bands, bool stereo, int maxLevel) override;
+    std::vector<int> getSpectrumLevels() override;
+    unsigned capabilities() const override;
+
 private:
     enum class BluetoothScanMode {
         None,
@@ -74,6 +80,9 @@ private:
 
     void run();
     void processCommand(char cmd);
+    void processBluetoothSelection(int selectedIndex);
+    void enqueue(int entry);
+    SpectrumLCDAdapter* activeSpectrumAdapter();
     // Recherche MusicBrainz hors du thread moteur (une seule à la fois)
     void startMetadataLookup(const std::string& mbDiscId);
     void cancelMetadataLookup();
@@ -110,7 +119,9 @@ private:
     std::atomic<bool> cd_initialized_;
     
     // Command queue
-    std::queue<char> command_queue_;
+    // Caractère de commande, ou kSelectionEntry + index d'appareil
+    static constexpr int kSelectionEntry = 0x100;
+    std::queue<int> command_queue_;
     std::mutex queue_mutex_;
     std::condition_variable queue_cv_;
     
@@ -132,7 +143,11 @@ private:
 
     // Spectrum analyzer (for LCD equalizer display)
     std::unique_ptr<SpectrumLCDAdapter> spectrum_adapter_;
-    SpectrumLCDAdapter* external_spectrum_adapter_;  // Adapter from plugin (overrides internal one)
+    std::atomic<SpectrumLCDAdapter*> external_spectrum_adapter_;  // Adapter from plugin (overrides internal one)
+    // Adaptateurs créés par configureSpectrum, conservés jusqu'à la
+    // destruction : le thread audio peut encore en tenir un pointeur
+    std::vector<std::unique_ptr<SpectrumLCDAdapter>> configured_spectrum_adapters_;
+    std::mutex spectrum_mutex_;
     
     // Bluetooth manager
     std::unique_ptr<BluetoothManager> bluetooth_manager_;

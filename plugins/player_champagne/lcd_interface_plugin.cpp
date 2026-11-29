@@ -2927,8 +2927,7 @@ private:
         if (!engine_ || deviceIndex < 0 || deviceIndex >= btCmdMaxSelectable_) {
             return false;
         }
-        const char cmd = static_cast<char>(btCmdSelectBase_ + deviceIndex);
-        engine_->executeCommand(cmd);
+        engine_->selectBluetoothDevice(deviceIndex);
         return true;
     }
 

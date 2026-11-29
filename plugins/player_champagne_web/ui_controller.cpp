@@ -1,0 +1,804 @@
+#include "ui_controller.h"
+#include "text_utils.h"
+
+#include <algorithm>
+#include <cctype>
+
+using json = nlohmann::json;
+
+namespace cdpui {
+
+namespace {
+// Étapes d'apprentissage IR (IRLearningStage)
+constexpr int kIrRequired = 0;
+constexpr int kIrStep = 1;
+constexpr int kIrCompleted = 2;
+constexpr int kIrFailed = 3;
+constexpr int kIrCancelled = 4;
+
+constexpr const char* kIrDeviceAddress = "__ir_learning__";
+const char* const kIrCommands[] = {"Lecture / Pause", "Stop",     "Suivant",
+                                   "Precedent",       "Ejecter",  "Volume +",
+                                   "Volume -",        "Muet",     "Marche / Arret"};
+constexpr int kIrCommandCount = 9;
+
+template <typename Point>
+bool isSet(const Point& point) {
+    return point.time_since_epoch().count() != 0;
+}
+}
+
+UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks hooks, bool debugKeys)
+    : engine_(engine), layout_(std::move(layout)), hooks_(std::move(hooks)), debugKeys_(debugKeys) {
+    for (const ButtonSpec& spec : layout_.buttons) {
+        if (spec.disabled) {
+            continue;
+        }
+        Button button;
+        button.spec = spec;
+        // Seul Power répond tant que l'appareil est éteint
+        button.enabled = spec.name == "power";
+        buttons_.push_back(button);
+    }
+}
+
+void UiController::enqueueEvent(const PlayerEvent& event) {
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    events_.push_back(event);
+}
+
+void UiController::enqueueInput(const UiInput& input) {
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    inputs_.push_back(input);
+}
+
+void UiController::tick(TimePoint now) {
+    now_ = now;
+    std::deque<PlayerEvent> events;
+    std::deque<UiInput> inputs;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        events.swap(events_);
+        inputs.swap(inputs_);
+    }
+    for (const UiInput& input : inputs) {
+        handleInput(input);
+    }
+    for (const PlayerEvent& event : events) {
+        handleEvent(event);
+    }
+    runTimers();
+}
+
+UiController::Button* UiController::findButton(const std::string& name) {
+    for (Button& button : buttons_) {
+        if (button.spec.name == name) {
+            return &button;
+        }
+    }
+    return nullptr;
+}
+
+const UiController::Button* UiController::findButton(const std::string& name) const {
+    return const_cast<UiController*>(this)->findButton(name);
+}
+
+bool UiController::isPowerOn() const {
+    const Button* power = findButton("power");
+    return power && power->on;
+}
+
+bool UiController::hasCapability(unsigned capability) const {
+    return (engine_.capabilities() & capability) != 0;
+}
+
+void UiController::send(char command) {
+    if (command != '\0') {
+        engine_.executeCommand(command);
+    }
+}
+
+void UiController::showMessage(const std::string& text) {
+    message_ = toLcdAscii(text);
+    messageUntil_ = now_ + kMessageDuration;
+}
+
+// ============================================================================
+// Minuteries
+// ============================================================================
+void UiController::runTimers() {
+    for (Button& button : buttons_) {
+        if (button.pressed && !button.longPressTriggered && now_ - button.pressStart >= kLongPress) {
+            button.longPressTriggered = true;
+            if (button.spec.name == "bluetooth") {
+                triggerBluetoothInputSelection();
+            }
+        }
+        if (isSet(button.autoOffAt) && now_ >= button.autoOffAt) {
+            button.on = false;
+            button.autoOffAt = TimePoint{};
+        }
+    }
+
+    if (btListening_) {
+        if (now_ >= btListenUntil_) {
+            applyBluetoothStateAfterFailure();
+            pin_ = PinPopup{};
+        } else if (now_ >= btNextBlink_) {
+            btNextBlink_ = now_ + kBtBlinkInterval;
+            btBlinkOn_ = !btBlinkOn_;
+            setBluetoothButton(btBlinkOn_);
+        }
+    }
+
+    if (bt_.visible && bt_.loading && now_ - bt_.loadingSince >= kBtPopupTimeout) {
+        bt_ = BtPopup{};
+        if (btListening_) {
+            applyBluetoothStateAfterFailure();
+        }
+    }
+
+    if (isSet(detectDiscAt_) && now_ >= detectDiscAt_) {
+        detectDiscAt_ = TimePoint{};
+        send('d');
+    }
+    if (isSet(powerOffUntil_) && now_ >= powerOffUntil_) {
+        powerOffUntil_ = TimePoint{};
+    }
+    if (isSet(messageUntil_) && now_ >= messageUntil_) {
+        messageUntil_ = TimePoint{};
+        message_.clear();
+    }
+}
+
+// ============================================================================
+// Entrées
+// ============================================================================
+void UiController::handleInput(const UiInput& input) {
+    switch (input.type) {
+        case UiInput::Type::PointerDown:
+            handlePointerDown(input.text);
+            break;
+        case UiInput::Type::PointerUp:
+            handlePointerUp(input.text);
+            break;
+        case UiInput::Type::PointerCancel:
+            for (Button& button : buttons_) {
+                button.pressed = false;
+                button.longPressTriggered = false;
+            }
+            pressedButton_.clear();
+            btIgnoreRelease_ = false;
+            break;
+        case UiInput::Type::BtSelect:
+            // Garde contre le relâchement qui a ouvert la popup
+            if (bt_.visible && !bt_.loading && now_ - bt_.listShownAt >= kBtListGuard) {
+                handleBtSelect(input.index);
+            }
+            break;
+        case UiInput::Type::BtScroll:
+            if (bt_.visible && !bt_.loading && !bt_.items.empty()) {
+                const int last = static_cast<int>(bt_.items.size()) - 1;
+                bt_.selected = std::clamp(bt_.selected + input.index, 0, last);
+            }
+            break;
+        case UiInput::Type::PinKey:
+            handlePinKey(input.text);
+            break;
+        case UiInput::Type::IrValidate:
+            if (ir_.visible && ir_.decision) {
+                engine_.commitIrLearning();
+                ir_ = IrPopup{};
+            }
+            break;
+        case UiInput::Type::IrCancel:
+            if (ir_.visible) {
+                engine_.cancelIrLearning();
+                ir_ = IrPopup{};
+            }
+            break;
+        case UiInput::Type::Key:
+            handleKey(input.text, input.ctrl);
+            break;
+    }
+}
+
+void UiController::handlePointerDown(const std::string& target) {
+    // Pendant le compte à rebours, toucher n'importe quel élément rallume
+    if (isSet(powerOffUntil_) && target != "power" &&
+        std::find(layout_.widgetNames.begin(), layout_.widgetNames.end(), target) !=
+            layout_.widgetNames.end()) {
+        if (Button* power = findButton("power")) {
+            power->on = true;
+        }
+        enableControls();
+    }
+
+    Button* button = findButton(target);
+    if (!button || !button->enabled) {
+        return;
+    }
+    if (button->spec.name == "bluetooth" && !hasCapability(IPlayerEngine::CAP_BLUETOOTH)) {
+        showMessage("BLUETOOTH INDISPONIBLE");
+        return;
+    }
+    if (!button->pressed) {
+        button->pressed = true;
+        button->longPressTriggered = false;
+        button->pressStart = now_;
+    }
+    pressedButton_ = target;
+    // Le bouton Bluetooth n'agit qu'au relâchement
+    if (button->spec.name != "bluetooth") {
+        send(button->spec.keyEvent);
+    }
+}
+
+void UiController::handlePointerUp(const std::string&) {
+    // Le relâchement concerne le bouton appuyé, où que soit le pointeur
+    Button* button = findButton(pressedButton_);
+    pressedButton_.clear();
+    if (!button || !button->pressed) {
+        return;
+    }
+    button->pressed = false;
+    const bool shortPress = !button->longPressTriggered && now_ - button->pressStart < kLongPress;
+    button->longPressTriggered = false;
+    if (shortPress) {
+        toggleButton(*button);
+    }
+    if (button->spec.name == "bluetooth") {
+        bluetoothButtonReleased();
+    }
+}
+
+void UiController::toggleButton(Button& button) {
+    if (button.spec.momentary) {
+        button.on = true;
+        button.autoOffAt = now_ + kMomentaryPulse;
+        return;
+    }
+    button.on = !button.on;
+    if (button.spec.name == "power") {
+        applyPowerState(button.on, button.on);
+    }
+}
+
+void UiController::applyPowerState(bool on, bool detectDisc) {
+    if (!on) {
+        for (Button& button : buttons_) {
+            if (button.spec.name != "power") {
+                button.enabled = false;
+                button.on = false;
+                button.pressed = false;
+                button.autoOffAt = TimePoint{};
+            }
+        }
+        detectDiscAt_ = TimePoint{};
+        powerOffUntil_ = now_ + kPowerOffCountdown;
+        return;
+    }
+    enableControls();
+    if (detectDisc) {
+        detectDiscAt_ = now_ + kPowerOnDetectDelay;
+    }
+}
+
+void UiController::enableControls() {
+    for (Button& button : buttons_) {
+        button.enabled = true;
+    }
+    powerOffUntil_ = TimePoint{};
+}
+
+void UiController::handleKey(const std::string& key, bool ctrl) {
+    std::string lower = key;
+    if (lower.size() == 1) {
+        lower[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(lower[0])));
+    }
+    if (ctrl) {
+        if (lower == "q") {
+            quit_ = true;
+        }
+        return;
+    }
+
+    if (debugKeys_) {
+        if (lower == "l") {
+            debugLcdHidden_ = !debugLcdHidden_;
+            return;
+        }
+        if (lower == "m") {
+            if (bt_.visible) {
+                bt_ = BtPopup{};
+            } else {
+                bt_ = BtPopup{};
+                bt_.visible = true;
+                bt_.loading = true;
+                bt_.loadingSince = now_;
+            }
+            return;
+        }
+        if (lower == "r") {
+            engine_.startIrLearning();
+            return;
+        }
+    }
+
+    char command = '\0';
+    if (lower == " " || key == "MediaPlayPause") {
+        command = 'p';
+    } else if (key == "MediaTrackNext") {
+        command = 'n';
+    } else if (key == "MediaTrackPrevious") {
+        command = 'b';
+    } else if (key == "MediaStop") {
+        command = 's';
+    } else if (lower == "e") {
+        command = 'e';
+    }
+    if (command != '\0') {
+        send(command);
+        handleRemoteCommand(command);   // même retour visuel qu'une télécommande
+    }
+}
+
+// Retour visuel d'une commande venue d'ailleurs que des boutons
+void UiController::handleRemoteCommand(char command) {
+    if (command == 'w') {
+        if (Button* power = findButton("power")) {
+            toggleButton(*power);
+        }
+        return;
+    }
+    for (Button& button : buttons_) {
+        if (button.enabled && button.spec.keyEvent == command) {
+            toggleButton(button);
+            return;
+        }
+    }
+}
+
+// ============================================================================
+// Bluetooth
+// ============================================================================
+void UiController::setBluetoothButton(bool on) {
+    if (Button* button = findButton("bluetooth")) {
+        button->on = on;
+    }
+}
+
+void UiController::bluetoothButtonReleased() {
+    Button* button = findButton("bluetooth");
+    if (!button) {
+        return;
+    }
+    if (btIgnoreRelease_) {
+        btIgnoreRelease_ = false;
+        return;
+    }
+    // Second clic pendant l'écoute : arrêt
+    if (btListening_) {
+        stopBluetoothListening();
+        pin_ = PinPopup{};
+        button->on = false;
+        return;
+    }
+    const bool toggledOn = button->on;
+    button->on = false;
+    if (toggledOn) {
+        triggerBluetoothOutputSelection();
+    }
+}
+
+void UiController::triggerBluetoothOutputSelection() {
+    stopBluetoothListening();
+    pin_ = PinPopup{};
+    bt_ = BtPopup{};
+    bt_.visible = true;
+    bt_.loading = true;
+    bt_.loadingSince = now_;
+    send(layout_.bluetooth.scanOutput);
+    setBluetoothButton(false);
+}
+
+void UiController::triggerBluetoothInputSelection() {
+    startBluetoothListening();
+    btIgnoreRelease_ = true;
+    bt_ = BtPopup{};
+    pin_ = PinPopup{};
+    pin_.visible = true;
+    send(layout_.bluetooth.scanInput);
+    setBluetoothButton(false);
+}
+
+void UiController::startBluetoothListening() {
+    btListening_ = true;
+    btBlinkOn_ = true;
+    btNextBlink_ = now_ + kBtBlinkInterval;
+    btListenUntil_ = now_ + kBtListenWindow;
+    setBluetoothButton(true);
+}
+
+void UiController::stopBluetoothListening() {
+    btListening_ = false;
+    btListenUntil_ = TimePoint{};
+}
+
+void UiController::applyBluetoothStateAfterFailure() {
+    stopBluetoothListening();
+    setBluetoothButton(btAnyConnected_ || btPreferredConnected_);
+}
+
+void UiController::closeBluetoothPopups() {
+    bt_ = BtPopup{};
+    pin_ = PinPopup{};
+}
+
+void UiController::bluetoothConnectionFailed() {
+    closeBluetoothPopups();
+    if (btListening_) {
+        applyBluetoothStateAfterFailure();
+    } else {
+        setBluetoothButton(false);
+    }
+}
+
+void UiController::showDeviceList(const std::vector<BluetoothDeviceInfo>& devices) {
+    const std::string preferred =
+        hooks_.preferredBluetoothAddress ? hooks_.preferredBluetoothAddress() : std::string();
+    bt_.items = devices;
+    if (btListening_) {
+        // En écoute d'entrée, l'apprentissage IR est proposé en alternative
+        bt_.items.push_back({"Nouvelle telecommande (IR)", kIrDeviceAddress, false, false});
+    }
+    bt_.items.push_back({"Annuler", "", false, false});
+    bt_.selected = 0;
+    if (!preferred.empty()) {
+        for (size_t i = 0; i < bt_.items.size(); ++i) {
+            if (bt_.items[i].address == preferred || bt_.items[i].name == preferred) {
+                bt_.selected = static_cast<int>(i);
+                break;
+            }
+        }
+    }
+    bt_.loading = false;
+    bt_.visible = true;
+    bt_.listShownAt = now_;
+    pin_ = PinPopup{};
+}
+
+void UiController::handleBtSelect(int index) {
+    const int count = static_cast<int>(bt_.items.size());
+    if (index < 0 || index >= count) {
+        return;
+    }
+    bt_.selected = index;
+
+    if (index == count - 1) {   // Annuler
+        bt_ = BtPopup{};
+        setBluetoothButton(false);
+        send(layout_.bluetooth.cancelSelection);
+        return;
+    }
+
+    // L'entrée IR n'existe pas côté moteur
+    if (bt_.items[static_cast<size_t>(index)].address == kIrDeviceAddress) {
+        bt_ = BtPopup{};
+        applyBluetoothStateAfterFailure();
+        engine_.startIrLearning();
+        return;
+    }
+
+    if (index >= layout_.bluetooth.maxSelectable) {
+        bt_ = BtPopup{};
+        setBluetoothButton(false);
+        return;
+    }
+    setBluetoothButton(true);
+    engine_.selectBluetoothDevice(index);
+    bt_ = BtPopup{};
+    bt_.visible = true;
+    bt_.loading = true;
+    bt_.loadingSince = now_;
+}
+
+void UiController::handlePinKey(const std::string& key) {
+    if (!pin_.visible) {
+        return;
+    }
+    if (key == "EFF") {
+        if (!pin_.digits.empty()) {
+            pin_.digits.pop_back();
+        }
+    } else if (key == "OK") {
+        if (pin_.digits.size() != 6) {
+            return;
+        }
+        if (!hooks_.savePin || !hooks_.savePin(pin_.digits)) {
+            if (hooks_.log) {
+                hooks_.log("Failed to persist bluetooth input PIN");
+            }
+            return;
+        }
+        send(layout_.bluetooth.inputPinSubmit);
+        pin_ = PinPopup{};
+    } else if (key.size() == 1 && std::isdigit(static_cast<unsigned char>(key[0])) &&
+               pin_.digits.size() < 6) {
+        pin_.digits += key;
+    }
+}
+
+// ============================================================================
+// Événements du moteur
+// ============================================================================
+void UiController::handleEvent(const PlayerEvent& event) {
+    switch (event.type) {
+        case PlayerEvent::TRACK_CHANGED:
+            if (event.trackCount > 0) {
+                trackCount_ = event.trackCount;
+            }
+            currentTrack_ = event.intValue;
+            lcdShowPlayback(currentTrack_, event.currentTime);
+            break;
+
+        case PlayerEvent::PLAY_STATE_CHANGED:
+            if (Button* play = findButton("play")) {
+                play->on = event.boolValue;
+            }
+            if (event.trackCount > 0) {
+                trackCount_ = event.trackCount;
+            }
+            if (currentTrack_ == 0 && event.intValue > 0) {
+                currentTrack_ = event.intValue;
+            }
+            if (event.boolValue) {
+                lcdShowPlayback(currentTrack_, event.currentTime);
+            } else {
+                lcdShowDisc();
+            }
+            break;
+
+        case PlayerEvent::CD_INSERTED:
+            if (event.trackCount > 0) {
+                trackCount_ = event.trackCount;
+            }
+            trackDurations_ = event.trackDurations;
+            currentTrack_ = 1;
+            // Métadonnées d'un disque précédent
+            artist_ = event.artist;
+            album_ = event.album;
+            releaseId_ = event.releaseId;
+            trackTitles_ = event.trackTitles;
+            if (!releaseId_.empty()) {
+                requestCover();
+            }
+            lcdShowDisc();
+            break;
+
+        case PlayerEvent::CD_METADATA:
+            artist_ = event.artist;
+            album_ = event.album;
+            releaseId_ = event.releaseId;
+            trackTitles_ = event.trackTitles;
+            requestCover();
+            lcdShowDisc();
+            break;
+
+        case PlayerEvent::CD_EJECTED:
+            trackCount_ = 0;
+            currentTrack_ = 0;
+            trackDurations_.clear();
+            trackTitles_.clear();
+            artist_.clear();
+            album_.clear();
+            releaseId_.clear();
+            requestedCover_.clear();
+            if (hooks_.clearCover) {
+                hooks_.clearCover();
+            }
+            lcdTop_ = "NO DISC";
+            lcdBottom_.clear();
+            break;
+
+        case PlayerEvent::BLUETOOTH_DEVICE_LIST:
+            if (bt_.visible) {
+                showDeviceList(event.bluetoothDevices);
+            }
+            break;
+
+        case PlayerEvent::BLUETOOTH_CONNECTED: {
+            closeBluetoothPopups();
+            const std::string preferred =
+                hooks_.preferredBluetoothAddress ? hooks_.preferredBluetoothAddress() : std::string();
+            if (!preferred.empty() && event.stringValue == preferred) {
+                btPreferredConnected_ = true;
+            }
+            stopBluetoothListening();
+            btAnyConnected_ = true;
+            setBluetoothButton(true);
+            break;
+        }
+
+        case PlayerEvent::BLUETOOTH_DISCONNECTED:
+            closeBluetoothPopups();
+            btAnyConnected_ = false;
+            if (btListening_) {
+                applyBluetoothStateAfterFailure();
+            } else {
+                setBluetoothButton(false);
+            }
+            break;
+
+        case PlayerEvent::PLAYER_ERROR:
+            if (event.errorDomain == 1) {
+                bluetoothConnectionFailed();
+            }
+            if (!event.stringValue.empty() && event.errorDomain != 1) {
+                showMessage(event.stringValue);
+            } else if (event.errorDomain == 1) {
+                showMessage("ECHEC CONNEXION BLUETOOTH");
+            }
+            break;
+
+        case PlayerEvent::REMOTE_COMMAND:
+            handleRemoteCommand(event.commandChar);
+            break;
+
+        case PlayerEvent::IR_LEARNING:
+            handleIrEvent(event);
+            break;
+    }
+}
+
+void UiController::handleIrEvent(const PlayerEvent& event) {
+    switch (event.irLearningStage) {
+        case kIrRequired:
+        case kIrStep:
+            if (!ir_.visible) {
+                ir_ = IrPopup{};
+                ir_.visible = true;
+            }
+            ir_.decision = false;
+            ir_.button = event.irButtonName;
+            ir_.step = std::max(0, event.irStepIndex);
+            ir_.total = std::max(event.irTotalSteps, kIrCommandCount);
+            ir_.status = "Commande detectee, continuer...";
+            if (event.irLearningStage == kIrRequired) {
+                ir_.status = "Appuyez sur les touches de la telecommande";
+            }
+            break;
+        case kIrCompleted:
+            ir_.visible = true;
+            ir_.decision = true;
+            ir_.total = std::max(ir_.total, kIrCommandCount);
+            ir_.step = ir_.total;
+            ir_.status = "Apprentissage termine. Confirmer ?";
+            break;
+        case kIrFailed:
+            ir_ = IrPopup{};
+            if (!hasCapability(IPlayerEngine::CAP_IR)) {
+                showMessage("IR INDISPONIBLE");
+            }
+            break;
+        case kIrCancelled:
+        default:
+            ir_ = IrPopup{};
+            break;
+    }
+}
+
+// ============================================================================
+// LCD et pochette
+// ============================================================================
+void UiController::lcdShowDisc() {
+    int total = 0;
+    for (int duration : trackDurations_) {
+        total += duration;
+    }
+    lcdTop_ = std::to_string(trackCount_) + " pistes - " + formatDuration(total);
+    lcdBottom_ = (artist_.empty() ? std::string("UNKNOWN ARTIST") : artist_) + " - " +
+                 (album_.empty() ? std::string("UNKNOWN ALBUM") : album_);
+}
+
+void UiController::lcdShowPlayback(int track, int seconds) {
+    const size_t index = static_cast<size_t>(track - 1);
+    const int duration = (track >= 1 && index < trackDurations_.size()) ? trackDurations_[index] : 0;
+    lcdTop_ = std::to_string(track) + "/" + std::to_string(trackCount_) + " - " +
+              formatDuration(seconds) + "/" + formatDuration(duration);
+    const std::string title = (track >= 1 && index < trackTitles_.size())
+                                  ? trackTitles_[index]
+                                  : "Track " + std::to_string(track);
+    lcdBottom_ = (artist_.empty() ? std::string("UNKNOWN ARTIST") : artist_) + " - " + title;
+}
+
+void UiController::requestCover() {
+    // CD_INSERTED puis CD_METADATA portent le même disque
+    const std::string key = releaseId_ + '|' + artist_ + '|' + album_;
+    if (hooks_.requestCover && key != requestedCover_) {
+        requestedCover_ = key;
+        hooks_.requestCover(releaseId_, artist_, album_);
+    }
+}
+
+// ============================================================================
+// Modèle de vue
+// ============================================================================
+json UiController::viewModel() const {
+    const bool power = isPowerOn();
+    const bool popupVisible = bt_.visible || pin_.visible || ir_.visible;
+
+    json buttons = json::object();
+    for (const Button& button : buttons_) {
+        buttons[button.spec.name] = {
+            {"on", button.on},
+            {"enabled", button.enabled},
+            {"blinking", button.spec.name == "bluetooth" && btListening_}};
+    }
+
+    json items = json::array();
+    for (const BluetoothDeviceInfo& item : bt_.items) {
+        items.push_back({{"label", toLcdAscii(item.name.empty() ? item.address : item.name)},
+                         {"connected", item.connected}});
+    }
+
+    std::string question = "APPUYEZ SUR UNE TOUCHE";
+    std::string command = "COMMANDE : INCONNUE";
+    if (ir_.decision) {
+        question = "CONFIRMER L APPRENTISSAGE ?";
+        command = "APPRENTISSAGE TERMINE";
+    } else if (!ir_.button.empty()) {
+        question = "APPUYEZ SUR : " + toLcdAscii(ir_.button);
+        command = "COMMANDE : " + toLcdAscii(ir_.button);
+    } else if (ir_.visible) {
+        command = "COMMANDE : " +
+                  std::string(kIrCommands[std::clamp(ir_.step, 0, kIrCommandCount - 1)]);
+    }
+    const int total = std::max(1, ir_.total);
+    const std::string progress =
+        "ETAPE " + std::to_string(std::clamp(ir_.step, 0, total)) + " / " + std::to_string(total);
+
+    const int countdown =
+        isSet(powerOffUntil_)
+            ? static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                   powerOffUntil_ - now_).count())
+            : 0;
+
+    return {
+        {"power", power},
+        // arrondi à la seconde : évite une mise à jour à chaque image
+        {"powerOffCountdownMs", countdown > 0 ? ((countdown + 999) / 1000) * 1000 : 0},
+        {"buttons", buttons},
+        {"lcd",
+         {{"top", toLcdAscii(lcdTop_)},
+          {"bottom", message_.empty() ? toLcdAscii(lcdBottom_) : message_},
+          {"enabled", power || !message_.empty()},
+          {"hidden", popupVisible || debugLcdHidden_}}},
+        {"eq",
+         {{"enabled", power},
+          {"columns", layout_.equalizerColumns},
+          {"rows", layout_.equalizerRows}}},
+        {"cover", {{"visible", power}}},
+        {"popups",
+         {{"bt",
+           {{"visible", bt_.visible},
+            {"mode", bt_.loading ? "loading" : "list"},
+            {"items", items},
+            {"selected", bt_.selected},
+            {"lines", layout_.popupLines}}},
+          {"pin", {{"visible", pin_.visible}, {"digits", pin_.digits}}},
+          {"ir",
+           {{"visible", ir_.visible},
+            {"decision", ir_.decision},
+            {"question", question},
+            {"progress", progress},
+            {"command", command},
+            {"status", ir_.decision ? "CHOISISSEZ VALIDER OU ANNULER"
+                                    : "APPUYEZ SUR LA COMMANDE DEMANDEE"}}}}},
+        {"caps",
+         {{"bluetooth", hasCapability(IPlayerEngine::CAP_BLUETOOTH)},
+          {"ir", hasCapability(IPlayerEngine::CAP_IR)}}},
+    };
+}
+
+} // namespace cdpui
