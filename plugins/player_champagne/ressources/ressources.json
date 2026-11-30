@@ -225,10 +225,10 @@
       "top_left": [324, 309],
       "display_width": 677,
       "display_height": 150,
-      "eq_top_left": [421, 310],
-      "eq_display_width": 567,
+      "eq_top_left": [361, 310],
+      "eq_display_width": 640,
       "eq_display_height": 138,
-      "columns": 14,
+      "columns": 16,
       "rectangles": 12,
       "stereo": false,
       "layer": 1

@@ -2,6 +2,7 @@
 #include "../core/platform.h"
 #include "../core/platform_paths.h"
 #include "Debug.hpp"
+#include "runtime_log.h"
 
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
@@ -134,13 +135,25 @@ bool waitForRequestSlot(const std::atomic<bool>* cancel) {
     return !isCancelled(cancel);
 }
 
-bool httpGet(const std::string& url, std::string& body, const std::atomic<bool>* cancel) {
+bool waitUnlessCancelled(std::chrono::milliseconds delay, const std::atomic<bool>* cancel) {
+    const auto end = std::chrono::steady_clock::now() + delay;
+    while (std::chrono::steady_clock::now() < end) {
+        if (isCancelled(cancel)) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return !isCancelled(cancel);
+}
+
+// Statut HTTP reçu, ou 0 sans réponse exploitable
+long httpGet(const std::string& url, std::string& body, const std::atomic<bool>* cancel) {
     static std::once_flag curlInit;
     std::call_once(curlInit, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
 
     CURL* curl = curl_easy_init();
     if (!curl) {
-        return false;
+        return 0;
     }
 
     const char* agentOverride = std::getenv("CDPLAT_IN_USER_AGENT");
@@ -169,13 +182,12 @@ bool httpGet(const std::string& url, std::string& body, const std::atomic<bool>*
         if (!isCancelled(cancel)) {
             ERROR_PRINT("MusicBrainz request failed: %s\n", curl_easy_strerror(result));
         }
-        return false;
+        return 0;
     }
     if (status != 200) {
-        DEBUG_PRINT("MusicBrainz HTTP status %ld\n", status);
-        return false;
+        runtime_log::warningf("MusicBrainz HTTP status %ld", status);
     }
-    return true;
+    return status;
 }
 
 } // namespace
@@ -340,6 +352,25 @@ void MusicBrainzClient::saveToCache(const MusicBrainzDiscInfo& info) {
     }
 }
 
+bool MusicBrainzClient::fetchWithRetry(const FetchFunction& fetch,
+                                       const std::vector<std::chrono::milliseconds>& delays,
+                                       std::string& body, const std::atomic<bool>* cancel) {
+    for (size_t attempt = 0; !isCancelled(cancel); ++attempt) {
+        body.clear();
+        const long status = fetch(body);
+        if (status == 200) {
+            return true;
+        }
+        // 404 : disque inconnu ; les autres 4xx ne changeront pas non plus
+        const bool transient = status == 0 || status == 429 || status >= 500;
+        if (!transient || attempt >= delays.size() ||
+            !waitUnlessCancelled(delays[attempt], cancel)) {
+            break;
+        }
+    }
+    return false;
+}
+
 MusicBrainzDiscInfo MusicBrainzClient::queryDiscInfo(const std::string& discId,
                                                      const std::atomic<bool>* cancel) {
     MusicBrainzDiscInfo info;
@@ -347,15 +378,18 @@ MusicBrainzDiscInfo MusicBrainzClient::queryDiscInfo(const std::string& discId,
     if (discId.empty() || loadFromCache(discId, info)) {
         return info;
     }
-    if (!waitForRequestSlot(cancel)) {
-        return info;
-    }
-
     // Le Disc ID ne contient que des caractères sûrs dans une URL
     const std::string url = "https://musicbrainz.org/ws/2/discid/" + discId +
                             "?inc=artist-credits+recordings&fmt=json";
     std::string body;
-    if (httpGet(url, body, cancel) && parseResponse(body, discId, info)) {
+    // Chaque tentative respecte la limite d'une requête par seconde
+    const FetchFunction fetch = [&url, cancel](std::string& response) -> long {
+        return waitForRequestSlot(cancel) ? httpGet(url, response, cancel) : 0;
+    };
+    const std::vector<std::chrono::milliseconds> delays = {
+        std::chrono::seconds(2), std::chrono::seconds(5),
+        std::chrono::seconds(15), std::chrono::seconds(30)};
+    if (fetchWithRetry(fetch, delays, body, cancel) && parseResponse(body, discId, info)) {
         saveToCache(info);
     }
     return info;

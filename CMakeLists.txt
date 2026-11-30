@@ -413,6 +413,8 @@ if(TARGET player_champagne_web)
     add_dependencies(cdplayer player_champagne_web)
 endif()
 if(CDP_OS_WINDOWS)
+    # Icône de l'exe, des raccourcis et de la fenêtre
+    target_sources(cdplayer PRIVATE resources/icon/cdplat-in.rc)
     # En Release, pas de fenêtre de console ; main() reste le point d'entrée
     target_link_options(cdplayer PRIVATE
         "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS;/ENTRY:mainCRTStartup>")
@@ -429,6 +431,7 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_discid player_engine)
     cdp_add_test(test_mb_parse player_engine)
     cdp_add_test(test_spectrum player_engine)
+    cdp_add_test(test_read_ahead player_engine)
     foreach(_test test_discid test_mb_parse)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")

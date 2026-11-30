@@ -101,7 +101,7 @@ void testLayout(const LayoutModel& layout) {
     CHECK(layout.button("tuner") && layout.button("tuner")->disabled);
     CHECK(layout.bluetooth.scanInput == 'I' && layout.bluetooth.scanOutput == 'O');
     CHECK(layout.bluetooth.cancelSelection == 'X');
-    CHECK(layout.equalizerColumns == 14 && layout.equalizerRows == 12);
+    CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 12);
     CHECK(layout.popupLines == 5);
     LayoutModel ignored;
     CHECK(!LayoutModel::parse("{", ignored));

@@ -28,6 +28,33 @@ int main() {
     CHECK(info.artist == "Peter Gabriel");
     CHECK(info.trackTitles.size() == 9);
 
+    // Nouvelles tentatives : seulement après un échec passager
+    {
+        const std::vector<std::chrono::milliseconds> delays(3, std::chrono::milliseconds(1));
+        int calls = 0;
+        const auto run = [&delays, &calls](const std::vector<long>& statuses,
+                                           const std::atomic<bool>* cancel) {
+            calls = 0;
+            std::string body;
+            const bool ok = MusicBrainzClient::fetchWithRetry(
+                [&calls, &statuses](std::string& response) -> long {
+                    response += "x";
+                    const size_t index = static_cast<size_t>(calls++);
+                    return index < statuses.size() ? statuses[index] : statuses.back();
+                },
+                delays, body, cancel);
+            // Le corps d'un échec précédent ne doit pas s'accumuler
+            return ok && body == "x";
+        };
+        CHECK(run({200}, nullptr) && calls == 1);
+        CHECK(run({503, 0, 429, 200}, nullptr) && calls == 4);
+        CHECK(!run({503}, nullptr) && calls == 4);
+        CHECK(!run({404, 200}, nullptr) && calls == 1);
+        CHECK(!run({400, 200}, nullptr) && calls == 1);
+        const std::atomic<bool> cancelled{true};
+        CHECK(!run({200}, &cancelled) && calls == 0);
+    }
+
     MusicBrainzDiscInfo other;
     CHECK(!MusicBrainzClient::parseResponse("pas du JSON", discId, other));
     CHECK(!MusicBrainzClient::parseResponse("{\"releases\":[]}", discId, other));

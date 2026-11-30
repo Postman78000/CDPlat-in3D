@@ -302,9 +302,11 @@ std::vector<std::pair<size_t, size_t>> AudioSpectrumAnalyzer::calculate_band_lim
     // Nombre de bins utiles (FFT réelle donne N/2 + 1 bins)
     constexpr size_t num_bins = FFT_SIZE / 2 + 1;
     
-    // Fréquences min et max pour l'échelle logarithmique
-    // On commence à 20 Hz (limite audible basse) et on va jusqu'à Nyquist
-    constexpr double min_freq = 20.0;
+    // Fréquences min et max pour l'échelle logarithmique, jusqu'à Nyquist.
+    // La composante continue (bin 0) est quasi nulle en audio : une bande réduite
+    // à ce bin laissait la première barre très en retrait.
+    constexpr double min_freq = 40.0;
+    size_t previous_end = 1;  // le bin 0 (composante continue) est ignoré
     
     // Calculer les fréquences de coupure sur échelle logarithmique
     double log_min = std::log10(min_freq);
@@ -324,6 +326,9 @@ std::vector<std::pair<size_t, size_t>> AudioSpectrumAnalyzer::calculate_band_lim
         size_t bin_start = static_cast<size_t>(freq_start / freq_resolution);
         size_t bin_end = static_cast<size_t>(freq_end / freq_resolution);
         
+        // Des bandes disjointes, même quand elles sont plus étroites qu'un bin
+        bin_start = std::max(bin_start, previous_end);
+
         // S'assurer qu'on a au moins 1 bin par bande
         if (bin_end <= bin_start) {
             bin_end = bin_start + 1;
@@ -337,6 +342,7 @@ std::vector<std::pair<size_t, size_t>> AudioSpectrumAnalyzer::calculate_band_lim
         }
         
         limits.push_back({bin_start, bin_end});
+        previous_end = bin_end;
     }
     
     return limits;

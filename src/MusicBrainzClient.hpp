@@ -4,7 +4,9 @@
 #include "CDToc.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -32,6 +34,15 @@ public:
 
     static bool loadFromCache(const std::string& discId, MusicBrainzDiscInfo& info);
     static void saveToCache(const MusicBrainzDiscInfo& info);
+
+    // Une requête HTTP : statut reçu, ou 0 sans réponse (erreur réseau)
+    using FetchFunction = std::function<long(std::string& body)>;
+
+    // Répète la requête après chaque échec passager (réseau, 429, 5xx), une fois
+    // par délai fourni. Retourne true avec le corps d'une réponse 200.
+    static bool fetchWithRetry(const FetchFunction& fetch,
+                               const std::vector<std::chrono::milliseconds>& delays,
+                               std::string& body, const std::atomic<bool>* cancel);
 
     // Cache puis réseau. Bloquant ; `cancel` interrompt la requête.
     MusicBrainzDiscInfo queryDiscInfo(const std::string& discId,

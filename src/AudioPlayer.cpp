@@ -1,9 +1,11 @@
 #include "AudioPlayer.hpp"
 #include "Debug.hpp"
+#include "SectorReadAhead.hpp"
 #include "../core/spectrum_lcd_adapter.h"
 #include <cstdio>
 #include <cstdarg>
 #include <chrono>
+#include <memory>
 #include <system_error>
 
 AudioPlayer::AudioPlayer(CDDrive& drive, AudioOutput& output)
@@ -228,6 +230,19 @@ void AudioPlayer::audioThread() {
     
     resume_skip_frames_ = 0;
     
+    // Le lecteur de CD n'est lu que par ce thread-là tant que l'objet existe
+    std::unique_ptr<SectorReadAhead> reader;
+    try {
+        reader = std::make_unique<SectorReadAhead>(
+            [this](void* data, cdp_lsn_t lsn, int count) {
+                return drive_.readSector(data, lsn, count);
+            },
+            current_lsn, last_lsn);
+    } catch (const std::system_error& e) {
+        ERROR_PRINT("Failed to create read-ahead thread: %s\n", e.what());
+        return;
+    }
+
     bool completed_track = false;
     while (playing_ && !stop_requested_ && current_lsn <= last_lsn) {
         resume_lsn_ = current_lsn;
@@ -237,9 +252,10 @@ void AudioPlayer::audioThread() {
             continue;
         }
         
-        int ret = drive_.readSector(buffer, current_lsn, 1);
-        if (ret != 1) {
-            ERROR_PRINT("Read error at LSN %ld, ret=%d\n", (long)current_lsn, ret);
+        if (!reader->pop(buffer, stop_requested_)) {
+            if (reader->failed()) {
+                ERROR_PRINT("Read error at LSN %ld\n", (long)reader->failedSector());
+            }
             break;
         }
         

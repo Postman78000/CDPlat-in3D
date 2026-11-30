@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Icône CDPlat-in simplifiée pour 16 à 32 px : mêmes éléments, plus gros, sans détails fins -->
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="8" y1="8" x2="248" y2="248">
+      <stop offset="0" stop-color="#f4e4ac"/>
+      <stop offset="0.45" stop-color="#d6b264"/>
+      <stop offset="1" stop-color="#b08a3c"/>
+    </linearGradient>
+    <radialGradient id="silver" cx="128" cy="150" r="98" gradientUnits="userSpaceOnUse">
+      <stop offset="0.3" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#bcc4ce"/>
+    </radialGradient>
+    <linearGradient id="rainbow" gradientUnits="userSpaceOnUse" x1="40" y1="60" x2="220" y2="140">
+      <stop offset="0" stop-color="#ff8fa3"/>
+      <stop offset="0.35" stop-color="#ffd27f"/>
+      <stop offset="0.65" stop-color="#86cbff"/>
+      <stop offset="1" stop-color="#c39bff"/>
+    </linearGradient>
+    <clipPath id="above"><rect x="0" y="0" width="256" height="146"/></clipPath>
+  </defs>
+
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#gold)"/>
+  <rect x="12" y="12" width="232" height="232" rx="48" fill="none" stroke="#7a5a1c" stroke-opacity="0.5" stroke-width="8"/>
+
+  <g clip-path="url(#above)">
+    <circle cx="128" cy="150" r="98" fill="url(#silver)"/>
+    <circle cx="128" cy="150" r="98" fill="url(#rainbow)" opacity="0.45"/>
+    <circle cx="128" cy="150" r="98" fill="none" stroke="#7d8794" stroke-width="8"/>
+    <circle cx="128" cy="150" r="34" fill="#7d8794"/>
+    <circle cx="128" cy="150" r="16" fill="#d6b264"/>
+  </g>
+  <rect x="20" y="138" width="216" height="22" rx="11" fill="#241806"/>
+
+  <rect x="32" y="172" width="192" height="62" rx="14" fill="#05060a"/>
+  <g fill="#5b88ff">
+    <rect x="50"  y="198" width="30" height="24"/>
+    <rect x="93"  y="182" width="30" height="40"/>
+    <rect x="136" y="190" width="30" height="32"/>
+    <rect x="179" y="204" width="30" height="18"/>
+  </g>
+</svg>

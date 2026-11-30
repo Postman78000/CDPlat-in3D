@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Icône CDPlat-in : plaque champagne brossée, CD sortant de la fente, écran du visualiseur -->
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="8" y1="8" x2="248" y2="248">
+      <stop offset="0" stop-color="#f4e4ac"/>
+      <stop offset="0.38" stop-color="#d8b668"/>
+      <stop offset="0.72" stop-color="#b48c3e"/>
+      <stop offset="1" stop-color="#d9bd74"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.28" stop-color="#fff" stop-opacity="0.38"/>
+      <stop offset="0.42" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="brush" width="256" height="3" patternUnits="userSpaceOnUse">
+      <rect width="256" height="1" fill="#5a4210" opacity="0.10"/>
+      <rect y="1.5" width="256" height="0.8" fill="#fff" opacity="0.12"/>
+    </pattern>
+    <radialGradient id="silver" cx="128" cy="156" r="82" gradientUnits="userSpaceOnUse">
+      <stop offset="0.3" stop-color="#f7f8fa"/>
+      <stop offset="0.8" stop-color="#cfd5dc"/>
+      <stop offset="1" stop-color="#a9b1bb"/>
+    </radialGradient>
+    <linearGradient id="rainbow" gradientUnits="userSpaceOnUse" x1="60" y1="80" x2="200" y2="150">
+      <stop offset="0" stop-color="#ff8fa3"/>
+      <stop offset="0.25" stop-color="#ffd27f"/>
+      <stop offset="0.5" stop-color="#9ff0a8"/>
+      <stop offset="0.75" stop-color="#86cbff"/>
+      <stop offset="1" stop-color="#c39bff"/>
+    </linearGradient>
+    <linearGradient id="slot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c1305"/>
+      <stop offset="1" stop-color="#4a3510"/>
+    </linearGradient>
+    <linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#141821"/>
+      <stop offset="1" stop-color="#030405"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9ccff"/>
+      <stop offset="0.35" stop-color="#5b88ff"/>
+      <stop offset="1" stop-color="#2f56d8"/>
+    </linearGradient>
+    <pattern id="segments" width="4" height="5" patternUnits="userSpaceOnUse" y="216">
+      <rect y="3.6" width="4" height="1.4" fill="#030405"/>
+    </pattern>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#000" flood-opacity="0.35"/>
+    </filter>
+    <clipPath id="plate"><rect x="8" y="8" width="240" height="240" rx="52"/></clipPath>
+    <clipPath id="above"><rect x="0" y="0" width="256" height="154"/></clipPath>
+  </defs>
+
+  <!-- Plaque -->
+  <g filter="url(#shadow)">
+    <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#gold)"/>
+  </g>
+  <g clip-path="url(#plate)">
+    <rect x="8" y="8" width="240" height="240" fill="url(#brush)"/>
+    <rect x="8" y="8" width="240" height="240" fill="url(#sheen)"/>
+  </g>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="50.5" fill="none" stroke="#fff6d6" stroke-opacity="0.7" stroke-width="3"/>
+  <rect x="12" y="12" width="232" height="232" rx="48" fill="none" stroke="#7a5a1c" stroke-opacity="0.35" stroke-width="2"/>
+
+  <!-- CD à moitié sorti de la fente -->
+  <g clip-path="url(#above)">
+    <circle cx="128" cy="156" r="82" fill="url(#silver)"/>
+    <circle cx="128" cy="156" r="82" fill="url(#rainbow)" opacity="0.42"/>
+    <g fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="1">
+      <circle cx="128" cy="156" r="72"/>
+      <circle cx="128" cy="156" r="60"/>
+      <circle cx="128" cy="156" r="48"/>
+    </g>
+    <circle cx="128" cy="156" r="82" fill="none" stroke="#8d96a1" stroke-width="1.5"/>
+    <circle cx="128" cy="156" r="28" fill="#e9edf1" stroke="#aab2bc" stroke-width="1.5"/>
+    <circle cx="128" cy="156" r="11" fill="url(#gold)" stroke="#8d96a1" stroke-width="1.5"/>
+  </g>
+  <!-- Fente -->
+  <rect x="26" y="148" width="204" height="14" rx="7" fill="url(#slot)"/>
+  <rect x="30" y="163" width="196" height="2" rx="1" fill="#fff4cf" opacity="0.7"/>
+
+  <!-- Écran du visualiseur -->
+  <rect x="40" y="176" width="176" height="52" rx="11" fill="#7d5d20" opacity="0.55"/>
+  <rect x="43" y="179" width="170" height="46" rx="9" fill="url(#lcd)"/>
+  <g filter="url(#glow)" fill="url(#bar)">
+    <rect x="56"  y="200" width="14" height="18"/>
+    <rect x="77"  y="190" width="14" height="28"/>
+    <rect x="98"  y="185" width="14" height="33"/>
+    <rect x="119" y="194" width="14" height="24"/>
+    <rect x="140" y="188" width="14" height="30"/>
+    <rect x="161" y="198" width="14" height="20"/>
+    <rect x="182" y="205" width="14" height="13"/>
+  </g>
+  <rect x="50" y="183" width="156" height="36" fill="url(#segments)"/>
+  <rect x="47" y="181" width="162" height="10" rx="5" fill="#fff" opacity="0.06"/>
+</svg>

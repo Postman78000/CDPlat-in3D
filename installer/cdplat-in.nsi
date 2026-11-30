@@ -42,6 +42,9 @@ VIAddVersionKey /LANG=1036 "ProductVersion" "${VERSION}"
 VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 
 !define MUI_ABORTWARNING
+; makensis se place dans le dossier du script : chemins relatifs au dossier installer
+!define MUI_ICON "..\resources\icon\cdplat-in.ico"
+!define MUI_UNICON "..\resources\icon\cdplat-in.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
