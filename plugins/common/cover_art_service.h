@@ -11,10 +11,12 @@
 namespace cdpui {
 
 // Pochettes : cache local puis Cover Art Archive, sur un thread dédié.
-// Le résultat est une URI "data:" (chaîne vide : pas de pochette).
+// Le résultat est le contenu du fichier image (PNG, JPEG ou WebP) ; une chaîne
+// vide signifie qu'il n'y a pas de pochette. Le plugin web en fait une URI
+// "data:" avec toDataUri(), le plugin natif le décode lui-même.
 class CoverArtService {
 public:
-    using Callback = std::function<void(const std::string& dataUri)>;
+    using Callback = std::function<void(const std::string& imageBytes)>;
 
     explicit CoverArtService(Callback onCover);
     ~CoverArtService();

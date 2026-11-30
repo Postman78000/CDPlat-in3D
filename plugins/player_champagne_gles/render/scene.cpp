@@ -1,0 +1,802 @@
+#include "scene.h"
+
+#include "embedded.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace cdp3d {
+
+namespace {
+
+constexpr float kTickMs = 1000.0f / 60;   // cadence de défilement de la v2
+constexpr float kBrushTile = 512.0f;      // unités couvertes par la texture
+constexpr uint32_t kSeed = 0x0CD9;
+const char* const kLoadingText = "Veuillez patienter - Recherche des peripheriques Bluetooth";
+
+glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
+glm::vec4 rgba(float r, float g, float b, float a = 1) {
+    return {r / 255, g / 255, b / 255, a};
+}
+// Centre d'un rectangle de la mise en page, en coordonnées monde
+glm::vec3 worldCenter(const Rect& r, float z) { return {r.cx(), kSceneHeight - r.cy(), z}; }
+
+glm::mat4 place(const glm::mat4& base, const Rect& r, float z) {
+    return glm::scale(glm::translate(base, worldCenter(r, z)), {r.w, r.h, 1.0f});
+}
+
+// Texte rasterisé, retraité seulement quand son contenu change
+struct Label {
+    Surface surface;
+    Texture texture;
+    std::string key;
+
+    // true si le contenu doit être redessiné (dans une surface vidée)
+    bool begin(const std::string& newKey, float width, float height, float scale) {
+        const std::string full = newKey + '|' + std::to_string(scale);
+        if (full == key && texture.valid()) {
+            return false;
+        }
+        key = full;
+        surface.reset(width, height, scale);
+        return true;
+    }
+    void commit() { texture.upload(surface); }
+};
+
+// Origine du défilement d'un texte : remise à zéro quand il change
+struct Scroll {
+    std::string text;
+    double since{-1};
+
+    long long ticks(const std::string& value, double nowMs) {
+        if (since < 0 || value != text) {
+            text = value;
+            since = nowMs;
+        }
+        return static_cast<long long>((nowMs - since) / kTickMs);
+    }
+    void reset() { since = -1; }
+};
+
+// Ombre de contact : rectangle arrondi flou
+ImageData softShadow() {
+    ImageData image;
+    image.resize(64, 64);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const float dx = std::max(std::abs(x + 0.5f - 32) - 16, 0.0f);
+            const float dy = std::max(std::abs(y + 0.5f - 32) - 16, 0.0f);
+            const float t = std::clamp(1 - std::sqrt(dx * dx + dy * dy) / 15, 0.0f, 1.0f);
+            uint8_t* p = image.at(x, y);
+            p[3] = static_cast<uint8_t>(t * t * 255);
+        }
+    }
+    return image;
+}
+
+} // namespace
+
+struct SceneRenderer::Impl {
+    SceneLayout layout;
+    Scene3dConfig config;
+    PopupLayouts popups;
+    Quality quality{Quality::Low};
+    TrueTypeFont font;
+
+    Program metal, button, textured, halo, equalizer, glass;
+
+    Mesh face, floors, lips, screws, drawerFlap, segments, unitQuad;
+    std::map<std::string, std::unique_ptr<Mesh>> plates;   // solides par dimensions
+
+    Texture brush, brushRound, matcapTexture, occlusion, icons, white, shadow;
+    Texture covers[2];
+    int currentCover{0};
+    bool coverPresent[2]{false, false};
+
+    Label lineOne, lineTwo, drawerLabel, overlay, pinText;
+    std::vector<std::unique_ptr<Label>> btLines;
+    Label irRows[3];
+    std::map<std::string, std::unique_ptr<Label>> keyLabels;
+    Scroll lcdScroll, loadingScroll, irScroll;
+
+    // Contenu conservé pendant l'animation de fermeture d'une popup
+    ViewState btView, pinView, irView;
+
+    std::vector<float> levels;
+    std::vector<float> shown;
+    double levelsAt{0};
+    std::string overlayText;
+
+    FrameStats frame;
+    glm::mat4 viewProjection{1};
+    glm::vec3 eye{0};
+    float dim{0};
+    float pixelScale{1};
+
+    Impl(const SceneLayout& l, const Scene3dConfig& c) : layout(l), config(c), popups(l) {
+        font.load(embedded::kPopupFont);
+        for (size_t i = 0; i < popups.bt.lines.size(); ++i) {
+            btLines.push_back(std::make_unique<Label>());
+        }
+        levels.assign(32, 0);
+        shown.assign(32, 0);
+    }
+
+    const Mesh& plate(float width, float height, float radius, float bevel, float top,
+                      float bottom) {
+        const std::string key = std::to_string(width) + 'x' + std::to_string(height) + 'x' +
+                                std::to_string(radius) + 'x' + std::to_string(top) + 'x' +
+                                std::to_string(bottom);
+        std::unique_ptr<Mesh>& slot = plates[key];
+        if (!slot) {
+            slot = std::make_unique<Mesh>();
+            slot->upload(extrudedPlate(width, height, radius, bevel, top, bottom,
+                                       quality == Quality::Low ? 4 : 7));
+        }
+        return *slot;
+    }
+
+    bool createPrograms(std::string& error) {
+        const std::string q = "#define QUALITY " + std::to_string(static_cast<int>(quality)) + "\n";
+        const std::string h = quality == Quality::Low ? "" : "#define HALO\n";
+        return metal.create(embedded::metal_vert, embedded::metal_frag, q, error) &&
+               button.create(embedded::metal_vert, embedded::metal_frag,
+                             q + "#define BUTTON\n", error) &&
+               textured.create(embedded::textured_vert, embedded::textured_frag, "", error) &&
+               halo.create(embedded::textured_vert, embedded::textured_frag, h, error) &&
+               equalizer.create(embedded::equalizer_vert, embedded::equalizer_frag, "", error) &&
+               glass.create(embedded::textured_vert, embedded::glass_frag, "", error);
+    }
+
+    void createAssets() {
+        const int segmentsPerCorner = quality == Quality::Low ? 4 : 8;
+        const FacadeMeshes meshes = buildFacade(layout, config, segmentsPerCorner);
+        face.upload(meshes.face);
+        floors.upload(meshes.floors);
+        lips.upload(meshes.lips);
+        screws.upload(meshes.screws);
+        segments.upload(equalizerMesh(layout));
+        unitQuad.upload(quad(1, 1));
+        const Rect& drawer = config.facadeShape.drawer;
+        if (drawer.w > 20 && drawer.h > 20) {
+            drawerFlap.upload(extrudedPlate(drawer.w - 10, drawer.h - 10, 5, 2, -2, -kDrawerDepth,
+                                            segmentsPerCorner));
+        }
+
+        const int brushSize = quality == Quality::Low ? 256 : quality == Quality::Medium ? 512 : 1024;
+        brush.upload(brushedMetal(brushSize, false, kSeed), Wrap::Repeat, true);
+        brushRound.upload(brushedMetal(std::min(brushSize, 512), true, kSeed + 11), Wrap::Clamp, true);
+        matcapTexture.upload(matcap(256), Wrap::Clamp, true);
+        const int ao = quality == Quality::Low ? 512 : 1024;
+        occlusion.upload(facadeOcclusion(ao, ao / 2, meshes.openings), Wrap::Clamp, true);
+        icons.upload(iconAtlas(128), Wrap::Clamp, true);
+        const uint8_t whitePixel[4] = {255, 255, 255, 255};
+        white.upload(1, 1, whitePixel, Wrap::Clamp, false);
+        shadow.upload(softShadow(), Wrap::Clamp, true);
+    }
+
+    // ------------------------------------------------------------ dessin
+    void useMetal(Program& program, const Texture& brushTexture, float opacity, float dimming) {
+        program.use();
+        program.set("uViewProj", viewProjection);
+        program.set("uEye", eye);
+        program.set("uTile", kBrushTile);
+        program.set("uBrush", 0);
+        program.set("uMatcap", 1);
+        program.set("uOcclusion", 2);
+        program.set("uOpacity", opacity);
+        program.set("uDim", dimming);
+        brushTexture.bind(0);
+        matcapTexture.bind(1);
+        occlusion.bind(2);
+    }
+
+    void metalMesh(const Mesh& mesh, const glm::mat4& model, glm::vec3 color, float strength,
+                   float roughness, float occlusionStrength, float sheen) {
+        metal.set("uModel", model);
+        metal.set("uColor", color);
+        metal.set("uBrushStrength", strength);
+        metal.set("uRoughness", roughness);
+        metal.set("uOcclusionStrength", occlusionStrength);
+        metal.set("uSheen", sheen);
+        mesh.draw(frame);
+    }
+
+    void texturedMesh(const Mesh& mesh, const Texture& texture, const glm::mat4& model,
+                      glm::vec4 tint, float opacity, float dimming, bool withHalo = false) {
+        Program& program = withHalo ? halo : textured;
+        program.use();
+        program.set("uViewProj", viewProjection);
+        program.set("uModel", model);
+        program.set("uTexture", 0);
+        program.set("uTint", tint);
+        program.set("uOpacity", opacity);
+        program.set("uDim", dimming);
+        if (withHalo) {
+            program.set("uTexel", glm::vec2(0));
+        }
+        texture.bind(0);
+        mesh.draw(frame);
+    }
+
+    void solid(const glm::mat4& base, const Rect& r, float z, glm::vec4 color, float opacity,
+               float dimming) {
+        texturedMesh(unitQuad, white, place(base, r, z), color, opacity, dimming);
+    }
+
+    void label(const glm::mat4& base, const Rect& r, float z, const Label& text, float opacity,
+               float dimming, bool withHalo = false) {
+        if (!text.texture.valid() || opacity <= 0) {
+            return;
+        }
+        if (withHalo && quality != Quality::Low) {
+            halo.use();
+            halo.set("uViewProj", viewProjection);
+            halo.set("uModel", place(base, r, z));
+            halo.set("uTexture", 0);
+            halo.set("uTint", glm::vec4(1));
+            halo.set("uOpacity", opacity);
+            halo.set("uDim", dimming);
+            halo.set("uTexel", glm::vec2(2.2f / r.w, 2.2f / r.h));
+            text.texture.bind(0);
+            unitQuad.draw(frame);
+        } else {
+            texturedMesh(unitQuad, text.texture, place(base, r, z), glm::vec4(1), opacity,
+                         dimming);
+        }
+    }
+
+    void drawFacade() {
+        const MaterialConfig& m = config.facade;
+        useMetal(metal, brush, 1, dim);
+        const glm::mat4 identity(1);
+        metalMesh(face, identity, vec(m.color) * 0.93f, m.brushStrength, m.roughness, 0.9f, 1.0f);
+        metalMesh(floors, identity, vec(m.color) * 0.38f, m.brushStrength * 0.5f, 0.7f, 0.8f, 0.4f);
+        metalMesh(lips, identity, glm::vec3(0.86f, 0.84f, 0.78f), 0.15f, 0.12f, 0.0f, 0.8f);
+        if (config.facadeShape.screws) {
+            metalMesh(screws, identity, vec(m.color) * 0.72f, 0.2f, 0.2f, 0.0f, 0.3f);
+        }
+        const Rect& drawer = config.facadeShape.drawer;
+        if (drawer.w > 20 && drawer.h > 20) {
+            metalMesh(drawerFlap, glm::translate(identity, worldCenter(drawer, 0)),
+                      vec(m.color) * 0.82f, m.brushStrength, m.roughness, 0.0f, 0.8f);
+        }
+    }
+
+    // Inscription gravée sur le volet du tiroir
+    void drawDrawerLabel() {
+        const Rect& drawer = config.facadeShape.drawer;
+        if (drawer.w <= 120 || drawer.h <= 60) {
+            return;
+        }
+        const Rect area{drawer.cx() - 52, drawer.cy() - 28, 104, 56};
+        if (drawerLabel.begin("disc", area.w, area.h, pixelScale)) {
+            const Rgba ink{70, 48, 20, 150};
+            const auto centred = [&](const char* text, float y, float size, float spacing) {
+                const float width = font.textWidth(text, size, spacing);
+                font.draw(drawerLabel.surface, text, (area.w - width) / 2, y, size, ink, spacing);
+            };
+            centred("COMPACT", 14, 15, 1.5f);
+            centred("disc", 37, 31, 0);
+            drawerLabel.commit();
+        }
+        label(glm::mat4(1), area, -1.8f, drawerLabel, 1, dim);
+    }
+
+    void drawButtons(const ViewState&, const Animator& animator, double nowMs) {
+        const ButtonShape& shape = config.buttonShape;
+        const MaterialConfig& m = config.button;
+        useMetal(button, m.concentric ? brushRound : brush, 1, dim);
+        button.set("uIcons", 3);
+        icons.bind(3);
+        button.set("uColor", vec(m.color) * 0.92f);
+        button.set("uBrushStrength", m.brushStrength);
+        button.set("uRoughness", m.roughness);
+        button.set("uOcclusionStrength", 0.0f);
+        button.set("uSheen", 0.45f);
+        button.set("uConcentric", m.concentric ? 1.0f : 0.0f);
+        for (const ButtonLayout& item : layout.buttons) {
+            const ButtonStyle style = config.style(item.name);
+            const ButtonVisual visual = animator.button(item.name, nowMs);
+            const Rect body = item.rect.inset(shape.margin);
+            const Mesh& mesh = plate(body.w, body.h, shape.cornerRadius, shape.bevel,
+                                     shape.height, -shape.wellDepth);
+            const int icon = iconIndex(style.icon);
+            const float cell = std::min(body.h * 0.82f, body.w * 0.82f);
+            button.set("uSize", glm::vec2(body.w, body.h));
+            button.set("uIconRect",
+                       glm::vec4(static_cast<float>(std::max(icon, 0) % kIconColumns) / kIconColumns,
+                                 static_cast<float>(std::max(icon, 0) / kIconColumns) / kIconRows,
+                                 1.0f / kIconColumns, 1.0f / kIconRows));
+            button.set("uIconBox", glm::vec4(0.5f, 0.5f, icon < 0 ? 0.0001f : cell / 2 / body.w,
+                                             icon < 0 ? 0.0001f : cell / 2 / body.h));
+            button.set("uLedOn", vec(style.ledOn));
+            button.set("uLedOff", vec(style.ledOff));
+            button.set("uLed", visual.led);
+            button.set("uEnabled", visual.enabled);
+            button.set("uPress", visual.press);
+            button.set("uRing", visual.ring);
+            const float sink = visual.press * shape.travel * visual.travel;
+            button.set("uModel", glm::translate(glm::mat4(1), worldCenter(item.rect, -sink)));
+            mesh.draw(frame);
+        }
+    }
+
+    // Ombre portée sur la façade, resserrée quand le bouton s'enfonce
+    void drawShadows(const Animator& animator, double nowMs) {
+        for (const ButtonLayout& item : layout.buttons) {
+            const float press =
+                std::clamp(animator.button(item.name, nowMs).press, 0.0f, 1.0f);
+            const float spread = 14 - 8 * press;
+            const float drop = 7 - 5 * press;
+            Rect r = item.rect.inset(-spread);
+            r.x += drop * 0.4f;
+            r.y += drop;
+            texturedMesh(unitQuad, shadow, place(glm::mat4(1), r, 0.15f), glm::vec4(1),
+                         0.46f - 0.10f * press, dim);
+        }
+    }
+
+    void drawDisplays(const ViewState& view, const Animator& animator, const Camera& camera,
+                      double nowMs) {
+        const glm::mat4 identity(1);
+        const float light = animator.backlight(nowMs);
+        const glm::vec3 background = vec(config.lcdBackground);
+        const glm::vec3 lit = background * (0.62f + 0.55f * light) +
+                              glm::vec3(0.004f, 0.012f, 0.035f) * light;
+        const Rect window = layout.lcdFrame.inset(-1);
+        solid(identity, window, -kLcdDepth, glm::vec4(lit, 1), 1, dim);
+
+        const float contentZ = -kLcdDepth + 0.6f;
+        const float opacity = animator.lcdOpacity(nowMs);
+
+        // Deux lignes de texte, aux mêmes positions que l'interface 2D
+        const bool apart = layout.msg2.y > layout.msg1.y;
+        const float half = std::floor(layout.lcdTop.h / 2);
+        const float lineWidth = std::floor(layout.lcdTop.w * 0.9f);
+        const Rect one{layout.msg1.x, layout.msg1.y, lineWidth,
+                       apart ? layout.msg2.y - layout.msg1.y : half};
+        const Rect two{layout.msg2.x, layout.msg2.y, lineWidth,
+                       apart ? layout.lcdTop.y + layout.lcdTop.h - layout.msg2.y : half};
+        if (view.lcdEnabled && opacity > 0) {
+            const lcd::Config cfg;
+            if (lineOne.begin(view.lcdTop, one.w, one.h, pixelScale)) {
+                lcd::renderScroll(lineOne.surface, view.lcdTop, 0, false, cfg);
+                lineOne.commit();
+            }
+            const bool fixed = isFixedMessage(view, two.w);
+            const long long ticks = lcdScroll.ticks(view.lcdBottom, nowMs);
+            const std::string key =
+                view.lcdBottom + (fixed ? std::string("|f") : "|" + std::to_string(ticks));
+            if (lineTwo.begin(key, two.w, two.h, pixelScale)) {
+                lcd::renderScroll(lineTwo.surface, view.lcdBottom, ticks, !fixed, cfg);
+                lineTwo.commit();
+            }
+            const float textOpacity = opacity * std::max(light, view.lcdMessage ? 1.0f : 0.25f);
+            label(identity, one, contentZ, lineOne, textOpacity, dim, true);
+            label(identity, two, contentZ, lineTwo, textOpacity, dim, true);
+        }
+
+        if (view.eqEnabled && opacity > 0) {
+            equalizer.use();
+            equalizer.set("uViewProj", viewProjection);
+            equalizer.set("uModel", glm::translate(identity, {0.0f, 0.0f, contentZ}));
+            equalizer.set("uLevels[0]", shown.data(), static_cast<int>(shown.size()));
+            equalizer.set("uSweep", animator.eqSweep(nowMs));
+            equalizer.set("uColumns", static_cast<float>(layout.equalizerColumns));
+            equalizer.set("uOpacity", opacity * light);
+            equalizer.set("uDim", dim);
+            segments.draw(frame);
+        }
+
+        // Vitre
+        glass.use();
+        glass.set("uViewProj", viewProjection);
+        glass.set("uModel", place(identity, layout.lcdFrame, 0.4f));
+        glass.set("uShift", glm::vec2((camera.eye().x - kSceneWidth / 2) * 0.0012f,
+                                      (camera.eye().y - kSceneHeight / 2) * 0.0012f));
+        glass.set("uOpacity", 1.0f);
+        glass.set("uDim", dim);
+        gl.DepthMask(GL_FALSE);
+        unitQuad.draw(frame);
+        gl.DepthMask(GL_TRUE);
+    }
+
+    static bool isFixedMessage(const ViewState& view, float width) {
+        // Un message temporaire reste fixe s'il tient dans la ligne
+        return view.lcdMessage && lcd::textWidth(view.lcdBottom, lcd::Config()) <= width + 4;
+    }
+
+    void drawCover(const Animator& animator, double nowMs) {
+        const Rect frameRect = layout.coverFrame;
+        solid(glm::mat4(1), frameRect.inset(-1), -kCoverDepth, rgba(7, 7, 9), 1, dim);
+
+        const int shownIndex = animator.coverShowsNew(nowMs) ? currentCover : 1 - currentCover;
+        const float opacity = animator.coverOpacity(nowMs);
+        if (!coverPresent[shownIndex] || opacity <= 0) {
+            return;
+        }
+        const Rect art = frameRect.inset(frameRect.w * 0.075f);
+        const float angle = animator.coverAngle(nowMs);
+        // La pochette sort de son cadre le temps de pivoter
+        const float z = -kCoverDepth + 0.8f + std::abs(std::sin(angle)) * art.w / 2;
+        glm::mat4 model = glm::translate(glm::mat4(1), worldCenter(art, z));
+        model = glm::rotate(model, angle, {0.0f, 1.0f, 0.0f});
+        model = glm::scale(model, {art.w, art.h, 1.0f});
+        texturedMesh(unitQuad, covers[shownIndex], model, glm::vec4(1), opacity, dim);
+    }
+
+    // ------------------------------------------------------------ popups
+    glm::mat4 popupTransform(const Rect& panel, float open) const {
+        const glm::vec3 center = worldCenter(panel, kPopupZ);
+        const float s = 0.92f + 0.08f * open;
+        glm::mat4 m = glm::translate(glm::mat4(1), center + glm::vec3(0, 0, (open - 1) * 100));
+        m = glm::scale(m, {s, s, 1.0f});
+        return glm::translate(m, -center);
+    }
+
+    void drawPanel(const glm::mat4& base, const Rect& panel, float opacity) {
+        useMetal(metal, brush, opacity, 0);
+        const Mesh& body = plate(panel.w + 10, panel.h + 10, 12, 3, 0, -kPopupDepth);
+        metalMesh(body, glm::translate(base, worldCenter(panel, kPopupZ - 0.2f)),
+                  vec(config.facade.color) * 0.80f, 0.4f, 0.25f, 0.0f, 0.5f);
+    }
+
+    void drawKey(const glm::mat4& base, const PopupKey& key, float press, float opacity,
+                 bool enabled, float size, float spacing) {
+        useMetal(metal, brush, opacity, 0);
+        const Mesh& body = plate(key.rect.w, key.rect.h, 7, 2, 0, -kPopupKeyHeight);
+        const float z = kPopupZ + kPopupKeyHeight - press * (kPopupKeyHeight - 2);
+        const float tone = 1.0f - 0.18f * std::clamp(press, 0.0f, 1.0f);
+        metalMesh(body, glm::translate(base, worldCenter(key.rect, z)),
+                  glm::vec3(0.30f, 0.29f, 0.28f) * tone, 0.3f, 0.3f, 0.0f, 0.0f);
+        std::unique_ptr<Label>& slot = keyLabels[key.id];
+        if (!slot) {
+            slot = std::make_unique<Label>();
+        }
+        if (slot->begin(key.label + (enabled ? "+" : "-"), key.rect.w, key.rect.h, pixelScale)) {
+            const float width = font.textWidth(key.label, size, spacing);
+            const Rgba ink = enabled ? Rgba{255, 255, 255, 255} : Rgba{110, 110, 110, 255};
+            font.draw(slot->surface, key.label, (key.rect.w - width) / 2, key.rect.h / 2, size,
+                      ink, spacing);
+            slot->commit();
+        }
+        label(base, key.rect, z + 0.2f, *slot, opacity, 0);
+    }
+
+    void drawBluetooth(const Animator& animator, double nowMs, float open) {
+        const BtPopupLayout& layoutBt = popups.bt;
+        const glm::mat4 base = popupTransform(layoutBt.panel, open);
+        drawPanel(base, layoutBt.panel, open);
+        solid(base, layoutBt.panel.inset(2), kPopupZ, glm::vec4(vec(config.lcdBackground), 1),
+              open, 0);
+
+        lcd::Config cfg;
+        const float zoom = layout.btZoom;
+        cfg.dotSize = std::max(1, static_cast<int>(std::lround(2 * zoom)));
+        cfg.dotGap = std::max(0, static_cast<int>(std::lround(zoom)));
+        cfg.charGap = std::max(0, static_cast<int>(std::lround(2 * zoom)));
+        cfg.scrollSpeedPx = std::max(1, static_cast<int>(std::lround(2 * zoom)));
+        cfg.drawSeparators = false;
+
+        const int lines = static_cast<int>(layoutBt.lines.size());
+        if (btView.btLoading) {
+            const int middle = lines / 2;
+            const Rect& r = layoutBt.lines[static_cast<size_t>(middle)];
+            Label& text = *btLines[static_cast<size_t>(middle)];
+            const long long ticks = loadingScroll.ticks(kLoadingText, nowMs);
+            if (text.begin("load" + std::to_string(ticks), r.w, r.h, pixelScale)) {
+                lcd::renderScroll(text.surface, kLoadingText, ticks, true, cfg);
+                text.commit();
+            }
+            label(base, r, kPopupZ + 0.6f, text, open, 0, true);
+            return;
+        }
+
+        const int count = static_cast<int>(btView.btItems.size());
+        const int first = firstVisibleItem(count, btView.btSelected, lines);
+        // Surlignage glissant vers la ligne sélectionnée
+        if (btView.btSelected >= 0 && btView.btSelected < count) {
+            const float position = animator.selection(nowMs) - static_cast<float>(first);
+            Rect highlight = layoutBt.lines[0];
+            highlight.y += std::clamp(position, 0.0f, static_cast<float>(lines - 1)) *
+                           layoutBt.lineHeight;
+            solid(base, highlight, kPopupZ + 0.3f, rgba(255, 130, 80, 140.0f / 255), open, 0);
+        }
+        for (int line = 0; line < lines; ++line) {
+            const int index = first + line;
+            if (index < 0 || index >= count) {
+                continue;
+            }
+            const Rect& r = layoutBt.lines[static_cast<size_t>(line)];
+            const BtItem& item = btView.btItems[static_cast<size_t>(index)];
+            const bool selected = index == btView.btSelected;
+            Label& text = *btLines[static_cast<size_t>(line)];
+            const std::string key =
+                item.label + (item.connected ? "|c" : "|-") + (selected ? "s" : "");
+            if (text.begin(key, r.w, r.h, pixelScale)) {
+                lcd::Config own = cfg;
+                if (selected) {
+                    own.color = {255, 255, 255, 255};
+                }
+                lcd::renderLine(text.surface, item.label, item.connected, own);
+                text.commit();
+            }
+            label(base, r, kPopupZ + 0.6f, text, open, 0);
+        }
+    }
+
+    void drawPin(const Animator& animator, double nowMs, float open) {
+        const PinPopupLayout& pin = popups.pin;
+        const glm::mat4 base = popupTransform(pin.panel, open);
+        drawPanel(base, pin.panel, open);
+        solid(base, pin.panel.inset(2), kPopupZ, rgba(36, 36, 36), open, 0);
+        solid(base, pin.digits, kPopupZ + 0.2f, rgba(130, 130, 130), open, 0);
+        solid(base, pin.digits.inset(1), kPopupZ + 0.4f, rgba(20, 20, 20), open, 0);
+
+        const Rect area{pin.title.x, pin.title.y, pin.title.w,
+                        pin.digits.y + pin.digits.h - pin.title.y};
+        const std::string digits = (pinView.pinDigits + "______").substr(0, 6);
+        if (pinText.begin(digits, area.w, area.h, pixelScale)) {
+            font.draw(pinText.surface, "Code Bluetooth (6 chiffres)", 0, pin.title.h / 2, 15,
+                      {255, 255, 255, 255});
+            font.draw(pinText.surface, digits, 10, pin.digits.y - area.y + pin.digits.h / 2, 18,
+                      {120, 220, 255, 255}, 3);
+            pinText.commit();
+        }
+        label(base, area, kPopupZ + 0.7f, pinText, open, 0);
+
+        for (const PopupKey& key : pin.keys) {
+            drawKey(base, key, animator.keyPress(key.id, nowMs), open, true, 18, 0);
+        }
+    }
+
+    void drawIr(const Animator& animator, double nowMs, float open) {
+        const IrPopupLayout& ir = popups.ir;
+        const glm::mat4 base = popupTransform(ir.panel, open);
+        drawPanel(base, ir.panel, open);
+        solid(base, ir.panel, kPopupZ, rgba(220, 220, 220), open, 0);
+        solid(base, ir.panel.inset(5), kPopupZ + 0.2f, rgba(28, 28, 28), open, 0);
+
+        struct Row {
+            std::string text;
+            Rgba color;
+            bool background;
+            glm::vec4 fill;
+            bool scrolling;
+        };
+        const Row rows[3] = {
+            {"LEARN RC", {255, 255, 255, 255}, true, rgba(20, 20, 20, 0.86f), false},
+            {irView.irQuestion, {255, 255, 255, 255}, true, rgba(220, 90, 25, 0.86f), true},
+            {irView.irStatus, {210, 255, 210, 255}, false, glm::vec4(0), false}};
+        const long long ticks = irScroll.ticks(irView.irQuestion, nowMs);
+        for (int i = 0; i < 3; ++i) {
+            const Rect& r = ir.rows[static_cast<size_t>(i)];
+            if (rows[i].background) {
+                solid(base, r, kPopupZ + 0.4f, rows[i].fill, open, 0);
+            }
+            const std::string key =
+                rows[i].text + (rows[i].scrolling ? std::to_string(ticks) : std::string());
+            if (irRows[i].begin(key, r.w, r.h, pixelScale)) {
+                lcd::Config cfg;
+                cfg.color = rows[i].color;
+                cfg.scrollSpeedPx = 8;
+                cfg.drawSeparators = false;
+                lcd::renderScroll(irRows[i].surface, rows[i].text, ticks, rows[i].scrolling, cfg);
+                irRows[i].commit();
+            }
+            label(base, r, kPopupZ + 0.7f, irRows[i], open, 0);
+        }
+        for (const PopupKey& key : ir.keys) {
+            const bool enabled = key.id != "ir:validate" || irView.irDecision;
+            drawKey(base, key, animator.keyPress(key.id, nowMs), open, enabled, 24, 3);
+        }
+    }
+
+    void drawOverlay(const Viewport& viewport) {
+        if (overlayText.empty()) {
+            return;
+        }
+        lcd::Config cfg;
+        cfg.dotSize = 1;
+        cfg.dotGap = 0;
+        cfg.charGap = 1;
+        cfg.drawSeparators = false;
+        cfg.dotRounding = 0;
+        cfg.color = {90, 255, 90, 255};
+        const float width = static_cast<float>(lcd::textWidth(overlayText, cfg) + 12);
+        const Rect r{4, 4, std::min(width, kSceneWidth - 8), 22};
+        if (overlay.begin(overlayText, r.w, r.h, std::max(1.0f, viewport.scale))) {
+            overlay.surface.fillRect(0, 0, r.w, r.h, {0, 0, 0, 190});
+            lcd::drawText(overlay.surface, overlayText, 6, 4, cfg);
+            overlay.commit();
+        }
+        // Dessinée sans parallaxe : le plan z = 0 coïncide avec l'écran
+        label(glm::mat4(1), r, 0.5f, overlay, 1, 0);
+    }
+};
+
+SceneRenderer::SceneRenderer(const SceneLayout& layout, const Scene3dConfig& config)
+    : impl_(std::make_unique<Impl>(layout, config)) {}
+
+SceneRenderer::~SceneRenderer() = default;
+
+bool SceneRenderer::create(Quality quality, std::string& error) {
+    // Les pochettes survivent à un changement de qualité
+    impl_->quality = quality;
+    impl_->plates.clear();
+    if (!impl_->createPrograms(error)) {
+        return false;
+    }
+    impl_->createAssets();
+    if (gl.GetError() != GL_NO_ERROR) {
+        error = "erreur OpenGL pendant la création des ressources";
+        return false;
+    }
+    return true;
+}
+
+void SceneRenderer::destroy() {
+    const SceneLayout layout = impl_->layout;
+    const Scene3dConfig config = impl_->config;
+    impl_ = std::make_unique<Impl>(layout, config);
+}
+
+Quality SceneRenderer::quality() const { return impl_->quality; }
+
+void SceneRenderer::setCover(const ImageData& cover) {
+    const int next = 1 - impl_->currentCover;
+    impl_->coverPresent[next] = cover.width > 0;
+    if (cover.width > 0) {
+        impl_->covers[next].upload(cover, Wrap::Clamp, true);
+    }
+    impl_->currentCover = next;
+}
+
+void SceneRenderer::setSpectrum(const std::vector<int>& levels, double nowMs) {
+    Impl& s = *impl_;
+    const float rows = static_cast<float>(s.layout.equalizerRows);
+    const float fall = s.config.equalizerDecayMs > 0
+                           ? static_cast<float>((nowMs - s.levelsAt) / s.config.equalizerDecayMs) * rows
+                           : rows;
+    s.levelsAt = nowMs;
+    for (size_t i = 0; i < s.levels.size(); ++i) {
+        const float level =
+            i < levels.size() ? std::clamp(static_cast<float>(levels[i]), 0.0f, rows) : 0.0f;
+        s.levels[i] = level;
+        s.shown[i] = std::max(level, s.shown[i] - fall);
+    }
+}
+
+void SceneRenderer::setOverlay(const std::string& text) { impl_->overlayText = text; }
+
+bool SceneRenderer::needsFrame(const ViewState& view, double nowMs) const {
+    const Impl& s = *impl_;
+    const float lineWidth = std::floor(s.layout.lcdTop.w * 0.9f);
+    // Défilement : une image par pas de 1/60 s
+    if (view.lcdEnabled && !view.lcdHidden && !view.lcdBottom.empty() &&
+        !Impl::isFixedMessage(view, lineWidth)) {
+        return true;
+    }
+    if ((view.btVisible && view.btLoading) || view.irVisible) {
+        return true;
+    }
+    (void)nowMs;
+    return false;
+}
+
+void SceneRenderer::render(const ViewState& view, const Animator& animator, const Camera& camera,
+                           const Viewport& viewport, double nowMs) {
+    Impl& s = *impl_;
+    s.frame = FrameStats();
+    s.viewProjection = camera.viewProjection();
+    s.eye = camera.eye();
+    s.dim = animator.dim(nowMs);
+    s.pixelScale = std::clamp(viewport.scale, 1.0f, 2.0f);
+    if (view.btVisible) {
+        s.btView = view;
+    }
+    if (view.pinVisible) {
+        s.pinView = view;
+    }
+    if (view.irVisible) {
+        s.irView = view;
+    }
+
+    gl.Viewport(0, 0, viewport.windowWidth, viewport.windowHeight);
+    gl.ClearColor(0, 0, 0, 1);
+    gl.DepthMask(GL_TRUE);
+    gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    const int width = static_cast<int>(std::lround(kSceneWidth * viewport.scale));
+    const int height = static_cast<int>(std::lround(kSceneHeight * viewport.scale));
+    gl.Viewport(static_cast<int>(std::lround(viewport.offsetX)),
+                static_cast<int>(std::lround(viewport.windowHeight - viewport.offsetY)) - height,
+                width, height);
+
+    for (const GLuint attribute : {kAttribPosition, kAttribNormal, kAttribUv}) {
+        gl.EnableVertexAttribArray(attribute);
+    }
+    gl.Enable(GL_DEPTH_TEST);
+    gl.DepthFunc(GL_LEQUAL);
+    gl.Disable(GL_CULL_FACE);
+    gl.Enable(GL_BLEND);
+    gl.BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    // Opaques, puis écrans, puis éléments transparents
+    s.drawButtons(view, animator, nowMs);
+    s.drawFacade();
+    s.drawDrawerLabel();
+    gl.DepthMask(GL_FALSE);
+    s.drawShadows(animator, nowMs);
+    gl.DepthMask(GL_TRUE);
+    s.drawCover(animator, nowMs);
+    s.drawDisplays(view, animator, camera, nowMs);
+
+    // Popups, toujours au-dessus de la façade, de l'arrière vers l'avant
+    const auto popup = [&](float open, void (Impl::*draw)(const Animator&, double, float)) {
+        if (open > 0.001f) {
+            gl.Clear(GL_DEPTH_BUFFER_BIT);
+            (s.*draw)(animator, nowMs, std::min(open, 1.0f));
+        }
+    };
+    popup(animator.btOpen(nowMs), &Impl::drawBluetooth);
+    popup(animator.pinOpen(nowMs), &Impl::drawPin);
+    popup(animator.irOpen(nowMs), &Impl::drawIr);
+    if (!view.btVisible) {
+        s.loadingScroll.reset();
+    }
+    if (!view.irVisible) {
+        s.irScroll.reset();
+    }
+
+    if (!s.overlayText.empty()) {
+        gl.Clear(GL_DEPTH_BUFFER_BIT);
+        Camera flat = camera;
+        s.viewProjection = flat.viewProjection();
+        s.drawOverlay(viewport);
+    }
+    stats_ = s.frame;
+}
+
+int SceneRenderer::vertexCount() const {
+    const Impl& s = *impl_;
+    int total = 0;
+    for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments}) {
+        total += mesh->vertexCount();
+    }
+    for (const auto& plate : s.plates) {
+        total += plate.second->vertexCount();
+    }
+    return total;
+}
+
+size_t SceneRenderer::gpuBytes() const {
+    const Impl& s = *impl_;
+    size_t total = 0;
+    for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments}) {
+        total += mesh->bytes();
+    }
+    for (const auto& plate : s.plates) {
+        total += plate.second->bytes();
+    }
+    for (const Texture* texture :
+         {&s.brush, &s.brushRound, &s.matcapTexture, &s.occlusion, &s.icons, &s.shadow,
+          &s.covers[0], &s.covers[1], &s.lineOne.texture, &s.lineTwo.texture,
+          &s.drawerLabel.texture, &s.pinText.texture, &s.irRows[0].texture,
+          &s.irRows[1].texture, &s.irRows[2].texture}) {
+        total += texture->bytes();
+    }
+    for (const auto& line : s.btLines) {
+        total += line->texture.bytes();
+    }
+    for (const auto& key : s.keyLabels) {
+        total += key.second->texture.bytes();
+    }
+    return total;
+}
+
+} // namespace cdp3d

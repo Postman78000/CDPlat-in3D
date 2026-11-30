@@ -11,6 +11,7 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 #if CDP_OS_LINUX
 #include <fcntl.h>
 #include <linux/fb.h>
@@ -51,6 +52,76 @@ static void updateLoop(PlayerEngine& engine, IInterfacePlugin& plugin) {
 
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
     }
+}
+
+enum class PluginResult {
+    Done,       // fin normale
+    Failed,     // chargement ou initialisation impossible
+    Fallback    // l'interface demande à être remplacée (périphérique graphique perdu)
+};
+
+// Charge une interface, l'exécute puis la libère. Le moteur reste démarré après
+// un échec, pour que l'interface de repli puisse prendre le relais.
+static PluginResult runPlugin(PlayerEngine& engine, const std::filesystem::path& pluginFile) {
+    // La bibliothèque doit survivre au plugin
+    cdp::PluginLibrary library;
+    if (!library.open(pluginFile)) {
+        runtime_log::errorf("Failed to load plugin: %s", library.error().c_str());
+        std::cerr << "Failed to load plugin " << cdp::pathToUtf8(pluginFile)
+                  << ": " << library.error() << "\n";
+        return PluginResult::Failed;
+    }
+
+    // Get plugin factory functions
+    auto createPlugin = reinterpret_cast<CreatePluginFunc>(library.symbol("createPlugin"));
+    auto destroyPlugin = reinterpret_cast<DestroyPluginFunc>(library.symbol("destroyPlugin"));
+    if (!createPlugin || !destroyPlugin) {
+        runtime_log::errorf("Plugin does not export required functions");
+        return PluginResult::Failed;
+    }
+
+    // Create and initialize plugin
+    IInterfacePlugin* plugin = createPlugin();
+    if (!plugin) {
+        runtime_log::errorf("Failed to create plugin instance");
+        return PluginResult::Failed;
+    }
+
+    // Le moteur garde un callback et parfois un analyseur de spectre qui
+    // appartiennent au plugin : oublier le callback avant de détruire le plugin
+    // puis de décharger sa bibliothèque
+    if (!plugin->initialize(&engine)) {
+        runtime_log::errorf("Failed to initialize plugin %s",
+                            cdp::pathToUtf8(pluginFile.stem()).c_str());
+        engine.setEventCallback(nullptr);
+        destroyPlugin(plugin);
+        return PluginResult::Failed;
+    }
+
+    // Main loop
+    int exitCode = 0;
+    if (plugin->wantsMainThread()) {
+        // La boucle graphique occupe ce thread ; les mises à jour vont ailleurs
+        std::thread updates([&engine, plugin]() {
+            updateLoop(engine, *plugin);
+            plugin->requestStop();
+        });
+        exitCode = plugin->runMainThread();
+        updates.join();
+    } else {
+        updateLoop(engine, *plugin);
+    }
+    const bool fallback = exitCode == 2 && g_running;
+
+    // Cleanup
+    if (!fallback) {
+        engine.stop();
+    }
+    engine.setEventCallback(nullptr);
+    plugin->shutdown();
+    destroyPlugin(plugin);
+
+    return fallback ? PluginResult::Fallback : PluginResult::Done;
 }
 
 #if CDP_OS_LINUX
@@ -108,6 +179,10 @@ int main(int argc, char* argv[]) {
     bool debugFps = false;
     bool showHelp = false;
     const char* webRoot = nullptr;
+    const char* uiOption = nullptr;
+    const char* qualityOption = nullptr;
+    const char* screenshot = nullptr;
+    bool reduceMotion = false;
     
     
     for (int i = 1; i < argc; ++i) {
@@ -129,29 +204,64 @@ int main(int argc, char* argv[]) {
             debugFps = true;
         } else if (strcmp(argv[i], "--webroot") == 0 && i + 1 < argc) {
             webRoot = argv[++i];
+        } else if (strcmp(argv[i], "--ui") == 0 && i + 1 < argc) {
+            uiOption = argv[++i];
+        } else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
+            qualityOption = argv[++i];
+        } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
+            screenshot = argv[++i];
+        } else if (strcmp(argv[i], "--reduce-motion") == 0) {
+            reduceMotion = true;
         } else if (strcmp(argv[i], "--help") == 0) {
             showHelp = true;
         }
     }
 
-    const std::filesystem::path pluginFile = pluginPath
-        ? cdp::pathFromUtf8(pluginPath)
-        : cdp::findPlugin("player_champagne_web");
+    // --ui l'emporte sur la variable CDPLAT_IN3D_UI
+    const char* uiVariable = std::getenv("CDPLAT_IN3D_UI");
+    std::string ui = uiOption ? uiOption : (uiVariable && uiVariable[0] ? uiVariable : "auto");
+    if (ui != "auto" && ui != "3d" && ui != "2d") {
+        std::cerr << "--ui : auto, 3d ou 2d attendu (recu : " << ui << ")\n";
+        return 2;
+    }
+
+    // Interfaces à essayer dans l'ordre. --plugin garde la priorité.
+    std::vector<std::filesystem::path> pluginFiles;
+    if (pluginPath) {
+        pluginFiles.push_back(cdp::pathFromUtf8(pluginPath));
+    } else {
+        const std::filesystem::path gles = cdp::findPlugin("player_champagne_gles");
+        const std::filesystem::path web = cdp::findPlugin("player_champagne_web");
+        std::error_code ec;
+        // Un build sans interface 3D passe directement à la 2D
+        if (ui == "3d" || (ui == "auto" && std::filesystem::exists(gles, ec))) {
+            pluginFiles.push_back(gles);
+        }
+        if (ui == "2d" || (ui == "auto" && (std::filesystem::exists(web, ec) ||
+                                            pluginFiles.empty()))) {
+            pluginFiles.push_back(web);
+        }
+    }
 
     // Le framebuffer n'est effacé en sortie que pour l'ancien plugin LCD
-    useFramebufferOutput = cdp::pathToUtf8(pluginFile.stem()) == "player_champagne" &&
-                           strcmp(interfaceType, "sdl2") != 0 && strcmp(interfaceType, "sdl") != 0;
+    useFramebufferOutput =
+        pluginPath && cdp::pathToUtf8(pluginFiles.front().stem()) == "player_champagne" &&
+        strcmp(interfaceType, "sdl2") != 0 && strcmp(interfaceType, "sdl") != 0;
 
     if (showHelp) {
         std::cout << "Usage: cdplayer [options]\n"
                   << "  --device <path>         CD device (default: /dev/cdrom)\n"
+                  << "  --ui <auto|3d|2d>       3D interface, 2D (WebView), or 3D with 2D fallback\n"
+                  << "  --quality <level>       3D quality: auto, low, medium, high\n"
+                  << "  --reduce-motion         3D: only keep the button press animation\n"
+                  << "  --screenshot <file>     3D: save a PNG of the interface and quit\n"
                   << "  --plugin <path>         Plugin path (.so / .dll)\n"
-                  << "  --webroot <dir>         Web interface directory\n"
+                  << "  --webroot <dir>         Interface resources directory\n"
                   << "  --touchscreen <path>    Legacy plugin: touchscreen device path\n"
                   << "  --mouse                 Legacy plugin: force mouse input\n"
                   << "  --interface <type>      Legacy plugin: framebuffer or sdl2\n"
                   << "  --fullscreen            Start in fullscreen mode (toggle with F)\n"
-                  << "  --debug-fps             SDL2: show FPS counter in debug output\n"
+                  << "  --debug-fps             Show frame statistics\n"
                   << "  -v, --verbose           Enable verbose output\n";
         return exitWithFramebufferClear(0);
     }
@@ -166,6 +276,17 @@ int main(int argc, char* argv[]) {
         cdp::setEnv("CDPLAT_IN3D_WEBROOT", webRoot);
     }
     
+    cdp::setEnv("CDPLAT_IN3D_UI", ui.c_str());
+    if (qualityOption) {
+        cdp::setEnv("CDPLAT_IN3D_QUALITY", qualityOption);
+    }
+    if (reduceMotion) {
+        cdp::setEnv("CDPLAT_IN3D_REDUCE_MOTION", "1");
+    }
+    if (screenshot) {
+        cdp::setEnv("CDPLAT_IN3D_SCREENSHOT", screenshot);
+    }
+
     if (forceMouse) {
         cdp::setEnv("CDPLAT_IN3D_FORCE_MOUSE", "1");
     }
@@ -198,68 +319,25 @@ int main(int argc, char* argv[]) {
         return exitWithFramebufferClear(1);
     }
     
-    // Load interface plugin (la bibliothèque doit survivre au plugin)
-    cdp::PluginLibrary library;
-    if (!library.open(pluginFile)) {
-        runtime_log::errorf("Failed to load plugin: %s", library.error().c_str());
-        std::cerr << "Failed to load plugin " << cdp::pathToUtf8(pluginFile)
-                  << ": " << library.error() << "\n";
-        engine.stop();
+    // Interface : la suivante de la liste prend le relais après un échec
+    PluginResult result = PluginResult::Failed;
+    for (size_t i = 0; i < pluginFiles.size() && g_running; ++i) {
+        if (i > 0) {
+            const std::string next = cdp::pathToUtf8(pluginFiles[i].stem());
+            runtime_log::warningf("Repli sur l'interface %s", next.c_str());
+            std::cerr << "Repli sur l'interface " << next << "\n";
+        }
+        result = runPlugin(engine, pluginFiles[i]);
+        if (result == PluginResult::Done) {
+            break;
+        }
+    }
+
+    engine.stop();
+    engine.setEventCallback(nullptr);
+    if (result != PluginResult::Done) {
         return exitWithFramebufferClear(1);
     }
-
-    // Get plugin factory functions
-    auto createPlugin = reinterpret_cast<CreatePluginFunc>(library.symbol("createPlugin"));
-    auto destroyPlugin = reinterpret_cast<DestroyPluginFunc>(library.symbol("destroyPlugin"));
-    
-    if (!createPlugin || !destroyPlugin) {
-        runtime_log::errorf("Plugin does not export required functions");
-        engine.stop();
-        return exitWithFramebufferClear(1);
-    }
-    
-    // Create and initialize plugin
-    IInterfacePlugin* plugin = createPlugin();
-    if (!plugin) {
-        runtime_log::errorf("Failed to create plugin instance");
-        engine.stop();
-        return exitWithFramebufferClear(1);
-    }
-
-
-    // Le moteur garde un callback et parfois un analyseur de spectre qui
-    // appartiennent au plugin : l'arrêter et oublier le callback avant de
-    // détruire le plugin puis de décharger sa bibliothèque
-    auto releaseEngine = [&engine]() {
-        engine.stop();
-        engine.setEventCallback(nullptr);
-    };
-
-    if (!plugin->initialize(&engine)) {
-        runtime_log::errorf("Failed to initialize plugin");
-        releaseEngine();
-        destroyPlugin(plugin);
-        return exitWithFramebufferClear(1);
-    }
-
-    // Main loop
-    if (plugin->wantsMainThread()) {
-        // La boucle graphique occupe ce thread ; les mises à jour vont ailleurs
-        std::thread updates([&engine, plugin]() {
-            updateLoop(engine, *plugin);
-            plugin->requestStop();
-        });
-        plugin->runMainThread();
-        g_running = false;
-        updates.join();
-    } else {
-        updateLoop(engine, *plugin);
-    }
-
-    // Cleanup
-    releaseEngine();
-    plugin->shutdown();
-    destroyPlugin(plugin);
 
     return exitWithFramebufferClear(0);
 }

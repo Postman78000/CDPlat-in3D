@@ -1,0 +1,239 @@
+#include "scene_config.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <stdexcept>
+
+using json = nlohmann::json;
+
+namespace cdp3d {
+
+const ButtonLayout* SceneLayout::button(const std::string& name) const {
+    for (const ButtonLayout& item : buttons) {
+        if (item.name == name) {
+            return &item;
+        }
+    }
+    return nullptr;
+}
+
+ButtonStyle Scene3dConfig::style(const std::string& name) const {
+    const auto it = buttons.find(name);
+    if (it != buttons.end()) {
+        return it->second;
+    }
+    // Teinte des icônes allumées de l'interface 2D
+    return {name, Rgb::bytes(30, 185, 255), Rgb::bytes(62, 50, 32)};
+}
+
+namespace {
+
+Point readPoint(const json& node, const char* key, Point fallback) {
+    const auto it = node.find(key);
+    if (it == node.end()) {
+        return fallback;
+    }
+    return {it->at(0).get<float>(), it->at(1).get<float>()};
+}
+
+Rect readRect(const json& node, const char* atKey, const char* widthKey, const char* heightKey,
+              Rect fallback) {
+    const Point at = readPoint(node, atKey, {fallback.x, fallback.y});
+    return {at.x, at.y, node.value(widthKey, fallback.w), node.value(heightKey, fallback.h)};
+}
+
+Rect widgetRect(const json& node, Rect fallback) {
+    return readRect(node, "top_left", "display_width", "display_height", fallback);
+}
+
+Rgb readColor(const json& node, const char* key, Rgb fallback) {
+    const auto it = node.find(key);
+    if (it == node.end()) {
+        return fallback;
+    }
+    return Rgb::bytes(it->at(0).get<int>(), it->at(1).get<int>(), it->at(2).get<int>());
+}
+
+float readNumber(const json& node, const char* key, float fallback, float low, float high) {
+    return std::clamp(node.value(key, fallback), low, high);
+}
+
+const json& section(const json& root, const char* key) {
+    static const json empty = json::object();
+    const auto it = root.find(key);
+    if (it == root.end()) {
+        return empty;
+    }
+    if (!it->is_object()) {
+        throw std::runtime_error(std::string(key) + " : objet attendu");
+    }
+    return *it;
+}
+
+const json& list(const json& root, const char* key) {
+    static const json empty = json::array();
+    const auto it = root.find(key);
+    return (it != root.end() && it->is_array()) ? *it : empty;
+}
+
+void readLayout(const json& root, SceneLayout& layout) {
+    for (const json& node : list(root, "buttons")) {
+        if (node.value("disabled", false)) {
+            continue;
+        }
+        ButtonLayout button;
+        button.name = node.value("name", std::string());
+        button.rect = widgetRect(node, {0, 0, 129, 80});
+        button.layer = node.value("layer", 1);
+        layout.buttons.push_back(button);
+    }
+    for (const json& node : list(root, "images")) {
+        if (node.value("name", std::string()) == "lcd_fond") {
+            layout.lcdFrame = widgetRect(node, layout.lcdFrame);
+        }
+    }
+    for (const json& node : list(root, "displays")) {
+        const std::string name = node.value("name", std::string());
+        if (name == "lcd_top") {
+            layout.lcdTop = widgetRect(node, layout.lcdTop);
+            layout.msg1 = readPoint(node, "msg1_top_left", {layout.lcdTop.x, layout.lcdTop.y});
+            layout.msg2 = readPoint(node, "msg2_top_left",
+                                    {layout.lcdTop.x, layout.lcdTop.y + layout.lcdTop.h / 2});
+        } else if (name == "lcd_bottom") {
+            layout.lcdBottom = widgetRect(node, layout.lcdBottom);
+            layout.equalizer = readRect(node, "eq_top_left", "eq_display_width",
+                                        "eq_display_height", layout.equalizer);
+            // Mêmes valeurs que LayoutModel, qui configure le spectre du moteur
+            layout.equalizerColumns = node.value("columns", layout.equalizerColumns);
+            layout.equalizerRows = node.value("rectangles", layout.equalizerRows);
+            layout.equalizerStereo = node.value("stereo", layout.equalizerStereo);
+        } else if (name == "cover_art") {
+            layout.coverFrame = widgetRect(node, layout.coverFrame);
+        }
+    }
+    for (const json& node : list(root, "popups")) {
+        const std::string name = node.value("name", std::string());
+        if (name == "bluetooth_popup") {
+            layout.btPopup = widgetRect(node, layout.btPopup);
+            layout.btZoom = node.value("msg_zoom", 1.0f);
+            for (int i = 1;; ++i) {
+                const std::string key = "msg" + std::to_string(i) + "_top_left";
+                if (!node.contains(key)) {
+                    break;
+                }
+                layout.btLines.push_back(readPoint(node, key.c_str(), {}));
+            }
+        } else if (name == "ir_learning_popup") {
+            layout.irPopup = widgetRect(node, layout.irPopup);
+        }
+    }
+    if (layout.btLines.empty()) {
+        const float step = (layout.btPopup.h - 20) / 5;
+        for (int i = 0; i < 5; ++i) {
+            layout.btLines.push_back(
+                {layout.btPopup.x + 10, layout.btPopup.y + 10 + static_cast<float>(i) * step});
+        }
+    }
+    layout.equalizerColumns = std::clamp(layout.equalizerColumns, 1, 32);
+    layout.equalizerRows = std::clamp(layout.equalizerRows, 1, 32);
+}
+
+void readMaterial(const json& node, MaterialConfig& material) {
+    material.color = readColor(node, "color", material.color);
+    if (node.contains("brush")) {
+        const std::string brush = node.at("brush").get<std::string>();
+        if (brush != "horizontal" && brush != "concentric") {
+            throw std::runtime_error("brush : 'horizontal' ou 'concentric' attendu");
+        }
+        material.concentric = brush == "concentric";
+    }
+    material.brushStrength = readNumber(node, "brush_strength", material.brushStrength, 0, 1);
+    material.roughness = readNumber(node, "roughness", material.roughness, 0.05f, 1);
+}
+
+void readScene3d(const json& scene, Scene3dConfig& config) {
+    const json& camera = section(scene, "camera");
+    CameraConfig& cam = config.camera;
+    cam.fovDeg = readNumber(camera, "fov_deg", cam.fovDeg, 5, 60);
+    cam.pitchDeg = readNumber(camera, "pitch_deg", cam.pitchDeg, -15, 15);
+    cam.parallax = camera.value("parallax", cam.parallax);
+    cam.parallaxYawDeg = readNumber(camera, "parallax_yaw_deg", cam.parallaxYawDeg, 0, 10);
+    cam.parallaxPitchDeg = readNumber(camera, "parallax_pitch_deg", cam.parallaxPitchDeg, 0, 10);
+    cam.idlePeriodS = readNumber(camera, "idle_period_s", cam.idlePeriodS, 2, 600);
+
+    config.quality = scene.value("quality", config.quality);
+
+    const json& materials = section(scene, "materials");
+    readMaterial(section(materials, "facade"), config.facade);
+    readMaterial(section(materials, "button"), config.button);
+    config.lcdBackground =
+        readColor(section(materials, "lcd"), "background", config.lcdBackground);
+
+    const json& facade = section(scene, "facade");
+    FacadeConfig& shape = config.facadeShape;
+    shape.thickness = readNumber(facade, "thickness", shape.thickness, 4, 60);
+    shape.cornerRadius = readNumber(facade, "corner_radius", shape.cornerRadius, 0, 60);
+    shape.bevel = readNumber(facade, "bevel", shape.bevel, 0, 10);
+    shape.screws = facade.value("screws", shape.screws);
+    if (facade.contains("drawer")) {
+        const json& d = facade.at("drawer");
+        shape.drawer = {d.at(0).get<float>(), d.at(1).get<float>(), d.at(2).get<float>(),
+                        d.at(3).get<float>()};
+    }
+
+    const json& buttonDefaults = section(scene, "button_defaults");
+    ButtonShape& button = config.buttonShape;
+    button.height = readNumber(buttonDefaults, "height", button.height, 2, 40);
+    button.travel = readNumber(buttonDefaults, "travel", button.travel, 0, button.height);
+    button.cornerRadius = readNumber(buttonDefaults, "corner_radius", button.cornerRadius, 0, 40);
+    button.bevel = readNumber(buttonDefaults, "bevel", button.bevel, 0, 8);
+    button.wellDepth = readNumber(buttonDefaults, "well_depth", button.wellDepth, 0, 20);
+
+    for (const auto& item : section(scene, "buttons").items()) {
+        ButtonStyle style = config.style(item.key());
+        style.icon = item.value().value("icon", style.icon);
+        style.ledOn = readColor(item.value(), "led_on", style.ledOn);
+        style.ledOff = readColor(item.value(), "led_off", style.ledOff);
+        config.buttons[item.key()] = style;
+    }
+
+    const json& animations = section(scene, "animations");
+    AnimationConfig& anim = config.animations;
+    anim.pressMs = readNumber(animations, "press_ms", anim.pressMs, 0, 2000);
+    anim.releaseMs = readNumber(animations, "release_ms", anim.releaseMs, 0, 2000);
+    anim.releaseOvershoot =
+        readNumber(animations, "release_overshoot", anim.releaseOvershoot, 0, 0.5f);
+    anim.popupOpenMs = readNumber(animations, "popup_open_ms", anim.popupOpenMs, 0, 2000);
+    anim.popupCloseMs = readNumber(animations, "popup_close_ms", anim.popupCloseMs, 0, 2000);
+    anim.powerOnMs = readNumber(animations, "power_on_ms", anim.powerOnMs, 0, 5000);
+    anim.coverMs = readNumber(animations, "cover_ms", anim.coverMs, 0, 5000);
+
+    config.equalizerDecayMs = readNumber(section(scene, "equalizer"), "decay_ms",
+                                         config.equalizerDecayMs, 0, 5000);
+}
+
+} // namespace
+
+bool parseSceneResources(const std::string& jsonText, SceneLayout& layout, Scene3dConfig& config,
+                         std::string& error) {
+    const json root = json::parse(jsonText, nullptr, false);
+    if (root.is_discarded() || !root.is_object()) {
+        error = "JSON invalide";
+        return false;
+    }
+    SceneLayout newLayout;
+    Scene3dConfig newConfig;
+    try {
+        readLayout(root, newLayout);
+        readScene3d(section(root, "scene3d"), newConfig);
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+    layout = std::move(newLayout);
+    config = std::move(newConfig);
+    return true;
+}
+
+} // namespace cdp3d

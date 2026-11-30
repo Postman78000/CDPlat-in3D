@@ -1,0 +1,50 @@
+#pragma once
+
+// Dessin de la façade. Ne dépend ni de SDL ni du contrôleur : il affiche un
+// modèle de vue, à un instant donné. Un contexte GL ES 2.0 doit être courant.
+
+#include "gfx.h"
+#include "../core/animator.h"
+#include "../core/camera.h"
+#include "../core/popup_layout.h"
+#include "../core/quality.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cdp3d {
+
+class SceneRenderer {
+public:
+    SceneRenderer(const SceneLayout& layout, const Scene3dConfig& config);
+    ~SceneRenderer();
+
+    // Génère toute la géométrie et les textures du niveau demandé. Peut être
+    // rappelée (changement de qualité, perte du contexte).
+    bool create(Quality quality, std::string& error);
+    void destroy();
+    Quality quality() const;
+
+    // Pochette décodée, côtés en puissances de 2 ; image vide : aucune
+    void setCover(const ImageData& cover);
+    void setSpectrum(const std::vector<int>& levels, double nowMs);
+    // Surimpression de débogage ; chaîne vide : masquée
+    void setOverlay(const std::string& text);
+
+    // true si un contenu défilant ou décroissant impose une nouvelle image
+    bool needsFrame(const ViewState& view, double nowMs) const;
+    void render(const ViewState& view, const Animator& animator, const Camera& camera,
+                const Viewport& viewport, double nowMs);
+
+    const FrameStats& stats() const { return stats_; }
+    int vertexCount() const;
+    size_t gpuBytes() const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+    FrameStats stats_;
+};
+
+} // namespace cdp3d

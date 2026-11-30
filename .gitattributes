@@ -15,3 +15,7 @@ CMakeLists.txt text eol=lf
 *.png binary
 *.bin binary
 *.nsi text eol=crlf
+*.vert text eol=lf
+*.frag text eol=lf
+*.service text eol=lf
+*.ttf binary

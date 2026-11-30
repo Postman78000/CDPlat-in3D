@@ -50,13 +50,14 @@ std::string base64(const std::string& data) {
     return out;
 }
 
+// Contenu du fichier si c'est une image reconnue et de taille raisonnable
 std::string readImage(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
     if (!in.is_open()) {
         return std::string();
     }
     std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return data.size() <= kMaxImageBytes ? data : std::string();
+    return data.size() <= kMaxImageBytes && mimeType(data) ? data : std::string();
 }
 
 struct Transfer {
@@ -175,9 +176,9 @@ void CoverArtService::run() {
             request = pending_;
             hasPending_ = false;
         }
-        const std::string uri = resolve(request);
+        const std::string image = resolve(request);
         if (!isStale(request.generation)) {
-            onCover_(uri);
+            onCover_(image);
         }
     }
 }
@@ -186,9 +187,9 @@ std::string CoverArtService::resolve(const Request& request) {
     if (isValidReleaseId(request.releaseId)) {
         const std::string base = "cover_" + request.releaseId;
         for (const char* extension : {".png", ".jpg", ".webp", ".img"}) {
-            const std::string uri = toDataUri(readImage(cdp::cacheFile(base + extension)));
-            if (!uri.empty()) {
-                return uri;
+            std::string image = readImage(cdp::cacheFile(base + extension));
+            if (!image.empty()) {
+                return image;
             }
         }
 
@@ -210,14 +211,13 @@ std::string CoverArtService::resolve(const Request& request) {
                                                            : ".webp";
             std::ofstream out(cdp::cacheFile(base + extension), std::ios::binary | std::ios::trunc);
             out.write(transfer.body.data(), static_cast<std::streamsize>(transfer.body.size()));
-            return toDataUri(transfer.body);
+            return transfer.body;
         }
     }
 
     // Repli : pochette fournie localement
     const std::string name = underscored(request.artist) + "_" + underscored(request.album) + ".png";
-    return toDataUri(readImage(
-        cdp::pathFromUtf8("plugins/player_champagne/ressources/covers/" + name)));
+    return readImage(cdp::pathFromUtf8("plugins/player_champagne/ressources/covers/" + name));
 }
 
 } // namespace cdpui

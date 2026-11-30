@@ -35,9 +35,13 @@ bool PluginLibrary::open(const std::filesystem::path& path) {
     close();
     error_.clear();
 #if CDP_OS_WINDOWS
-    // Chemin absolu : les DLL voisines du plugin sont aussi recherchées
+    // Chemin absolu : dépendances cherchées à côté du plugin, puis à côté de
+    // l'exécutable (SDL3.dll y est installée) et dans les dossiers système
     handle_ = reinterpret_cast<void*>(LoadLibraryExW(
-        path.c_str(), nullptr, path.is_absolute() ? LOAD_WITH_ALTERED_SEARCH_PATH : 0));
+        path.c_str(), nullptr,
+        path.is_absolute()
+            ? LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS
+            : 0));
     if (!handle_) {
         error_ = lastWindowsError();
     }

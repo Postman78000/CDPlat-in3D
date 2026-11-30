@@ -233,7 +233,9 @@ try {
     Invoke-Tool cmake @('--install', $buildDir, '--prefix', $stage)
 
     foreach ($required in 'cdplayer.exe', 'plugins\player_champagne_web.dll', 'web\index.html',
-                          'web\assets\ressources.json', 'libcurl.dll', 'fftw3.dll', 'vcruntime140.dll') {
+                          'web\assets\ressources.json', 'libcurl.dll', 'fftw3.dll', 'vcruntime140.dll',
+                          'plugins\player_champagne_gles.dll', 'SDL3.dll', 'libEGL.dll',
+                          'libGLESv2.dll', 'THIRD_PARTY.md', 'LICENSE-DejaVu.txt') {
         if (-not (Test-Path (Join-Path $stage $required))) { throw "Fichier manquant dans le paquet : $required" }
     }
 
@@ -343,7 +345,9 @@ Le setup n'est pas signé : Windows SmartScreen peut afficher un avertissement.
 
 ### Composants tiers
 libcurl (licence curl), zlib (licence zlib), FFTW (GPL v2 ou ultérieure), webview (MIT),
-miniaudio (domaine public ou MIT-0), nlohmann/json (MIT), Microsoft WebView2 et runtime Visual C++.
+miniaudio (domaine public ou MIT-0), nlohmann/json (MIT), SDL3 (zlib), ANGLE (BSD-3-Clause),
+GLM (MIT), earcut.hpp (ISC), stb (MIT), police DejaVu Sans Mono, Microsoft WebView2 et runtime
+Visual C++. Détail dans ``THIRD_PARTY.md``.
 
 Code source : commit ``$commit``.
 "@

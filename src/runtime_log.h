@@ -74,6 +74,13 @@ inline void warningf(const char* fmt, ...) {
     va_end(args);
 }
 
+inline void infof(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    fileLogV("INFO", fmt, args);
+    va_end(args);
+}
+
 inline void verbosef(bool enabled, const char* fmt, ...) {
     if (!enabled || !fmt) {
         return;

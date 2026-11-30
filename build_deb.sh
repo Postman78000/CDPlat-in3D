@@ -4,6 +4,8 @@
 #   amd64 : cmake --preset linux-release && cmake --build --preset linux-release
 #           ./build_deb.sh 2.0.0 build/linux-release
 #   arm64 : ./build_deb_arm64.sh 2.0.0
+#   armhf : cmake --preset linux-armhf-release && cmake --build --preset linux-armhf-release
+#           ./build_deb.sh 2.0.0 build/linux-armhf-release
 # L'architecture du paquet est déduite du binaire.
 set -euo pipefail
 
@@ -19,9 +21,16 @@ if [ ! -f "$BUILD_DIR/plugins/player_champagne_web.so" ]; then
     exit 1
 fi
 
+cached() { grep -qE "^$1:BOOL=(ON|TRUE|1)$" "$BUILD_DIR/CMakeCache.txt"; }
+if cached CDP_BUILD_GLES_PLUGIN && [ ! -f "$BUILD_DIR/plugins/player_champagne_gles.so" ]; then
+    echo "Erreur : interface 3D absente de $BUILD_DIR." >&2
+    exit 1
+fi
+
 case "$(LC_ALL=C file -b "$BUILD_DIR/cdplayer")" in
     *"ARM aarch64"*) ARCH=arm64 ;;
     *"x86-64"*) ARCH=amd64 ;;
+    *"ELF 32-bit"*"ARM"*) ARCH=armhf ;;
     *) echo "Erreur : architecture non prise en charge" >&2; exit 1 ;;
 esac
 
@@ -37,7 +46,12 @@ DEPS="$DEPS, libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64"
 DEPS="$DEPS, libcurl4 | libcurl4t64, libfftw3-double3, libasound2 | libasound2t64"
 DEPS="$DEPS, libcdio19 | libcdio19t64, libcdio-cdda2 | libcdio-cdda2t64"
 DEPS="$DEPS, libcdio-paranoia2 | libcdio-paranoia2t64, libssl3 | libssl3t64"
-cached() { grep -qE "^$1:BOOL=(ON|TRUE|1)$" "$BUILD_DIR/CMakeCache.txt"; }
+# SDL3 : paquet du système, sauf si elle a été compilée avec le projet.
+# Aucune dépendance à libegl1 ni libgles2 : SDL les charge à l'exécution, et le
+# pilote propriétaire de l'Orange Pi 4 Pro ne doit pas être masqué (§8.2).
+if cached CDP_BUILD_GLES_PLUGIN && [ ! -f "$STAGE_DIR/usr/local/lib/cdplat-in3d/libSDL3.so.0" ]; then
+    DEPS="$DEPS, libsdl3-0"
+fi
 if cached CDP_WITH_LIBDISCID; then DEPS="$DEPS, libdiscid0"; fi
 if cached CDP_WITH_BLUETOOTH; then DEPS="$DEPS, libbluetooth3"; fi
 if cached CDP_WITH_IR_GPIO; then DEPS="$DEPS, libgpiod3"; fi
@@ -52,7 +66,7 @@ Architecture: $ARCH
 Depends: $DEPS
 Recommends: bluez
 Maintainer: CDPlat-in3D <noreply@example.invalid>
-Description: Lecteur de CD audio avec interface WebView
+Description: Lecteur de CD audio avec interface 3D OpenGL ES ou WebView
  Lecture de CD audio, métadonnées MusicBrainz, pochettes, analyseur de
  spectre, Bluetooth et télécommande infrarouge.
 EOF
