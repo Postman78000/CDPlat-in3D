@@ -71,14 +71,20 @@ Prérequis en plus : NSIS (`winget install --id NSIS.NSIS --exact`) et, pour
 publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 
 ```powershell
-.\publish_windows.ps1                         # setup.exe, zip et empreintes dans dist\<version>.\publish_windows.ps1 -Publish -PreRelease    # et publication dans CDPlat-in-Releases
+.\publish_windows.ps1                         # setup.exe, zip et empreintes dans dist\<version>
+.\publish_windows.ps1 -Publish -PreRelease    # et publication dans les releases GitHub
 ```
 
-- La version vient de `project(... VERSION x.y.z)` dans `CMakeLists.txt`.
+- La version vient de `project(... VERSION x.y.z)` dans `CMakeLists.txt`. Avec
+  `-Publish`, si elle est déjà publiée ou dépassée, le script passe au correctif
+  suivant, met à jour `CMakeLists.txt` et `vcpkg.json`, puis commite et pousse.
+  `-Version` et `-Replace` désactivent cette incrémentation.
 - `-Publish` exige un arbre propre et un commit poussé ; la release indique ce commit.
 - Une release existante n'est modifiée qu'avec `-Replace`.
-- `-CreateRepo` crée le dépôt des versions, toujours privé. Avant de le rendre
-  public, traiter la licence GPL de FFTW.
+- La publication ne modifie, dans `README.md` sur la branche par défaut, que la
+  section située entre les repères `version:debut` et `version:fin`.
+- `-ReleasesRepo` choisit un autre dépôt ; `-CreateRepo` le crée, toujours privé.
+  Avant de rendre un dépôt public, traiter la licence GPL de FFTW.
 - `-PerUser` produit un setup d'essai sans droits administrateur.
 - Le setup n'est pas signé.
 

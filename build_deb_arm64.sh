@@ -5,4 +5,4 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-exec "$ROOT_DIR/build_deb.sh" "${1:-2.0.0}" "$ROOT_DIR/build/linux-arm64-release"
+exec "$ROOT_DIR/build_deb.sh" "${1:-}" "$ROOT_DIR/build/linux-arm64-release"

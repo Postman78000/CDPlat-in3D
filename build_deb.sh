@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="${1:-2.0.0}"
+VERSION="${1:-$(sed -nE 's/^project\([^ ]+ VERSION ([0-9.]+).*/\1/p' "$ROOT_DIR/CMakeLists.txt")}"
 BUILD_DIR="${2:-$ROOT_DIR/build/linux-release}"
 BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
 
