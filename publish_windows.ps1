@@ -1,19 +1,22 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Construit le setup.exe d'Interface LCD et, avec -Publish, le publie dans le dépôt des versions.
+Construit le setup.exe de CDPlat-in et, avec -Publish, le publie dans les releases GitHub.
 
 .DESCRIPTION
 1. Compile la version Release (MSVC, CMake, vcpkg).
 2. Assemble les fichiers avec cmake --install.
 3. Fabrique le setup.exe avec NSIS, un zip portable et SHA256SUMS.txt dans dist\<version>\.
-4. Avec -Publish : crée la release v<version> dans le dépôt des versions, y joint
-   les trois fichiers et met à jour son README.
+4. Avec -Publish : crée la release v<version> sur le commit compilé, y joint les
+   trois fichiers et met à jour la section « version » du README.
 
 Sans -Publish, rien n'est envoyé sur GitHub.
 
 .PARAMETER Version
-Version x.y.z. Par défaut, celle de CMakeLists.txt.
+Version x.y.z. Par défaut, celle de CMakeLists.txt. Avec -Publish (sans -Replace),
+si cette version est déjà dépassée ou publiée, le numéro de correctif suivant la
+dernière release est choisi, puis inscrit dans CMakeLists.txt et vcpkg.json,
+commité et poussé. Une version augmentée à la main est conservée.
 
 .PARAMETER Publish
 Publie sur GitHub. Exige un arbre de travail propre et un commit déjà poussé.
@@ -26,7 +29,7 @@ Remplace les fichiers d'une release existante de même version, construite à pa
 du même commit ou non. Sans ce commutateur, une release existante n'est jamais modifiée.
 
 .PARAMETER CreateRepo
-Crée le dépôt des versions (toujours privé) s'il n'existe pas.
+Crée le dépôt désigné par -ReleasesRepo (toujours privé) s'il n'existe pas.
 
 .PARAMETER PerUser
 Setup d'essai installable sans droits administrateur (non publiable).
@@ -48,7 +51,7 @@ param(
     [switch]$CreateRepo,
     [switch]$PerUser,
     [switch]$SkipBuild,
-    [ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$ReleasesRepo = 'Postman78000/CDPlat-in-Releases'
+    [ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$ReleasesRepo = 'Postman78000/CDPlat-in'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -125,15 +128,51 @@ function Write-NsisFileLists {
     [IO.File]::WriteAllLines($UninstallList, $uninstall, $utf8)
 }
 
+# Version du projet si elle dépasse toutes les versions publiées, sinon le
+# correctif qui suit la plus haute
+function Get-NextVersion([version]$Project, [version[]]$Released) {
+    $latest = $Released | Sort-Object -Descending | Select-Object -First 1
+    if (-not $latest -or $Project -gt $latest) { return "$Project" }
+    '{0}.{1}.{2}' -f $latest.Major, $latest.Minor, ($latest.Build + 1)
+}
+
+function Get-ReleasedVersions {
+    $json = & gh release list -R $ReleasesRepo --limit 1000 --json tagName 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        # Dépôt pas encore créé : aucune version publiée
+        if ($CreateRepo -and "$json" -match 'Could not resolve to a Repository') { return }
+        throw "Lecture des releases de $ReleasesRepo impossible : $json"
+    }
+    foreach ($release in "$json" | ConvertFrom-Json) {
+        if ($release.tagName -match '^v(\d+\.\d+\.\d+)$') { [version]$Matches[1] }
+    }
+}
+
+# Remplace le seul numéro de version, sans toucher au reste du fichier
+function Set-FileVersion([string]$Path, [string]$Pattern, [string]$NewVersion) {
+    $content = [IO.File]::ReadAllText($Path)
+    $regex = [regex]::new($Pattern, [Text.RegularExpressions.RegexOptions]::Multiline)
+    if (-not $regex.IsMatch($content)) { throw "Numéro de version introuvable dans $Path." }
+    [IO.File]::WriteAllText($Path, $regex.Replace($content, "`${1}$NewVersion", 1))
+}
+
+# Remplace la section délimitée par les repères, ou l'ajoute à la fin
+function Update-ReadmeSection([string]$Readme, [string]$Section) {
+    $regex = [regex]::new('<!-- version:debut -->.*?<!-- version:fin -->',
+                          [Text.RegularExpressions.RegexOptions]::Singleline)
+    if (-not $regex.IsMatch($Readme)) { return $Readme.TrimEnd() + "`n`n$Section`n" }
+    $regex.Replace($Readme, [Text.RegularExpressions.MatchEvaluator] { $Section }, 1)
+}
+
 # --------------------------------------------------------------------------
 # Version et contrôles préalables à une publication
 # --------------------------------------------------------------------------
-if (-not $Version) {
+$automaticVersion = -not $Version
+if ($automaticVersion) {
     $match = Select-String -Path (Join-Path $root 'CMakeLists.txt') -Pattern '^project\(\S+\s+VERSION\s+(\d+\.\d+\.\d+)'
     if (-not $match) { throw 'Version introuvable dans CMakeLists.txt ; utilisez -Version.' }
     $Version = $match.Matches[0].Groups[1].Value
 }
-$tag = "v$Version"
 
 $commit = (& git -C $root rev-parse HEAD)
 if ($LASTEXITCODE -ne 0) { throw 'Dépôt git introuvable.' }
@@ -152,14 +191,32 @@ if ($Publish) {
     if ($LASTEXITCODE -ne 0) { throw 'Non connecté à GitHub : gh auth login' }
 }
 
+# Vérifié avant tout changement de version
 $makensis = Find-MakeNsis
+
+# -Replace vise une release existante : la version n'est alors pas incrémentée
+if ($Publish -and $automaticVersion -and -not $Replace) {
+    $next = Get-NextVersion -Project $Version -Released @(Get-ReleasedVersions)
+    if ($next -ne $Version) {
+        Write-Step "Passage de la version $Version à $next"
+        & git -C $root symbolic-ref --quiet HEAD *> $null
+        if ($LASTEXITCODE -ne 0) { throw 'HEAD détachée : placez-vous sur une branche avant de publier.' }
+        Set-FileVersion (Join-Path $root 'CMakeLists.txt') '^(project\(\S+\s+VERSION\s+)\d+\.\d+\.\d+' $next
+        Set-FileVersion (Join-Path $root 'vcpkg.json') '^(\s*"version"\s*:\s*")\d+\.\d+\.\d+' $next
+        Invoke-Tool git @('-C', $root, 'commit', '--quiet', '-m', "Version $next", '--', 'CMakeLists.txt', 'vcpkg.json')
+        Invoke-Tool git @('-C', $root, 'push', '--quiet')
+        $commit = (& git -C $root rev-parse HEAD)
+        $Version = $next
+    }
+}
+$tag = "v$Version"
 
 # --------------------------------------------------------------------------
 # Compilation et assemblage
 # --------------------------------------------------------------------------
 Push-Location $root
 try {
-    Write-Step "Interface LCD $Version (commit $($commit.Substring(0,7)))"
+    Write-Step "CDPlat-in $Version (commit $($commit.Substring(0,7)))"
     Import-VisualStudio
     if (-not $SkipBuild) {
         Write-Step 'Compilation Release'
@@ -186,12 +243,12 @@ try {
     Write-NsisFileLists -Stage $stage -InstallList $installList -UninstallList $uninstallList
 
     $suffix = if ($PerUser) { '-essai-utilisateur' } else { '' }
-    $setup = Join-Path $dist "InterfaceLCD-$Version-win64-setup$suffix.exe"
-    $zip = Join-Path $dist "InterfaceLCD-$Version-win64-portable.zip"
+    $setup = Join-Path $dist "CDPlat-in-$Version-win64-setup$suffix.exe"
+    $zip = Join-Path $dist "CDPlat-in-$Version-win64-portable.zip"
     $nsisArguments = @('/V2', '/WX', '/INPUTCHARSET', 'UTF8', "/DVERSION=$Version", "/DOUTFILE=$setup",
                        "/DFILES_NSH=$installList", "/DUNFILES_NSH=$uninstallList")
     if ($PerUser) { $nsisArguments += '/DPERUSER' }
-    $nsisArguments += Join-Path $root 'installer\interface-lcd.nsi'
+    $nsisArguments += Join-Path $root 'installer\cdplat-in.nsi'
     Invoke-Tool $makensis $nsisArguments
 
     if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -218,7 +275,7 @@ if (-not $Publish) {
 }
 
 # --------------------------------------------------------------------------
-# Publication dans le dépôt des versions
+# Publication de la release
 # --------------------------------------------------------------------------
 Write-Step "Publication dans $ReleasesRepo"
 
@@ -252,7 +309,7 @@ $repositoryJson = & gh repo view $ReleasesRepo --json visibility,isEmpty 2>$null
 if ($LASTEXITCODE -ne 0) {
     if (-not $CreateRepo) { throw "Dépôt $ReleasesRepo introuvable. Ajoutez -CreateRepo pour le créer (privé)." }
     Invoke-Tool gh @('repo', 'create', $ReleasesRepo, '--private',
-                     '--description', 'Versions installables d''Interface LCD')
+                     '--description', 'Versions installables de CDPlat-in')
     $repositoryJson = & gh repo view $ReleasesRepo --json visibility,isEmpty
 }
 $repository = $repositoryJson | ConvertFrom-Json
@@ -268,7 +325,7 @@ if ($releaseExists -and -not $Replace) {
 
 $setupName = Split-Path $setup -Leaf
 $notes = @"
-## Interface LCD $Version pour Windows 64 bits
+## CDPlat-in $Version pour Windows 64 bits
 
 | Fichier | Usage |
 |---|---|
@@ -291,11 +348,8 @@ miniaudio (domaine public ou MIT-0), nlohmann/json (MIT), Microsoft WebView2 et 
 Code source : commit ``$commit``.
 "@
 
-$readme = @"
-# Versions d'Interface LCD
-
-Installeurs du lecteur de CD Interface LCD. Le code source est dans un dépôt séparé.
-
+$readmeSection = @"
+<!-- version:debut -->
 ## Dernière version publiée : $Version
 
 [Télécharger la version $Version](https://github.com/$ReleasesRepo/releases/tag/$tag)
@@ -304,11 +358,13 @@ Prenez ``$setupName`` pour une installation, ou le zip pour une version portable
 Les limites connues et les empreintes SHA-256 accompagnent chaque version.
 
 Toutes les versions : [releases](https://github.com/$ReleasesRepo/releases).
+<!-- version:fin -->
 "@
+$readmeSection = $readmeSection.Replace("`r`n", "`n")
 
 # Une release exige au moins un commit : le README est écrit en premier
 if ($repository.isEmpty) {
-    Set-RepositoryFile -Path 'README.md' -Content "# Versions d'Interface LCD`n" -Message 'Initialisation du dépôt des versions'
+    Set-RepositoryFile -Path 'README.md' -Content "# CDPlat-in`n" -Message 'Initialisation du dépôt des versions'
 }
 
 $notesFile = Join-Path $dist 'release-notes.md'
@@ -320,12 +376,19 @@ if ($releaseExists) {
 }
 else {
     $createArguments = @('release', 'create', $tag, $setup, $zip, $sums, '-R', $ReleasesRepo,
-                         '--title', "Interface LCD $Version", '--notes-file', $notesFile)
+                         '--target', $commit, '--title', "CDPlat-in $Version", '--notes-file', $notesFile)
     if ($PreRelease) { $createArguments += '--prerelease' }
     Invoke-Tool gh $createArguments
 }
 
 # Le README n'annonce la version qu'une fois ses fichiers en ligne
-Set-RepositoryFile -Path 'README.md' -Content $readme -Message "Publication de la version $Version"
+# Seule la section entre les repères est remplacée : le reste du README est conservé
+$response = & gh api "repos/$ReleasesRepo/contents/README.md" 2>&1
+if ($LASTEXITCODE -eq 0) {
+    $readme = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$response" | ConvertFrom-Json).content))
+}
+elseif ("$response" -match 'HTTP 404') { $readme = "# CDPlat-in`n" }
+else { throw "Lecture de README.md impossible : $response" }
+Set-RepositoryFile -Path 'README.md' -Content (Update-ReadmeSection $readme $readmeSection) -Message "Publication de la version $Version"
 
 Write-Host "`nPublié : https://github.com/$ReleasesRepo/releases/tag/$tag" -ForegroundColor Green

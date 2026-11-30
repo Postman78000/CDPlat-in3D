@@ -107,7 +107,7 @@ main() {
     hide_cursor
 
     # Lancement avec la variable d'environnement pour ALSA (JCALLY par défaut)
-    INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" 2>&1 | tee "$LOG_FILE"
+    CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" 2>&1 | tee "$LOG_FILE"
 }
 
 main "$@"

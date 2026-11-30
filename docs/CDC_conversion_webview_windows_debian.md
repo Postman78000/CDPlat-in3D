@@ -1,11 +1,11 @@
 # Cahier des charges technico-fonctionnel
-## Conversion d'Interface_LCD (Raspbian) vers une UI WebView, compilable sous Windows et Debian
+## Conversion de CDPlat-in (Raspbian) vers une UI WebView, compilable sous Windows et Debian
 
 | | |
 |---|---|
 | Destinataire | Agent de développement (Claude Sonnet 5.5) travaillant dans ce dépôt |
 | Version | 1.0 (29/11/2026) |
-| Projet source | `Interface_LCD` = racine de ce dépôt (`CDPlat-in/`) |
+| Projet source | `CDPlat-in` = racine de ce dépôt (`CDPlat-in/`) |
 | Cibles | Debian 13 « trixie » x86_64 et arm64 (Raspberry Pi OS 64 bits), Windows 10/11 x64 |
 | Toolchains vérifiées | VM WSL2 Debian 13 (gcc 14.2, cmake 3.31.6, ninja 1.12, cross `aarch64-linux-gnu-g++` 14.2) ; Windows : VS Build Tools 2022 17.14 (MSVC 14.44), CMake + Ninja + vcpkg intégrés à VS, Windows SDK 10.0.26100, runtime WebView2 158 installé |
 
@@ -81,10 +81,10 @@ Boucle principale (`main.cpp:285-300`) : `engine.update(dt)` puis `plugin->updat
 | `src/AudioPlayer.*` | Thread de lecture secteur par secteur, pause/reprise, fin de piste | `pthread`, `usleep`, `snd_strerror`, écriture `STDOUT_FILENO` | `std::thread`, `std::this_thread::sleep_for`, suppression du fallback stdout |
 | `src/MusicBrainzClient.*` | Disc ID, requête MB, cache JSON | libmusicbrainz5 (non maintenue, absente de vcpkg), libdiscid, OpenSSL, `dirent`, regex sur JSON | Réécrire la requête en **HTTP JSON ws/2 via libcurl + nlohmann** (même fichier), Disc ID interne (SHA-1 OpenSSL Linux / BCrypt Windows), libdiscid optionnelle (§5.5) |
 | `src/BluetoothManager.*` | `bluetoothctl` via `popen`, scripts expect | shell Linux | Linux : inchangé sous `CDP_HAS_BLUEZ` ; Windows : stubs dans le même fichier |
-| `src/BluetoothSppServer.*` | Serveur RFCOMM canal 1, protocole texte | BlueZ sockets, `btmgmt`, `hciconfig`, `sdptool` | Déjà conditionné par `INTERFACE_LCD_HAS_BLUEZ` → renommer en `CDP_HAS_BLUEZ`, stub Windows |
+| `src/BluetoothSppServer.*` | Serveur RFCOMM canal 1, protocole texte | BlueZ sockets, `btmgmt`, `hciconfig`, `sdptool` | Déjà conditionné par `CDPLAT_IN_HAS_BLUEZ` → renommer en `CDP_HAS_BLUEZ`, stub Windows |
 | `src/BluetoothHidHostListener.*` | Touches multimédia via `/dev/input` | `linux/input.h`, `ioctl`, `poll` | `CDP_OS_LINUX` ; Windows : stub, les touches multimédia arrivent par la WebView (§6.5) |
 | `src/ir_remote_handler.*` | Décodage NEC, apprentissage, cache | libgpiod v2 | Compiler **uniquement** si `CDP_HAS_GPIOD` (D1) |
-| `src/runtime_log.h` | Journal `~/.cache/interface-lcd/runtime.log` | `mkdir`, `HOME` | `platform_paths` |
+| `src/runtime_log.h` | Journal `~/.cache/cdplat-in/runtime.log` | `mkdir`, `HOME` | `platform_paths` |
 | `src/Debug.hpp`, `src/debug.h` | Macros | — | Garder |
 | `src/widget.h`, `src/display_widget.cpp`, `src/display_facade.cpp`, `src/matrix_display.h`, `src/framebuffer_linux.h`, `src/touchscreen_usb.h`, `src/png_loader.h`, `src/simple_text_renderer.h`, `src/stb_image.h`, `src/cdplayer_thread.*`, `src/plugin_config.*` | Doublons anciens, **non compilés** | — | `legacy/src/` |
 | `plugins/player_champagne/lcd_interface_plugin.cpp` (3015 l.) | UI : état, logique, rendu, entrées | fb, `/dev/input`, `select(stdin)`, libjpeg, `/tmp/*.log` | **Remplacé** par le plugin `player_champagne_web` (§5.7, §6). Conservé Linux-only sous `CDP_BUILD_LEGACY_FB_PLUGIN` (OFF par défaut) |
@@ -150,7 +150,7 @@ Boucle principale (`main.cpp:285-300`) : `engine.update(dt)` puis `plugin->updat
 | D3 | L'entrée « Nouvelle telecommande (IR) » (`__ir_learning__`) ajoutée à la liste BT envoie un index de sélection inconnu du moteur → `PLAYER_ERROR` « Bluetooth index invalide », l'apprentissage IR ne démarre jamais | `lcd_interface_plugin.cpp:870-877`, `2974-3011` | Dans le contrôleur UI, intercepter cette adresse et appeler `engine->startIrLearning()` |
 | D4 | `+`, `-`, `m` mappés partout mais non traités par le moteur | `player_engine.cpp` | Hors périmètre, journaliser en verbose |
 | D5 | Tout `PLAYER_ERROR` est traité comme un échec de connexion BT | `lcd_interface_plugin.cpp:2005` | Ajouter un sous-type à l'événement (`errorDomain`) ou tester le message ; en tout cas afficher l'erreur 3 s sur la ligne 2 du LCD |
-| D6 | Deux répertoires de cache (`~/.cache/interface-lcd` et `~/.cache/cdplayer`) | multiple | Unifier via `platform_paths` + migration (§5.2) |
+| D6 | Deux répertoires de cache (`~/.cache/cdplat-in` et `~/.cache/cdplayer`) | multiple | Unifier via `platform_paths` + migration (§5.2) |
 | D7 | Journaux de debug écrits dans `/tmp` à l'init (`plugin_initialize_called.log`, `plugin_init.log`, `mouse_*.log`) | plugin legacy | Ne pas reproduire dans le plugin web ; utiliser `runtime_log` |
 | D8 | `core/spectrum_lcd_adapter.h` inclut `plugins/player_champagne/widget.h`, ce qui fait entrer `linux/uinput.h` dans le cœur | `core/spectrum_lcd_adapter.h:5` | Créer `core/audio_stream.h` (struct `AudioStream`) ; `widget.h` legacy l'inclut à son tour |
 | D9 | `KeyboardEventSender` (uinput) est du code mort dans `widget.h` | `plugins/player_champagne/widget.h:22-127` | Laisser dans le legacy, ne pas porter |
@@ -271,7 +271,7 @@ Combinaisons invalides → `message(FATAL_ERROR …)` explicite (ex. `CDP_CD_BAC
 #define HAVE_GPIOD 1
 #endif
 ```
-Les macros sont **toujours définies (0/1)** : utiliser `#if`, jamais `#ifdef`, sauf `HAVE_GPIOD` conservé pour l'existant. `INTERFACE_LCD_HAS_BLUEZ` (BluetoothSppServer.cpp) est remplacé par `CDP_HAS_BLUEZ`.
+Les macros sont **toujours définies (0/1)** : utiliser `#if`, jamais `#ifdef`, sauf `HAVE_GPIOD` conservé pour l'existant. `CDPLAT_IN_HAS_BLUEZ` (BluetoothSppServer.cpp) est remplacé par `CDP_HAS_BLUEZ`.
 
 ### 4.3 Exemple de motif attendu (même fichier)
 
@@ -333,10 +333,10 @@ class IInterfacePlugin {
 
 ### 5.2 Services plateforme (nouveaux fichiers communs)
 - `core/platform_paths.{h,cpp}` :
-  - `cacheDir()` → Linux `$XDG_CACHE_HOME/interface-lcd` ou `$HOME/.cache/interface-lcd` (repli `/tmp/interface-lcd`) ; Windows `%LOCALAPPDATA%\InterfaceLCD\cache` (`SHGetKnownFolderPath(FOLDERID_LocalAppData)`).
+  - `cacheDir()` → Linux `$XDG_CACHE_HOME/cdplat-in` ou `$HOME/.cache/cdplat-in` (repli `/tmp/cdplat-in`) ; Windows `%LOCALAPPDATA%\CDPlat-in\cache` (`SHGetKnownFolderPath(FOLDERID_LocalAppData)`).
   - `executableDir()` → `/proc/self/exe` / `GetModuleFileNameW`.
-  - `webRootCandidates()` → `<exeDir>/web`, `<exeDir>/../share/interface_lcd/web`, puis Linux `/usr/local/share/interface_lcd/web`.
-  - `pluginCandidates(name)` → `<exeDir>/plugins/<name><ext>`, `./build/plugins/…`, puis Linux `/usr/local/lib/interface_lcd/plugins/…` (ordre actuel de `main.cpp:157-164` conservé côté Linux).
+  - `webRootCandidates()` → `<exeDir>/web`, `<exeDir>/../share/cdplat-in/web`, puis Linux `/usr/local/share/cdplat-in/web`.
+  - `pluginCandidates(name)` → `<exeDir>/plugins/<name><ext>`, `./build/plugins/…`, puis Linux `/usr/local/lib/cdplat-in/plugins/…` (ordre actuel de `main.cpp:157-164` conservé côté Linux).
   - `migrateLegacyCaches()` (Linux) : déplace `~/.cache/cdplayer/*` et `./.cache/musicbrainz_*` vers `cacheDir()` (reprend `moveLegacyCacheContents`). Fichiers : `preferred_devices.json`, `input_pairing_pin.txt`, `ir_learned_remote.json`, `musicbrainz_<discid>.json`, `cover_<releaseId>.<ext>`, `runtime.log`.
   - Tous les chemins via `std::filesystem::path` ; conversion UTF-8 ↔ UTF-16 sous Windows (`path::u8string()` / `std::filesystem::u8path`).
 - `core/plugin_loader.{h,cpp}` : `class PluginLibrary { bool open(path); void* symbol(name); std::string error(); ~PluginLibrary(); }` → `dlopen/dlsym/dlerror` ou `LoadLibraryW/GetProcAddress/FormatMessageW`. Utilisé par `main.cpp` **et** `tests/plugin_harness.cpp` (supprime la duplication signalée dans `.github/copilot-instructions.md`).
@@ -367,14 +367,14 @@ class IInterfacePlugin {
   - `CDP_HAS_LIBDISCID` → libdiscid (actuel) ;
   - sinon chaîne TOC actuelle → SHA-1 : OpenSSL `SHA1()` sous Linux, **CNG** `BCryptOpenAlgorithmProvider(BCRYPT_SHA1_ALGORITHM)` / `BCryptHash` sous Windows (même fonction, `#if`) → Base64 MusicBrainz (code actuel, `._-`).
   - **Test obligatoire** : la fixture `src/sample.json` contient `"id":"JfiJMdwq9Wb0gtPvOzCo5CtmV7U-"` ainsi que `offsets`, `offset-count` = 9 et `sectors` pour le disque de premier niveau ; le calcul interne doit retrouver cet identifiant (attention : plusieurs objets `offsets` existent dans le fichier, prendre ceux de l'objet racine).
-- **Requête** : `GET https://musicbrainz.org/ws/2/discid/<id>?inc=artist-credits+recordings&fmt=json` via libcurl ; en-tête `User-Agent: CDPlayer-InterfaceLCD/2.0`, sans donnée personnelle (surcharge par `INTERFACE_LCD_USER_AGENT`, par exemple pour ajouter un contact) ; timeout 10 s ; au plus 1 requête/s. Parsing nlohmann : `releases[0].id` → releaseId, `releases[0].title` → album, `artist-credit[0].name` (ou `artist.name`) → artiste, `media[]` dont `discs[].id == discId` sinon `media[0]` → `tracks[].title` (repli `recording.title`). Les accents restent en UTF-8 (translittération côté affichage seulement).
+- **Requête** : `GET https://musicbrainz.org/ws/2/discid/<id>?inc=artist-credits+recordings&fmt=json` via libcurl ; en-tête `User-Agent: CDPlayer-CDPlat-in/2.0`, sans donnée personnelle (surcharge par `CDPLAT_IN_USER_AGENT`, par exemple pour ajouter un contact) ; timeout 10 s ; au plus 1 requête/s. Parsing nlohmann : `releases[0].id` → releaseId, `releases[0].title` → album, `artist-credit[0].name` (ou `artist.name`) → artiste, `media[]` dont `discs[].id == discId` sinon `media[0]` → `tracks[].title` (repli `recording.title`). Les accents restent en UTF-8 (translittération côté affichage seulement).
 - **Cache** : `cacheDir()/musicbrainz_<discId>.json` lu/écrit avec nlohmann (remplace les regex) ; lecture compatible avec l'ancien format (`discid`, `musicbrainzid`, `releaseid`, `artist`, `album`, `tracks`).
 - **Asynchrone (D11)** : dans `processCommand('d')`, émettre `CD_INSERTED` tout de suite avec ce que le cache fournit (métadonnées si présentes), puis lancer la requête dans un `std::thread` worker (un seul à la fois, annulé/ignoré si le disque change, vérifié par discId) ; à la réponse, émettre `CD_METADATA`. Le moteur reste réactif pendant la requête.
 - libmusicbrainz5, libcoverart et OpenSSL (Windows) ne sont plus requis. Sous Linux, OpenSSL reste requise seulement si `CDP_HAS_LIBDISCID=0`.
 
 ### 5.6 Bluetooth et IR
 - `BluetoothManager.cpp` : corps actuel sous `#if CDP_HAS_BLUEZ` ; `#else` : chaque méthode retourne `false` ou une liste vide, `isBluetoothEnabled()` → `false`, sans journal à chaque appel (une seule ligne verbose au démarrage).
-- `BluetoothSppServer.cpp` : `INTERFACE_LCD_HAS_BLUEZ` → `CDP_HAS_BLUEZ` ; inclure `<sys/socket.h>`/`<unistd.h>` seulement sous Linux.
+- `BluetoothSppServer.cpp` : `CDPLAT_IN_HAS_BLUEZ` → `CDP_HAS_BLUEZ` ; inclure `<sys/socket.h>`/`<unistd.h>` seulement sous Linux.
 - `BluetoothHidHostListener.cpp` : implémentation sous `CDP_OS_LINUX`, stub `start()` → `false` sinon.
 - `ir_remote_handler.*` : compilé seulement si `CDP_HAS_GPIOD` (D1) ; les appels du moteur sont déjà sous `#ifdef HAVE_GPIOD`, gardés.
 - Commande `w` (D2) : `IRButton::POWER` → `w` ; `PlayerEngine::processCommand('w')` ne fait rien (le `REMOTE_COMMAND` est déjà émis par `notifyRemoteCommand`) ; le contrôleur UI bascule Power sur `REMOTE_COMMAND 'w'`. `REMOTE_COMMAND 'P'` provenant de l'IR n'existe plus.
@@ -395,7 +395,7 @@ plugins/player_champagne_web/
 ```
 
 **Cycle de vie et threads**
-1. `initialize(engine)` (thread principal) : charge `ressources.json` (depuis `<webroot>/assets/ressources.json`), construit `UiController`, `engine->configureSpectrum(columns, stereo, rectangles)`, `engine->setEventCallback(→ controller.enqueue)`, crée la `webview::webview` (debug selon `CDP_WEBVIEW_DEVTOOLS`), titre « Interface LCD », `set_size(1024, 600, WEBVIEW_HINT_NONE)`, `bind(...)` (§6.2), `navigate(file URL)`. Retourne `false` (avec journal) si le webroot est introuvable.
+1. `initialize(engine)` (thread principal) : charge `ressources.json` (depuis `<webroot>/assets/ressources.json`), construit `UiController`, `engine->configureSpectrum(columns, stereo, rectangles)`, `engine->setEventCallback(→ controller.enqueue)`, crée la `webview::webview` (debug selon `CDP_WEBVIEW_DEVTOOLS`), titre « CDPlat-in », `set_size(1024, 600, WEBVIEW_HINT_NONE)`, `bind(...)` (§6.2), `navigate(file URL)`. Retourne `false` (avec journal) si le webroot est introuvable.
 2. `wantsMainThread()` → `true` ; `runMainThread()` → `w.run()` ; au retour, `running_ = false`.
 3. `update(dt)` (thread tick) : `controller.tick(dt, now)` traite les événements moteur et les entrées UI en file, les minuteries (auto-off 1000 ms, appui long 3000 ms, compte à rebours Power 5000 ms, clignotement BT 450 ms, timeout popup 30 000 ms, délai Power-ON 500 ms). Si le modèle de vue a changé → `bridge.pushState(json)` ; toutes les 50 ms quand Power ON → `bridge.pushSpectrum(engine->getSpectrumLevels())`. `pushState`/`pushSpectrum` font `w.dispatch([=]{ w.eval("cdp.onState(" + json + ")"); })`, avec coalescence (si un push est déjà en attente, remplacer le contenu au lieu d'en empiler un autre).
 4. `requestStop()` / Ctrl+Q / fermeture de la fenêtre → `w.terminate()` (thread-safe).
@@ -507,10 +507,10 @@ La lecture de stdin (`pollDebugKey`) n'est plus utilisée par le plugin web ; el
 | libpng, libjpeg, SDL2 | plugin legacy seulement | — |
 | libmusicbrainz5, libcoverart | **supprimées** | — |
 
-`vcpkg.json` (racine) : `{"name":"interface-lcd","version":"2.0.0","dependencies":[{"name":"curl","default-features":false,"features":["ssl"]},"nlohmann-json","fftw3","miniaudio"]}` (à ajuster selon les ports réels ; vérifier les noms avec `vcpkg search`). Utiliser le vcpkg fourni avec VS (`VC\vcpkg\vcpkg.exe`, variable `VCPKG_ROOT`).
+`vcpkg.json` (racine) : `{"name":"cdplat-in","version":"2.0.0","dependencies":[{"name":"curl","default-features":false,"features":["ssl"]},"nlohmann-json","fftw3","miniaudio"]}` (à ajuster selon les ports réels ; vérifier les noms avec `vcpkg search`). Utiliser le vcpkg fourni avec VS (`VC\vcpkg\vcpkg.exe`, variable `VCPKG_ROOT`).
 
 ### 8.2 CMake
-- `cmake_minimum_required(VERSION 3.21)`, C++17, `project(interface_lcd VERSION 2.0.0 LANGUAGES C CXX)`.
+- `cmake_minimum_required(VERSION 3.21)`, C++17, `project(cdplat-in VERSION 2.0.0 LANGUAGES C CXX)`.
 - Tout `find_package`/`pkg_check_modules` Linux sous `if(CDP_OS_LINUX)` ; libs Windows : `advapi32 ole32 shell32 shlwapi user32 version bcrypt`.
 - Cibles : `player_engine` (STATIC, PIC), `cdplayer`, `player_champagne_web` (MODULE/SHARED, `PREFIX ""`, sortie `${CMAKE_BINARY_DIR}/plugins`), `player_champagne` (si `CDP_BUILD_LEGACY_FB_PLUGIN`), `plugin_harness`, tests, outils Linux.
 - **`player_champagne_web` ne lie pas `player_engine`** (D14). Il lie `webview::core`, `CURL::libcurl`, `nlohmann_json::nlohmann_json`, et compile ses propres sources + `core/platform_paths.cpp`.
@@ -518,7 +518,7 @@ La lecture de stdin (`pollDebugKey`) n'est plus utilisée par le plugin web ; el
 - `regen_ressources` : `${CMAKE_COMMAND} -E tar czf` au lieu de `/bin/bash regenerate_ressources.sh` (portable ; legacy uniquement).
 - Avertissements : `-Wall -Wextra` (GCC), `/W4 /permissive- /utf-8 /EHsc` (MSVC) ; objectif 0 warning sur les fichiers modifiés.
 - `CMakePresets.json` : `linux-debug`, `linux-release` (Ninja, gcc), `linux-arm64-release` (toolchain `cmake/toolchains/debian-arm64.cmake`), `windows-msvc-debug`, `windows-msvc-release` (Ninja, `cl`, `CMAKE_TOOLCHAIN_FILE=$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake`, `VCPKG_TARGET_TRIPLET=x64-windows`).
-- `install()` : Linux `bin/cdplayer`, `lib/interface_lcd/plugins/player_champagne_web.so`, `share/interface_lcd/web/` ; Windows : arborescence plate `cdplayer.exe`, `plugins\player_champagne_web.dll`, `web\`, DLL vcpkg (`$<TARGET_RUNTIME_DLLS>` / `install(RUNTIME_DEPENDENCY_SET)`).
+- `install()` : Linux `bin/cdplayer`, `lib/cdplat-in/plugins/player_champagne_web.so`, `share/cdplat-in/web/` ; Windows : arborescence plate `cdplayer.exe`, `plugins\player_champagne_web.dll`, `web\`, DLL vcpkg (`$<TARGET_RUNTIME_DLLS>` / `install(RUNTIME_DEPENDENCY_SET)`).
 - Toolchain arm64 : ajouter `libwebkit2gtk-4.1-dev:arm64 libgtk-3-dev:arm64` à la liste du script `tools/setup_wsl_cross_compile.sh`.
 
 ### 8.3 Paquets

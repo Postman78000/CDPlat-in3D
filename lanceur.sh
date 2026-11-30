@@ -171,7 +171,7 @@ resolve_build_paths
 [ "$LIST_ONLY" = true ] && { list_plugins; exit 0; }
 
 # Logging mode
-CACHE_DIR="$HOME/.cache/interface-lcd"
+CACHE_DIR="$HOME/.cache/cdplat-in"
 LOG_TIMESTAMP=$(date +"%Y%m%d-%H%M%S")
 LOG_FILE="$CACHE_DIR/cdplayer-${LOG_TIMESTAMP}.log"
 
@@ -257,7 +257,7 @@ CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
 [ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
 [ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
 [ "$FULLSCREEN" = true ] && CMD_ARGS+=("--fullscreen")
-export INTERFACE_LCD_ALSA_DEVICE="$ALSA_DEVICE"
+export CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE"
 "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
 EXIT_CODE=$?
 

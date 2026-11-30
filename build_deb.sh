@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="${1:-2.0.0}"
+VERSION="${1:-$(sed -nE 's/^project\([^ ]+ VERSION ([0-9.]+).*/\1/p' "$ROOT_DIR/CMakeLists.txt")}"
 BUILD_DIR="${2:-$ROOT_DIR/build/linux-release}"
 BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
 
@@ -25,7 +25,7 @@ case "$(LC_ALL=C file -b "$BUILD_DIR/cdplayer")" in
     *) echo "Erreur : architecture non prise en charge" >&2; exit 1 ;;
 esac
 
-STAGE_DIR="$(mktemp -d /tmp/interface-lcd-deb.XXXXXX)"
+STAGE_DIR="$(mktemp -d /tmp/cdplat-in-deb.XXXXXX)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 chmod 755 "$STAGE_DIR"
 
@@ -44,20 +44,20 @@ if cached CDP_WITH_IR_GPIO; then DEPS="$DEPS, libgpiod3"; fi
 
 mkdir -p "$STAGE_DIR/DEBIAN"
 cat > "$STAGE_DIR/DEBIAN/control" <<EOF
-Package: interface-lcd
+Package: cdplat-in
 Version: $VERSION
 Section: sound
 Priority: optional
 Architecture: $ARCH
 Depends: $DEPS
 Recommends: bluez
-Maintainer: Interface LCD <noreply@example.invalid>
+Maintainer: CDPlat-in <noreply@example.invalid>
 Description: Lecteur de CD audio avec interface WebView
  Lecture de CD audio, métadonnées MusicBrainz, pochettes, analyseur de
  spectre, Bluetooth et télécommande infrarouge.
 EOF
 
-OUT_DEB="$ROOT_DIR/interface-lcd_${VERSION}_${ARCH}.deb"
+OUT_DEB="$ROOT_DIR/cdplat-in_${VERSION}_${ARCH}.deb"
 dpkg-deb --root-owner-group --build "$STAGE_DIR" "$OUT_DEB"
 sha256sum "$OUT_DEB" > "$OUT_DEB.sha256"
 echo "Paquet créé : $OUT_DEB"

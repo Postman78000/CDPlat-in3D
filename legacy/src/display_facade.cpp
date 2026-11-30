@@ -357,7 +357,7 @@ void initializeState(AppState& state) {
 }
 
 int main() {
-    DEBUG_INFO("Interface LCD - Raspbian Framebuffer Edition");
+    DEBUG_INFO("CDPlat-in - Raspbian Framebuffer Edition");
 
     // Set up signal handlers
     signal(SIGINT, signalHandler);

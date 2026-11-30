@@ -31,7 +31,7 @@ namespace {
 constexpr size_t kSha1Length = 20;
 constexpr int kMaxTracks = 99;
 // Sans donnée personnelle ; surchargeable (MusicBrainz apprécie un contact)
-constexpr const char* kDefaultUserAgent = "CDPlayer-InterfaceLCD/2.0";
+constexpr const char* kDefaultUserAgent = "CDPlayer-CDPlat-in/2.0";
 
 bool sha1(const std::string& data, unsigned char (&digest)[kSha1Length]) {
 #if CDP_OS_WINDOWS
@@ -143,7 +143,7 @@ bool httpGet(const std::string& url, std::string& body, const std::atomic<bool>*
         return false;
     }
 
-    const char* agentOverride = std::getenv("INTERFACE_LCD_USER_AGENT");
+    const char* agentOverride = std::getenv("CDPLAT_IN_USER_AGENT");
     const char* agent = (agentOverride && agentOverride[0] != '\0') ? agentOverride : kDefaultUserAgent;
 
     curl_slist* headers = curl_slist_append(nullptr, "Accept: application/json");

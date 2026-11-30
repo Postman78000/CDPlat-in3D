@@ -1,4 +1,4 @@
-# Instructions pour les assistants de code (Interface_LCD)
+# Instructions pour les assistants de code (CDPlat-in)
 
 ## Architecture
 - **Hôte + moteur + plugin d'interface** : `main.cpp` démarre `PlayerEngine`

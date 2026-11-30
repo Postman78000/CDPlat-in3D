@@ -1,4 +1,4 @@
-# Construire Interface LCD
+# Construire CDPlat-in
 
 Un seul code source ; les différences entre systèmes sont choisies à la
 compilation (macros `CDP_*`, voir `core/platform.h`).
@@ -55,7 +55,7 @@ $env:VCPKG_ROOT = "$env:VSINSTALLDIR\VC\vcpkg"
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release
 cd build\windows-msvc-release
-cpack -G ZIP          # interface-lcd-<version>-win64.zip
+cpack -G ZIP          # cdplat-in-<version>-win64.zip
 ```
 
 La première configuration compile les dépendances vcpkg (plusieurs minutes) et
@@ -71,14 +71,20 @@ Prérequis en plus : NSIS (`winget install --id NSIS.NSIS --exact`) et, pour
 publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 
 ```powershell
-.\publish_windows.ps1                         # setup.exe, zip et empreintes dans dist\<version>.\publish_windows.ps1 -Publish -PreRelease    # et publication dans CDPlat-in-Releases
+.\publish_windows.ps1                         # setup.exe, zip et empreintes dans dist\<version>
+.\publish_windows.ps1 -Publish -PreRelease    # et publication dans les releases GitHub
 ```
 
-- La version vient de `project(... VERSION x.y.z)` dans `CMakeLists.txt`.
+- La version vient de `project(... VERSION x.y.z)` dans `CMakeLists.txt`. Avec
+  `-Publish`, si elle est déjà publiée ou dépassée, le script passe au correctif
+  suivant, met à jour `CMakeLists.txt` et `vcpkg.json`, puis commite et pousse.
+  `-Version` et `-Replace` désactivent cette incrémentation.
 - `-Publish` exige un arbre propre et un commit poussé ; la release indique ce commit.
 - Une release existante n'est modifiée qu'avec `-Replace`.
-- `-CreateRepo` crée le dépôt des versions, toujours privé. Avant de le rendre
-  public, traiter la licence GPL de FFTW.
+- La publication ne modifie, dans `README.md` sur la branche par défaut, que la
+  section située entre les repères `version:debut` et `version:fin`.
+- `-ReleasesRepo` choisit un autre dépôt ; `-CreateRepo` le crée, toujours privé.
+  Avant de rendre un dépôt public, traiter la licence GPL de FFTW.
 - `-PerUser` produit un setup d'essai sans droits administrateur.
 - Le setup n'est pas signé.
 
@@ -95,12 +101,12 @@ publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 Clavier : **Ctrl+Q** quitte, **Espace** lecture/pause, **E** éjecte, touches
 multimédia prises en charge.
 
-Journal et cache : `~/.cache/interface-lcd/` (Linux),
-`%LOCALAPPDATA%\InterfaceLCD\cache\` (Windows). WebView2 place en plus son
+Journal et cache : `~/.cache/cdplat-in/` (Linux),
+`%LOCALAPPDATA%\CDPlat-in\cache\` (Windows). WebView2 place en plus son
 profil sous `%APPDATA%`.
 
-Variables d'environnement : `INTERFACE_LCD_ALSA_DEVICE` (sortie ALSA),
-`INTERFACE_LCD_USER_AGENT` (identifiant envoyé à MusicBrainz, par exemple pour
+Variables d'environnement : `CDPLAT_IN_ALSA_DEVICE` (sortie ALSA),
+`CDPLAT_IN_USER_AGENT` (identifiant envoyé à MusicBrainz, par exemple pour
 y ajouter un contact).
 
 ## Diagnostic du lecteur CD

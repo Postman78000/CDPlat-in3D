@@ -56,7 +56,7 @@ constexpr int kIrLearningStageCancelled = 4;
 }
 
 bool isRuntimeVerbose() {
-    const char* value = std::getenv("INTERFACE_LCD_VERBOSE");
+    const char* value = std::getenv("CDPLAT_IN_VERBOSE");
     return value && value[0] != '\0' && std::strcmp(value, "0") != 0;
 }
 
@@ -73,7 +73,7 @@ public:
             "../plugins/player_champagne",
             "./plugins",
             "../plugins",
-            "/usr/local/lib/interface_lcd/plugins/player_champagne"
+            "/usr/local/lib/cdplat-in/plugins/player_champagne"
         };
 
         for (const auto& candidate : candidates) {
@@ -582,7 +582,7 @@ public:
         createButtons(buttonSpecs);
         syncCoverVisibilityWithPower();
         
-        const char* forceMouseEnv = std::getenv("INTERFACE_LCD_FORCE_MOUSE");
+        const char* forceMouseEnv = std::getenv("CDPLAT_IN_FORCE_MOUSE");
         forceMouse_ = (forceMouseEnv && forceMouseEnv[0] != '\0');
 
         FILE* initLog = fopen("/tmp/plugin_init.log", "w");

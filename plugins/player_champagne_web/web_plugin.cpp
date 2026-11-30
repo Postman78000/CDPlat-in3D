@@ -45,10 +45,10 @@ std::string readFile(const fs::path& path) {
     return content.str();
 }
 
-// --webroot (INTERFACE_LCD_WEBROOT), sinon les emplacements standard
+// --webroot (CDPLAT_IN_WEBROOT), sinon les emplacements standard
 fs::path findWebRoot() {
     std::vector<fs::path> candidates;
-    const std::string requested = environment("INTERFACE_LCD_WEBROOT");
+    const std::string requested = environment("CDPLAT_IN_WEBROOT");
     if (!requested.empty()) {
         candidates.push_back(cdp::pathFromUtf8(requested));
     } else {
@@ -152,7 +152,7 @@ public:
         const bool stereo = layout.equalizerStereo;
         controller_ = std::make_unique<cdpui::UiController>(
             *engine_, std::move(layout), std::move(hooks),
-            environmentFlag("INTERFACE_LCD_VERBOSE"));
+            environmentFlag("CDPLAT_IN_VERBOSE"));
 
         engine_->configureSpectrum(columns, stereo, rows);
         engine_->setEventCallback([this](const PlayerEvent& event) {
@@ -161,7 +161,7 @@ public:
 
         std::string error;
         const bool devTools = CDP_WEBVIEW_DEVTOOLS_ENABLED != 0;
-        if (!bridge_.create(devTools, "Interface LCD", 1024, 600, error)) {
+        if (!bridge_.create(devTools, "CDPlat-in", 1024, 600, error)) {
             runtime_log::errorf("[WebUI] %s", error.c_str());
             std::fprintf(stderr, "[WebUI] %s\n", error.c_str());
             return false;
@@ -175,7 +175,7 @@ public:
             return false;
         }
         bridge_.navigateToFile(webRoot / "index.html");
-        if (environmentFlag("INTERFACE_LCD_FULLSCREEN")) {
+        if (environmentFlag("CDPLAT_IN_FULLSCREEN")) {
             bridge_.toggleFullscreen();
         }
         running_ = true;

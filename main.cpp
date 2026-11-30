@@ -163,25 +163,25 @@ int main(int argc, char* argv[]) {
     SetConsoleCtrlHandler(consoleHandler, TRUE);
 #endif
     if (webRoot) {
-        cdp::setEnv("INTERFACE_LCD_WEBROOT", webRoot);
+        cdp::setEnv("CDPLAT_IN_WEBROOT", webRoot);
     }
     
     if (forceMouse) {
-        cdp::setEnv("INTERFACE_LCD_FORCE_MOUSE", "1");
+        cdp::setEnv("CDPLAT_IN_FORCE_MOUSE", "1");
     }
 
     if (touchscreenDevice) {
-        cdp::setEnv("INTERFACE_LCD_TOUCHSCREEN_DEVICE", touchscreenDevice);
+        cdp::setEnv("CDPLAT_IN_TOUCHSCREEN_DEVICE", touchscreenDevice);
     }
 
-    cdp::setEnv("INTERFACE_LCD_VERBOSE", verbose ? "1" : "0");
-    cdp::setEnv("INTERFACE_LCD_RENDERER", interfaceType);
+    cdp::setEnv("CDPLAT_IN_VERBOSE", verbose ? "1" : "0");
+    cdp::setEnv("CDPLAT_IN_RENDERER", interfaceType);
 
     if (fullscreen) {
-        cdp::setEnv("INTERFACE_LCD_FULLSCREEN", "1");
+        cdp::setEnv("CDPLAT_IN_FULLSCREEN", "1");
     }
     if (debugFps) {
-        cdp::setEnv("INTERFACE_LCD_DEBUG_FPS", "1");
+        cdp::setEnv("CDPLAT_IN_DEBUG_FPS", "1");
     }
 
     // Create player engine

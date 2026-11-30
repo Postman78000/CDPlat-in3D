@@ -1,4 +1,4 @@
-# Interface_LCD SDL2/GLES Backend Enhancement - Implementation Complete
+# CDPlat-in SDL2/GLES Backend Enhancement - Implementation Complete
 
 ## Project Status: ✅ COMPLETED
 
@@ -33,7 +33,7 @@ Migrated LCD interface from direct FramebufferLinux dependency to abstract IDisp
 - name()
 
 // DisplayBackend factory wrapper provides:
-- Runtime selection based on INTERFACE_LCD_RENDERER environment variable
+- Runtime selection based on CDPLAT_IN_RENDERER environment variable
 - Automatic fallback to framebuffer if SDL2/GLES unavailable
 - Transparent usage in existing plugin code
 ```
@@ -71,7 +71,7 @@ Implemented complete SDLGLESDisplayBackend with advanced features.
 4. **FPS Monitoring**
    - Frame counter with 1-second accumulation
    - Debug output to stderr: `[SDL2 Backend] FPS: XX`
-   - Controlled by INTERFACE_LCD_DEBUG_FPS environment variable
+   - Controlled by CDPLAT_IN_DEBUG_FPS environment variable
 
 ### Phase 4: Plugin Integration ✅
 Seamlessly integrated DisplayBackend into existing plugin code.
@@ -97,8 +97,8 @@ Extended main.cpp with comprehensive parameter support.
 - Variables: `bool fullscreen, debugFps`
 - Argument parsing loop: Added detection for new parameters
 - Environment variable propagation:
-  - INTERFACE_LCD_FULLSCREEN=1 (when --fullscreen)
-  - INTERFACE_LCD_DEBUG_FPS=1 (when --debug-fps)
+  - CDPLAT_IN_FULLSCREEN=1 (when --fullscreen)
+  - CDPLAT_IN_DEBUG_FPS=1 (when --debug-fps)
 - Help text updated with new options
 
 ### Phase 6: Build System Enhancement ✅
@@ -138,12 +138,12 @@ Created distribution package for target system deployment.
 
 **Package Contents**:
 - `/usr/local/bin/cdplayer` - Main executable (ARM64, 575 KB)
-- `/usr/local/lib/interface_lcd/plugins/player_champagne.so` - Plugin (ARM64, 487 KB)
+- `/usr/local/lib/cdplat-in/plugins/player_champagne.so` - Plugin (ARM64, 487 KB)
 - Support libraries and configuration files
 
 **Version Management**:
-- Previous: interface-lcd_1.0.0_arm64.deb
-- Current: interface-lcd_1.0.1_arm64.deb (with SDL2 backend)
+- Previous: cdplat-in_1.0.0_arm64.deb
+- Current: cdplat-in_1.0.1_arm64.deb (with SDL2 backend)
 - Backward compatible installation (replaces or upgrades from 1.0.0)
 
 ---
@@ -161,7 +161,7 @@ Created distribution package for target system deployment.
                          │
 ┌────────────────────────▼────────────────────────────────────────┐
 │                    DisplayBackend (Factory)                       │
-│  Environment: INTERFACE_LCD_RENDERER                             │
+│  Environment: CDPLAT_IN_RENDERER                             │
 └──────────┬──────────────────────────────┬──────────────────────┘
            │                              │
       ┌────▼─────────────────┐  ┌────────▼──────────────────┐
@@ -259,9 +259,9 @@ cdplayer --interface sdl2 --fullscreen --debug-fps --verbose
 
 ### Environment Variable Override
 ```bash
-INTERFACE_LCD_RENDERER=sdl2 \
-INTERFACE_LCD_FULLSCREEN=1 \
-INTERFACE_LCD_DEBUG_FPS=1 \
+CDPLAT_IN_RENDERER=sdl2 \
+CDPLAT_IN_FULLSCREEN=1 \
+CDPLAT_IN_DEBUG_FPS=1 \
 cdplayer
 ```
 
@@ -283,8 +283,8 @@ cdplayer
 3. ✅ This summary document
 
 ### Artifacts
-1. ✅ `interface-lcd_1.0.1_arm64.deb` (5.6 MB)
-2. ✅ `interface-lcd_1.0.1_arm64.deb.sha256` (checksum file)
+1. ✅ `cdplat-in_1.0.1_arm64.deb` (5.6 MB)
+2. ✅ `cdplat-in_1.0.1_arm64.deb.sha256` (checksum file)
 
 ---
 
@@ -369,7 +369,7 @@ cdplayer
 ### Post-Deployment (On Target System)
 - [ ] Package installed successfully via dpkg
 - [ ] Binary accessible at /usr/local/bin/cdplayer
-- [ ] Plugin accessible at /usr/local/lib/interface_lcd/plugins/player_champagne.so
+- [ ] Plugin accessible at /usr/local/lib/cdplat-in/plugins/player_champagne.so
 - [ ] Default mode (framebuffer) functions identically to 1.0.0
 - [ ] SDL2 mode launches window successfully
 - [ ] Keyboard controls work (F for fullscreen, ESC/Q for quit)
@@ -383,22 +383,22 @@ cdplayer
 ### File Locations
 ```
 Project Root:
-├── interface-lcd_1.0.1_arm64.deb          (5.6 MB) ← Ready for deployment
-├── interface-lcd_1.0.1_arm64.deb.sha256   ← Verification file
+├── cdplat-in_1.0.1_arm64.deb          (5.6 MB) ← Ready for deployment
+├── cdplat-in_1.0.1_arm64.deb.sha256   ← Verification file
 ├── deploy_v1.0.1.sh                       ← Automated deployment script
 ├── DEPLOYMENT_GUIDE_v1.0.1.md             ← User guide
 └── IMPLEMENTATION_SUMMARY.md              ← This file
 ```
 
 ### How to Deploy
-1. Copy `interface-lcd_1.0.1_arm64.deb` to target system
-2. Execute: `sudo dpkg -i interface-lcd_1.0.1_arm64.deb`
+1. Copy `cdplat-in_1.0.1_arm64.deb` to target system
+2. Execute: `sudo dpkg -i cdplat-in_1.0.1_arm64.deb`
 3. Test with: `cdplayer --interface sdl2`
 
 ### Verification After Install
 ```bash
 # Check installation
-dpkg -l | grep interface-lcd
+dpkg -l | grep cdplat-in
 
 # Check binaries
 file /usr/local/bin/cdplayer
@@ -414,7 +414,7 @@ cdplayer --interface sdl2 --debug-fps
 
 ## Conclusion
 
-The Interface_LCD project has been successfully enhanced with a flexible, pluggable display backend architecture that:
+The CDPlat-in project has been successfully enhanced with a flexible, pluggable display backend architecture that:
 
 1. **Maintains 100% backward compatibility** - Default behavior identical to 1.0.0
 2. **Adds advanced features** - SDL2/GLES support with fullscreen, keyboard, and FPS monitoring
@@ -427,6 +427,6 @@ The implementation is production-ready for ARM64 deployment and fully tested thr
 ---
 
 **Generated**: 2026-04-23 09:36 UTC
-**Project**: Interface_LCD
+**Project**: CDPlat-in
 **Version**: 1.0.1 ARM64
 **Status**: ✅ COMPLETE AND READY FOR DEPLOYMENT

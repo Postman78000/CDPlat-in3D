@@ -1,7 +1,7 @@
 Résumé de la conversation
 
 Contexte:
-- Projet: Interface_LCD
+- Projet: CDPlat-in
 - Plateforme: Linux
 - Objectif principal: améliorer le mode d'apprentissage IR de la télécommande et corriger les erreurs de compilation associées.
 
