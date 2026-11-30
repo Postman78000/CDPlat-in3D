@@ -25,6 +25,9 @@ struct Rgb {
     static Rgb bytes(int r, int g, int b) { return {r / 255.0f, g / 255.0f, b / 255.0f}; }
 };
 
+// Finition de la façade (voir finish.h)
+enum class Finish { Champagne, Silver, Black };
+
 constexpr float kSceneWidth = 1024.0f;
 constexpr float kSceneHeight = 600.0f;
 

@@ -1,0 +1,11 @@
+Template: cdplat-in3d/finition
+Type: select
+Choices: champagne, argent, noir
+Default: champagne
+Description: Finition de la façade (métal brossé) :
+ L'interface 3D affiche la façade et le tiroir CD avec ce métal : champagne
+ (par défaut), argenté ou noir. L'interface de secours en 2D n'est pas
+ concernée.
+ .
+ Le choix est enregistré dans /etc/cdplat-in3d/finition. Pour le modifier :
+ sudo dpkg-reconfigure cdplat-in3d

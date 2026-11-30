@@ -167,6 +167,8 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
     const json& materials = section(scene, "materials");
     readMaterial(section(materials, "facade"), config.facade);
     readMaterial(section(materials, "button"), config.button);
+    config.finishTile =
+        readNumber(materials, "finish_tile", config.finishTile, 256, 4096);
     config.lcdBackground =
         readColor(section(materials, "lcd"), "background", config.lcdBackground);
 
@@ -181,6 +183,47 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
         shape.drawer = {d.at(0).get<float>(), d.at(1).get<float>(), d.at(2).get<float>(),
                         d.at(3).get<float>()};
     }
+
+    const json& trayNode = section(scene, "tray");
+    CdTrayConfig& tray = config.tray;
+    tray.enabled = trayNode.value("enabled", tray.enabled);
+    const auto trayNumber = [&trayNode](const char* key, float& value, float low, float high) {
+        value = readNumber(trayNode, key, value, low, high);
+    };
+    trayNumber("plate_width_ratio", tray.plateWidthRatio, 0.5f, 0.99f);
+    trayNumber("rim_mm", tray.rimMm, 0.5f, 20);
+    trayNumber("disc_thickness_mm", tray.discThicknessMm, 0.5f, 3);
+    trayNumber("hole_mm", tray.holeMm, 1, 40);
+    trayNumber("plate_top", tray.plateTop, -60, 60);
+    trayNumber("plate_thickness", tray.plateThickness, 6, 80);
+    trayNumber("well_depth", tray.wellDepth, 1, 40);
+    trayNumber("small_well_depth", tray.smallWellDepth, 0, 40);
+    tray.smallWell = trayNode.value("small_well", tray.smallWell);
+    tray.segments = std::clamp(trayNode.value("segments", tray.segments), 12, 256);
+    trayNumber("face_thickness", tray.faceThickness, 2, 30);
+    trayNumber("face_bevel", tray.faceBevel, 0, 6);
+    trayNumber("travel", tray.travel, 0, 1200);
+
+    const json& sequenceNode = section(scene, "sequence");
+    SequenceConfig& sequence = config.sequence;
+    const auto sequenceNumber = [&sequenceNode](const char* key, float& value, float low,
+                                                float high) {
+        value = readNumber(sequenceNode, key, value, low, high);
+    };
+    sequenceNumber("recoil_ms", sequence.recoilMs, 0, 10000);
+    sequenceNumber("open_ms", sequence.openMs, 0, 10000);
+    sequenceNumber("disc_ms", sequence.discMs, 0, 10000);
+    sequenceNumber("close_ms", sequence.closeMs, 0, 10000);
+    sequenceNumber("return_ms", sequence.returnMs, 0, 10000);
+    sequenceNumber("cover_wait_ms", sequence.coverWaitMs, 0, 20000);
+    sequenceNumber("yaw_deg", sequence.yawDeg, -80, 80);
+    sequenceNumber("pitch_deg", sequence.pitchDeg, -80, 80);
+    sequenceNumber("depth_ratio", sequence.depthRatio, 0.1f, 2);
+    sequenceNumber("body_roughness", sequence.bodyRoughness, 0.05f, 1);
+    sequenceNumber("fit_margin", sequence.fitMargin, 0, 0.5f);
+    sequenceNumber("disc_drop_height", sequence.discDropHeight, 0, 3000);
+    sequenceNumber("disc_turns", sequence.discTurns, 0, 10);
+    sequence.bodyColor = readColor(sequenceNode, "body_color", sequence.bodyColor);
 
     const json& buttonDefaults = section(scene, "button_defaults");
     ButtonShape& button = config.buttonShape;

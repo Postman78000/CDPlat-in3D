@@ -16,6 +16,14 @@ Les fonctions OpenGL ES sont chargées à l'exécution par un chargeur propre au
 projet (`plugins/player_champagne_gles/render/gl.h`) : aucun lien avec
 `libEGL` ni `libGLESv2`.
 
+## Pochettes (interfaces 2D et 3D)
+
+| Composant | Version | Licence | Provenance |
+|---|---|---|---|
+| libwebp | vcpkg (Windows) ; `libwebp-dev` sous Linux | BSD-3-Clause | https://chromium.googlesource.com/webm/libwebp |
+
+Il convertit les pochettes WebP en PNG, avec `stb_image_write`.
+
 ## Interface 2D et lecteur
 
 libcurl (licence curl), zlib (licence zlib), FFTW (GPL v2 ou ultérieure),

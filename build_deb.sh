@@ -41,9 +41,10 @@ chmod 755 "$STAGE_DIR"
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR" --prefix /usr/local >/dev/null
 
 # Dépendances d'exécution, d'après les bibliothèques liées par le build
-DEPS="libc6, libstdc++6"
+DEPS="libc6, libstdc++6, debconf (>= 0.5) | debconf-2.0"
 DEPS="$DEPS, libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64"
 DEPS="$DEPS, libcurl4 | libcurl4t64, libfftw3-double3, libasound2 | libasound2t64"
+DEPS="$DEPS, libwebp7"
 DEPS="$DEPS, libcdio19 | libcdio19t64, libcdio-cdda2 | libcdio-cdda2t64"
 DEPS="$DEPS, libcdio-paranoia2 | libcdio-paranoia2t64, libssl3 | libssl3t64"
 # SDL3 : paquet du système, sauf si elle a été compilée avec le projet.
@@ -70,6 +71,12 @@ Description: Lecteur de CD audio avec interface 3D OpenGL ES ou WebView
  Lecture de CD audio, métadonnées MusicBrainz, pochettes, analyseur de
  spectre, Bluetooth et télécommande infrarouge.
 EOF
+
+# Choix de la finition de la façade à l'installation (debconf)
+install -m 644 "$ROOT_DIR/installer/debian/templates" "$STAGE_DIR/DEBIAN/templates"
+for script in config postinst postrm; do
+    install -m 755 "$ROOT_DIR/installer/debian/$script" "$STAGE_DIR/DEBIAN/$script"
+done
 
 OUT_DEB="$ROOT_DIR/cdplat-in3d_${VERSION}_${ARCH}.deb"
 dpkg-deb --root-owner-group --build "$STAGE_DIR" "$OUT_DEB"

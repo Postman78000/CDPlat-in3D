@@ -53,6 +53,35 @@ int main() {
         CHECK(!run({400, 200}, nullptr) && calls == 1);
         const std::atomic<bool> cancelled{true};
         CHECK(!run({200}, &cancelled) && calls == 0);
+
+        // Recherche persistante : le dernier délai se répète jusqu'à la réponse
+        std::string body;
+        std::vector<bool> retries;
+        const auto note = [&retries](long, bool willRetry) { retries.push_back(willRetry); };
+        int attempts = 0;
+        CHECK(MusicBrainzClient::fetchWithRetry(
+            [&attempts](std::string&) -> long { return ++attempts < 12 ? 503 : 200; },
+            delays, body, nullptr, true, note));
+        CHECK(attempts == 12 && retries == std::vector<bool>(11, true));
+
+        // Un refus définitif l'arrête aussi
+        retries.clear();
+        CHECK(!MusicBrainzClient::fetchWithRetry(
+            [](std::string&) -> long { return 404; }, delays, body, nullptr, true, note));
+        CHECK(retries == std::vector<bool>{false});
+
+        // Et l'annulation (éjection) interrompt la boucle
+        std::atomic<bool> stop{false};
+        attempts = 0;
+        CHECK(!MusicBrainzClient::fetchWithRetry(
+            [&attempts, &stop](std::string&) -> long {
+                if (++attempts == 7) {
+                    stop = true;
+                }
+                return 0;
+            },
+            delays, body, &stop, true));
+        CHECK(attempts == 7);
     }
 
     MusicBrainzDiscInfo other;

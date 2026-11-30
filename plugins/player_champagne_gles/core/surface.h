@@ -51,7 +51,7 @@ struct Config {
     int charGap{2};
     Rgba color{60, 120, 255, 255};
     int scrollSpeedPx{2};
-    bool drawSeparators{true};
+    bool drawSeparators{false};
     float dotRounding{0.3f};   // arrondi des points, en fraction de leur taille
 };
 

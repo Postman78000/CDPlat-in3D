@@ -4,6 +4,7 @@
 // Purement visuel : ne retarde et ne produit aucune commande.
 
 #include "anim.h"
+#include "player_sequence.h"
 #include "scene_config.h"
 #include "view_state.h"
 
@@ -36,6 +37,13 @@ public:
     float backlight(double nowMs) const;     // rétroéclairage des LCD, 0..1
     float lcdOpacity(double nowMs) const;    // contenu des LCD (masqué sous une popup)
     float eqSweep(double nowMs) const;       // balayage à la mise sous tension, 0..1
+    // Séquence de mise sous tension : état, recul du lecteur (0..1), tiroir et CD
+    SequenceState sequenceState() const { return sequence_.state(); }
+    float recoil(double nowMs) const { return sequence_.recoil(nowMs); }
+    CdTrayPose tray(double nowMs) const { return sequence_.tray(nowMs); }
+    bool sequenceRunning() const { return sequence_.active(); }
+    // Démarrage en cours : écran et pochette gardent leur attente
+    bool holdingResults() const { return sequence_.holding(); }
     float coverOpacity(double nowMs) const;
     float coverAngle(double nowMs) const;    // radians ; l'image change à mi-course
     bool coverShowsNew(double nowMs) const;
@@ -72,6 +80,7 @@ private:
     std::map<std::string, ButtonAnim> buttons_;
     std::map<std::string, Tween> keys_;
     Tween power_;
+    PlayerSequence sequence_;
     Tween eqSweep_{1};
     Tween lcdOpacity_{1};
     Tween bt_, pin_, ir_;

@@ -37,6 +37,23 @@ Description : [CDC_migration_interface_3D.md](CDC_migration_interface_3D.md),
 état : [REALISATION_3D.md](REALISATION_3D.md).
 
 Debian : `sudo apt-get install libglm-dev libgles-dev libegl-dev libsdl3-dev`.
+Les deux interfaces demandent aussi `libwebp-dev` (pochettes WebP).
+
+### Finitions de la façade
+
+Métal brossé champagne (par défaut), argenté ou noir. Priorité : option
+`--finish champagne|argent|noir` (ou variable `CDPLAT_IN3D_FINISH`), puis choix
+fait à l'installation, puis champagne.
+
+| Installation | Choix | Fichier écrit |
+|---|---|---|
+| Windows (`setup.exe`) | Page de l'installeur ; en silencieux `/S /FINITION=noir` | `finition.txt` à côté de `cdplayer.exe` |
+| Paquet `.deb` | Question debconf ; ensuite `sudo dpkg-reconfigure cdplat-in3d` | `/etc/cdplat-in3d/finition` |
+| Version portable | Aucun : champagne, ou `--finish` | — |
+
+Les textures (`resources/images`) sont produites par `brushed_metal.py`
+(NumPy et Pillow requis, seulement pour les régénérer) :
+`python brushed_metal.py 2048 resources/images`.
 Si `libsdl3-dev` n'existe pas sur la distribution, SDL 3.2.10 est téléchargée et
 compilée par CMake, puis livrée dans le paquet. Il faut alors, **avant** la
 configuration, les en-têtes des affichages voulus (`libdrm-dev`, `libgbm-dev`

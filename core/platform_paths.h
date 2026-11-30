@@ -17,6 +17,11 @@ std::filesystem::path pathFromUtf8(const std::string& utf8);
 std::filesystem::path cacheDir();
 std::filesystem::path cacheFile(const std::string& name);
 
+// Crée le répertoire de cache et vérifie qu'on peut y écrire. À appeler au
+// démarrage, avant le moteur (l'identification d'un CD y lit et y écrit).
+// false : `error` décrit la cause ; l'application peut continuer sans cache.
+bool ensureCacheDir(std::string& error);
+
 // Répertoire contenant l'exécutable courant (vide si indéterminable)
 std::filesystem::path executableDir();
 

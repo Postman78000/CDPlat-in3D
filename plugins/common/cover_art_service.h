@@ -3,6 +3,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -27,6 +28,12 @@ public:
     void request(const std::string& releaseId, const std::string& artist, const std::string& album);
     void clear();
     void stop();
+
+    // Cache d'une pochette ; `base` est le chemin sans extension. Une image WebP
+    // est convertie en PNG, seul format alors conservé. Les deux fonctions
+    // retournent le contenu utilisable, ou vide
+    static std::string saveCover(const std::filesystem::path& base, const std::string& bytes);
+    static std::string loadCachedCover(const std::filesystem::path& base);
 
     // "data:image/...;base64,..." ou vide si le format n'est pas reconnu
     static std::string toDataUri(const std::string& bytes);

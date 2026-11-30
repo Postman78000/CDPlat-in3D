@@ -3,6 +3,8 @@
 // Mise en page (sections existantes de ressources.json) et paramètres 3D
 // (section facultative "scene3d", cahier des charges §6).
 
+#include "cd_tray_config.h"
+#include "sequence_config.h"
 #include "types.h"
 
 #include <map>
@@ -103,8 +105,15 @@ struct Scene3dConfig {
     std::string quality{"auto"};
     MaterialConfig facade{Rgb::bytes(214, 196, 160), false, 0.6f, 0.35f};
     MaterialConfig button{Rgb::bytes(198, 180, 145), true, 0.5f, 0.30f};
-    Rgb lcdBackground = Rgb::bytes(8, 10, 18);
+    Rgb lcdBackground = Rgb::bytes(4, 4, 4);
     FacadeConfig facadeShape;
+    CdTrayConfig tray;
+    SequenceConfig sequence;
+    // Fixés par le plugin : finition choisie et dossier de ses textures (vide :
+    // métal brossé calculé par le programme)
+    Finish finish{Finish::Champagne};
+    std::string textureDir;    // UTF-8
+    float finishTile{1024.0f}; // unités couvertes par une répétition
     ButtonShape buttonShape;
     std::map<std::string, ButtonStyle> buttons;
     AnimationConfig animations;

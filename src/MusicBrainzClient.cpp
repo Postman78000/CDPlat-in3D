@@ -7,6 +7,7 @@
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -31,6 +32,11 @@ namespace {
 
 constexpr size_t kSha1Length = 20;
 constexpr int kMaxTracks = 99;
+// musicbrainz.org met parfois plus de 20 s à répondre
+constexpr long kRequestTimeoutSeconds = 45;
+// Les refus passagers (503) sont courants et vite surmontés : l'échec n'est
+// signalé à l'écran que s'il dure
+constexpr auto kSilentRetryPeriod = std::chrono::seconds(30);
 // Sans donnée personnelle ; surchargeable (MusicBrainz apprécie un contact)
 constexpr const char* kDefaultUserAgent = "CDPlayer-CDPlat-in3D/2.0";
 
@@ -165,16 +171,31 @@ long httpGet(const std::string& url, std::string& body, const std::atomic<bool>*
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendToString);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, kRequestTimeoutSeconds);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, abortIfCancelled);
     curl_easy_setopt(curl, CURLOPT_XFERINFODATA, const_cast<std::atomic<bool>*>(cancel));
     curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
 
+    char detail[CURL_ERROR_SIZE] = {};
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
+
     const CURLcode result = curl_easy_perform(curl);
     long status = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    char* address = nullptr;
+    curl_easy_getinfo(curl, CURLINFO_PRIMARY_IP, &address);
+    double lookup = 0, connect = 0, secured = 0, total = 0;
+    curl_easy_getinfo(curl, CURLINFO_NAMELOOKUP_TIME, &lookup);
+    curl_easy_getinfo(curl, CURLINFO_CONNECT_TIME, &connect);
+    curl_easy_getinfo(curl, CURLINFO_APPCONNECT_TIME, &secured);
+    curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME, &total);
+    runtime_log::infof("[MusicBrainz] reponse : http=%ld curl=%d (%s) ip=%s "
+                       "dns=%.2fs tcp=%.2fs tls=%.2fs total=%.2fs %s",
+                       status, static_cast<int>(result), curl_easy_strerror(result),
+                       (address && address[0]) ? address : "-", lookup, connect, secured, total,
+                       detail);
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
 
@@ -354,7 +375,8 @@ void MusicBrainzClient::saveToCache(const MusicBrainzDiscInfo& info) {
 
 bool MusicBrainzClient::fetchWithRetry(const FetchFunction& fetch,
                                        const std::vector<std::chrono::milliseconds>& delays,
-                                       std::string& body, const std::atomic<bool>* cancel) {
+                                       std::string& body, const std::atomic<bool>* cancel,
+                                       bool repeatLastDelay, const FailureFunction& onFailure) {
     for (size_t attempt = 0; !isCancelled(cancel); ++attempt) {
         body.clear();
         const long status = fetch(body);
@@ -363,8 +385,13 @@ bool MusicBrainzClient::fetchWithRetry(const FetchFunction& fetch,
         }
         // 404 : disque inconnu ; les autres 4xx ne changeront pas non plus
         const bool transient = status == 0 || status == 429 || status >= 500;
-        if (!transient || attempt >= delays.size() ||
-            !waitUnlessCancelled(delays[attempt], cancel)) {
+        const bool willRetry = transient && !isCancelled(cancel) && !delays.empty() &&
+                               (repeatLastDelay || attempt < delays.size());
+        if (onFailure && !isCancelled(cancel)) {
+            onFailure(status, willRetry);
+        }
+        if (!willRetry ||
+            !waitUnlessCancelled(delays[std::min(attempt, delays.size() - 1)], cancel)) {
             break;
         }
     }
@@ -372,25 +399,75 @@ bool MusicBrainzClient::fetchWithRetry(const FetchFunction& fetch,
 }
 
 MusicBrainzDiscInfo MusicBrainzClient::queryDiscInfo(const std::string& discId,
-                                                     const std::atomic<bool>* cancel) {
+                                                     const std::atomic<bool>* cancel,
+                                                     const StatusFunction& onStatus) {
     MusicBrainzDiscInfo info;
     info.discId = discId;
-    if (discId.empty() || loadFromCache(discId, info)) {
+    if (discId.empty()) {
         return info;
     }
+    if (loadFromCache(discId, info)) {
+        runtime_log::infof("[MusicBrainz] %s : fiche lue dans le cache", discId.c_str());
+        return info;
+    }
+    runtime_log::infof("[MusicBrainz] %s : recherche en ligne", discId.c_str());
     // Le Disc ID ne contient que des caractères sûrs dans une URL
     const std::string url = "https://musicbrainz.org/ws/2/discid/" + discId +
                             "?inc=artist-credits+recordings&fmt=json";
     std::string body;
     // Chaque tentative respecte la limite d'une requête par seconde
     const FetchFunction fetch = [&url, cancel](std::string& response) -> long {
-        return waitForRequestSlot(cancel) ? httpGet(url, response, cancel) : 0;
+        if (!waitForRequestSlot(cancel)) {
+            return 0;
+        }
+        const long status = httpGet(url, response, cancel);
+        // Page d'un portail captif ou réponse abîmée : à redemander
+        return (status == 200 && !json::accept(response)) ? 0 : status;
     };
     const std::vector<std::chrono::milliseconds> delays = {
         std::chrono::seconds(2), std::chrono::seconds(5),
-        std::chrono::seconds(15), std::chrono::seconds(30)};
-    if (fetchWithRetry(fetch, delays, body, cancel) && parseResponse(body, discId, info)) {
+        std::chrono::seconds(15), std::chrono::seconds(30),
+        std::chrono::seconds(45)};
+
+    MusicBrainzStatus current = MusicBrainzStatus::None;
+    const auto report = [&current, &onStatus, cancel](MusicBrainzStatus status) {
+        if (status != current && !isCancelled(cancel)) {
+            current = status;
+            if (onStatus) {
+                onStatus(status);
+            }
+        }
+    };
+    const auto started = std::chrono::steady_clock::now();
+    const FailureFunction onFailure = [&report, started](long status, bool willRetry) {
+        if (willRetry) {
+            if (std::chrono::steady_clock::now() - started >= kSilentRetryPeriod) {
+                report(MusicBrainzStatus::Unreachable);
+            }
+        } else if (status == 404) {
+            report(MusicBrainzStatus::UnknownDisc);
+        } else if (status == 0 || status == 429 || status >= 500) {
+            report(MusicBrainzStatus::Unreachable);
+        } else {
+            report(MusicBrainzStatus::Rejected);
+        }
+    };
+
+    report(MusicBrainzStatus::Searching);
+    // Sans moyen d'annuler, la recherche doit finir d'elle-même
+    const bool received = fetchWithRetry(fetch, delays, body, cancel, cancel != nullptr, onFailure);
+    if (received && parseResponse(body, discId, info)) {
         saveToCache(info);
+        runtime_log::infof("[MusicBrainz] %s : disque identifie", discId.c_str());
+    } else {
+        if (received) {
+            report(MusicBrainzStatus::UnknownDisc);   // réponse sans aucune édition
+        }
+        runtime_log::warningf("[MusicBrainz] %s : %s", discId.c_str(),
+                              isCancelled(cancel)                          ? "recherche annulee"
+                              : current == MusicBrainzStatus::UnknownDisc  ? "disque inconnu"
+                              : current == MusicBrainzStatus::Unreachable  ? "service injoignable"
+                                                                           : "requete refusee");
     }
     return info;
 }

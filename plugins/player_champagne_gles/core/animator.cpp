@@ -12,7 +12,9 @@ constexpr double kRingDelayMs = 250;
 }
 
 Animator::Animator(const Scene3dConfig& config, bool reduceMotion, bool coverFlip)
-    : config_(config.animations), reduceMotion_(reduceMotion), coverFlip_(coverFlip) {}
+    : config_(config.animations), reduceMotion_(reduceMotion), coverFlip_(coverFlip) {
+    sequence_.configure(config.sequence, config.tray.enabled);
+}
 
 void Animator::updatePress(Tween& tween, bool held, double nowMs) const {
     // L'enfoncement reste animé même avec les mouvements réduits (§4.3)
@@ -88,8 +90,11 @@ void Animator::update(const ViewState& view, const std::string& pressed, double 
         eqSweep_.to(1, nowMs, config_.eqSweepMs, Curve::Linear);
     }
     power_on_ = view.power;
+    sequence_.update(view.power, !reduceMotion_, nowMs, hasCover_);
 
-    coverVisible_.to(view.coverVisible ? 1.0f : 0.0f, nowMs, duration(config_.powerOnMs));
+    // La pochette n'apparaît dans son cadre qu'après l'animation de démarrage
+    const bool coverShown = view.coverVisible && !sequence_.holding();
+    coverVisible_.to(coverShown ? 1.0f : 0.0f, nowMs, duration(config_.powerOnMs));
     lcdOpacity_.to(view.lcdHidden ? 0.0f : 1.0f, nowMs, duration(config_.lcdFadeMs));
 
     const auto popup = [&](Tween& tween, bool visible) {
@@ -202,6 +207,9 @@ bool Animator::active(double nowMs) const {
         if (tween->active(nowMs)) {
             return true;
         }
+    }
+    if (sequence_.active()) {
+        return true;
     }
     // Compte à rebours : atténuation et pulsation
     return countdownStart_ >= 0;

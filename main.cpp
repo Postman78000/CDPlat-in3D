@@ -167,6 +167,16 @@ int main(int argc, char* argv[]) {
     
     // Regroupe les anciens caches dans le répertoire unique (à faire avant le moteur)
     cdp::migrateLegacyCaches();
+
+    // Cache prêt dès le premier lancement, avant l'identification d'un CD
+    std::string cacheError;
+    if (cdp::ensureCacheDir(cacheError)) {
+        runtime_log::infof("Cache : %s", cdp::pathToUtf8(cdp::cacheDir()).c_str());
+    } else {
+        // Sans dossier inscriptible, le journal peut lui aussi être indisponible
+        runtime_log::errorf("%s", cacheError.c_str());
+        std::cerr << cacheError << "\n";
+    }
     
     // Parse arguments
     const char* device = "/dev/cdrom";
@@ -181,6 +191,7 @@ int main(int argc, char* argv[]) {
     const char* webRoot = nullptr;
     const char* uiOption = nullptr;
     const char* qualityOption = nullptr;
+    const char* finishOption = nullptr;
     const char* screenshot = nullptr;
     bool reduceMotion = false;
     
@@ -206,6 +217,8 @@ int main(int argc, char* argv[]) {
             webRoot = argv[++i];
         } else if (strcmp(argv[i], "--ui") == 0 && i + 1 < argc) {
             uiOption = argv[++i];
+        } else if (strcmp(argv[i], "--finish") == 0 && i + 1 < argc) {
+            finishOption = argv[++i];
         } else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
             qualityOption = argv[++i];
         } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
@@ -222,6 +235,13 @@ int main(int argc, char* argv[]) {
     std::string ui = uiOption ? uiOption : (uiVariable && uiVariable[0] ? uiVariable : "auto");
     if (ui != "auto" && ui != "3d" && ui != "2d") {
         std::cerr << "--ui : auto, 3d ou 2d attendu (recu : " << ui << ")\n";
+        return 2;
+    }
+
+    if (finishOption && strcmp(finishOption, "champagne") != 0 &&
+        strcmp(finishOption, "argent") != 0 && strcmp(finishOption, "noir") != 0) {
+        std::cerr << "--finish : champagne, argent ou noir attendu (recu : " << finishOption
+                  << ")\n";
         return 2;
     }
 
@@ -253,6 +273,7 @@ int main(int argc, char* argv[]) {
                   << "  --device <path>         CD device (default: /dev/cdrom)\n"
                   << "  --ui <auto|3d|2d>       3D interface, 2D (WebView), or 3D with 2D fallback\n"
                   << "  --quality <level>       3D quality: auto, low, medium, high\n"
+                  << "  --finish <name>         3D front panel: champagne, argent, noir\n"
                   << "  --reduce-motion         3D: only keep the button press animation\n"
                   << "  --screenshot <file>     3D: save a PNG of the interface and quit\n"
                   << "  --plugin <path>         Plugin path (.so / .dll)\n"
@@ -277,6 +298,9 @@ int main(int argc, char* argv[]) {
     }
     
     cdp::setEnv("CDPLAT_IN3D_UI", ui.c_str());
+    if (finishOption) {
+        cdp::setEnv("CDPLAT_IN3D_FINISH", finishOption);
+    }
     if (qualityOption) {
         cdp::setEnv("CDPLAT_IN3D_QUALITY", qualityOption);
     }

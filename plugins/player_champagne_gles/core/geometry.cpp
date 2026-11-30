@@ -251,6 +251,7 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
     }
     if (drawer) {
         out.openings.push_back(opening(shape.drawer, 8, kDrawerDepth, 3));
+        out.hasDrawer = true;
     }
 
     // Plaque percée
@@ -318,6 +319,27 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
         }
     }
     return out;
+}
+
+MeshData buildPlayerBody(const Scene3dConfig& config, float depth, int segments) {
+    const FacadeConfig& shape = config.facadeShape;
+    const Outline outline = translated(
+        roundedRect(kSceneWidth, kSceneHeight, shape.cornerRadius, segments),
+        {kSceneWidth / 2, kSceneHeight / 2});
+    MeshData mesh;
+    // Dessus, flancs et dessous : de l'arrière de la façade jusqu'au fond
+    addBand(mesh, outline, -std::max(depth, shape.thickness + 1), outline, -shape.thickness,
+            true);
+    MeshData back;
+    addFlat(back, outline, {}, -std::max(depth, shape.thickness + 1));
+    for (Vertex& v : back.vertices) {
+        v.normal = -v.normal;
+    }
+    for (size_t i = 0; i + 2 < back.indices.size(); i += 3) {
+        std::swap(back.indices[i + 1], back.indices[i + 2]);
+    }
+    mesh.append(back);
+    return mesh;
 }
 
 MeshData equalizerMesh(const SceneLayout& layout) {

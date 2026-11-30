@@ -19,6 +19,8 @@ Camera::Camera(const CameraConfig& config)
 }
 
 void Camera::setAngles(float yawDeg, float pitchDeg) {
+    yawDeg_ = yawDeg;
+    pitchDeg_ = pitchDeg;
     eye_ = {kSceneWidth / 2 + distance_ * std::tan(radians(yawDeg)),
             kSceneHeight / 2 + distance_ * std::tan(radians(basePitchDeg_ + pitchDeg)),
             distance_};
@@ -32,6 +34,23 @@ glm::mat4 Camera::viewProjection() const {
         (0.0f - eye_.x) * k, (kSceneWidth - eye_.x) * k,
         (0.0f - eye_.y) * k, (kSceneHeight - eye_.y) * k, nearPlane, farPlane);
     return projection * glm::translate(glm::mat4(1.0f), -eye_);
+}
+
+glm::mat4 Camera::viewProjection(float left, float right, float bottom, float top,
+                                 float deepest) const {
+    const float nearPlane = distance_ * 0.5f;
+    const float farPlane = std::max(distance_ * 1.5f, distance_ - deepest);
+    const float k = nearPlane / distance_;
+    const glm::mat4 projection =
+        glm::frustum((left - eye_.x) * k, (right - eye_.x) * k, (bottom - eye_.y) * k,
+                     (top - eye_.y) * k, nearPlane, farPlane);
+    return projection * glm::translate(glm::mat4(1.0f), -eye_);
+}
+
+Camera Camera::damped(float keep) const {
+    Camera other = *this;
+    other.setAngles(yawDeg_ * keep, pitchDeg_ * keep);
+    return other;
 }
 
 Point Camera::project(Point layout, float z) const {

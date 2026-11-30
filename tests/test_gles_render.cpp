@@ -100,6 +100,8 @@ struct Player {
         ui->enqueueEvent(playing);
         step(100);
         step(2000);
+        step(5500);   // le tiroir a terminé son cycle,
+        step(500);    // puis la pochette son fondu
     }
 };
 
@@ -197,6 +199,9 @@ int main(int argc, char* argv[]) {
         std::fprintf(stderr, "ressources.json illisible %s\n", error.c_str());
         return 1;
     }
+
+    // Façade texturée, comme dans le programme
+    config.textureDir = CDP_TEST_TEXTURES;
 
     GlWindow window;
     WindowOptions options;
@@ -329,6 +334,148 @@ int main(int argc, char* argv[]) {
             player.step(1500);
             CHECK(player.view.irVisible);
             capture("apprentissage", player, true, spectrum);
+        }
+        // Les phases de la séquence, pochette prête : recul 0-1 s, ouverture
+        // 1-1,8 s, dépose 1,8-2,6 s, fermeture 2,6-3,4 s, retour 3,4-4,4 s
+        {
+            Player player(model, config);
+            player.step(2000);
+            player.animator.coverChanged(true, player.clock);
+            player.tap("power");
+            const auto at = [&](double milliseconds, double& done, const char* name,
+                                SequenceState expected) {
+                player.step(milliseconds - done);
+                done = milliseconds;
+                CHECK(player.animator.sequenceState() == expected);
+                capture(name, player, true, {});
+            };
+            double done = 0;
+            at(500, done, "sequence_1_recul", SequenceState::Recoil);
+            at(1780, done, "sequence_2_ouverture", SequenceState::Opening);
+            at(2150, done, "sequence_3_depose", SequenceState::DiscDrop);
+            at(2900, done, "sequence_4_fermeture", SequenceState::Closing);
+            at(3900, done, "sequence_5_retour", SequenceState::Return);
+            at(4600, done, "sequence_6_fin", SequenceState::Idle);
+        }
+        // Disque identifié dès la mise sous tension : écran et pochette ne le
+        // montrent qu'après l'animation
+        {
+            Player player(model, config);
+            player.step(2000);
+            player.animator.coverChanged(true, player.clock);
+            player.tap("power");
+            PlayerEvent cd{PlayerEvent::CD_INSERTED, 0, true, ""};
+            cd.trackCount = 12;
+            cd.trackDurations.assign(12, 215);
+            cd.artist = "Miles Davis";
+            cd.album = "Kind of Blue";
+            player.ui->enqueueEvent(cd);
+            player.step(20);
+            CHECK(player.view.lcdTop == "12 pistes - 43:00");   // déjà identifié
+            CHECK(player.animator.holdingResults());
+            capture("resultat_retenu", player, true, {});
+            player.step(5000);
+            player.step(600);
+            CHECK(!player.animator.holdingResults());
+            capture("resultat_montre", player, true, {});
+        }
+        // Les deux autres finitions, au repos, en lecture et tiroir ouvert
+        for (const Finish finish : {Finish::Silver, Finish::Black}) {
+            Scene3dConfig variant = config;
+            variant.finish = finish;
+            SceneRenderer other(layout, variant);
+            CHECK(other.create(quality, error));
+            CHECK(other.finishMapped());
+            const std::string suffix = finish == Finish::Silver ? "_argent" : "_noir";
+            const auto shot = [&](const std::string& name, Player& player) {
+                other.setCover(syntheticCover());
+                other.setSpectrum(spectrum, player.clock);
+                int w = 0, h = 0;
+                window.pixelSize(w, h);
+                other.render(player.view, player.animator, Camera(variant.camera),
+                             Viewport::fit(w, h), player.clock);
+                gl.Finish();
+                const ImageData full = window.readPixels();
+                CHECK(gl.GetError() == GL_NO_ERROR);
+                window.swap();
+                if (!output.empty()) {
+                    CHECK(writePng(output / (name + suffix + ".png"), full));
+                }
+                const fs::path file = references / (name + suffix + ".png");
+                if (update && compare) {
+                    CHECK(writePng(file, half(full)));
+                } else if (compare && fs::exists(file)) {
+                    const double difference = meanDifference(half(full), file);
+                    std::printf("%s%s : ecart moyen %.2f\n", name.c_str(), suffix.c_str(),
+                                difference);
+                    CHECK(difference >= 0 && difference <= kMaxMeanDifference);
+                }
+            };
+            Player playing(model, variant);
+            playing.startPlaying();
+            playing.animator.coverChanged(true, playing.clock - 9000);
+            shot("lecture", playing);
+            Player opening(model, variant);
+            opening.step(2000);
+            opening.animator.coverChanged(true, opening.clock);
+            opening.tap("power");
+            opening.step(2300);
+            shot("sequence_depose", opening);
+        }
+        // Raccord du tiroir : fermé et sans biseau, il doit être indiscernable
+        // d'une façade pleine, sans aucune ouverture
+        if (compare) {
+          for (const Finish finish : {Finish::Champagne, Finish::Silver, Finish::Black}) {
+            Scene3dConfig finished = config;
+            finished.finish = finish;
+            const auto atRest = [&](const Scene3dConfig& variant, ImageData& image) {
+                SceneRenderer other(layout, variant);
+                CHECK(other.create(quality, error));
+                Player player(model, variant);
+                player.step(2000);
+                int w = 0, h = 0;
+                window.pixelSize(w, h);
+                other.render(player.view, player.animator, Camera(variant.camera),
+                             Viewport::fit(w, h), player.clock);
+                gl.Finish();
+                image = window.readPixels();
+                window.swap();
+            };
+            Scene3dConfig flush = finished;
+            flush.tray.faceBevel = 0;
+            Scene3dConfig plain = finished;
+            plain.facadeShape.drawer = {0, 0, 0, 0};
+            ImageData withTray, withoutTray;
+            atRest(flush, withTray);
+            atRest(plain, withoutTray);
+            if (!output.empty()) {
+                CHECK(writePng(output / "raccord_tiroir.png", withTray));
+                CHECK(writePng(output / "raccord_facade_pleine.png", withoutTray));
+            }
+            const Rect drawer = config.facadeShape.drawer;
+            const Rect zone = drawer.inset(-3);
+            // L'inscription, absente de la façade pleine, est exclue
+            const Rect ink{drawer.cx() - 52, drawer.cy() - 28, 104, 56};
+            int differing = 0, checked = 0, worst = 0;
+            for (int y = static_cast<int>(zone.y); y < zone.y + zone.h; ++y) {
+                for (int x = static_cast<int>(zone.x); x < zone.x + zone.w; ++x) {
+                    if (ink.contains({x + 0.5f, y + 0.5f})) {
+                        continue;
+                    }
+                    int gap = 0;
+                    for (int c = 0; c < 3; ++c) {
+                        gap = std::max(gap, std::abs(static_cast<int>(withTray.at(x, y)[c]) -
+                                                     static_cast<int>(withoutTray.at(x, y)[c])));
+                    }
+                    ++checked;
+                    differing += gap > 6;
+                    worst = std::max(worst, gap);
+                }
+            }
+            std::printf("raccord      %d pixels, %d ecarts de plus de 6 niveaux, maximum %d\n",
+                        checked, differing, worst);
+            CHECK(differing <= checked / 1000);
+          }
         }
         // Perte puis recréation : toutes les ressources se reconstruisent
         renderer.destroy();

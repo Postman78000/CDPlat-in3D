@@ -290,14 +290,28 @@ target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_ui_core PUBLIC nlohmann_json::nlohmann_json)
 list(APPEND CDP_TARGETS cdp_ui_core)
 
+# libwebp (BSD-3-Clause) : conversion des pochettes WebP en PNG
+find_package(WebP CONFIG QUIET)
+if(TARGET WebP::webp)
+    set(CDP_WEBP_LIBRARY WebP::webp)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CDP_WEBP REQUIRED IMPORTED_TARGET libwebp)
+    set(CDP_WEBP_LIBRARY PkgConfig::CDP_WEBP)
+endif()
+
 # Services communs aux deux interfaces (pochettes)
 add_library(cdp_ui_services STATIC
     plugins/common/cover_art_service.cpp
+    plugins/common/image_convert.cpp
     plugins/common/ui_support.cpp)
 set_target_properties(cdp_ui_services PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_ui_services PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_ui_services PUBLIC
     cdp_platform CURL::libcurl Threads::Threads nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_ui_services PRIVATE ${CDP_WEBP_LIBRARY})
+target_include_directories(cdp_ui_services SYSTEM PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 list(APPEND CDP_TARGETS cdp_ui_services)
 
 # ============================================================================
@@ -360,7 +374,13 @@ set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
 set(_resources "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources")
 file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
 file(GLOB _web_assets CONFIGURE_DEPENDS "${_resources}/*.png" "${_resources}/*.json")
+# Textures des finitions de la façade (interface 3D)
+file(GLOB _finish_textures CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/images/metal_brosse*.png")
 add_custom_target(web_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/textures"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_finish_textures}
+        "${CMAKE_BINARY_DIR}/web/assets/textures"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
@@ -449,6 +469,9 @@ if(CDP_BUILD_TESTS)
     # Logique d'interface, sans WebView
     cdp_add_test(test_text_utils cdp_ui_core)
     cdp_add_test(test_ui_controller cdp_ui_core)
+    cdp_add_test(test_cover_convert cdp_ui_services ${CDP_WEBP_LIBRARY})
+    target_include_directories(test_cover_convert SYSTEM PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_ui_controller PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
     cdp_add_test(test_discid player_engine)
@@ -522,6 +545,13 @@ if(TARGET player_champagne_web OR TARGET player_champagne_gles)
         set(_cdp_docdir "share/doc/cdplat-in3d")
     endif()
     install(FILES THIRD_PARTY.md DESTINATION ${_cdp_docdir})
+    # Notice de libwebp, exigée par sa licence quand la DLL est distribuée
+    set(_cdp_webp_notice
+        "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/share/libwebp/copyright")
+    if(EXISTS "${_cdp_webp_notice}")
+        install(FILES "${_cdp_webp_notice}" RENAME LICENSE-libwebp.txt
+            DESTINATION ${_cdp_docdir})
+    endif()
     install(FILES third_party/dejavu/LICENSE.txt RENAME LICENSE-DejaVu.txt
         DESTINATION ${_cdp_docdir})
 endif()

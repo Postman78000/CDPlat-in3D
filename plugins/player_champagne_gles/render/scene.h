@@ -25,6 +25,9 @@ public:
     bool create(Quality quality, std::string& error);
     void destroy();
     Quality quality() const;
+    // Textures de finition en service ; sinon `finishWarning` dit pourquoi
+    bool finishMapped() const;
+    const std::string& finishWarning() const;
 
     // Pochette décodée, côtés en puissances de 2 ; image vide : aucune
     void setCover(const ImageData& cover);

@@ -151,10 +151,10 @@ int main(int argc, char* argv[]) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(16));
             }
         };
-        // Attend la commande, au plus 3 s
+        // Attend la commande, au plus 7 s : la détection suit l'animation du tiroir
         const auto expect = [&](const std::string& wanted, const char* step) {
             std::string received;
-            for (int i = 0; i < 30 && received.size() < wanted.size(); ++i) {
+            for (int i = 0; i < 70 && received.size() < wanted.size(); ++i) {
                 run(100);
                 received += engine.take();
             }
@@ -181,6 +181,12 @@ int main(int argc, char* argv[]) {
 
         tap(button("power"));
         expect("d", "mise sous tension : detection du disque");
+        // Pendant la séquence (4,4 s, plus l'attente d'une pochette), les
+        // contacts sont ignorés
+        tap(button("stop"));
+        CHECK(engine.take().empty());
+        run(8500);
+        engine.take();
 
         // Écran tactile : la commande part à l'appui
         finger(SDL_EVENT_FINGER_DOWN, button("next"));

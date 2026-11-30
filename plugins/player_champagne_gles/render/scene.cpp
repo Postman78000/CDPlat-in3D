@@ -1,6 +1,9 @@
 #include "scene.h"
 
+#include "../core/finish.h"
 #include "embedded.h"
+
+#include "../../../core/platform_paths.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -88,6 +91,19 @@ struct SceneRenderer::Impl {
     TrueTypeFont font;
 
     Program metal, button, textured, halo, equalizer, glass;
+    Program trayFace, matte, discShine;
+    FinishStyle finishColors{finishStyle(Finish::Champagne)};
+    FinishTextures finishImages;
+    Texture finishSurface, finishNormals;
+    bool mapped{false};
+    std::string finishNote;
+    glm::vec3 finishAverage{0};
+    Mesh trayFaceMesh, trayBody, trayRecess, discMesh, playerBody;
+    glm::mat4 rotation{1};                 // rotation du lecteur
+    std::vector<glm::vec3> framePoints;    // à garder dans la fenêtre
+    Opening trayOpening;
+    bool trayReady{false};
+    glm::mat4 trayNode{1};
 
     Mesh face, floors, lips, screws, drawerFlap, segments, unitQuad;
     std::map<std::string, std::unique_ptr<Mesh>> plates;   // solides par dimensions
@@ -118,6 +134,7 @@ struct SceneRenderer::Impl {
     float pixelScale{1};
 
     Impl(const SceneLayout& l, const Scene3dConfig& c) : layout(l), config(c), popups(l) {
+        finishColors = finishStyle(config.finish);
         font.load(embedded::kPopupFont);
         for (size_t i = 0; i < popups.bt.lines.size(); ++i) {
             btLines.push_back(std::make_unique<Label>());
@@ -140,10 +157,43 @@ struct SceneRenderer::Impl {
         return *slot;
     }
 
+    // Avant les programmes : leur variante dépend de la présence des textures
+    void loadFinish() {
+        mapped = false;
+        finishNote.clear();
+        if (config.textureDir.empty()) {
+            return;
+        }
+        const int size = quality == Quality::Low ? 512 : quality == Quality::Medium ? 1024 : 2048;
+        mapped = loadFinishTextures(cdp::pathFromUtf8(config.textureDir), config.finish, size,
+                                    quality != Quality::Low, finishImages, finishNote);
+        if (mapped) {
+            finishAverage = vec(finishImages.average);
+        }
+    }
+
+    // Couleur d'une surface métallique : gain sur la texture, ou teinte unie.
+    // `tone` est l'assombrissement de cette surface (0,93 : la plaque)
+    glm::vec3 surfaceColor(float tone) const {
+        if (mapped) {
+            return glm::vec3(tone / 0.93f);
+        }
+        return vec(config.finish == Finish::Champagne ? config.facade.color : finishColors.base) * tone;
+    }
+
     bool createPrograms(std::string& error) {
         const std::string q = "#define QUALITY " + std::to_string(static_cast<int>(quality)) + "\n";
+        const std::string m = mapped ? "#define MAPPED\n" : "";
         const std::string h = quality == Quality::Low ? "" : "#define HALO\n";
-        return metal.create(embedded::metal_vert, embedded::metal_frag, q, error) &&
+        if (!trayFace.create(embedded::metal_vert, embedded::metal_frag,
+                             q + m + "#define TRAY_FACE\n", error) ||
+            !matte.create(embedded::metal_vert, embedded::metal_frag,
+                          q + "#define MATTE\n", error) ||
+            !discShine.create(embedded::metal_vert, embedded::metal_frag,
+                              q + "#define DISC\n", error)) {
+            return false;
+        }
+        return metal.create(embedded::metal_vert, embedded::metal_frag, q + m, error) &&
                button.create(embedded::metal_vert, embedded::metal_frag,
                              q + "#define BUTTON\n", error) &&
                textured.create(embedded::textured_vert, embedded::textured_frag, "", error) &&
@@ -161,18 +211,47 @@ struct SceneRenderer::Impl {
         screws.upload(meshes.screws);
         segments.upload(equalizerMesh(layout));
         unitQuad.upload(quad(1, 1));
+        std::vector<Opening> shaded = meshes.openings;
+        trayReady = config.tray.enabled && meshes.hasDrawer;
+        if (trayReady) {
+            trayOpening = meshes.openings.back();
+            const CdTrayMeshes tray = buildCdTray(config.tray, trayOpening, segmentsPerCorner);
+            trayFaceMesh.upload(tray.face);
+            trayBody.upload(tray.body);
+            trayRecess.upload(tray.recess);
+            discMesh.upload(buildCdDisc(config.tray, trayOpening));
+            playerBody.upload(
+                buildPlayerBody(config, playerDepth(config.sequence), segmentsPerCorner));
+            std::vector<glm::vec3> open;
+            const glm::mat4 node = cdTrayNode(config.tray, trayOpening, CdTrayPose{1.0f});
+            for (const MeshData* mesh : {&tray.face, &tray.body, &tray.recess}) {
+                for (const Vertex& v : mesh->vertices) {
+                    open.push_back(glm::vec3(node * glm::vec4(v.position, 1.0f)));
+                }
+            }
+            framePoints = playerBoundingPoints(config.sequence, config.buttonShape.height, open);
+            // Pas d'ombre d'ouverture sur la face du tiroir : même teinte qu'autour
+            shaded.pop_back();
+        }
         const Rect& drawer = config.facadeShape.drawer;
-        if (drawer.w > 20 && drawer.h > 20) {
+        if (!trayReady && drawer.w > 20 && drawer.h > 20) {
             drawerFlap.upload(extrudedPlate(drawer.w - 10, drawer.h - 10, 5, 2, -2, -kDrawerDepth,
                                             segmentsPerCorner));
         }
 
         const int brushSize = quality == Quality::Low ? 256 : quality == Quality::Medium ? 512 : 1024;
+        if (mapped) {
+            finishSurface.upload(finishImages.surface, Wrap::Repeat, true);
+            if (finishImages.normals.width > 0) {
+                finishNormals.upload(finishImages.normals, Wrap::Repeat, true);
+            }
+            finishImages = FinishTextures();
+        }
         brush.upload(brushedMetal(brushSize, false, kSeed), Wrap::Repeat, true);
         brushRound.upload(brushedMetal(std::min(brushSize, 512), true, kSeed + 11), Wrap::Clamp, true);
         matcapTexture.upload(matcap(256), Wrap::Clamp, true);
         const int ao = quality == Quality::Low ? 512 : 1024;
-        occlusion.upload(facadeOcclusion(ao, ao / 2, meshes.openings), Wrap::Clamp, true);
+        occlusion.upload(facadeOcclusion(ao, ao / 2, shaded), Wrap::Clamp, true);
         icons.upload(iconAtlas(128), Wrap::Clamp, true);
         const uint8_t whitePixel[4] = {255, 255, 255, 255};
         white.upload(1, 1, whitePixel, Wrap::Clamp, false);
@@ -184,19 +263,35 @@ struct SceneRenderer::Impl {
         program.use();
         program.set("uViewProj", viewProjection);
         program.set("uEye", eye);
+        program.set("uRotation", rotation);
         program.set("uTile", kBrushTile);
         program.set("uBrush", 0);
         program.set("uMatcap", 1);
         program.set("uOcclusion", 2);
         program.set("uOpacity", opacity);
         program.set("uDim", dimming);
+        program.set("uSpecTint", vec(finishColors.specular));
+        if (mapped) {
+            program.set("uFinish", 4);
+            program.set("uNormalMap", 5);
+            program.set("uFinishTile", config.finishTile);
+            program.set("uMapped", 0.0f);
+            finishSurface.bind(4);
+            if (finishNormals.valid()) {
+                finishNormals.bind(5);
+            }
+        }
         brushTexture.bind(0);
         matcapTexture.bind(1);
         occlusion.bind(2);
     }
 
     void metalMesh(const Mesh& mesh, const glm::mat4& model, glm::vec3 color, float strength,
-                   float roughness, float occlusionStrength, float sheen) {
+                   float roughness, float occlusionStrength, float sheen,
+                   bool finished = false) {
+        if (mapped) {
+            metal.set("uMapped", finished ? 1.0f : 0.0f);
+        }
         metal.set("uModel", model);
         metal.set("uColor", color);
         metal.set("uBrushStrength", strength);
@@ -254,16 +349,83 @@ struct SceneRenderer::Impl {
         const MaterialConfig& m = config.facade;
         useMetal(metal, brush, 1, dim);
         const glm::mat4 identity(1);
-        metalMesh(face, identity, vec(m.color) * 0.93f, m.brushStrength, m.roughness, 0.9f, 1.0f);
-        metalMesh(floors, identity, vec(m.color) * 0.38f, m.brushStrength * 0.5f, 0.7f, 0.8f, 0.4f);
+        metalMesh(face, identity, surfaceColor(0.93f), m.brushStrength, m.roughness, 0.9f, 1.0f,
+                  true);
+        metalMesh(floors, identity, surfaceColor(0.38f), m.brushStrength * 0.5f, 0.7f, 0.8f,
+                  0.4f, true);
         metalMesh(lips, identity, glm::vec3(0.86f, 0.84f, 0.78f), 0.15f, 0.12f, 0.0f, 0.8f);
         if (config.facadeShape.screws) {
-            metalMesh(screws, identity, vec(m.color) * 0.72f, 0.2f, 0.2f, 0.0f, 0.3f);
+            metalMesh(screws, identity, surfaceColor(0.72f), 0.2f, 0.2f, 0.0f, 0.3f, true);
         }
         const Rect& drawer = config.facadeShape.drawer;
-        if (drawer.w > 20 && drawer.h > 20) {
+        if (!trayReady && drawer.w > 20 && drawer.h > 20) {
             metalMesh(drawerFlap, glm::translate(identity, worldCenter(drawer, 0)),
-                      vec(m.color) * 0.82f, m.brushStrength, m.roughness, 0.0f, 0.8f);
+                      surfaceColor(0.82f), m.brushStrength, m.roughness, 0.0f, 0.8f, true);
+        }
+    }
+
+    // Boîtier gris métallique : même éclairage que la façade, reflets neutres
+    void drawBody() {
+        useMetal(metal, brush, 1, dim);
+        metal.set("uSpecTint", glm::vec3(1.0f));
+        metalMesh(playerBody, glm::mat4(1), vec(config.sequence.bodyColor), 0.04f,
+                  config.sequence.bodyRoughness, 0.0f, 0.0f);
+        metal.set("uSpecTint", vec(finishColors.specular));
+    }
+
+    // Tiroir CD : face de la même matière que la façade, intérieur noir mat
+    void drawTray(const Animator& animator, double nowMs) {
+        trayNode = glm::mat4(1);
+        if (!trayReady) {
+            return;
+        }
+        const CdTrayPose pose = animator.tray(nowMs);
+        trayNode = cdTrayNode(config.tray, trayOpening, pose);
+        const MaterialConfig& m = config.facade;
+        // Mêmes réglages que la plaque de la façade : raccord invisible
+        useMetal(trayFace, brush, 1, dim);
+        trayFace.set("uModel", trayNode);
+        trayFace.set("uColor", surfaceColor(0.93f));
+        if (mapped) {
+            trayFace.set("uMapped", 1.0f);
+        }
+        trayFace.set("uBrushStrength", m.brushStrength);
+        trayFace.set("uRoughness", m.roughness);
+        trayFace.set("uOcclusionStrength", 0.9f);
+        trayFace.set("uSheen", 1.0f);
+        trayFaceMesh.draw(frame);
+        if (pose.closed()) {
+            return;   // l'intérieur est entièrement caché
+        }
+        // Masque le fond métallique de l'ouverture, et ce qui est encore rentré
+        solid(glm::mat4(1), config.facadeShape.drawer, -kDrawerDepth + 0.1f, rgba(6, 6, 6), 1,
+              dim);
+        matte.use();
+        matte.set("uViewProj", viewProjection);
+        matte.set("uModel", trayNode);
+        matte.set("uRotation", rotation);
+        matte.set("uOpacity", 1.0f);
+        matte.set("uDim", dim);
+        matte.set("uColor", glm::vec3(0.070f));
+        trayBody.draw(frame);
+        matte.set("uColor", glm::vec3(0.045f));
+        trayRecess.draw(frame);
+        if (pose.discVisible) {
+            discShine.use();
+            discShine.set("uViewProj", viewProjection);
+            discShine.set("uEye", eye);
+            discShine.set("uRotation", rotation);
+            discShine.set("uModel",
+                          cdTrayDiscModel(config.tray, config.sequence, trayOpening, pose));
+            discShine.set("uSpin", cdTrayDiscSpin(config.sequence, pose));
+            // Disque imprimé : la pochette, à la même échelle (12 cm de côté)
+            const bool printed = pose.discPrinted && coverPresent[currentCover];
+            discShine.set("uPrinted", printed ? 1.0f : 0.0f);
+            discShine.set("uCover", 0);
+            (printed ? covers[currentCover] : white).bind(0);
+            discShine.set("uOpacity", 1.0f);
+            discShine.set("uDim", dim);
+            discMesh.draw(frame);
         }
     }
 
@@ -275,7 +437,9 @@ struct SceneRenderer::Impl {
         }
         const Rect area{drawer.cx() - 52, drawer.cy() - 28, 104, 56};
         if (drawerLabel.begin("disc", area.w, area.h, pixelScale)) {
-            const Rgba ink{70, 48, 20, 150};
+            const auto byte = [](float v) { return static_cast<uint8_t>(v * 255.0f + 0.5f); };
+            const Rgba ink{byte(finishColors.ink.r), byte(finishColors.ink.g), byte(finishColors.ink.b),
+                           byte(finishColors.inkAlpha)};
             const auto centred = [&](const char* text, float y, float size, float spacing) {
                 const float width = font.textWidth(text, size, spacing);
                 font.draw(drawerLabel.surface, text, (area.w - width) / 2, y, size, ink, spacing);
@@ -284,7 +448,14 @@ struct SceneRenderer::Impl {
             centred("disc", 37, 31, 0);
             drawerLabel.commit();
         }
-        label(glm::mat4(1), area, -1.8f, drawerLabel, 1, dim);
+        if (trayReady) {
+            // L'inscription suit la face avant du tiroir
+            const glm::mat4 follow =
+                trayNode * glm::translate(glm::mat4(1), glm::vec3(-trayOpening.center, 0.0f));
+            label(follow, area, 0.2f, drawerLabel, 1, dim);
+        } else {
+            label(glm::mat4(1), area, -1.8f, drawerLabel, 1, dim);
+        }
     }
 
     void drawButtons(const ViewState&, const Animator& animator, double nowMs) {
@@ -293,7 +464,12 @@ struct SceneRenderer::Impl {
         useMetal(button, m.concentric ? brushRound : brush, 1, dim);
         button.set("uIcons", 3);
         icons.bind(3);
-        button.set("uColor", vec(m.color) * 0.92f);
+        // Brossage propre aux boutons, à la teinte de la finition
+        const glm::vec3 tint =
+            mapped ? finishAverage
+                   : vec(config.finish == Finish::Champagne ? m.color : finishColors.base);
+        button.set("uColor", tint * (0.92f * finishColors.buttonTone));
+        button.set("uSpecTint", vec(finishColors.specular));
         button.set("uBrushStrength", m.brushStrength);
         button.set("uRoughness", m.roughness);
         button.set("uOcclusionStrength", 0.0f);
@@ -315,7 +491,9 @@ struct SceneRenderer::Impl {
             button.set("uIconBox", glm::vec4(0.5f, 0.5f, icon < 0 ? 0.0001f : cell / 2 / body.w,
                                              icon < 0 ? 0.0001f : cell / 2 / body.h));
             button.set("uLedOn", vec(style.ledOn));
-            button.set("uLedOff", vec(style.ledOff));
+            button.set("uLedOff", vec(config.finish == Finish::Champagne
+                                          ? style.ledOff
+                                          : finishColors.ledOff));
             button.set("uLed", visual.led);
             button.set("uEnabled", visual.enabled);
             button.set("uPress", visual.press);
@@ -346,8 +524,7 @@ struct SceneRenderer::Impl {
         const glm::mat4 identity(1);
         const float light = animator.backlight(nowMs);
         const glm::vec3 background = vec(config.lcdBackground);
-        const glm::vec3 lit = background * (0.62f + 0.55f * light) +
-                              glm::vec3(0.004f, 0.012f, 0.035f) * light;
+        const glm::vec3 lit = background * (0.62f + 0.55f * light);
         const Rect window = layout.lcdFrame.inset(-1);
         solid(identity, window, -kLcdDepth, glm::vec4(lit, 1), 1, dim);
 
@@ -443,7 +620,7 @@ struct SceneRenderer::Impl {
         useMetal(metal, brush, opacity, 0);
         const Mesh& body = plate(panel.w + 10, panel.h + 10, 12, 3, 0, -kPopupDepth);
         metalMesh(body, glm::translate(base, worldCenter(panel, kPopupZ - 0.2f)),
-                  vec(config.facade.color) * 0.80f, 0.4f, 0.25f, 0.0f, 0.5f);
+                  surfaceColor(0.80f), 0.4f, 0.25f, 0.0f, 0.5f, true);
     }
 
     void drawKey(const glm::mat4& base, const PopupKey& key, float press, float opacity,
@@ -629,6 +806,7 @@ bool SceneRenderer::create(Quality quality, std::string& error) {
     // Les pochettes survivent à un changement de qualité
     impl_->quality = quality;
     impl_->plates.clear();
+    impl_->loadFinish();
     if (!impl_->createPrograms(error)) {
         return false;
     }
@@ -647,6 +825,8 @@ void SceneRenderer::destroy() {
 }
 
 Quality SceneRenderer::quality() const { return impl_->quality; }
+bool SceneRenderer::finishMapped() const { return impl_->mapped; }
+const std::string& SceneRenderer::finishWarning() const { return impl_->finishNote; }
 
 void SceneRenderer::setCover(const ImageData& cover) {
     const int next = 1 - impl_->currentCover;
@@ -695,6 +875,7 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
     s.frame = FrameStats();
     s.viewProjection = camera.viewProjection();
     s.eye = camera.eye();
+    s.rotation = glm::mat4(1);
     s.dim = animator.dim(nowMs);
     s.pixelScale = std::clamp(viewport.scale, 1.0f, 2.0f);
     if (view.btVisible) {
@@ -717,6 +898,31 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
                 static_cast<int>(std::lround(viewport.windowHeight - viewport.offsetY)) - height,
                 width, height);
 
+    // Séquence : le lecteur recule et tourne. Au repos, rien ne change au pixel
+    const float recoil = s.trayReady ? animator.recoil(nowMs) : 0.0f;
+    const Camera seen = camera.damped(1.0f - recoil);
+    const glm::mat4 flatProjection = camera.viewProjection();
+    const glm::vec3 flatEye = camera.eye();
+    if (recoil > 0) {
+        // Toute la fenêtre sert au cadrage, recalculé à chaque image : un
+        // redimensionnement est pris en compte aussitôt
+        const ViewRect window =
+            visibleRect(viewport.scale, viewport.offsetX, viewport.offsetY,
+                        viewport.windowWidth, viewport.windowHeight);
+        const Camera rest(s.config.camera);
+        const glm::vec3 framed =
+            framedCenter(s.config.sequence, s.framePoints, rest.eye(), window);
+        const glm::mat4 player = playerModel(s.config.sequence, recoil, framed);
+        // Le fond du boîtier doit rester devant le plan lointain
+        const float deepest = framed.z - kSceneWidth - playerDepth(s.config.sequence);
+        s.viewProjection = seen.viewProjection(window.left, window.right, window.bottom,
+                                               window.top, deepest) *
+                           player;
+        s.eye = glm::vec3(glm::inverse(player) * glm::vec4(seen.eye(), 1.0f));
+        s.rotation = playerRotation(s.config.sequence, recoil);
+        gl.Viewport(0, 0, viewport.windowWidth, viewport.windowHeight);
+    }
+
     for (const GLuint attribute : {kAttribPosition, kAttribNormal, kAttribUv}) {
         gl.EnableVertexAttribArray(attribute);
     }
@@ -729,12 +935,36 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
     // Opaques, puis écrans, puis éléments transparents
     s.drawButtons(view, animator, nowMs);
     s.drawFacade();
+    if (recoil > 0) {
+        s.drawBody();
+    }
+    s.drawTray(animator, nowMs);
     s.drawDrawerLabel();
     gl.DepthMask(GL_FALSE);
     s.drawShadows(animator, nowMs);
     gl.DepthMask(GL_TRUE);
     s.drawCover(animator, nowMs);
-    s.drawDisplays(view, animator, camera, nowMs);
+    if (animator.holdingResults()) {
+        // L'identification est peut-être déjà faite : l'écran ne la montre pas encore
+        ViewState waiting = view;
+        waiting.lcdTop = "CD PLAYER";
+        waiting.lcdBottom = "READY";
+        waiting.lcdMessage = false;
+        s.drawDisplays(waiting, animator, camera, nowMs);
+    } else {
+        s.drawDisplays(view, animator, camera, nowMs);
+    }
+
+    // Les popups et la surimpression ne suivent pas le lecteur
+    if (recoil > 0) {
+        s.viewProjection = flatProjection;
+        s.eye = flatEye;
+        s.rotation = glm::mat4(1);
+        gl.Viewport(static_cast<int>(std::lround(viewport.offsetX)),
+                    static_cast<int>(std::lround(viewport.windowHeight - viewport.offsetY)) -
+                        height,
+                    width, height);
+    }
 
     // Popups, toujours au-dessus de la façade, de l'arrière vers l'avant
     const auto popup = [&](float open, void (Impl::*draw)(const Animator&, double, float)) {
@@ -765,7 +995,9 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
 int SceneRenderer::vertexCount() const {
     const Impl& s = *impl_;
     int total = 0;
-    for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments}) {
+    for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments,
+                             &s.trayFaceMesh, &s.trayBody, &s.trayRecess,
+                             &s.discMesh, &s.playerBody}) {
         total += mesh->vertexCount();
     }
     for (const auto& plate : s.plates) {
@@ -777,14 +1009,16 @@ int SceneRenderer::vertexCount() const {
 size_t SceneRenderer::gpuBytes() const {
     const Impl& s = *impl_;
     size_t total = 0;
-    for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments}) {
+    for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments,
+                             &s.trayFaceMesh, &s.trayBody, &s.trayRecess,
+                             &s.discMesh, &s.playerBody}) {
         total += mesh->bytes();
     }
     for (const auto& plate : s.plates) {
         total += plate.second->bytes();
     }
     for (const Texture* texture :
-         {&s.brush, &s.brushRound, &s.matcapTexture, &s.occlusion, &s.icons, &s.shadow,
+         {&s.finishSurface, &s.finishNormals, &s.brush, &s.brushRound, &s.matcapTexture, &s.occlusion, &s.icons, &s.shadow,
           &s.covers[0], &s.covers[1], &s.lineOne.texture, &s.lineTwo.texture,
           &s.drawerLabel.texture, &s.pinText.texture, &s.irRows[0].texture,
           &s.irRows[1].texture, &s.irRows[2].texture}) {

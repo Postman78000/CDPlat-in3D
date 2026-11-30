@@ -54,6 +54,19 @@ int main() {
     CHECK(surface.pixel(15, 5).a == 255 && surface.pixel(10, 5).a == 0);
     CHECK(surface.pixel(15, 5).b == 255 && surface.pixel(15, 5).r == 60);
 
+    // Réglage par défaut : rien que les points allumés, aucune colonne parasite
+    Surface text;
+    text.reset(100, 50, 1);
+    lcd::drawText(text, "II", 10, 5, lcd::Config());
+    int dark = 0;
+    for (int y = 0; y < text.height(); ++y) {
+        for (int x = 0; x < text.width(); ++x) {
+            const Rgba p = text.pixel(x, y);
+            dark += (p.a > 0 && !p.r && !p.g && !p.b) ? 1 : 0;
+        }
+    }
+    CHECK(dark == 0);
+
     // Résolution double : même dessin, deux fois plus grand
     Surface fine;
     fine.reset(100, 50, 2);

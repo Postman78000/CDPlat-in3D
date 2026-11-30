@@ -11,6 +11,7 @@
     },
     "nlohmann-json",
     "fftw3",
+    "libwebp",
     "miniaudio",
     "sdl3",
     "glm",

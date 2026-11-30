@@ -24,6 +24,12 @@ public:
     glm::vec3 eye() const { return eye_; }
     // Monde -> clip, pour toute la scène
     glm::mat4 viewProjection() const;
+    // Même caméra, élargie à un rectangle du plan z = 0 (la fenêtre entière), et
+    // voyant au moins jusqu'à la profondeur `deepest`
+    glm::mat4 viewProjection(float left, float right, float bottom, float top,
+                             float deepest) const;
+    // Caméra dont le parallaxe est réduit : `keep` = 1 inchangé, 0 : au repos
+    Camera damped(float keep) const;
 
     // Point de la mise en page à la hauteur z -> position apparente à l'écran,
     // exprimée dans le repère de la mise en page
@@ -37,6 +43,8 @@ private:
     float distance_;
     float basePitchDeg_;
     glm::vec3 eye_{};
+    float yawDeg_{0};
+    float pitchDeg_{0};
 };
 
 // Test point dans quadrilatère convexe

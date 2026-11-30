@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+. /usr/share/debconf/confmodule
+
+if [ "$1" = "configure" ]; then
+    db_get cdplat-in3d/finition || RET=champagne
+    case "$RET" in
+        champagne|argent|noir) finish="$RET" ;;
+        *) finish=champagne ;;
+    esac
+    mkdir -p /etc/cdplat-in3d
+    printf '%s\n' "$finish" > /etc/cdplat-in3d/finition
+    chmod 644 /etc/cdplat-in3d/finition
+fi

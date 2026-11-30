@@ -78,9 +78,12 @@ add_library(cdp_gles_core STATIC
     ${_gles}/core/anim.cpp
     ${_gles}/core/animator.cpp
     ${_gles}/core/camera.cpp
+    ${_gles}/core/cd_tray.cpp
+    ${_gles}/core/finish.cpp
     ${_gles}/core/geometry.cpp
     ${_gles}/core/interaction.cpp
     ${_gles}/core/keymap.cpp
+    ${_gles}/core/player_sequence.cpp
     ${_gles}/core/popup_layout.cpp
     ${_gles}/core/quality.cpp
     ${_gles}/core/scene_config.cpp
@@ -138,10 +141,11 @@ endif()
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
     foreach(_test test_scene3d_config test_geometry test_picking test_lcd_matrix test_anim
-                  test_keymap test_quality)
+                  test_keymap test_quality test_cd_tray test_finish test_player_sequence)
         cdp_add_test(${_test} cdp_gles_core cdp_ui_core)
         target_compile_definitions(${_test} PRIVATE
-            CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
+            CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+            CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
     endforeach()
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
@@ -165,7 +169,8 @@ if(CDP_BUILD_TESTS)
     target_compile_options(test_gles_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_gles_render PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
-        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/3d")
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/3d"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
     add_dependencies(test_gles_render player_champagne_gles)
     if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
         add_test(NAME test_gles_render COMMAND test_gles_render

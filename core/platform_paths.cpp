@@ -2,6 +2,7 @@
 #include "platform.h"
 
 #include <cstdlib>
+#include <fstream>
 #include <system_error>
 
 #if CDP_OS_WINDOWS
@@ -60,6 +61,30 @@ fs::path cacheDir() {
 
 fs::path cacheFile(const std::string& name) {
     return cacheDir() / pathFromUtf8(name);
+}
+
+bool ensureCacheDir(std::string& error) {
+    error.clear();
+    const fs::path dir = cacheDir();
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) {
+        error = "dossier de cache impossible a creer : " + pathToUtf8(dir);
+        return false;
+    }
+    // Les droits ne se lisent pas de façon portable : on écrit réellement
+    const fs::path probe = dir / ".ecriture";
+    bool written = false;
+    {
+        std::ofstream out(probe, std::ios::binary | std::ios::trunc);
+        out << "ok";
+        out.flush();
+        written = out.good();
+    }
+    fs::remove(probe, ec);
+    if (!written) {
+        error = "dossier de cache non inscriptible : " + pathToUtf8(dir);
+    }
+    return written;
 }
 
 fs::path executableDir() {

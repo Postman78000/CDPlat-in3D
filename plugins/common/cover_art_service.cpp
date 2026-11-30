@@ -1,4 +1,5 @@
 #include "cover_art_service.h"
+#include "image_convert.h"
 #include "../../core/platform_paths.h"
 
 #include <curl/curl.h>
@@ -110,7 +111,81 @@ std::string underscored(std::string text) {
     return text;
 }
 
+fs::path withExtension(const fs::path& base, const char* extension) {
+    fs::path path = base;
+    path += extension;
+    return path;
+}
+
+// Supprime les copies WebP d'une pochette, quelle que soit leur extension
+void removeWebpCopies(const fs::path& base) {
+    for (const char* extension : {".webp", ".img"}) {
+        const fs::path path = withExtension(base, extension);
+        if (isWebp(readImage(path))) {
+            std::error_code ignored;
+            fs::remove(path, ignored);
+        }
+    }
+}
+
+// Écriture complète ou rien : jamais de pochette tronquée dans le cache
+bool writeWholeFile(const fs::path& path, const std::string& bytes) {
+    const fs::path partial = withExtension(path, ".partiel");
+    bool written = false;
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        written = !out.fail();
+    }
+    std::error_code error;
+    if (written) {
+        fs::rename(partial, path, error);
+    }
+    if (!written || error) {
+        std::error_code ignored;
+        fs::remove(partial, ignored);
+        return false;
+    }
+    return true;
+}
+
 } // namespace
+
+std::string CoverArtService::saveCover(const fs::path& base, const std::string& bytes) {
+    const bool converted = isWebp(bytes);
+    const std::string image = converted ? webpToPng(bytes) : bytes;
+    const char* mime = mimeType(image);
+    if (image.empty() || !mime) {
+        return std::string();
+    }
+    const std::string type = mime;
+    const char* extension = type == "image/png" ? ".png" : ".jpg";
+    // L'ancien WebP n'est supprimé qu'une fois le nouveau fichier en place
+    if (writeWholeFile(withExtension(base, extension), image) && converted) {
+        removeWebpCopies(base);
+    }
+    return image;
+}
+
+std::string CoverArtService::loadCachedCover(const fs::path& base) {
+    for (const char* extension : {".png", ".jpg", ".webp", ".img"}) {
+        const std::string image = readImage(withExtension(base, extension));
+        if (image.empty()) {
+            continue;
+        }
+        if (isWebp(image)) {
+            const std::string png = saveCover(base, image);
+            if (png.empty()) {
+                continue;       // illisible : la pochette sera retéléchargée
+            }
+            return png;
+        }
+        removeWebpCopies(base);
+        return image;
+    }
+    return std::string();
+}
 
 std::string CoverArtService::toDataUri(const std::string& bytes) {
     const char* mime = mimeType(bytes);
@@ -185,12 +260,10 @@ void CoverArtService::run() {
 
 std::string CoverArtService::resolve(const Request& request) {
     if (isValidReleaseId(request.releaseId)) {
-        const std::string base = "cover_" + request.releaseId;
-        for (const char* extension : {".png", ".jpg", ".webp", ".img"}) {
-            std::string image = readImage(cdp::cacheFile(base + extension));
-            if (!image.empty()) {
-                return image;
-            }
+        const fs::path base = cdp::cacheFile("cover_" + request.releaseId);
+        const std::string cached = loadCachedCover(base);
+        if (!cached.empty()) {
+            return cached;
         }
 
         Transfer transfer;
@@ -205,19 +278,20 @@ std::string CoverArtService::resolve(const Request& request) {
             if (!download(root + suffix, transfer)) {
                 continue;
             }
-            const std::string mime = mimeType(transfer.body);
-            const char* extension = mime == "image/png"    ? ".png"
-                                    : mime == "image/jpeg" ? ".jpg"
-                                                           : ".webp";
-            std::ofstream out(cdp::cacheFile(base + extension), std::ios::binary | std::ios::trunc);
-            out.write(transfer.body.data(), static_cast<std::streamsize>(transfer.body.size()));
-            return transfer.body;
+            // Un WebP est converti avant d'entrer dans le cache
+            const std::string image = saveCover(base, transfer.body);
+            if (!image.empty()) {
+                return image;
+            }
         }
     }
 
     // Repli : pochette fournie localement
     const std::string name = underscored(request.artist) + "_" + underscored(request.album) + ".png";
-    return readImage(cdp::pathFromUtf8("plugins/player_champagne/ressources/covers/" + name));
+    const std::string local =
+        readImage(cdp::pathFromUtf8("plugins/player_champagne/ressources/covers/" + name));
+    // Fichier fourni par l'utilisateur : converti en mémoire, sans y toucher
+    return isWebp(local) ? webpToPng(local) : local;
 }
 
 } // namespace cdpui

@@ -44,11 +44,25 @@ int main() {
     cdp::setEnv("HOME", (root / "home").c_str());
     fs::create_directories(root / "home" / ".cache" / "cdplayer");
     std::ofstream(root / "home" / ".cache" / "cdplayer" / "preferred_devices.json") << "{}";
+    // Premier lancement : le dossier n'existe pas encore
+    CHECK(!fs::exists(root / "home" / ".cache" / "cdplat-in3d"));
+    std::string cacheError;
+    CHECK(cdp::ensureCacheDir(cacheError) && cacheError.empty());
+    CHECK(fs::is_directory(root / "home" / ".cache" / "cdplat-in3d"));
+    CHECK(fs::is_empty(root / "home" / ".cache" / "cdplat-in3d"));   // sonde retirée
+    // Un fichier à la place du dossier parent : échec signalé
+    std::ofstream(root / "obstacle") << "x";
+    cdp::setEnv("XDG_CACHE_HOME", (root / "obstacle").c_str());
+    CHECK(!cdp::ensureCacheDir(cacheError) && !cacheError.empty());
+    cdp::setEnv("XDG_CACHE_HOME", "");
     CHECK(cdp::cacheDir() == root / "home" / ".cache" / "cdplat-in3d");
     cdp::migrateLegacyCaches();
     CHECK(fs::exists(cdp::cacheFile("preferred_devices.json")));
 #else
+    std::string cacheError;
+    CHECK(cdp::ensureCacheDir(cacheError) && cacheError.empty());
     CHECK(fs::is_directory(cdp::cacheDir()));
+    CHECK(!fs::exists(cdp::cacheDir() / ".ecriture"));
 #endif
 
     CHECK(!cdp::executableDir().empty());

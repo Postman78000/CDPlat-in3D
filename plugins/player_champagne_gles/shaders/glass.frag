@@ -13,5 +13,5 @@ void main() {
     float thin = max(1.0 - abs(diagonal - 0.58) * 22.0, 0.0);
     float sky = max(1.0 - vUv.y * 2.6, 0.0);
     float alpha = wide * wide * 0.075 + thin * 0.05 + sky * sky * 0.07;
-    gl_FragColor = vec4(vec3(0.80, 0.88, 1.0) * alpha * (1.0 - uDim), alpha * 0.55) * uOpacity;
+    gl_FragColor = vec4(vec3(alpha * 0.5 * (1.0 - uDim)), alpha * 0.55) * uOpacity;
 }

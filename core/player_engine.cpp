@@ -121,7 +121,6 @@ PlayerEngine::PlayerEngine(const char* device)
     , bluetooth_input_listen_active_(false)
     , bluetooth_input_listen_cancel_(false)
     , display_update_timer_(0.0f)
-    , last_tray_open_state_(false)  // Start with "no media" so an inserted CD is detected on first pass
     , verbose_(false)
 {
     migrateLegacyBluetoothCacheToJson();
@@ -450,6 +449,8 @@ void PlayerEngine::enqueue(int entry) {
 void PlayerEngine::setEventCallback(std::function<void(const PlayerEvent&)> callback) {
     std::lock_guard<std::mutex> lock(callback_mutex_);
     event_callback_ = callback;
+    // Le disque a pu être ouvert avant que cette interface n'écoute
+    disc_state_.replay(event_callback_);
 }
 
 bool PlayerEngine::isPlaying() const {
@@ -479,6 +480,7 @@ void PlayerEngine::sendEvent(const PlayerEvent& event) {
         case PlayerEvent::BLUETOOTH_DISCONNECTED: eventName = "BLUETOOTH_DISCONNECTED"; break;
         case PlayerEvent::REMOTE_COMMAND: eventName = "REMOTE_COMMAND"; break;
         case PlayerEvent::IR_LEARNING: eventName = "IR_LEARNING"; break;
+        case PlayerEvent::CD_LOOKUP_STATUS: eventName = "CD_LOOKUP_STATUS"; break;
     }
     
     const bool isBluetoothEvent =
@@ -492,6 +494,7 @@ void PlayerEngine::sendEvent(const PlayerEvent& event) {
     }
     
     std::lock_guard<std::mutex> lock(callback_mutex_);
+    disc_state_.record(event);
     if (event_callback_) {
         event_callback_(event);
     }
@@ -1178,23 +1181,44 @@ void PlayerEngine::run() {
             }
         }
         
-        if (entry >= kSelectionEntry) {
+        if (entry == kStandbyEntry) {
+            processStandby();
+        } else if (entry >= kSelectionEntry) {
             processBluetoothSelection(entry - kSelectionEntry);
         } else if (entry != 0) {
             processCommand(static_cast<char>(entry));
         }
         
-        // Check if CD tray was just closed (and we don't have CD initialized)
-        if (!cd_initialized_ && drive_) {
-            // Check if a CD is present in the drive
-            bool has_media = drive_->hasMedia(device_);
-            
-            if (has_media && !last_tray_open_state_) {
-                // CD was just inserted - auto-initialize it
-                processCommand('d');  // Automatically initialize CD
+        // Surveillance du lecteur. En lecture, un disque chargé n'est pas
+        // interrogé : la requête pourrait gêner l'extraction audio
+        if (detection_enabled_ && drive_ && !(cd_initialized_ && player_->isPlaying())) {
+            const bool has_media = drive_->hasMedia(device_);
+
+            if (has_media != last_media_present_) {
+                runtime_log::infof("[CD] lecteur : %s", has_media ? "disque present" : "vide");
+                last_media_present_ = has_media;
+                // Disque jamais ouvert puis retiré : l'écran ne doit pas garder l'échec
+                if (!has_media && !cd_initialized_ && open_failed_) {
+                    open_failed_ = false;
+                    sendEvent(PlayerEvent{PlayerEvent::CD_EJECTED, 0, false, ""});
+                }
             }
-            
-            last_tray_open_state_ = has_media;  // Update state
+
+            switch (media_watch_.poll(has_media, cd_initialized_)) {
+                case cdp::MediaWatch::Action::Load:
+                    processCommand('d');
+                    if (!cd_initialized_) {
+                        media_watch_.openFailed();
+                    }
+                    break;
+                case cdp::MediaWatch::Action::Unload:
+                    // Retrait par le bouton du lecteur
+                    runtime_log::infof("[CD] disque retire du lecteur");
+                    unloadDisc();
+                    break;
+                case cdp::MediaWatch::Action::None:
+                    break;
+            }
         }
     }
     
@@ -1223,6 +1247,21 @@ void PlayerEngine::sendMetadataEvent(const MusicBrainzDiscInfo& info) {
     sendEvent(event);
 }
 
+namespace {
+
+PlayerEvent::LookupStatus lookupStatus(MusicBrainzStatus status) {
+    switch (status) {
+        case MusicBrainzStatus::Searching: return PlayerEvent::LOOKUP_SEARCHING;
+        case MusicBrainzStatus::Unreachable: return PlayerEvent::LOOKUP_UNREACHABLE;
+        case MusicBrainzStatus::UnknownDisc: return PlayerEvent::LOOKUP_UNKNOWN_DISC;
+        case MusicBrainzStatus::Rejected: return PlayerEvent::LOOKUP_REJECTED;
+        case MusicBrainzStatus::None: break;
+    }
+    return PlayerEvent::LOOKUP_NONE;
+}
+
+} // namespace
+
 void PlayerEngine::startMetadataLookup(const std::string& mbDiscId) {
     cancelMetadataLookup();
     if (mbDiscId.empty()) {
@@ -1232,7 +1271,13 @@ void PlayerEngine::startMetadataLookup(const std::string& mbDiscId) {
     try {
         metadata_thread_ = std::thread([this, mbDiscId]() {
             MusicBrainzClient client;
-            const MusicBrainzDiscInfo info = client.queryDiscInfo(mbDiscId, &metadata_cancel_);
+            const auto onStatus = [this](MusicBrainzStatus status) {
+                PlayerEvent event{PlayerEvent::CD_LOOKUP_STATUS,
+                                  static_cast<int>(lookupStatus(status)), false, ""};
+                sendEvent(event);
+            };
+            const MusicBrainzDiscInfo info =
+                client.queryDiscInfo(mbDiscId, &metadata_cancel_, onStatus);
             if (info.found && !metadata_cancel_.load()) {
                 sendMetadataEvent(info);
             }
@@ -1247,6 +1292,62 @@ void PlayerEngine::cancelMetadataLookup() {
     if (metadata_thread_.joinable()) {
         metadata_thread_.join();
     }
+}
+
+void PlayerEngine::unloadDisc() {
+    cancelMetadataLookup();
+    if (!cd_initialized_) {
+        return;
+    }
+    player_->stop();
+    drive_->close();
+    cd_initialized_ = false;
+    PlayerEvent event{PlayerEvent::CD_EJECTED, 0, false, ""};
+    event.discId.clear();
+    event.trackCount = 0;
+    event.trackDurations.clear();
+    sendEvent(event);
+}
+
+// Appareil éteint. Sans événement : l'écran de l'interface s'éteint de lui-même,
+// et ne doit pas afficher "NO DISC" pendant ce temps
+void PlayerEngine::processStandby() {
+    if (detection_enabled_) {
+        runtime_log::infof("[CD] mise en veille");
+    }
+    detection_enabled_ = false;
+    cancelMetadataLookup();
+    if (cd_initialized_) {
+        player_->stop();
+        drive_->close();
+        cd_initialized_ = false;
+    }
+    media_watch_ = cdp::MediaWatch();
+    last_media_present_ = false;
+    open_failed_ = false;
+    std::lock_guard<std::mutex> lock(callback_mutex_);
+    disc_state_.record(PlayerEvent{PlayerEvent::CD_EJECTED, 0, false, ""});
+}
+
+// L'interface doit savoir pourquoi rien ne s'affiche
+void PlayerEngine::reportOpenFailure() {
+    if (!drive_->hasMedia(device_)) {
+        open_failed_ = false;
+        sendEvent(PlayerEvent{PlayerEvent::CD_EJECTED, 0, false, ""});   // "NO DISC"
+        return;
+    }
+    PlayerEvent::LookupStatus reason = PlayerEvent::LOOKUP_DRIVE_UNREADABLE;
+    if (drive_->accessDenied()) {
+        reason = CDDrive::remoteSession() ? PlayerEvent::LOOKUP_DRIVE_REMOTE
+                                          : PlayerEvent::LOOKUP_DRIVE_DENIED;
+        if (!open_failed_ && reason == PlayerEvent::LOOKUP_DRIVE_REMOTE) {
+            runtime_log::warningf(
+                "[CD] session Bureau a distance : Windows refuse l'acces direct au lecteur "
+                "(strategie 'Acces au stockage amovible', AllowRemoteDASD)");
+        }
+    }
+    open_failed_ = true;
+    sendEvent(PlayerEvent{PlayerEvent::CD_LOOKUP_STATUS, static_cast<int>(reason), false, ""});
 }
 
 void PlayerEngine::processCommand(char cmd) {
@@ -1267,15 +1368,25 @@ void PlayerEngine::processCommand(char cmd) {
     
         switch (normalizedCmd) {
         case 'd':
+            if (!detection_enabled_) {
+                detection_enabled_ = true;
+                runtime_log::infof("[CD] detection demandee");
+            }
             if (cd_initialized_) {
+                // Déjà chargé : le redire à l'interface, qui a pu l'oublier
+                std::lock_guard<std::mutex> lock(callback_mutex_);
+                disc_state_.replay(event_callback_);
             } else {
                 if (drive_->open(device_)) {
                     cd_initialized_ = true;
+                    open_failed_ = false;
                     
                     // Métadonnées : seul le cache est lu ici, le réseau passe
                     // par un thread dédié pour ne pas bloquer les commandes
                     const std::string mbDiscId =
                         MusicBrainzClient::calculateDiscId(drive_->getMusicBrainzToc());
+                    runtime_log::infof("[CD] disque ouvert : %d pistes, identifiant %s",
+                                       drive_->getTrackCount(), mbDiscId.c_str());
                     MusicBrainzDiscInfo mb_info;
                     const bool cached = MusicBrainzClient::loadFromCache(mbDiscId, mb_info);
 
@@ -1286,6 +1397,7 @@ void PlayerEngine::processCommand(char cmd) {
                     event.trackCount = drive_->getTrackCount();
                     event.trackDurations = drive_->getTrackDurations();
                     if (cached) {
+                        runtime_log::infof("[CD] fiche lue dans le cache");
                         event.mbDiscId = mb_info.discId;
                         event.releaseId = mb_info.releaseId;
                         event.artist = mb_info.artist;
@@ -1300,25 +1412,21 @@ void PlayerEngine::processCommand(char cmd) {
                         startMetadataLookup(mbDiscId);
                     }
                 } else {
+                    runtime_log::warningf("[CD] ouverture du disque impossible");
+                    reportOpenFailure();
                 }
             }
             break;
 
         case 'e':
+            runtime_log::infof("[CD] ejection demandee (disque charge : %s)",
+                               cd_initialized_ ? "oui" : "non");
             cancelMetadataLookup();
             if (cd_initialized_) {
                 player_->stop();
             }
             drive_->eject();
-            if (cd_initialized_) {
-                drive_->close();
-                cd_initialized_ = false;
-                PlayerEvent event{PlayerEvent::CD_EJECTED, 0, false, ""};
-                event.discId.clear();
-                event.trackCount = 0;
-                event.trackDurations.clear();
-                sendEvent(event);
-            }
+            unloadDisc();
             break;
             
         case 'p':

@@ -1,4 +1,5 @@
 // Plugin d'interface 3D natif (SDL3 + OpenGL ES 2.0)
+#include "core/finish.h"
 #include "core/animator.h"
 #include "core/interaction.h"
 #include "core/keymap.h"
@@ -201,6 +202,11 @@ private:
             report("section scene3d invalide : " + error);
             return false;
         }
+        config_.finish = cdp3d::resolveFinish(
+            environment("CDPLAT_IN3D_FINISH"),
+            cdp3d::installedFinishFile(cdp::executableDir()));
+        config_.textureDir = cdp::pathToUtf8(root / "assets" / "textures");
+        runtime_log::infof("[GLES] finition : %s", cdp3d::finishName(config_.finish));
         columns_ = model_.equalizerColumns;
         rows_ = model_.equalizerRows;
         stereo_ = model_.equalizerStereo;
@@ -255,6 +261,12 @@ private:
         if (!renderer_->create(quality, error)) {
             report(error);
             return false;
+        }
+        if (renderer_->finishMapped()) {
+            runtime_log::infof("[GLES] textures de finition chargees");
+        } else {
+            runtime_log::warningf("[GLES] textures de finition absentes, metal genere : %s",
+                                  renderer_->finishWarning().c_str());
         }
         const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_.window()));
         const char* platform = SDL_GetPlatform();
@@ -349,6 +361,11 @@ private:
         };
         controller_ = std::make_unique<cdpui::UiController>(
             *engine_, model_, std::move(hooks), environmentFlag("CDPLAT_IN3D_VERBOSE"));
+        // Tiroir animé : identification dès la mise sous tension, pour avoir la
+        // pochette avant l'arrivée du disque. Le résultat n'est montré qu'ensuite
+        if (config_.tray.enabled && !environmentFlag("CDPLAT_IN3D_REDUCE_MOTION")) {
+            controller_->setDetectDelay(std::chrono::milliseconds(0));
+        }
     }
 
     // Réveille la boucle principale ; appelable depuis tout thread
@@ -426,7 +443,9 @@ private:
                         dirty = true;
                         break;
                     case SDL_EVENT_FINGER_DOWN:
-                        if (!fingerDown) {   // premier doigt seulement
+                        // Pendant la séquence, la façade n'est plus là où se
+                        // trouvent ses zones tactiles : les contacts sont ignorés
+                        if (!fingerDown && !animator.sequenceRunning()) {   // premier doigt seulement
                             fingerDown = true;
                             finger = event.tfinger.fingerID;
                             SDL_HideCursor();
@@ -469,7 +488,8 @@ private:
                                                  event.button.button, at.x, at.y,
                                                  interaction.hitTest(at, view, camera).c_str());
                         if (event.button.which != SDL_TOUCH_MOUSEID &&
-                            event.button.button == SDL_BUTTON_LEFT) {
+                            event.button.button == SDL_BUTTON_LEFT &&
+                            !animator.sequenceRunning()) {
                             interaction.pointerDown(mouseAt(event.button.x, event.button.y), view,
                                                     camera, inputs);
                             dirty = true;
@@ -486,7 +506,7 @@ private:
                         break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // SDL : y positif quand la molette tourne vers le haut
-                        if (event.wheel.y != 0) {
+                        if (event.wheel.y != 0 && !animator.sequenceRunning()) {
                             interaction.wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
                                               event.wheel.y > 0 ? -1 : 1, view, camera, inputs);
                         }
