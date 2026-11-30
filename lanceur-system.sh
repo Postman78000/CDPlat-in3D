@@ -31,8 +31,8 @@ AUDIO_PRESET="jcally"
 # Paths detection: prefer local repository builds on development machines
 if [ "$PACKAGED_LAUNCHER" = "true" ] || [ "$USE_SYSTEM_INSTALL" = "true" ]; then
     CDPLAYER_BIN="/usr/local/bin/cdplayer"
-    PLUGIN_DIR="/usr/local/lib/cdplat-in/plugins"
-    RESOURCE_BASE="/usr/local/lib/cdplat-in/plugins"
+    PLUGIN_DIR="/usr/local/lib/cdplat-in3d/plugins"
+    RESOURCE_BASE="/usr/local/lib/cdplat-in3d/plugins"
     MODE="system"
 elif [ -f "$SCRIPT_DIR/build/cdplayer" ]; then
     BUILD_DIR="$SCRIPT_DIR/build"
@@ -209,7 +209,7 @@ done
 # Only setup logging for development mode
 if [ "$MODE" = "development" ]; then
     # Logging mode
-    CACHE_DIR="$HOME/.cache/cdplat-in"
+    CACHE_DIR="$HOME/.cache/cdplat-in3d"
     LOG_TIMESTAMP=$(date +"%Y%m%d-%H%M%S")
     LOG_FILE="$CACHE_DIR/cdplayer-${LOG_TIMESTAMP}.log"
 
@@ -238,7 +238,7 @@ echo -e "${BLUE}║${NC}          CD PLAYER INTERFACE - Plugin Architecture     
 echo -e "${BLUE}═══════════════════════════════════════════════════════════════${NC}"
 echo ""
 echo "Mode: $MODE"
-echo "Démarrage de CDPlat-in..."
+echo "Démarrage de CDPlat-in3D..."
 echo ""
 echo "Configuration:"
 echo "  Exécutable   : $CDPLAYER_BIN"
@@ -303,15 +303,15 @@ CMD_ARGS+=("--device" "$DEVICE")
 
 if [ "$MODE" = "development" ]; then
     if [ "$VERBOSE" = true ]; then
-        CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
+        CDPLAT_IN3D_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
         EXIT_CODE=$?
     else
-        CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}" > "$LOG_FILE" 2>&1
+        CDPLAT_IN3D_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}" > "$LOG_FILE" 2>&1
         EXIT_CODE=$?
     fi
 else
     # System mode: always verbose by default
-    CDPLAT_IN_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
+    CDPLAT_IN3D_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
     EXIT_CODE=$?
 fi
 

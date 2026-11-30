@@ -98,8 +98,8 @@ PlayerEngine::PlayerEngine(const char* device)
     , drive_(nullptr)
     , output_(nullptr)
     , player_(nullptr)
-    , analog_audio_device_((std::getenv("CDPLAT_IN_ALSA_DEVICE") && std::getenv("CDPLAT_IN_ALSA_DEVICE")[0] != '\0')
-                               ? std::getenv("CDPLAT_IN_ALSA_DEVICE")
+    , analog_audio_device_((std::getenv("CDPLAT_IN3D_ALSA_DEVICE") && std::getenv("CDPLAT_IN3D_ALSA_DEVICE")[0] != '\0')
+                               ? std::getenv("CDPLAT_IN3D_ALSA_DEVICE")
                                : "default")
     , resolved_device_path_(CDDrive::resolveDevicePath(device))
     , device_(resolved_device_path_.c_str())
@@ -679,7 +679,7 @@ void PlayerEngine::removePreferredDeviceEntry(const std::string& key,
 void PlayerEngine::loadBluetoothCommandsFromResources() {
     // Interface web (build ou installation), puis arbre des sources
     std::vector<std::filesystem::path> candidates;
-    if (const char* webRoot = std::getenv("CDPLAT_IN_WEBROOT")) {
+    if (const char* webRoot = std::getenv("CDPLAT_IN3D_WEBROOT")) {
         candidates.push_back(cdp::pathFromUtf8(webRoot) / "assets" / "ressources.json");
     }
     for (const auto& webRoot : cdp::webRootCandidates()) {

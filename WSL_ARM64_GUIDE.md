@@ -2,20 +2,20 @@
 
 ## Vue d'ensemble
 
-Ce guide explique comment compiler CDPlat-in pour ARM64 using WSL (Windows Subsystem for Linux) depuis Windows.
+Ce guide explique comment compiler CDPlat-in3D pour ARM64 using WSL (Windows Subsystem for Linux) depuis Windows.
 
 ## Prérequis
 
 - Windows 10 ou 11 avec WSL2 installé
 - Distribution Debian configurée dans WSL
-- Projet CDPlat-in cloné
+- Projet CDPlat-in3D cloné
 
 ## Configuration initiale (une seule fois)
 
 Le script de setup est déjà exécuté. Pour reconvertir (si besoin):
 
 ```powershell
-wsl --distribution Debian --user root bash -c "cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in && bash tools/setup_wsl_cross_compile.sh"
+wsl --distribution Debian --user root bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && bash tools/setup_wsl_cross_compile.sh"
 ```
 
 Cela installe tous les outils et bibliothèques ARM64 nécessaires dans Debian.
@@ -47,16 +47,16 @@ Depuis PowerShell dans le répertoire du projet:
 
 ```powershell
 # Configuration
-wsl bash -c "cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in && cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake"
+wsl bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake"
 
 # Compilation
-wsl bash -c "cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in && cmake --build build-arm64"
+wsl bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && cmake --build build-arm64"
 ```
 
 ### Option 3 : Depuis WSL directement
 
 ```bash
-cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in
+cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D
 cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake
 cmake --build build-arm64
 ```
@@ -91,7 +91,7 @@ chmod +x cdplayer
 Les compilateurs cross-compilation ne sont pas installés. Réexécutez le setup:
 
 ```powershell
-wsl --distribution Debian --user root bash -c "cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in && bash tools/setup_wsl_cross_compile.sh"
+wsl --distribution Debian --user root bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && bash tools/setup_wsl_cross_compile.sh"
 ```
 
 ### Erreur : "Ninja not found"
@@ -136,9 +136,9 @@ cmake --build build-arm64 -- -j$(nproc)
 
 ## Archéologie des chemins
 
-Le projet CDPlat-in est disponible sur la cible ARM64 à:
+Le projet CDPlat-in3D est disponible sur la cible ARM64 à:
 - `/usr/local/bin/cdplayer`
-- `/usr/local/lib/cdplat-in/plugins/`
+- `/usr/local/lib/cdplat-in3d/plugins/`
 
 Les binaires compilés via WSL peuvent être déployés sur cette cible pour test/développement.
 

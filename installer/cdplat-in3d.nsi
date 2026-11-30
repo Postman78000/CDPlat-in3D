@@ -1,4 +1,4 @@
-; Installeur Windows de CDPlat-in (NSIS 3).
+; Installeur Windows de CDPlat-in3D (NSIS 3).
 ; Appelé par publish_windows.ps1, qui définit :
 ;   VERSION       version affichée (x.y.z)
 ;   OUTFILE       chemin du setup.exe produit
@@ -17,9 +17,9 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "LogicLib.nsh"
 
-!define APPNAME "CDPlat-in"
+!define APPNAME "CDPlat-in3D"
 !define APPEXE "cdplayer.exe"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CDPlat-in"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CDPlat-in3D"
 !define WEBVIEW2_CLIENT "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${APPNAME} ${VERSION}"
@@ -43,8 +43,8 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 
 !define MUI_ABORTWARNING
 ; makensis se place dans le dossier du script : chemins relatifs au dossier installer
-!define MUI_ICON "..\resources\icon\cdplat-in.ico"
-!define MUI_UNICON "..\resources\icon\cdplat-in.ico"
+!define MUI_ICON "..\resources\icon\cdplat-in3d.ico"
+!define MUI_UNICON "..\resources\icon\cdplat-in3d.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
@@ -147,7 +147,7 @@ SectionEnd
 Section "Uninstall"
   !insertmacro RequireClosed
   ; Seuls les fichiers installés sont supprimés ; un dossier n'est retiré que
-  ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in) est conservé.
+  ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) est conservé.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

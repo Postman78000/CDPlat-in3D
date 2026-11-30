@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <!-- Icône CDPlat-in : plaque champagne brossée, CD sortant de la fente, écran du visualiseur -->
+  <!-- Icône CDPlat-in3D : plaque champagne brossée, CD sortant de la fente, écran du visualiseur -->
   <defs>
     <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="8" y1="8" x2="248" y2="248">
       <stop offset="0" stop-color="#f4e4ac"/>

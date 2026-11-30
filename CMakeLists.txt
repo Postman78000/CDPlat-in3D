@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(cdplat-in VERSION 2.0.2 LANGUAGES C CXX)
+project(cdplat-in3d VERSION 2.0.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -414,7 +414,7 @@ if(TARGET player_champagne_web)
 endif()
 if(CDP_OS_WINDOWS)
     # Icône de l'exe, des raccourcis et de la fenêtre
-    target_sources(cdplayer PRIVATE resources/icon/cdplat-in.rc)
+    target_sources(cdplayer PRIVATE resources/icon/cdplat-in3d.rc)
     # En Release, pas de fenêtre de console ; main() reste le point d'entrée
     target_link_options(cdplayer PRIVATE
         "$<$<CONFIG:Release>:/SUBSYSTEM:WINDOWS;/ENTRY:mainCRTStartup>")
@@ -472,8 +472,8 @@ if(CDP_OS_WINDOWS)
     set(CDP_INSTALL_WEBDIR "web")
 else()
     set(CDP_INSTALL_BINDIR "bin")
-    set(CDP_INSTALL_PLUGINDIR "lib/cdplat-in/plugins")
-    set(CDP_INSTALL_WEBDIR "share/cdplat-in/web")
+    set(CDP_INSTALL_PLUGINDIR "lib/cdplat-in3d/plugins")
+    set(CDP_INSTALL_WEBDIR "share/cdplat-in3d/web")
 endif()
 
 install(TARGETS cdplayer cd_probe RUNTIME DESTINATION ${CDP_INSTALL_BINDIR})
@@ -524,7 +524,7 @@ else()
     install(PROGRAMS lanceur-package.sh DESTINATION ${CDP_INSTALL_BINDIR} RENAME cdplayer-launch)
     set(CPACK_GENERATOR TGZ)
 endif()
-set(CPACK_PACKAGE_NAME "cdplat-in")
+set(CPACK_PACKAGE_NAME "cdplat-in3d")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 include(CPack)
 

@@ -87,7 +87,7 @@ bool download(const std::string& url, Transfer& transfer) {
     }
     transfer.body.clear();
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "CDPlayer-CDPlat-in/2.0");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "CDPlayer-CDPlat-in3D/2.0");
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendBody);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &transfer);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);

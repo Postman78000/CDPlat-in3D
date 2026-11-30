@@ -1,7 +1,7 @@
 Résumé de la conversation
 
 Contexte:
-- Projet: CDPlat-in
+- Projet: CDPlat-in3D
 - Plateforme: Linux
 - Objectif principal: améliorer le mode d'apprentissage IR de la télécommande et corriger les erreurs de compilation associées.
 

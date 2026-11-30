@@ -1,4 +1,4 @@
-# Instructions pour les assistants de code (CDPlat-in)
+# Instructions pour les assistants de code (CDPlat-in3D)
 
 ## Architecture
 - **Hôte + moteur + plugin d'interface** : `main.cpp` démarre `PlayerEngine`

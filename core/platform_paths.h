@@ -11,9 +11,9 @@ std::string pathToUtf8(const std::filesystem::path& path);
 std::filesystem::path pathFromUtf8(const std::string& utf8);
 
 // Répertoire de cache unique de l'application, créé au besoin.
-//  Linux   : $XDG_CACHE_HOME/cdplat-in, sinon $HOME/.cache/cdplat-in
-//            (repli /tmp/cdplat-in)
-//  Windows : %LOCALAPPDATA%\CDPlat-in\cache
+//  Linux   : $XDG_CACHE_HOME/cdplat-in3d, sinon $HOME/.cache/cdplat-in3d
+//            (repli /tmp/cdplat-in3d)
+//  Windows : %LOCALAPPDATA%\CDPlat-in3D\cache
 std::filesystem::path cacheDir();
 std::filesystem::path cacheFile(const std::string& name);
 

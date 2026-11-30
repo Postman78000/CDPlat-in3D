@@ -1,4 +1,4 @@
-# CDPlat-in v1.0.2 - SDL2 Deployment Report
+# CDPlat-in3D v1.0.2 - SDL2 Deployment Report
 
 ## ✅ DEPLOYMENT SUCCESSFUL
 
@@ -12,7 +12,7 @@
 ## Deployment Summary
 
 ### Step 1: Package Transfer ✅
-- **Package**: cdplat-in_1.0.2_arm64.deb (5.6 MB)
+- **Package**: cdplat-in3d_1.0.2_arm64.deb (5.6 MB)
 - **Transfer Method**: scp via SSH
 - **Status**: Complete
 - **Verification**: 5.6M confirmed on target
@@ -20,9 +20,9 @@
 ### Step 2: Package Installation ✅
 ```
 (Reading database ... 105922 files and directories currently installed.)
-Preparing to unpack .../cdplat-in_1.0.2_arm64.deb ...
-Unpacking cdplat-in (1.0.2) over (1.0.0) ...
-Setting up cdplat-in (1.0.2) ...
+Preparing to unpack .../cdplat-in3d_1.0.2_arm64.deb ...
+Unpacking cdplat-in3d (1.0.2) over (1.0.0) ...
+Setting up cdplat-in3d (1.0.2) ...
 ```
 - **Upgrade**: From v1.0.0 → v1.0.2
 - **Status**: Success
@@ -78,8 +78,8 @@ ssh frederic@192.168.1.92 '/usr/local/bin/cdplayer --interface sdl2'
 
 | File | Size | Status |
 |------|------|--------|
-| cdplat-in_1.0.2_arm64.deb | 5.6 MB | ✅ Installed |
-| cdplat-in_1.0.2_arm64.deb.sha256 | 96 B | ✅ Verified |
+| cdplat-in3d_1.0.2_arm64.deb | 5.6 MB | ✅ Installed |
+| cdplat-in3d_1.0.2_arm64.deb.sha256 | 96 B | ✅ Verified |
 | deploy_v1.0.2.sh | 1.5 KB | ✅ Created |
 | RELEASE_NOTES_v1.0.2.md | 8 KB | ✅ Created |
 | lanceur.sh | Updated | ✅ Integrated |
@@ -88,13 +88,13 @@ ssh frederic@192.168.1.92 '/usr/local/bin/cdplayer --interface sdl2'
 
 ## Package Contents on Target
 
-Installation path: `/usr/local/lib/cdplat-in/`
+Installation path: `/usr/local/lib/cdplat-in3d/`
 
 ```
 /usr/local/bin/
 └── cdplayer (executable)
 
-/usr/local/lib/cdplat-in/
+/usr/local/lib/cdplat-in3d/
 ├── plugins/
 │   └── player_champagne.so
 └── plugins/player_champagne/
@@ -113,7 +113,7 @@ To verify the deployment on the target system:
 
 ```bash
 # Check installation
-ssh frederic@192.168.1.92 'dpkg -l | grep cdplat-in'
+ssh frederic@192.168.1.92 'dpkg -l | grep cdplat-in3d'
 
 # Check version
 ssh frederic@192.168.1.92 '/usr/local/bin/cdplayer --help | grep -i interface'
@@ -165,7 +165,7 @@ Size: 575 KB
 
 ### Plugin Information
 ```
-Plugin: /usr/local/lib/cdplat-in/plugins/player_champagne.so
+Plugin: /usr/local/lib/cdplat-in3d/plugins/player_champagne.so
 Format: ELF 64-bit LSB shared object, ARM aarch64
 Size: 487 KB
 Features: Display abstraction, SDL2 support, FPS monitoring
@@ -226,7 +226,7 @@ ssh -X frederic@192.168.1.92 '/usr/local/bin/cdplayer --help'
 
 ## Summary
 
-✅ **CDPlat-in v1.0.2** is successfully deployed on **192.168.1.92**  
+✅ **CDPlat-in3D v1.0.2** is successfully deployed on **192.168.1.92**  
 ✅ **SDL2 display backend** is currently running  
 ✅ **All features active**: FPS monitor, keyboard input, fullscreen support  
 ✅ **Fully backward compatible**: Framebuffer default still works  

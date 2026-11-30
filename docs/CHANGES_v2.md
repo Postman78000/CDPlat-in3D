@@ -70,7 +70,7 @@ bibliothèque avant de détruire le plugin.
 - Build natif avec l'interface WebKitGTK sans warning, CTest 8/8.
 - Interface pilotée sur un écran Xvfb (X11) par des événements XTest : lecture,
   liste Bluetooth, pavé PIN avec le moteur factice ; `cdplayer` réel ; Ctrl+Q.
-- Paquet `cdplat-in_2.0.0_amd64.deb` construit ; dépendances résolues par
+- Paquet `cdplat-in3d_2.0.0_amd64.deb` construit ; dépendances résolues par
   `apt-get -s` (paquet non installé).
 - Corrigé à cette occasion : avec WebKitGTK, `webview` 0.12.0 retourne toujours
   une erreur depuis `set_size` ; le plugin refusait donc de démarrer.

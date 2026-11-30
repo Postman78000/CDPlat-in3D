@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Construit le setup.exe de CDPlat-in et, avec -Publish, le publie dans les releases GitHub.
+Construit le setup.exe de CDPlat-in3D et, avec -Publish, le publie dans les releases GitHub.
 
 .DESCRIPTION
 1. Compile la version Release (MSVC, CMake, vcpkg).
@@ -51,7 +51,7 @@ param(
     [switch]$CreateRepo,
     [switch]$PerUser,
     [switch]$SkipBuild,
-    [ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$ReleasesRepo = 'Postman78000/CDPlat-in'
+    [ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$ReleasesRepo = 'Postman78000/CDPlat-in3D'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -216,7 +216,7 @@ $tag = "v$Version"
 # --------------------------------------------------------------------------
 Push-Location $root
 try {
-    Write-Step "CDPlat-in $Version (commit $($commit.Substring(0,7)))"
+    Write-Step "CDPlat-in3D $Version (commit $($commit.Substring(0,7)))"
     Import-VisualStudio
     if (-not $SkipBuild) {
         Write-Step 'Compilation Release'
@@ -243,12 +243,12 @@ try {
     Write-NsisFileLists -Stage $stage -InstallList $installList -UninstallList $uninstallList
 
     $suffix = if ($PerUser) { '-essai-utilisateur' } else { '' }
-    $setup = Join-Path $dist "CDPlat-in-$Version-win64-setup$suffix.exe"
-    $zip = Join-Path $dist "CDPlat-in-$Version-win64-portable.zip"
+    $setup = Join-Path $dist "CDPlat-in3D-$Version-win64-setup$suffix.exe"
+    $zip = Join-Path $dist "CDPlat-in3D-$Version-win64-portable.zip"
     $nsisArguments = @('/V2', '/WX', '/INPUTCHARSET', 'UTF8', "/DVERSION=$Version", "/DOUTFILE=$setup",
                        "/DFILES_NSH=$installList", "/DUNFILES_NSH=$uninstallList")
     if ($PerUser) { $nsisArguments += '/DPERUSER' }
-    $nsisArguments += Join-Path $root 'installer\cdplat-in.nsi'
+    $nsisArguments += Join-Path $root 'installer\cdplat-in3d.nsi'
     Invoke-Tool $makensis $nsisArguments
 
     if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -309,7 +309,7 @@ $repositoryJson = & gh repo view $ReleasesRepo --json visibility,isEmpty 2>$null
 if ($LASTEXITCODE -ne 0) {
     if (-not $CreateRepo) { throw "Dépôt $ReleasesRepo introuvable. Ajoutez -CreateRepo pour le créer (privé)." }
     Invoke-Tool gh @('repo', 'create', $ReleasesRepo, '--private',
-                     '--description', 'Versions installables de CDPlat-in')
+                     '--description', 'Versions installables de CDPlat-in3D')
     $repositoryJson = & gh repo view $ReleasesRepo --json visibility,isEmpty
 }
 $repository = $repositoryJson | ConvertFrom-Json
@@ -325,7 +325,7 @@ if ($releaseExists -and -not $Replace) {
 
 $setupName = Split-Path $setup -Leaf
 $notes = @"
-## CDPlat-in $Version pour Windows 64 bits
+## CDPlat-in3D $Version pour Windows 64 bits
 
 | Fichier | Usage |
 |---|---|
@@ -364,7 +364,7 @@ $readmeSection = $readmeSection.Replace("`r`n", "`n")
 
 # Une release exige au moins un commit : le README est écrit en premier
 if ($repository.isEmpty) {
-    Set-RepositoryFile -Path 'README.md' -Content "# CDPlat-in`n" -Message 'Initialisation du dépôt des versions'
+    Set-RepositoryFile -Path 'README.md' -Content "# CDPlat-in3D`n" -Message 'Initialisation du dépôt des versions'
 }
 
 $notesFile = Join-Path $dist 'release-notes.md'
@@ -376,7 +376,7 @@ if ($releaseExists) {
 }
 else {
     $createArguments = @('release', 'create', $tag, $setup, $zip, $sums, '-R', $ReleasesRepo,
-                         '--target', $commit, '--title', "CDPlat-in $Version", '--notes-file', $notesFile)
+                         '--target', $commit, '--title', "CDPlat-in3D $Version", '--notes-file', $notesFile)
     if ($PreRelease) { $createArguments += '--prerelease' }
     Invoke-Tool gh $createArguments
 }
@@ -387,7 +387,7 @@ $response = & gh api "repos/$ReleasesRepo/contents/README.md" 2>&1
 if ($LASTEXITCODE -eq 0) {
     $readme = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(("$response" | ConvertFrom-Json).content))
 }
-elseif ("$response" -match 'HTTP 404') { $readme = "# CDPlat-in`n" }
+elseif ("$response" -match 'HTTP 404') { $readme = "# CDPlat-in3D`n" }
 else { throw "Lecture de README.md impossible : $response" }
 Set-RepositoryFile -Path 'README.md' -Content (Update-ReadmeSection $readme $readmeSection) -Message "Publication de la version $Version"
 

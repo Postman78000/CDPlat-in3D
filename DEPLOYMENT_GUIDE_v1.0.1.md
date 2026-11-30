@@ -2,7 +2,7 @@
 
 ## Summary of Changes
 
-The CDPlat-in project now includes enhanced SDL2/GLES display backend capabilities:
+The CDPlat-in3D project now includes enhanced SDL2/GLES display backend capabilities:
 
 ### New Features:
 1. **Fullscreen Support** - Toggle fullscreen mode with `F` key or `--fullscreen` flag
@@ -21,7 +21,7 @@ The CDPlat-in project now includes enhanced SDL2/GLES display backend capabiliti
 
 ### Option 1: Automated Deployment (Requires SSH access)
 ```bash
-cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in
+cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D
 ./deploy_v1.0.1.sh [TARGET_IP] [TARGET_USER]
 
 # Example:
@@ -32,20 +32,20 @@ cd /mnt/c/Users/Frederic/Developpements/projets_gcc/CDPlat-in
 
 #### Step 1: Transfer the package to target system
 ```bash
-scp cdplat-in_1.0.1_arm64.deb cdplayer@192.168.1.92:/tmp/
+scp cdplat-in3d_1.0.1_arm64.deb cdplayer@192.168.1.92:/tmp/
 ```
 
 #### Step 2: SSH into target and install
 ```bash
 ssh cdplayer@192.168.1.92
-sudo dpkg -i /tmp/cdplat-in_1.0.1_arm64.deb
-rm /tmp/cdplat-in_1.0.1_arm64.deb
+sudo dpkg -i /tmp/cdplat-in3d_1.0.1_arm64.deb
+rm /tmp/cdplat-in3d_1.0.1_arm64.deb
 exit
 ```
 
 #### Step 3: Verify installation
 ```bash
-ssh cdplayer@192.168.1.92 'dpkg -l | grep cdplat-in && ls -lh /usr/local/bin/cdplayer'
+ssh cdplayer@192.168.1.92 'dpkg -l | grep cdplat-in3d && ls -lh /usr/local/bin/cdplayer'
 ```
 
 ## Usage Examples
@@ -91,13 +91,13 @@ cdplayer --interface sdl2 --fullscreen --debug-fps --verbose
 ## Technical Details
 
 ### Display Backend Selection
-- **Environment Variable**: `CDPLAT_IN_RENDERER` (set by main.cpp)
+- **Environment Variable**: `CDPLAT_IN3D_RENDERER` (set by main.cpp)
 - **Default**: `framebuffer`
 - **Options**: `framebuffer`, `sdl2`, `sdl`
 
 ### SDL2-Specific Environment Variables
-- `CDPLAT_IN_FULLSCREEN`: Set to "1" to start in fullscreen mode
-- `CDPLAT_IN_DEBUG_FPS`: Set to "1" to enable FPS logging
+- `CDPLAT_IN3D_FULLSCREEN`: Set to "1" to start in fullscreen mode
+- `CDPLAT_IN3D_DEBUG_FPS`: Set to "1" to enable FPS logging
 
 ### Fallback Behavior
 If SDL2/GLES libraries are not available on target system:
@@ -121,7 +121,7 @@ If SDL2/GLES libraries are not available on target system:
 
 ### 1. Check package contents
 ```bash
-dpkg -L cdplat-in | head -20
+dpkg -L cdplat-in3d | head -20
 ```
 
 ### 2. Test framebuffer mode
@@ -150,9 +150,9 @@ cdplayer --help
 
 ### Environment Variables (for troubleshooting)
 ```bash
-CDPLAT_IN_RENDERER=sdl2 \
-CDPLAT_IN_FULLSCREEN=1 \
-CDPLAT_IN_DEBUG_FPS=1 \
+CDPLAT_IN3D_RENDERER=sdl2 \
+CDPLAT_IN3D_FULLSCREEN=1 \
+CDPLAT_IN3D_DEBUG_FPS=1 \
 cdplayer
 ```
 
@@ -173,10 +173,10 @@ cdplayer
 
 If you need to revert to version 1.0.0:
 ```bash
-sudo apt-get install --allow-downgrades cdplat-in=1.0.0
+sudo apt-get install --allow-downgrades cdplat-in3d=1.0.0
 
 # Or manually:
-sudo dpkg -i cdplat-in_1.0.0_arm64.deb
+sudo dpkg -i cdplat-in3d_1.0.0_arm64.deb
 ```
 
 ## Package Checksum
@@ -184,12 +184,12 @@ sudo dpkg -i cdplat-in_1.0.0_arm64.deb
 For security verification:
 ```
 SHA256: de97e7572d7ec67bf199e76bd61841315bf3421ebbf99364727fd59d8c76af84
-File: cdplat-in_1.0.1_arm64.deb
+File: cdplat-in3d_1.0.1_arm64.deb
 ```
 
 Verify with:
 ```bash
-sha256sum cdplat-in_1.0.1_arm64.deb
+sha256sum cdplat-in3d_1.0.1_arm64.deb
 ```
 
 ## Notes
@@ -212,4 +212,4 @@ After successful deployment:
 
 ---
 Generated: 2026-04-23
-Package: cdplat-in_1.0.1_arm64.deb
+Package: cdplat-in3d_1.0.1_arm64.deb

@@ -4,7 +4,7 @@ set -euo pipefail
 # Configuration
 TARGET_HOST="${1:-192.168.1.92}"
 TARGET_USER="${2:-cdplayer}"
-DEB_FILE="cdplat-in_1.0.1_arm64.deb"
+DEB_FILE="cdplat-in3d_1.0.1_arm64.deb"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEB_PATH="$PROJECT_ROOT/$DEB_FILE"
 
@@ -26,7 +26,7 @@ ssh "${TARGET_USER}@${TARGET_HOST}" "sudo dpkg -i /tmp/$DEB_FILE && rm /tmp/$DEB
 
 # Verify installation
 echo "[3/3] Verifying installation..."
-ssh "${TARGET_USER}@${TARGET_HOST}" "dpkg -l | grep cdplat-in && ls -lh /usr/local/bin/cdplayer /usr/local/lib/cdplat-in/plugins/player_champagne.so"
+ssh "${TARGET_USER}@${TARGET_HOST}" "dpkg -l | grep cdplat-in3d && ls -lh /usr/local/bin/cdplayer /usr/local/lib/cdplat-in3d/plugins/player_champagne.so"
 
 echo ""
 echo "Deployment completed successfully!"

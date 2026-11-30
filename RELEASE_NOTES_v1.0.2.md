@@ -1,10 +1,10 @@
-# CDPlat-in v1.0.2 - Lanceur.sh SDL2 Support Deployment
+# CDPlat-in3D v1.0.2 - Lanceur.sh SDL2 Support Deployment
 
 ## Status: ✅ READY FOR DEPLOYMENT
 
 **Release Date**: April 23, 2026
 **Version**: 1.0.2 ARM64
-**Package**: `cdplat-in_1.0.2_arm64.deb` (5.6 MB)
+**Package**: `cdplat-in3d_1.0.2_arm64.deb` (5.6 MB)
 **SHA256**: `a8b7b7eef02eff26e60eb44bd324470e58775748d8feb34d7e66ca1762a7ef18`
 
 ---
@@ -83,20 +83,20 @@ chmod +x deploy_v1.0.2.sh
 
 **Step 1: Transfer package**
 ```bash
-scp cdplat-in_1.0.2_arm64.deb cdplayer@192.168.1.92:/tmp/
+scp cdplat-in3d_1.0.2_arm64.deb cdplayer@192.168.1.92:/tmp/
 ```
 
 **Step 2: Install on target**
 ```bash
 ssh cdplayer@192.168.1.92
-sudo dpkg -i /tmp/cdplat-in_1.0.2_arm64.deb
-rm /tmp/cdplat-in_1.0.2_arm64.deb
+sudo dpkg -i /tmp/cdplat-in3d_1.0.2_arm64.deb
+rm /tmp/cdplat-in3d_1.0.2_arm64.deb
 exit
 ```
 
 **Step 3: Verify installation**
 ```bash
-ssh cdplayer@192.168.1.92 'dpkg -l | grep cdplat-in && which cdplayer'
+ssh cdplayer@192.168.1.92 'dpkg -l | grep cdplat-in3d && which cdplayer'
 ```
 
 ---
@@ -130,7 +130,7 @@ Mode SDL2    : FPS DEBUG ENABLED  (if enabled)
 ```
 
 ### Smart Log Management
-- Default: Logs saved to `~/.cache/cdplat-in/cdplayer-TIMESTAMP.log`
+- Default: Logs saved to `~/.cache/cdplat-in3d/cdplayer-TIMESTAMP.log`
 - `--verbose`: Output displayed in console (no log file)
 - Falls back to console if log directory creation fails
 
@@ -230,7 +230,7 @@ EXAMPLES:
 ## Verification Checklist
 
 After deployment:
-- [ ] Package installed: `dpkg -l | grep cdplat-in`
+- [ ] Package installed: `dpkg -l | grep cdplat-in3d`
 - [ ] Binary accessible: `which cdplayer`
 - [ ] Launcher available: `which lanceur.sh`
 - [ ] Framebuffer mode works: `cdplayer --help`
@@ -243,12 +243,12 @@ After deployment:
 
 To revert to v1.0.1:
 ```bash
-sudo apt-get install --allow-downgrades cdplat-in=1.0.1
+sudo apt-get install --allow-downgrades cdplat-in3d=1.0.1
 ```
 
 Or manually:
 ```bash
-sudo dpkg -i cdplat-in_1.0.1_arm64.deb
+sudo dpkg -i cdplat-in3d_1.0.1_arm64.deb
 ```
 
 ---
@@ -271,7 +271,7 @@ Or if you have lanceur.sh installed:
 ```bash
 ./lanceur.sh --interface sdl2
 ```
-Uses: `/usr/local/bin/cdplayer` and `/usr/local/lib/cdplat-in/plugins/player_champagne.so`
+Uses: `/usr/local/bin/cdplayer` and `/usr/local/lib/cdplat-in3d/plugins/player_champagne.so`
 
 ---
 
@@ -283,7 +283,7 @@ The enhanced launcher is production-ready and maintains full backward compatibil
 
 ---
 
-**Package**: cdplat-in_1.0.2_arm64.deb
+**Package**: cdplat-in3d_1.0.2_arm64.deb
 **Ready for Deployment**: ✅
 **Backward Compatible**: ✅
 **New Features**: SDL2 support in launcher script

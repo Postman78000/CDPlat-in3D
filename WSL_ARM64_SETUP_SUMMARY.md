@@ -72,7 +72,7 @@ Repository memory créée: `/memories/repo/wsl_arm64_crosscompile.md`
 
 **Configuration initiale (une seule fois):**
 ```powershell
-cd CDPlat-in
+cd CDPlat-in3D
 .\build_wsl_arm64.ps1 configure
 ```
 

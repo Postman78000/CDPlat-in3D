@@ -1,8 +1,8 @@
-"""Assemble cdplat-in.ico à partir des PNG rendus depuis les SVG.
+"""Assemble cdplat-in3d.ico à partir des PNG rendus depuis les SVG.
 
 Usage : python make_ico.py <dossier des PNG> <sortie.ico>
-Le dossier contient 16.png, 20.png, ... 256.png (rendus de cdplat-in-small.svg
-jusqu'à 32 px, de cdplat-in.svg au-delà). Chaque image est stockée en PNG dans
+Le dossier contient 16.png, 20.png, ... 256.png (rendus de cdplat-in3d-small.svg
+jusqu'à 32 px, de cdplat-in3d.svg au-delà). Chaque image est stockée en PNG dans
 le fichier .ico, format lu par Windows depuis Vista.
 """
 import pathlib

@@ -200,7 +200,7 @@ int main(int argc, char* argv[]) {
         : cdp::findPlugin("player_champagne");
 
     if (forceMouse) {
-        cdp::setEnv("CDPLAT_IN_FORCE_MOUSE", "1");
+        cdp::setEnv("CDPLAT_IN3D_FORCE_MOUSE", "1");
     }
 
     // Déclarée avant le plugin : déchargée après sa destruction

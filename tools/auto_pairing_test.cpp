@@ -87,7 +87,7 @@ std::string getCachePath() {
         return std::string();
     }
 
-    return home + "/.cache/cdplat-in/preferred_devices.json";
+    return home + "/.cache/cdplat-in3d/preferred_devices.json";
 }
 
 json loadCacheJson() {

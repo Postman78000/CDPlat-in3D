@@ -1,3 +1,3 @@
 // Icône de cdplayer.exe. Le numéro 32512 (IDI_APPLICATION) est celui que la
 // bibliothèque webview charge pour l'icône de la fenêtre.
-32512 ICON "cdplat-in.ico"
+32512 ICON "cdplat-in3d.ico"

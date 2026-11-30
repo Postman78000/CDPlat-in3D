@@ -357,7 +357,7 @@ void initializeState(AppState& state) {
 }
 
 int main() {
-    DEBUG_INFO("CDPlat-in - Raspbian Framebuffer Edition");
+    DEBUG_INFO("CDPlat-in3D - Raspbian Framebuffer Edition");
 
     // Set up signal handlers
     signal(SIGINT, signalHandler);

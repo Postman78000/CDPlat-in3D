@@ -1,4 +1,4 @@
-# Construire CDPlat-in
+# Construire CDPlat-in3D
 
 Un seul code source ; les différences entre systèmes sont choisies à la
 compilation (macros `CDP_*`, voir `core/platform.h`).
@@ -55,7 +55,7 @@ $env:VCPKG_ROOT = "$env:VSINSTALLDIR\VC\vcpkg"
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release
 cd build\windows-msvc-release
-cpack -G ZIP          # cdplat-in-<version>-win64.zip
+cpack -G ZIP          # cdplat-in3d-<version>-win64.zip
 ```
 
 La première configuration compile les dépendances vcpkg (plusieurs minutes) et
@@ -101,12 +101,12 @@ publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 Clavier : **Ctrl+Q** quitte, **Espace** lecture/pause, **E** éjecte, touches
 multimédia prises en charge.
 
-Journal et cache : `~/.cache/cdplat-in/` (Linux),
-`%LOCALAPPDATA%\CDPlat-in\cache\` (Windows). WebView2 place en plus son
+Journal et cache : `~/.cache/cdplat-in3d/` (Linux),
+`%LOCALAPPDATA%\CDPlat-in3D\cache\` (Windows). WebView2 place en plus son
 profil sous `%APPDATA%`.
 
-Variables d'environnement : `CDPLAT_IN_ALSA_DEVICE` (sortie ALSA),
-`CDPLAT_IN_USER_AGENT` (identifiant envoyé à MusicBrainz, par exemple pour
+Variables d'environnement : `CDPLAT_IN3D_ALSA_DEVICE` (sortie ALSA),
+`CDPLAT_IN3D_USER_AGENT` (identifiant envoyé à MusicBrainz, par exemple pour
 y ajouter un contact).
 
 ## Diagnostic du lecteur CD

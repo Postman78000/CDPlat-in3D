@@ -134,13 +134,13 @@ Le `~/lanceur` (system-aware) détecte automatiquement:
 Mode: system
 Exécutable: /usr/local/bin/cdplayer
 Backend: framebuffer (défaut) ou sdl2
-Plugins: /usr/local/lib/cdplat-in/plugins/
+Plugins: /usr/local/lib/cdplat-in3d/plugins/
 ```
 
 ### Affichage au Lancement
 ```
 Mode: system
-Démarrage de CDPlat-in...
+Démarrage de CDPlat-in3D...
 
 Configuration:
   Exécutable   : /usr/local/bin/cdplayer
@@ -169,7 +169,7 @@ Quand SDL2 est en mode fenêtré/fullscreen:
 
 ### Vérifier Installation
 ```bash
-ssh frederic@192.168.1.92 'dpkg -l | grep cdplat-in'
+ssh frederic@192.168.1.92 'dpkg -l | grep cdplat-in3d'
 ```
 
 ### Vérifier Binaire
@@ -194,7 +194,7 @@ ssh frederic@192.168.1.92 '~/lanceur --help'
 Dans le répertoire de développement (Windows):
 
 ```
-cdplat-in_1.0.2_arm64.deb      (paquet déployé)
+cdplat-in3d_1.0.2_arm64.deb      (paquet déployé)
 lanceur.sh                         (original)
 lanceur-system.sh                  (system-aware, renommé à ~/lanceur)
 deploy_v1.0.2.sh                   (script de déploiement)
@@ -232,7 +232,7 @@ Après déploiement du paquet v1.0.2:
 
 ```
 /usr/local/bin/cdplayer                      (executable, ARM64)
-/usr/local/lib/cdplat-in/plugins/
+/usr/local/lib/cdplat-in3d/plugins/
 └── player_champagne.so                      (plugin, ARM64)
 └── player_champagne/
     ├── ressources/                          (images, fonts, configs)
@@ -279,13 +279,13 @@ ssh frederic@192.168.1.92 'pkill -9 cdplayer'
 | **Lanceur SDL2** | ✅ | ~/lanceur |
 | **Lanceur Original** | ✅ | ~/lanceur.sh |
 | **Binaire** | ✅ | /usr/local/bin/cdplayer |
-| **Plugin** | ✅ | /usr/local/lib/cdplat-in/plugins/ |
-| **Configuration** | ✅ | /etc/cdplat-in/ |
+| **Plugin** | ✅ | /usr/local/lib/cdplat-in3d/plugins/ |
+| **Configuration** | ✅ | /etc/cdplat-in3d/ |
 
 **Prêt pour utilisation complète!** 🚀
 
 ---
 
 **Généré**: April 23, 2026  
-**System**: CDPlat-in v1.0.2  
+**System**: CDPlat-in3D v1.0.2  
 **Target**: frederic@192.168.1.92
