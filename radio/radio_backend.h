@@ -1,0 +1,67 @@
+#pragma once
+
+// Ce que la logique d'écran demande au moteur du tuner. Les commandes ne
+// bloquent pas ; les résultats arrivent sous forme d'événements, conservés
+// jusqu'à leur lecture : aucun n'est perdu au démarrage
+
+#include "band.h"
+#include "network_status.h"
+#include "preset_store.h"
+#include "station_directory.h"
+#include "stream_player.h"
+
+#include <string>
+#include <vector>
+
+namespace webradio {
+
+struct RadioEvent {
+    enum class Type {
+        StreamState,      // state
+        StreamInfo,       // info
+        Title,            // text : StreamTitle brut
+        BandLoaded,       // band, source
+        CountriesLoaded,  // countries, source
+        LogoLoaded,       // text : uuid de la station ; data : image (vide : aucune)
+        DecoderMissing,   // lines : ce qu'il faut installer
+        Network           // network
+    };
+    Type type{Type::StreamState};
+    StreamState state{StreamState::Stopped};
+    StreamInfo info;
+    std::string text;
+    std::string data;
+    Band band;
+    std::vector<Country> countries;
+    Source source{Source::None};
+    std::vector<std::string> lines;
+    NetworkInfo network;
+};
+
+class IRadioBackend {
+public:
+    virtual ~IRadioBackend() = default;
+
+    virtual RadioState loadState() = 0;
+    virtual void saveState(const RadioState& state) = 0;
+
+    // Lecture
+    virtual void play(const Station& station) = 0;
+    virtual void pause() = 0;
+    virtual void stop() = 0;
+    virtual void setVolume(int volume) = 0;
+    virtual void setMuted(bool muted) = 0;
+
+    // Annuaire, sans attendre
+    virtual void requestBand(const std::string& country) = 0;
+    virtual void requestCountries() = 0;
+    virtual void requestLogo(const Station& station) = 0;
+
+    // État courant
+    virtual std::vector<RadioEvent> takeEvents() = 0;
+    virtual StreamSnapshot snapshot() = 0;
+    // Niveaux de l'analyseur de spectre, de 0 au nombre de segments
+    virtual std::vector<int> spectrumLevels() { return {}; }
+};
+
+} // namespace webradio

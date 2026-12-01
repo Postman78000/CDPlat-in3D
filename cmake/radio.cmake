@@ -51,11 +51,14 @@ add_library(cdp_radio_engine STATIC
     ${_radio}/band.cpp
     ${_radio}/config.cpp
     ${_radio}/countries_fr.cpp
+    ${_radio}/decoder_help.cpp
     ${_radio}/device_sink.cpp
     ${_radio}/files.cpp
+    ${_radio}/logo.cpp
     ${_radio}/network_status.cpp
     ${_radio}/playlist.cpp
     ${_radio}/preset_store.cpp
+    ${_radio}/radio_engine.cpp
     ${_radio}/station.cpp
     ${_radio}/station_directory.cpp
     ${_radio}/stream_player.cpp
@@ -68,6 +71,8 @@ target_include_directories(cdp_radio_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} $
 target_link_libraries(cdp_radio_engine PUBLIC
     cdp_platform cdp_audio cdp_ffmpeg CURL::libcurl Threads::Threads
     nlohmann_json::nlohmann_json)
+# Conversion des logos WebP (bibliothèque commune)
+target_link_libraries(cdp_radio_engine PRIVATE cdp_ui_services)
 target_compile_definitions(cdp_radio_engine PRIVATE CDP_VERSION="${PROJECT_VERSION}")
 if(CDP_OS_WINDOWS)
     target_sources(cdp_radio_engine PRIVATE ${_radio}/decoders/mf_aac.cpp)
@@ -83,6 +88,14 @@ endif()
 set_target_properties(cdp_radio_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_radio_engine PRIVATE ${CDP_WARNING_FLAGS})
 
+# ---------------------------------------------------------------- logique d'écran
+add_library(cdp_radio_ui STATIC
+    ${_radio}/ui/radio_ui_controller.cpp
+    ${_radio}/ui/radio_view.cpp)
+target_link_libraries(cdp_radio_ui PUBLIC cdp_radio_engine)
+set_target_properties(cdp_radio_ui PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_radio_ui PRIVATE ${CDP_WARNING_FLAGS})
+
 # ---------------------------------------------------------------- outil
 add_executable(webradio_probe tools/webradio_probe.cpp)
 target_link_libraries(webradio_probe PRIVATE cdp_radio_engine)
@@ -96,6 +109,7 @@ if(CDP_BUILD_TESTS)
         cdp_add_test(${_test} cdp_radio_engine)
     endforeach()
     set_tests_properties(test_stream_player PROPERTIES TIMEOUT 120)
+    cdp_add_test(test_radio_ui_controller cdp_radio_ui)
     if(CDP_OS_WINDOWS)
         # Le FFmpeg fourni avec le programme ne contient aucun AAC (règle 8)
         cdp_add_test(test_codecs_fournis cdp_ffmpeg)
