@@ -30,6 +30,21 @@ Quand les paquets `-dev:arm64` sont installés, deux conflits Debian empêchent
 
 Toujours ajouter `--no-remove`.
 
+## Tuner de web radios
+
+Construit par défaut (`-DCDP_BUILD_RADIO=OFF` pour s'en passer).
+Description : [CDC_tuner_webradio_3D.md](CDC_tuner_webradio_3D.md).
+
+- Debian : `sudo apt-get install libavformat-dev libavcodec-dev libavutil-dev
+  libswresample-dev`. En compilation croisée, il faut les paquets de
+  l'architecture cible.
+- Windows : FFmpeg est compilé par le port de surcharge `vcpkg-overlay/ffmpeg`,
+  **sans aucun décodeur AAC** (vérifié par le test `test_codecs_fournis`).
+- AAC : décodé par le système (Media Foundation) ou par une bibliothèque
+  installée par l'utilisateur ; aucune n'est fournie.
+- Diagnostic : `webradio_probe --decodeurs --reseau`, puis
+  `webradio_probe --pays FR --ecouter 1`.
+
 ## Interface 3D (OpenGL ES)
 
 Construite par défaut (`-DCDP_BUILD_GLES_PLUGIN=OFF` pour s'en passer).

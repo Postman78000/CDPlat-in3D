@@ -29,6 +29,23 @@ Il convertit les pochettes WebP en PNG, avec `stb_image_write`.
 libcurl (licence curl), zlib (licence zlib), FFTW (GPL v2 ou ultérieure),
 nlohmann/json (MIT), miniaudio (domaine public ou MIT-0), webview (MIT).
 
+## Tuner de web radios
+
+| Composant | Version | Licence | Provenance |
+|---|---|---|---|
+| FFmpeg (`libavformat`, `libavcodec`, `libswresample`, `libavutil`) | 9.1 (vcpkg, Windows, port de surcharge `vcpkg-overlay/ffmpeg`) ; paquets de la distribution sous Linux | LGPL 2.1 ou ultérieure, sans `--enable-gpl` ; liaison dynamique | https://ffmpeg.org |
+
+Le FFmpeg fourni sous Windows ne contient **aucun décodeur ni encodeur AAC** et
+décode seulement des formats libres (MP3, Vorbis, Opus, FLAC). **Aucun décodeur
+AAC n'est fourni** avec le programme : l'AAC est décodé par une bibliothèque du
+système (Media Foundation sous Windows) ou installée par l'utilisateur (FFmpeg,
+libfdk-aac, GStreamer), chargée à l'exécution.
+
+**Annuaire** : [Radio Browser](https://www.radio-browser.info), service
+communautaire, pour un usage privé ; ses données ne sont pas redistribuées. Les
+requêtes portent le nom générique `CDPlat-in3D-WebRadio/<version>` et aucune
+donnée personnelle.
+
 ## Pilotes graphiques
 
 Mesa (MIT) sous Linux. Sur l'Orange Pi 4 Pro uniquement, le pilote GPU

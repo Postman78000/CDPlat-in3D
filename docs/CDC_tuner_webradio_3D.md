@@ -222,7 +222,7 @@ Les trois façades offrent **exactement les mêmes commandes**, avec le même co
 | DÉCODEUR ABSENT | `DÉCODEUR AAC ABSENT` | Flux AAC sans décodeur AAC sur la machine (§3.14) ; pas de nouvelle tentative de connexion |
 
 **Règles** :
-- **Ouverture** : `url_resolved`, sinon `url`. Les listes de lecture `.pls`, `.m3u` et `.m3u8` (HLS) sont prises en charge par FFmpeg.
+- **Ouverture** : `url_resolved`, sinon `url`. Les listes de lecture `.m3u8` (HLS) sont lues par FFmpeg ; les listes `.pls` et `.m3u`, qu'il ne lit pas, sont développées par le programme (première adresse). Seules les adresses `http` et `https` sont suivies.
 - **Tampon** : PCM décodé dans un tampon circulaire. Le son démarre à 2 s de réserve ; la capacité est de 8 s. Le pourcentage affiché est le remplissage par rapport à la capacité.
 - **Sous-alimentation** : si le tampon se vide, le son est coupé et l'état repasse à TAMPON jusqu'au seuil. Les sous-alimentations sont comptées pour la qualité de réception (§3.7).
 - **Coupure réseau** : reconnexion automatique après 2, 5, 15 puis 30 s, répétée tant que la station reste sélectionnée et que la lecture est demandée. Après 3 échecs d'ouverture d'une station, l'annuaire est consulté (`byuuid`) pour obtenir une adresse à jour, puis l'état passe à ERREUR si l'échec persiste. ⏭ permet alors de passer à la suivante.

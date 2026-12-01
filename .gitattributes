@@ -21,3 +21,4 @@ CMakeLists.txt text eol=lf
 *.nsh text eol=crlf
 installer/debian/* text eol=lf
 *.ttf binary
+vcpkg-overlay/** text eol=lf
