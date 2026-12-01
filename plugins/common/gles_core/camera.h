@@ -4,7 +4,7 @@
 // mise en page 2D, quel que soit le parallaxe ; seuls les reliefs se décalent.
 // Les zones tactiles posées sur la façade ne bougent donc jamais (§3.3, §4.3).
 
-#include "scene_config.h"
+#include "camera_config.h"
 #include "types.h"
 
 #include <glm/glm.hpp>

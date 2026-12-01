@@ -1,10 +1,10 @@
 // Plugin d'interface 3D natif (SDL3 + OpenGL ES 2.0)
-#include "core/finish.h"
+#include "gles_core/finish.h"
 #include "core/animator.h"
 #include "core/interaction.h"
-#include "core/keymap.h"
-#include "core/quality.h"
-#include "render/gl_window.h"
+#include "gles_core/keymap.h"
+#include "gles_core/quality.h"
+#include "gles_core/gl_window.h"
 #include "render/scene.h"
 
 #include "../common/cover_art_service.h"

@@ -4,8 +4,9 @@
 // (section facultative "scene3d", cahier des charges §6).
 
 #include "cd_tray_config.h"
-#include "sequence_config.h"
-#include "types.h"
+#include "gles_core/camera_config.h"
+#include "gles_core/sequence_config.h"
+#include "gles_core/types.h"
 
 #include <map>
 #include <string>
@@ -39,16 +40,6 @@ struct SceneLayout {
     Rect irPopup{192, 90, 640, 420};
 
     const ButtonLayout* button(const std::string& name) const;
-};
-
-struct CameraConfig {
-    float fovDeg{20.0f};
-    float pitchDeg{4.0f};
-    bool parallax{true};
-    float parallaxYawDeg{3.0f};
-    float parallaxPitchDeg{2.0f};
-    float idlePeriodS{20.0f};
-    float idleAmplitudeDeg{1.5f};
 };
 
 struct MaterialConfig {

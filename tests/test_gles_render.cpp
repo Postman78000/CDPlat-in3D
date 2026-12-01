@@ -2,10 +2,12 @@
 //   test_gles_render [--output dossier] [--references dossier] [--update]
 //                    [--quality low|medium|high] [--size LxH]
 // Sans --update, chaque image est comparée à sa référence (écart moyen <= 2
-// niveaux sur 255). Code 77 : aucun contexte OpenGL ES 2.0 (test ignoré).
+// niveaux sur 255 ; 2,5 avec un rendu logiciel, dont le filtrage des textures
+// s'écarte de celui du GPU qui a produit les références).
+// Code 77 : aucun contexte OpenGL ES 2.0 (test ignoré).
 
-#include "../plugins/player_champagne_gles/core/quality.h"
-#include "../plugins/player_champagne_gles/render/gl_window.h"
+#include "../plugins/common/gles_core/quality.h"
+#include "../plugins/common/gles_core/gl_window.h"
 #include "../plugins/player_champagne_gles/render/scene.h"
 #include "../plugins/player_champagne_web/layout_model.h"
 #include "../plugins/player_champagne_web/ui_controller.h"
@@ -43,6 +45,7 @@ namespace {
 
 constexpr int kSkip = 77;
 constexpr double kMaxMeanDifference = 2.0;
+constexpr double kMaxMeanDifferenceSoftware = 2.5;
 
 class MockEngine : public IPlayerEngine {
 public:
@@ -217,6 +220,9 @@ int main(int argc, char* argv[]) {
     std::printf("GL_RENDERER : %s\nGL_VERSION : %s\n", window.glString(GL_RENDERER).c_str(),
                 window.glString(GL_VERSION).c_str());
     window.setVsync(false);
+    const double maxDifference = isSoftwareRenderer(window.glString(GL_RENDERER))
+                                     ? kMaxMeanDifferenceSoftware
+                                     : kMaxMeanDifference;
 
     if (!output.empty()) {
         fs::create_directories(output);
@@ -274,7 +280,7 @@ int main(int argc, char* argv[]) {
                 }
                 const double difference = meanDifference(half(full), file);
                 std::printf("  ecart moyen : %.2f\n", difference);
-                CHECK(difference >= 0 && difference <= kMaxMeanDifference);
+                CHECK(difference >= 0 && difference <= maxDifference);
             }
         };
 
@@ -408,7 +414,7 @@ int main(int argc, char* argv[]) {
                     const double difference = meanDifference(half(full), file);
                     std::printf("%s%s : ecart moyen %.2f\n", name.c_str(), suffix.c_str(),
                                 difference);
-                    CHECK(difference >= 0 && difference <= kMaxMeanDifference);
+                    CHECK(difference >= 0 && difference <= maxDifference);
                 }
             };
             Player playing(model, variant);

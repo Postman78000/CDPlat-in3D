@@ -8,8 +8,9 @@
 // Fermé, la face avant est en z = 0 et le plateau s'étend vers les z négatifs.
 
 #include "cd_tray_config.h"
-#include "geometry.h"
-#include "sequence_config.h"
+#include "gles_core/geometry.h"
+#include "gles_core/sequence_pose.h"
+#include "gles_core/sequence_config.h"
 
 #include <glm/glm.hpp>
 
@@ -49,15 +50,6 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
 // Disque audio percé. Origine au centre de sa face inférieure, y suivant son
 // axe ; uv à plat, 0..1 sur le diamètre (le rayon se lit dans les uv)
 MeshData buildCdDisc(const CdTrayConfig& config, const Opening& opening);
-
-// Position du tiroir et du CD à un instant donné (voir player_sequence.h)
-struct CdTrayPose {
-    float slide{0};            // 0 : fermé ; 1 : sorti
-    float discLanding{0};      // 0 : au départ, au-dessus ; 1 : posé
-    bool discVisible{false};
-    bool discPrinted{false};   // pochette prête au départ du disque
-    bool closed() const { return slide <= 0; }
-};
 
 // Nœud du chariot : repère local -> monde
 glm::mat4 cdTrayNode(const CdTrayConfig& config, const Opening& opening, const CdTrayPose& pose);

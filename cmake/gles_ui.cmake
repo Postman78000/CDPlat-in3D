@@ -2,6 +2,9 @@
 # Inclus par le CMakeLists.txt racine quand CDP_BUILD_GLES_PLUGIN est actif.
 
 set(_gles "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_gles")
+# Socle 3D commun aux appareils (docs/CDC_tuner_webradio_3D.md §8.2)
+set(_common "${CMAKE_CURRENT_SOURCE_DIR}/plugins/common")
+set(_core "${_common}/gles_core")
 set(_third "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 
 # ---------------------------------------------------------------- dépendances
@@ -60,61 +63,68 @@ endif()
 
 # Shaders et police des popups embarqués dans le binaire
 set(_generated "${CMAKE_CURRENT_BINARY_DIR}/gles_generated")
-file(GLOB _shaders CONFIGURE_DEPENDS "${_gles}/shaders/*.vert" "${_gles}/shaders/*.frag")
+file(GLOB _shaders CONFIGURE_DEPENDS "${_core}/shaders/*.vert" "${_core}/shaders/*.frag")
 set(_font "${_third}/dejavu/DejaVuSansMono.ttf")
 add_custom_command(
     OUTPUT "${_generated}/embedded.h"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${_generated}"
     COMMAND ${CMAKE_COMMAND}
-        "-DSHADER_DIR=${_gles}/shaders" "-DFONT=${_font}" "-DOUTPUT=${_generated}/embedded.h"
-        -P "${_gles}/shaders/embed.cmake"
-    DEPENDS ${_shaders} "${_font}" "${_gles}/shaders/embed.cmake"
+        "-DSHADER_DIR=${_core}/shaders" "-DFONT=${_font}" "-DOUTPUT=${_generated}/embedded.h"
+        -P "${_core}/shaders/embed.cmake"
+    DEPENDS ${_shaders} "${_font}" "${_core}/shaders/embed.cmake"
     COMMENT "Intégration des shaders et de la police"
     VERBATIM)
 
 # ---------------------------------------------------------------- cibles
-# Cœur sans GPU : mise en page, géométrie, textures, contacts, animations
+# Socle commun : caméra, géométrie, textures, textes, animations, séquence,
+# fenêtre et objets OpenGL ES, shaders. Il ne voit aucune source d'un appareil :
+# ni leurs dossiers d'en-têtes, ni leur logique d'interface
 add_library(cdp_gles_core STATIC
-    ${_gles}/core/anim.cpp
-    ${_gles}/core/animator.cpp
-    ${_gles}/core/camera.cpp
-    ${_gles}/core/cd_tray.cpp
-    ${_gles}/core/finish.cpp
-    ${_gles}/core/geometry.cpp
-    ${_gles}/core/interaction.cpp
-    ${_gles}/core/keymap.cpp
-    ${_gles}/core/player_sequence.cpp
-    ${_gles}/core/popup_layout.cpp
-    ${_gles}/core/quality.cpp
-    ${_gles}/core/scene_config.cpp
-    ${_gles}/core/surface.cpp
-    ${_gles}/core/texgen.cpp
-    ${_gles}/core/view_state.cpp)
-target_include_directories(cdp_gles_core PUBLIC ${_gles})
-target_include_directories(cdp_gles_core SYSTEM PUBLIC
-    ${CDP_GLM_INCLUDE_DIR} ${_third}/earcut ${_third}/stb)
-target_link_libraries(cdp_gles_core PUBLIC cdp_ui_core SDL3::Headers)
-
-add_library(cdp_gles_render STATIC
-    ${_gles}/render/gfx.cpp
-    ${_gles}/render/gl.cpp
-    ${_gles}/render/gl_window.cpp
-    ${_gles}/render/scene.cpp
+    ${_core}/anim.cpp
+    ${_core}/camera.cpp
+    ${_core}/finish.cpp
+    ${_core}/geometry.cpp
+    ${_core}/gfx.cpp
+    ${_core}/gl.cpp
+    ${_core}/gl_window.cpp
+    ${_core}/keymap.cpp
+    ${_core}/player_sequence.cpp
+    ${_core}/quality.cpp
+    ${_core}/surface.cpp
+    ${_core}/texgen.cpp
     "${_generated}/embedded.h")
-target_include_directories(cdp_gles_render PRIVATE "${_generated}")
-target_include_directories(cdp_gles_render SYSTEM PUBLIC ${CDP_GLES_INCLUDE_DIR})
-target_link_libraries(cdp_gles_render PUBLIC cdp_gles_core SDL3::SDL3)
+target_include_directories(cdp_gles_core PUBLIC ${_common} "${_generated}")
+target_include_directories(cdp_gles_core SYSTEM PUBLIC
+    ${CDP_GLM_INCLUDE_DIR} ${CDP_GLES_INCLUDE_DIR} ${_third}/earcut ${_third}/stb)
+target_link_libraries(cdp_gles_core PUBLIC cdp_platform SDL3::SDL3)
+
+# Lecteur de CD, sans GPU : mise en page, façade, tiroir, contacts, animations
+add_library(cdp_cd_gles_core STATIC
+    ${_gles}/core/animator.cpp
+    ${_gles}/core/cd_tray.cpp
+    ${_gles}/core/facade.cpp
+    ${_gles}/core/interaction.cpp
+    ${_gles}/core/popup_layout.cpp
+    ${_gles}/core/scene_config.cpp
+    ${_gles}/core/view_state.cpp)
+target_include_directories(cdp_cd_gles_core PUBLIC ${_gles})
+target_link_libraries(cdp_cd_gles_core PUBLIC cdp_gles_core cdp_ui_core)
+
+# Dessin de la façade du lecteur de CD
+add_library(cdp_cd_gles_render STATIC
+    ${_gles}/render/scene.cpp)
+target_link_libraries(cdp_cd_gles_render PUBLIC cdp_cd_gles_core)
 
 # Ne lie pas player_engine : le plugin ne voit que l'interface IPlayerEngine
 add_library(player_champagne_gles MODULE ${_gles}/gles_plugin.cpp)
 target_link_libraries(player_champagne_gles PRIVATE
-    cdp_gles_render cdp_ui_services cdp_ui_core cdp_platform Threads::Threads)
+    cdp_cd_gles_render cdp_ui_services cdp_ui_core cdp_platform Threads::Threads)
 set_target_properties(player_champagne_gles PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
     PREFIX "")
 add_dependencies(player_champagne_gles web_assets)
 
-foreach(_target cdp_gles_core cdp_gles_render player_champagne_gles)
+foreach(_target cdp_gles_core cdp_cd_gles_core cdp_cd_gles_render player_champagne_gles)
     set_target_properties(${_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     list(APPEND CDP_TARGETS ${_target})
 endforeach()
@@ -142,7 +152,7 @@ endif()
 if(CDP_BUILD_TESTS)
     foreach(_test test_scene3d_config test_geometry test_picking test_lcd_matrix test_anim
                   test_keymap test_quality test_cd_tray test_finish test_player_sequence)
-        cdp_add_test(${_test} cdp_gles_core cdp_ui_core)
+        cdp_add_test(${_test} cdp_cd_gles_core cdp_ui_core)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
             CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
@@ -151,7 +161,7 @@ if(CDP_BUILD_TESTS)
     # Plugin chargé comme par cdplayer, événements SDL injectés
     add_executable(test_gles_plugin tests/test_gles_plugin.cpp)
     target_link_libraries(test_gles_plugin PRIVATE
-        cdp_gles_core cdp_platform SDL3::SDL3 Threads::Threads)
+        cdp_cd_gles_core cdp_platform SDL3::SDL3 Threads::Threads)
     target_compile_options(test_gles_plugin PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_gles_plugin PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
@@ -165,7 +175,7 @@ if(CDP_BUILD_TESTS)
 
     # Rendu comparé à des images de référence ; ignoré sans contexte OpenGL ES
     add_executable(test_gles_render tests/test_gles_render.cpp)
-    target_link_libraries(test_gles_render PRIVATE cdp_gles_render cdp_ui_core cdp_platform)
+    target_link_libraries(test_gles_render PRIVATE cdp_cd_gles_render cdp_ui_core cdp_platform)
     target_compile_options(test_gles_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_gles_render PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"

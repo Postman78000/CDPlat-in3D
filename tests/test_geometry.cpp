@@ -2,8 +2,9 @@
 #include "gles_test_data.h"
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/geometry.h"
-#include "../plugins/player_champagne_gles/core/texgen.h"
+#include "../plugins/player_champagne_gles/core/facade.h"
+#include "../plugins/common/gles_core/geometry.h"
+#include "../plugins/common/gles_core/texgen.h"
 
 #include <cmath>
 
@@ -102,7 +103,8 @@ int main() {
     overlapping.facadeShape.drawer = {20, 460, 300, 100};
     CHECK(buildFacade(layout, overlapping, 4).openings.size() == 9);
 
-    const MeshData equalizer = equalizerMesh(layout);
+    const MeshData equalizer =
+        equalizerMesh(layout.equalizer, layout.equalizerColumns, layout.equalizerRows);
     CHECK(equalizer.vertices.size() == 16 * 12 * 4);
     CHECK(equalizer.indices.size() == 16 * 12 * 6);
     for (const Vertex& v : equalizer.vertices) {

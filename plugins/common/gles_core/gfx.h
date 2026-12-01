@@ -3,9 +3,9 @@
 // Programmes, textures et maillages OpenGL ES 2.0
 
 #include "gl.h"
-#include "../core/geometry.h"
-#include "../core/surface.h"
-#include "../core/texgen.h"
+#include "geometry.h"
+#include "surface.h"
+#include "texgen.h"
 
 #include <glm/glm.hpp>
 

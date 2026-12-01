@@ -1,7 +1,7 @@
 // Choix et dégradation du niveau de qualité
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/quality.h"
+#include "../plugins/common/gles_core/quality.h"
 
 using namespace cdp3d;
 

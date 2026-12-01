@@ -2,7 +2,8 @@
 // vérifié par test_player_sequence)
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/camera.h"
+#include "../plugins/player_champagne_gles/core/facade.h"
+#include "../plugins/common/gles_core/camera.h"
 #include "../plugins/player_champagne_gles/core/cd_tray.h"
 
 #include <cmath>

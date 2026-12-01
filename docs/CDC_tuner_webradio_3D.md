@@ -688,7 +688,9 @@ RadioUiController           logique d'écran ; modèle de vue RadioViewModel
 
 ### 8.2 Extraction du socle commun (phase P0)
 
-Les fichiers génériques de `plugins/player_champagne_gles/` passent dans une bibliothèque statique **`cdp_gles_core`** : `render/gl*`, `gfx`, `camera`, `quality`, `texgen`, `finish`, `surface`, `geometry` (primitives), `anim`, `interaction`, `keymap`, `popup_layout`, ainsi que les shaders et leur incorporation. Le plugin du lecteur de CD est lié à cette bibliothèque **sans changement de comportement** : ses tests et ses images de référence restent identiques. Les déplacements se font avec `git mv`.
+Les fichiers génériques de `plugins/player_champagne_gles/` passent dans une bibliothèque statique **`cdp_gles_core`**, dossier `plugins/common/gles_core/` : `gl`, `gl_window`, `gfx`, `camera`, `quality`, `texgen`, `finish`, `surface`, `geometry` (primitives, boîtier, maillage de l'analyseur), `anim`, `keymap`, `types`, ainsi que les shaders et leur incorporation. Le plugin du lecteur de CD est lié à cette bibliothèque **sans changement de comportement** : ses tests et ses images de référence restent identiques. Les déplacements se font avec `git mv`. Les parties propres au lecteur de CD forment les cibles `cdp_cd_gles_core` et `cdp_cd_gles_render` ; la façade est séparée des primitives (`core/facade`).
+
+**`interaction` et `popup_layout` restent dans le lecteur de CD** (décision de la phase P0) : le premier produit des commandes de `UiController`, le second décrit les popups Bluetooth, PIN et IR. Les placer dans le socle romprait la règle 7. Le tuner aura ses propres contacts (phase P3), bâtis sur les primitives communes (`Camera`, `quadContains`) ; ce qui s'avérera commun aux deux sera extrait à ce moment-là.
 
 L'animation de mini-chaîne (§3.13) dessine les deux appareils dans la même scène :
 - la **séquence** (`player_sequence`, `sequence_config.h`) et le **boîtier** passent dans `cdp_gles_core` ;

@@ -8,7 +8,7 @@
 #include "../core/platform_paths.h"
 #include "../core/plugin_interface.h"
 #include "../core/plugin_loader.h"
-#include "../plugins/player_champagne_gles/core/camera.h"
+#include "../plugins/common/gles_core/camera.h"
 #include "../plugins/player_champagne_gles/core/popup_layout.h"
 #include "gles_test_data.h"
 #include "test_check.h"

@@ -3,8 +3,8 @@
 // État visuel animé (§5), déduit du modèle de vue et de l'appui local.
 // Purement visuel : ne retarde et ne produit aucune commande.
 
-#include "anim.h"
-#include "player_sequence.h"
+#include "gles_core/anim.h"
+#include "gles_core/player_sequence.h"
 #include "scene_config.h"
 #include "view_state.h"
 

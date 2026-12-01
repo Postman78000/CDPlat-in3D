@@ -1,7 +1,7 @@
 // Finitions de la façade : choix et chargement des textures
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/finish.h"
+#include "../plugins/common/gles_core/finish.h"
 
 #include <cmath>
 #include <cstdio>
