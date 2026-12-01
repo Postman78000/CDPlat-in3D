@@ -150,6 +150,9 @@ struct RadioRenderer::Impl {
     std::map<std::string, std::unique_ptr<Mesh>> knobSkirts, knobCaps;
     std::map<std::string, cdp3d::KnobMeshes> knobInfo;
     std::map<std::string, cdp3d::Tween> presses;
+    std::string draggedKnob;
+    float dragDegrees{0};
+    double needleLeft{-20}, needleRight{-20};
     std::map<std::string, bool> held;
     Scroll nameScroll, titleScroll;
 
@@ -583,6 +586,10 @@ struct RadioRenderer::Impl {
     }
 
     void drawVu(const RadioView& view) {
+        animating = animating || std::abs(view.vuLeftDb - needleLeft) > 0.02 ||
+                    std::abs(view.vuRightDb - needleRight) > 0.02;
+        needleLeft = view.vuLeftDb;
+        needleRight = view.vuRightDb;
         for (const Element& e : layout.elements) {
             if (e.kind != Kind::VuMeter) {
                 continue;
@@ -841,7 +848,9 @@ struct RadioRenderer::Impl {
 
     void drawKnob(const Element& e, const RadioView& view) {
         const cdp3d::KnobMeshes& knob = knobInfo[e.id];
-        const float degrees = knobAngle(e, view);
+        // Le capuchon suit le doigt, avec une légère aimantation vers le cran
+        const float degrees =
+            knobAngle(e, view) + (draggedKnob == e.id ? dragDegrees * 0.7f : 0.0f);
         // Cuvette autour de la base, puis ombre portée
         painter.shadow(e.rect.inset(-14).inset(-1), 0.10f, 0.50f);
         const glm::mat4 at = glm::translate(glm::mat4(1), worldPoint(e.center(), 0.2f));
@@ -1074,6 +1083,11 @@ void RadioRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& e
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0, impl_->painter.pixelScale());
     impl_->painter.metal(impl_->body, glm::mat4(1), vec(color), false, roughness, 0.04f, 0, 0);
+}
+
+void RadioRenderer::setKnobDrag(const std::string& element, float degrees) {
+    impl_->draggedKnob = element;
+    impl_->dragDegrees = degrees;
 }
 
 bool RadioRenderer::needsFrame(const RadioView& view, double nowMs) const {

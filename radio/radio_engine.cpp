@@ -77,6 +77,7 @@ RadioEngine::RadioEngine(Options options)
     callbacks.online = [this] { return online_.load(); };
     callbacks.pcm = [this](const int16_t* frames, size_t count) {
         spectrum_->push_audio_samples(frames, count);
+        meter_.push(frames, count);
         std::lock_guard<std::mutex> lock(mutex_);
         if (pcmTap_) {
             pcmTap_(frames, count);
@@ -239,6 +240,14 @@ std::vector<int> RadioEngine::spectrumLevels() {
         return std::vector<int>(static_cast<size_t>(options_.spectrumBands), 0);
     }
     return spectrum_->getLevels();
+}
+
+std::array<double, 2> RadioEngine::vuLevels() {
+    if (player_->snapshot().state != StreamState::Live) {
+        return {LevelMeter::kSilenceDb, LevelMeter::kSilenceDb};
+    }
+    const double reference = options_.config.vuReferenceDbfs;
+    return {meter_.dbfs(0) - reference, meter_.dbfs(1) - reference};
 }
 
 bool RadioEngine::release(int timeoutMs) {

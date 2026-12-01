@@ -101,6 +101,9 @@ struct RadioScenario {
         backend.current.listenSeconds = 167;
         backend.levels = {8,  13, 17, 12, 15, 19, 14, 10, 16, 12,
                           9,  14, 11, 7,  10, 6,  8,  5,  7,  4};
-        step(2500);
+        backend.vu = {-1.0, -4.0};
+        for (int i = 0; i < 25; ++i) {
+            step(100);
+        }
     }
 };

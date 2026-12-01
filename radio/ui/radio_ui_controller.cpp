@@ -187,6 +187,7 @@ void RadioUiController::tick(TimePoint now) {
     for (const RadioInput& input : inputs) {
         handle(input);
     }
+    moveInstruments();
     if (!power_) {
         if (dirtySince_ != kNever && now_ - dirtySince_ >= kSaveDelay) {
             flush();
@@ -214,6 +215,18 @@ void RadioUiController::tick(TimePoint now) {
     }
     snapshot_ = backend_.snapshot();
     spectrum_ = backend_.spectrumLevels();
+}
+
+void RadioUiController::moveInstruments() {
+    const double elapsed = needlesAt_ == kNever
+                               ? 0.0
+                               : std::chrono::duration<double>(now_ - needlesAt_).count();
+    needlesAt_ = now_;
+    // À l'arrêt, en pause et en veille, les aiguilles retombent avec leur inertie
+    const std::array<double, 2> levels =
+        power_ && wantPlay_ ? backend_.vuLevels() : std::array<double, 2>{-120.0, -120.0};
+    needles_[0].advance(levels[0], elapsed);
+    needles_[1].advance(levels[1], elapsed);
 }
 
 void RadioUiController::handle(const RadioEvent& event) {
@@ -654,6 +667,8 @@ RadioView RadioUiController::view() const {
     v.muted = saved_.muted;
     v.country = activeCountry();
     v.stationAngle = stationNotches_ * kNotchDegrees;
+    v.vuLeftDb = needles_[0].db();
+    v.vuRightDb = needles_[1].db();
     v.link = network_.type;
 
     for (const char* name : kCommands) {

@@ -7,6 +7,7 @@
 #include "radio/ui/radio_ui_controller.h"
 
 #include <chrono>
+#include <cmath>
 
 using namespace webradio;
 using Type = RadioInput::Type;
@@ -164,6 +165,26 @@ void testPlaybackAndDisplay() {
     const int plays = t.backend.count("play");
     t.tap("play");
     CHECK(t.backend.count("play") == plays + 1);
+}
+
+void testNeedles() {
+    Tuner t;
+    t.powerUp();
+    t.backend.vu = {0.0, -5.0};
+    t.step(500);
+    CHECK(t.view().vuLeftDb == -20);   // à l'arrêt, butée
+    t.tap("play");
+    for (int i = 0; i < 60; ++i) {
+        t.step(16);
+    }
+    CHECK(std::abs(t.view().vuLeftDb) < 0.2 && std::abs(t.view().vuRightDb + 5) < 0.3);
+    t.tap("power");   // en veille, elles retombent avec leur inertie
+    t.step(16);
+    CHECK(t.view().vuLeftDb > -10);
+    for (int i = 0; i < 60; ++i) {
+        t.step(16);
+    }
+    CHECK(t.view().vuLeftDb == -20);
 }
 
 void testStationChange() {
@@ -432,6 +453,7 @@ int main() {
     testPowerAndStandby();
     testResume();
     testPlaybackAndDisplay();
+    testNeedles();
     testStationChange();
     testPresets();
     testCountries();

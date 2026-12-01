@@ -9,6 +9,7 @@
 #include "radio_backend.h"
 #include "station_directory.h"
 #include "stream_player.h"
+#include "core/level_meter.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -56,6 +57,7 @@ public:
     std::vector<RadioEvent> takeEvents() override;
     StreamSnapshot snapshot() override;
     std::vector<int> spectrumLevels() override;
+    std::array<double, 2> vuLevels() override;
 
     // Arrête la lecture et attend la libération de la sortie audio (bascule vers
     // le lecteur de CD). false : délai dépassé
@@ -79,6 +81,7 @@ private:
     std::unique_ptr<AacDecoderChain> aac_;
     std::unique_ptr<StreamPlayer> player_;
     std::atomic<bool> online_{true};
+    LevelMeter meter_;
 
     std::mutex mutex_;
     std::condition_variable wake_;

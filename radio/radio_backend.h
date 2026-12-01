@@ -10,6 +10,7 @@
 #include "station_directory.h"
 #include "stream_player.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,9 @@ public:
     // État courant
     virtual std::vector<RadioEvent> takeEvents() = 0;
     virtual StreamSnapshot snapshot() = 0;
+    // Niveaux efficaces en VU (0 = référence), gauche puis droite ; très bas au
+    // silence
+    virtual std::array<double, 2> vuLevels() { return {-120.0, -120.0}; }
     // Niveaux de l'analyseur de spectre, de 0 au nombre de segments
     virtual std::vector<int> spectrumLevels() { return {}; }
 };

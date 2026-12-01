@@ -38,6 +38,8 @@ public:
     }
     webradio::StreamSnapshot snapshot() override { return current; }
     std::vector<int> spectrumLevels() override { return levels; }
+    std::array<double, 2> vu{-120.0, -120.0};
+    std::array<double, 2> vuLevels() override { return vu; }
 
     // Commandes de lecture seulement, pour comparer deux scénarios
     std::vector<std::string> commands() const {
