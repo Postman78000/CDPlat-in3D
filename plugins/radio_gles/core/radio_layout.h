@@ -1,0 +1,110 @@
+#pragma once
+
+// Mise en page d'une façade du tuner, lue dans webradio.json (§6) : le rendu ne
+// contient aucune coordonnée en dur. Unités de la scène 1024x600, origine en
+// haut à gauche
+
+#include "gles_core/types.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace radio3d {
+
+using cdp3d::Point;
+using cdp3d::Rect;
+using cdp3d::Rgb;
+
+enum class Kind {
+    Key,            // touche
+    PresetKey,      // touche_memoire
+    Knob,           // bouton_rotatif
+    RoundButton,    // bouton_rond
+    Led,            // voyant
+    LedBar,         // barre_voyants
+    Lcd,
+    Logo,
+    VuMeter,        // vu_metre
+    Dial,           // cadran
+    Engraving,      // gravure
+    Plate,          // plaque
+    Screw,          // vis
+    Network,        // indicateur_reseau
+    StreamFlags,    // indicateur_flux
+    VolumeValue     // valeur_volume
+};
+
+enum class Align { Left, Center, Right };
+enum class LedPlace { None, Left, Top, Bar };   // voyant d'une touche mémoire
+enum class Mark { Line, Dot };                  // repère d'un bouton rotatif
+
+struct Element {
+    std::string id;
+    Kind kind{Kind::Key};
+    Rect rect;                 // cercle : rectangle englobant
+    float radius{0};           // boutons ronds et rotatifs, voyants, vis
+    std::string command;
+    std::string icon;
+    std::string text;
+    std::string role;
+    std::string value;         // « pays » : code du pays sur la touche
+    float size{12};            // corps du texte
+    float spacing{0};          // espacement des lettres
+    Align align{Align::Center};
+    LedPlace led{LedPlace::None};
+    bool legend{false};        // genre de la station sous le chiffre
+    Mark mark{Mark::Line};
+    Rgb color{0.9f, 0.9f, 0.9f};
+    bool hasColor{false};
+    float height{14};
+    bool emissive{false};
+    int layer{0};              // 1 : posé sur le bandeau en relief
+    int segments{8};
+
+    bool round() const { return radius > 0; }
+    Point center() const { return {rect.cx(), rect.cy()}; }
+};
+
+struct LcdLayout {
+    float margin{24};
+    // Ordonnées des lignes, relatives à la fenêtre ; négative : absente
+    float state{-1}, name{-1}, title{-1}, buffer{-1}, details{-1};
+    Rect analyzer{0, 0, 0, 0};   // relatif à la fenêtre ; largeur nulle : absent
+    Rect signal{0, 0, 0, 0};
+    int columns{20};
+    int rows{20};
+    float stateDot{2.0f}, nameDot{4.6f}, titleDot{2.9f}, detailsDot{1.75f};
+};
+
+struct DialLayout {
+    // Ordonnées relatives au rectangle du cadran
+    float genres{0};
+    float tickTop{13}, tickBottom{28};
+    float numbers{41};
+    float needleTop{-8}, needleBottom{57};
+};
+
+struct FacadeLayout {
+    int number{1};
+    Rgb lcdColor = Rgb::bytes(58, 123, 255);
+    Rgb accent = Rgb::bytes(233, 164, 76);
+    std::string originalFinish{"champagne"};
+    std::vector<Element> elements;   // dans l'ordre alphabétique des identifiants
+    LcdLayout lcd;
+    DialLayout dial;
+
+    const Element* find(const std::string& id) const;
+    const Element* first(Kind kind) const;
+    // Éléments touchables : touches et boutons
+    std::vector<const Element*> controls() const;
+};
+
+// Façade 1 à 3 de webradio.json. Les valeurs hors de la scène sont bornées.
+// false : `error` précise la cause
+bool parseFacadeLayout(const std::string& json, int facade, FacadeLayout& out,
+                       std::string& error);
+// Contenu du webradio.json intégré au programme
+const std::string& builtInLayoutJson();
+
+} // namespace radio3d

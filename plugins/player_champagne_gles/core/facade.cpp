@@ -86,15 +86,7 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
     if (shape.screws) {
         for (const glm::vec2& at : {glm::vec2(30, 574), glm::vec2(994, 574), glm::vec2(30, 35),
                                     glm::vec2(994, 35)}) {
-            MeshData head;
-            const Outline rim = translated(circle(11, 24), at);
-            const Outline cap = translated(circle(9, 24), at);
-            const Outline hex = translated(circle(4, 24), at);
-            addBand(head, rim, 0.1f, cap, 2.5f, true);
-            addFlat(head, cap, {Outline(hex.rbegin(), hex.rend())}, 2.5f);
-            addBand(head, hex, 2.5f, translated(circle(3, 24), at), 0.2f, false);
-            addFlat(head, translated(circle(3, 24), at), {}, 0.2f);
-            out.screws.append(head);
+            out.screws.append(screwHead(at));
         }
     }
     return out;

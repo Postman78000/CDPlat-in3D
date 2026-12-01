@@ -475,6 +475,7 @@ void RadioUiController::move(int delta) {
 
 void RadioUiController::stationSteps(int notches) {
     const int direction = notches > 0 ? 1 : -1;
+    stationNotches_ = (stationNotches_ + notches) % (360 / kNotchDegrees);
     for (int i = 0; i < std::abs(notches); ++i) {
         notches_.push_back(now_);
         while (!notches_.empty() && now_ - notches_.front() > std::chrono::seconds(1)) {
@@ -652,6 +653,7 @@ RadioView RadioUiController::view() const {
     v.volume = saved_.volume;
     v.muted = saved_.muted;
     v.country = activeCountry();
+    v.stationAngle = stationNotches_ * kNotchDegrees;
     v.link = network_.type;
 
     for (const char* name : kCommands) {

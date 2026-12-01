@@ -81,6 +81,7 @@ public:
     // seconde, chaque cran avance de kFastStep stations
     static constexpr int kFastNotches = 6;
     static constexpr int kFastStep = 4;
+    static constexpr int kNotchDegrees = 15;   // 24 crans par tour
 
 private:
     void handle(const RadioInput& input);
@@ -156,6 +157,7 @@ private:
     TimePoint recordUntil_{};
     TimePoint dirtySince_{};
     std::deque<TimePoint> notches_;
+    int stationNotches_{0};           // position du bouton STATION
 
     std::string logoUuid_;
     std::string logo_;

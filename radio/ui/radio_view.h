@@ -97,6 +97,7 @@ struct RadioView {
     std::string logo;
 
     std::vector<int> spectrum;
+    double stationAngle{0};   // bouton STATION, degrés, sens horaire
     // Aiguilles, calculées ici pour que 2D et 3D montrent les mêmes valeurs
     double vuLeftDb{-20};     // -20 à +3
     double vuRightDb{-20};

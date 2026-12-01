@@ -225,6 +225,91 @@ MeshData disc(float radius, float z, int segments) {
     return mesh;
 }
 
+MeshData screwHead(glm::vec2 at, float radius) {
+    const float k = radius / 11.0f;
+    MeshData head;
+    const Outline rim = translated(circle(11 * k, 24), at);
+    const Outline cap = translated(circle(9 * k, 24), at);
+    const Outline hex = translated(circle(4 * k, 24), at);
+    addBand(head, rim, 0.1f, cap, 2.5f, true);
+    addFlat(head, cap, {Outline(hex.rbegin(), hex.rend())}, 2.5f);
+    addBand(head, hex, 2.5f, translated(circle(3 * k, 24), at), 0.2f, false);
+    addFlat(head, translated(circle(3 * k, 24), at), {}, 0.2f);
+    return head;
+}
+
+PlateMeshes piercedPlate(const std::vector<Opening>& openings, float cornerRadius, float bevel,
+                         float thickness, float lipWidth, int segments) {
+    PlateMeshes out;
+    const glm::vec2 center(kSceneWidth / 2, kSceneHeight / 2);
+    const Outline plate =
+        translated(roundedRect(kSceneWidth, kSceneHeight, cornerRadius, segments), center);
+    const Outline front = translated(
+        roundedRect(kSceneWidth - 2 * bevel, kSceneHeight - 2 * bevel,
+                    std::max(0.5f, cornerRadius - bevel), segments),
+        center);
+    const auto ring = [&](const Opening& o, float grow) {
+        return translated(roundedRect(o.width + 2 * grow, o.height + 2 * grow, o.radius + grow,
+                                      segments),
+                          o.center);
+    };
+    std::vector<Outline> holes;
+    for (const Opening& o : openings) {
+        Outline hole = ring(o, o.chamfer);
+        std::reverse(hole.begin(), hole.end());
+        holes.push_back(std::move(hole));
+    }
+    addFlat(out.face, front, holes, 0);
+    if (bevel > 0) {
+        addBand(out.face, plate, -bevel, front, 0, true);
+    }
+    addBand(out.face, plate, -thickness, plate, -bevel, true);
+    for (const Opening& o : openings) {
+        const Outline inner = ring(o, 0);
+        if (o.chamfer > 0) {
+            addBand(out.face, ring(o, o.chamfer), 0, inner, -o.chamfer, false);
+        }
+        addBand(out.face, inner, -o.chamfer, inner, -o.depth, false);
+        if (lipWidth > 0) {
+            const Outline mid = ring(o, o.chamfer + lipWidth / 2);
+            addBand(out.lips, ring(o, o.chamfer + lipWidth), 0, mid, lipWidth / 3, true);
+            addBand(out.lips, ring(o, o.chamfer), 0, mid, lipWidth / 3, false);
+        }
+    }
+    return out;
+}
+
+KnobMeshes knobMeshes(float radius, float height, int teeth, int segments) {
+    KnobMeshes out;
+    constexpr float kTurn = 6.28318530718f;
+    const int points = std::max(8, teeth) * 2;
+    Outline knurl;
+    for (int i = 0; i < points; ++i) {
+        const float angle = kTurn * static_cast<float>(i) / points;
+        const float r = radius * (i % 2 == 0 ? 1.0f : 0.94f);
+        knurl.push_back(r * glm::vec2(std::cos(angle), std::sin(angle)));
+    }
+    Outline shoulder;
+    for (const glm::vec2& p : knurl) {
+        shoulder.push_back(p * 0.9f);
+    }
+    addBand(out.skirt, knurl, 0, knurl, height * 0.78f, true);
+    addBand(out.skirt, knurl, height * 0.78f, shoulder, height * 0.9f, true, false);
+    out.capRadius = radius * 0.80f;
+    out.capTop = height;
+    const int round = std::max(24, segments * 8);
+    const Outline outer = circle(out.capRadius, round);
+    const Outline inner = circle(out.capRadius - std::min(4.0f, radius * 0.08f), round);
+    addFlat(out.skirt, shoulder, {Outline(outer.rbegin(), outer.rend())}, height * 0.9f);
+    addBand(out.cap, outer, height * 0.9f, inner, height, true);
+    addFlat(out.cap, inner, {}, height);
+    for (Vertex& v : out.cap.vertices) {
+        v.uv = {v.position.x / (2 * out.capRadius) + 0.5f,
+                0.5f - v.position.y / (2 * out.capRadius)};
+    }
+    return out;
+}
+
 MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int segments) {
     const Outline outline = translated(
         roundedRect(kSceneWidth, kSceneHeight, cornerRadius, segments),

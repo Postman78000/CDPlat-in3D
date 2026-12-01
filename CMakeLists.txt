@@ -300,14 +300,19 @@ set(CDP_TARGETS player_engine)
 # ============================================================================
 # Logique d'interface, indépendante du moteur et de la WebView
 # ============================================================================
+# Textes des afficheurs, communs aux deux appareils
+add_library(cdp_text STATIC plugins/common/text_utils.cpp)
+set_target_properties(cdp_text PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_text PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(cdp_text PRIVATE ${CDP_WARNING_FLAGS})
+
 add_library(cdp_ui_core STATIC
     plugins/player_champagne_web/layout_model.cpp
-    plugins/player_champagne_web/text_utils.cpp
     plugins/player_champagne_web/ui_controller.cpp
 )
 set_target_properties(cdp_ui_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdp_ui_core PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_ui_core PUBLIC cdp_text nlohmann_json::nlohmann_json)
 list(APPEND CDP_TARGETS cdp_ui_core)
 
 # libwebp (BSD-3-Clause) : conversion des pochettes WebP en PNG
@@ -525,6 +530,9 @@ if(CDP_BUILD_RADIO)
         set(CDP_PROBE_INSTALL_DIR "bin")
     endif()
     include(cmake/radio.cmake)
+    if(CDP_BUILD_GLES_PLUGIN)
+        include(cmake/radio_gles.cmake)
+    endif()
 endif()
 
 # ============================================================================
