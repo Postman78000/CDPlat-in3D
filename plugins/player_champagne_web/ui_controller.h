@@ -45,6 +45,9 @@ struct UiHooks {
                        const std::string& album)> requestCover;
     std::function<void()> clearCover;
     std::function<void(const std::string& message)> log;
+    // Bouton « tuner » et Ctrl+Tab : bascule vers l'autre appareil, décidée par
+    // l'hôte
+    std::function<void()> switchSource;
 };
 
 class UiController {
@@ -64,6 +67,12 @@ public:
     // Tout l'état n'est modifié que par tick(), toujours depuis le même thread
     void tick(TimePoint now);
     nlohmann::json viewModel() const;
+    // Marche et veille demandées par l'hôte lors d'une bascule, depuis le thread
+    // de tick(). L'extinction est immédiate, sans compte à rebours, et rend la
+    // sortie audio
+    bool isOn() const { return isPowerOn(); }
+    void switchOn();
+    void switchOff();
     bool quitRequested() const { return quit_; }
 
 private:

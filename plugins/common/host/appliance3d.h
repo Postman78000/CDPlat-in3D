@@ -1,0 +1,47 @@
+#pragma once
+
+// Appareil dans l'hôte 3D : il traite ses contacts et dessine sa façade. Toutes
+// les méthodes sont appelées par le fil graphique, sauf background()
+
+#include "appliance.h"
+#include "gles_core/camera.h"
+#include "gles_core/quality.h"
+
+#include <string>
+
+namespace cdphost {
+
+class IAppliance3d : public IAppliance {
+public:
+    virtual bool createGraphics(cdp3d::Quality quality, std::string& error) = 0;
+    virtual void destroyGraphics() = 0;
+
+    // Contacts et clavier ; positions en coordonnées de scène
+    virtual void pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) = 0;
+    virtual void pointerMove(cdp3d::Point at, const cdp3d::Camera& camera) = 0;
+    virtual void pointerUp(cdp3d::Point at, const cdp3d::Camera& camera) = 0;
+    virtual void pointerCancel() = 0;
+    virtual void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) = 0;
+    virtual void key(const std::string& name, bool ctrl, bool shift) = 0;
+    virtual bool pointerActive() const = 0;
+    // true : la façade n'est pas à sa place (animation) ; contacts ignorés
+    virtual bool contactsBlocked() const { return false; }
+
+    // Fait avancer la logique et les animations ; true : image à redessiner
+    virtual bool update(double nowMs) = 0;
+    // true : animation en cours (cadence maximale)
+    virtual bool animating(double nowMs) const = 0;
+    // true : défilement ou valeur qui évolue (cadence réduite)
+    virtual bool needsFrame(double nowMs) const = 0;
+    // Image complète, façade vue de face
+    virtual void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
+                        double nowMs) = 0;
+    // Texte de diagnostic affiché sur l'image ; vide : aucun
+    virtual void setOverlay(const std::string& text) { (void)text; }
+    virtual std::string statistics() const = 0;
+    virtual bool quitRequested() const = 0;
+    // Fil de mise à jour de l'hôte (spectre) ; true : réveiller la boucle
+    virtual bool background() { return false; }
+};
+
+} // namespace cdphost

@@ -1,23 +1,22 @@
-// Plugin d'interface 3D natif (SDL3 + OpenGL ES 2.0)
-#include "gles_core/finish.h"
-#include "core/animator.h"
-#include "core/interaction.h"
+// Hôte 3D natif (SDL3 + OpenGL ES 2.0) : fenêtre, caméra, bascule entre les
+// appareils de la mini-chaîne. Chaque appareil dessine sa façade et traite ses
+// contacts ; l'hôte ne contient aucune de leurs règles (§8.4)
+#include "plugins/common/host/appliance3d.h"
+#include "plugins/common/host/source_switcher.h"
+#include "plugins/player_champagne_gles/cd_appliance.h"
+#if CDP_HAS_RADIO
+#include "plugins/radio_gles/radio_appliance.h"
+#endif
+
+#include "gles_core/gl_window.h"
 #include "gles_core/keymap.h"
 #include "gles_core/quality.h"
-#include "gles_core/gl_window.h"
-#include "render/scene.h"
+#include "plugins/common/ui_support.h"
 
-#include "../common/cover_art_service.h"
-#include "../common/ui_support.h"
-#include "../player_champagne_web/layout_model.h"
-#include "../player_champagne_web/ui_controller.h"
-
-#include "../../core/platform.h"
-#include "../../core/platform_paths.h"
-#include "../../core/plugin_interface.h"
-#include "../../src/runtime_log.h"
-
-#include <nlohmann/json.hpp>
+#include "core/platform.h"
+#include "core/platform_paths.h"
+#include "core/plugin_interface.h"
+#include "src/runtime_log.h"
 
 #include <algorithm>
 #include <atomic>
@@ -27,18 +26,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
-#include <mutex>
 #include <vector>
 
 #ifdef _MSC_VER
 #pragma warning(push, 0)
 #endif
-#define STB_IMAGE_IMPLEMENTATION
-#define STBI_ONLY_PNG
-#define STBI_ONLY_JPEG
-#include <stb_image.h>
-#define STB_IMAGE_RESIZE_IMPLEMENTATION
-#include <stb_image_resize2.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 #ifdef _MSC_VER
@@ -46,12 +38,10 @@
 #endif
 
 namespace fs = std::filesystem;
-using cdpui::UiInput;
 
 namespace {
 
 constexpr const char* kVersion = "3.0.0";
-constexpr auto kSpectrumInterval = std::chrono::milliseconds(50);
 constexpr int kStartupFrames = 60;
 constexpr double kScreenshotDelayMs = 1500;
 constexpr double kLogIntervalMs = 60000;
@@ -83,75 +73,33 @@ double nowMs() {
     return static_cast<double>(SDL_GetTicksNS()) / 1.0e6;
 }
 
-// Pochette décodée et recadrée dans un carré de 512, proportions conservées
-cdp3d::ImageData decodeCover(const std::string& bytes) {
-    cdp3d::ImageData result;
-    int width = 0, height = 0, channels = 0;
-    const auto* data = reinterpret_cast<const stbi_uc*>(bytes.data());
-    const int size = static_cast<int>(bytes.size());
-    // Limite de taille avant décodage : l'image vient du réseau
-    if (!stbi_info_from_memory(data, size, &width, &height, &channels) || width <= 0 ||
-        height <= 0 || width > 6000 || height > 6000) {
-        return result;
-    }
-    stbi_uc* pixels = stbi_load_from_memory(data, size, &width, &height, &channels, 4);
-    if (!pixels) {
-        return result;
-    }
-    constexpr int kSide = 512;
-    const double fit = std::min(static_cast<double>(kSide) / width,
-                                static_cast<double>(kSide) / height);
-    const int w = std::max(1, static_cast<int>(std::lround(width * fit)));
-    const int h = std::max(1, static_cast<int>(std::lround(height * fit)));
-    result.resize(kSide, kSide);
-    stbir_resize_uint8_srgb(pixels, width, height, 0, result.at((kSide - w) / 2, (kSide - h) / 2),
-                            w, h, kSide * 4, STBIR_RGBA);
-    stbi_image_free(pixels);
-    return result;
-}
-
 class GlesInterfacePlugin : public IInterfacePlugin {
 public:
     ~GlesInterfacePlugin() override { shutdown(); }
 
     bool initialize(IPlayerEngine* engine) override {
         engine_ = engine;
-        if (!loadResources() || !createGraphics()) {
+        cd_ = std::make_unique<cdp3d::CdAppliance>(*engine, [this] { wake(); });
+        std::string error;
+        if (!cd_->load(error)) {
+            report(error);
             shutdown();
             return false;
         }
-        createController();
-        // Le callback n'est enregistré qu'une fois l'initialisation réussie :
-        // après un échec, le moteur reste utilisable par l'interface 2D
-        engine_->configureSpectrum(columns_, stereo_, rows_);
-        engine_->setEventCallback([this](const PlayerEvent& event) {
-            controller_->enqueueEvent(event);
-            wake();
-        });
+        if (!createGraphics()) {
+            shutdown();
+            return false;
+        }
+        createAppliances();
         running_ = true;
         return true;
     }
 
     // Thread de mise à jour de l'hôte : il ne fait que relever le spectre
     void update(float) override {
-        if (!running_ || !powered_) {
-            return;
+        if (running_ && cd_ && cd_->background()) {
+            wake();
         }
-        const auto now = std::chrono::steady_clock::now();
-        if (now - lastSpectrum_ < kSpectrumInterval) {
-            return;
-        }
-        lastSpectrum_ = now;
-        std::vector<int> levels = engine_->getSpectrumLevels();
-        {
-            std::lock_guard<std::mutex> lock(sharedMutex_);
-            if (levels == spectrum_) {
-                return;
-            }
-            spectrum_ = std::move(levels);
-            spectrumChanged_ = true;
-        }
-        wake();
     }
 
     bool wantsMainThread() const override { return true; }
@@ -169,10 +117,19 @@ public:
 
     void shutdown() override {
         running_ = false;
-        if (cover_) {
-            cover_->stop();
+        switcher_.reset();
+        if (cd_) {
+            cd_->disconnect();
         }
-        renderer_.reset();      // le contexte GL est encore courant
+#if CDP_HAS_RADIO
+        if (radio_) {
+            radio_->destroyGraphics();   // le contexte GL est encore courant
+        }
+        radio_.reset();
+#endif
+        if (cd_) {
+            cd_->destroyGraphics();
+        }
         if (videoUsed_) {
             window_.destroy();
             cdp3d::GlWindow::quit();
@@ -185,38 +142,60 @@ public:
     const char* getVersion() const override { return kVersion; }
 
 private:
-    bool loadResources() {
-        const fs::path marker = fs::path("assets") / "ressources.json";
-        const fs::path root = cdpui::findResourceRoot(marker);
-        if (root.empty()) {
-            report("assets/ressources.json introuvable (--webroot <dossier>)");
-            return false;
+    void createAppliances() {
+        const bool reduceMotion = environmentFlag("CDPLAT_IN3D_REDUCE_MOTION");
+        const auto requestSwitch = [this] { switchRequested_ = true; };
+        cd_->connect(requestSwitch, reduceMotion);
+        std::vector<cdphost::IAppliance*> appliances{cd_.get()};
+        all_ = {cd_.get()};
+#if CDP_HAS_RADIO
+        createRadio(requestSwitch);
+        if (radio_) {
+            appliances.push_back(radio_.get());
+            all_.push_back(radio_.get());
         }
-        const std::string text = cdpui::readTextFile(root / marker);
+#endif
+        const std::string stateDir = environment("CDPLAT_IN3D_STATE_DIR");
+        switcher_ = std::make_unique<cdphost::SourceSwitcher>(
+            appliances,
+            (stateDir.empty() ? cdp::cacheDir() : cdp::pathFromUtf8(stateDir)) / "source.json",
+            environment("CDPLAT_IN3D_SOURCE"));
+        runtime_log::infof("[GLES] appareil affiche : %s", switcher_->active().id().c_str());
+    }
+
+#if CDP_HAS_RADIO
+    // Un tuner impossible à créer laisse le lecteur de CD utilisable
+    void createRadio(const std::function<void()>& requestSwitch) {
+        const fs::path root =
+            cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
+        const webradio::RadioSetup setup = webradio::loadRadioSetup(
+            root, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
+            environment("CDPLAT_IN3D_RADIO_FINISH"));
+        auto radio = std::make_unique<radio3d::RadioAppliance>(
+            setup, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch);
         std::string error;
-        if (!cdpui::LayoutModel::parse(text, model_)) {
-            report("assets/ressources.json invalide");
-            return false;
+        if (!radio->valid(error) || !radio->createGraphics(cd_->quality(), error)) {
+            report("tuner indisponible : " + error);
+            return;
         }
-        if (!cdp3d::parseSceneResources(text, layout_, config_, error)) {
-            report("section scene3d invalide : " + error);
-            return false;
+        radio_ = std::move(radio);
+    }
+#endif
+
+    cdphost::IAppliance3d& active() {
+        const std::string id = switcher_->active().id();
+        for (cdphost::IAppliance3d* appliance : all_) {
+            if (appliance->id() == id) {
+                return *appliance;
+            }
         }
-        config_.finish = cdp3d::resolveFinish(
-            environment("CDPLAT_IN3D_FINISH"),
-            cdp3d::installedFinishFile(cdp::executableDir()));
-        config_.textureDir = cdp::pathToUtf8(root / "assets" / "textures");
-        runtime_log::infof("[GLES] finition : %s", cdp3d::finishName(config_.finish));
-        columns_ = model_.equalizerColumns;
-        rows_ = model_.equalizerRows;
-        stereo_ = model_.equalizerStereo;
-        return true;
+        return *all_.front();
     }
 
     // Qualité imposée par --quality, la variable ou scene3d, sinon automatique
     bool forcedQuality(cdp3d::Quality& quality) const {
         return cdp3d::parseQuality(environment("CDPLAT_IN3D_QUALITY"), quality) ||
-               cdp3d::parseQuality(config_.quality, quality);
+               cdp3d::parseQuality(cd_->config().quality, quality);
     }
 
     bool createGraphics() {
@@ -257,16 +236,15 @@ private:
         options_ = options;
 
         const double started = nowMs();
-        renderer_ = std::make_unique<cdp3d::SceneRenderer>(layout_, config_);
-        if (!renderer_->create(quality, error)) {
+        if (!cd_->createGraphics(quality, error)) {
             report(error);
             return false;
         }
-        if (renderer_->finishMapped()) {
+        if (cd_->renderer().finishMapped()) {
             runtime_log::infof("[GLES] textures de finition chargees");
         } else {
             runtime_log::warningf("[GLES] textures de finition absentes, metal genere : %s",
-                                  renderer_->finishWarning().c_str());
+                                  cd_->renderer().finishWarning().c_str());
         }
         const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_.window()));
         const char* platform = SDL_GetPlatform();
@@ -294,23 +272,13 @@ private:
     // 60 images de la scène au repos, sans synchronisation verticale (§3.4)
     bool benchmark() {
         window_.setVsync(false);
-        const cdp3d::Camera camera(config_.camera);
-        cdp3d::Animator animator(config_, true, false);
-        cdp3d::ViewState view;
-        for (const cdp3d::ButtonLayout& button : layout_.buttons) {
-            view.buttons[button.name] = {false, true, false};
-        }
-        view.power = view.lcdEnabled = view.eqEnabled = true;
-        view.lcdTop = "CD PLAYER";
-        view.lcdBottom = "READY";
-        animator.update(view, "", 0);
+        const cdp3d::Camera camera(cd_->config().camera);
         std::vector<double> times;
         int width = 0, height = 0;
         window_.pixelSize(width, height);
         for (int frame = 0; frame < kStartupFrames; ++frame) {
             const double start = nowMs();
-            renderer_->render(view, animator, camera, cdp3d::Viewport::fit(width, height),
-                              frame * 16.0);
+            cd_->renderBenchmarkFrame(camera, cdp3d::Viewport::fit(width, height), frame * 16.0);
             cdp3d::gl.Finish();
             times.push_back(nowMs() - start);
             window_.swap();
@@ -325,9 +293,9 @@ private:
                            cdp3d::percentile(times, 0.95));
         // La mesure porte sur le niveau retenu ; un niveau trop lourd est abaissé
         if (median > cdp3d::kMaxStartupMedianMs) {
-            if (!forced_ && renderer_->quality() != cdp3d::Quality::Low) {
+            if (!forced_ && cd_->quality() != cdp3d::Quality::Low) {
                 std::string error;
-                if (renderer_->create(cdp3d::Quality::Low, error)) {
+                if (cd_->createGraphics(cdp3d::Quality::Low, error)) {
                     return benchmark();
                 }
                 report(error);
@@ -337,35 +305,6 @@ private:
             return false;
         }
         return true;
-    }
-
-    void createController() {
-        cover_ = std::make_unique<cdpui::CoverArtService>([this](const std::string& bytes) {
-            // Décodage sur le thread du service, envoi au GPU sur le thread graphique
-            cdp3d::ImageData image = bytes.empty() ? cdp3d::ImageData() : decodeCover(bytes);
-            {
-                std::lock_guard<std::mutex> lock(sharedMutex_);
-                coverImage_ = std::move(image);
-                coverChanged_ = true;
-            }
-            wake();
-        });
-        cdpui::UiHooks hooks;
-        hooks.savePin = cdpui::saveInputPin;
-        hooks.preferredBluetoothAddress = cdpui::preferredOutputDevice;
-        hooks.requestCover = [this](const std::string& id, const std::string& artist,
-                                    const std::string& album) { cover_->request(id, artist, album); };
-        hooks.clearCover = [this] { cover_->clear(); };
-        hooks.log = [](const std::string& message) {
-            runtime_log::errorf("[GLES] %s", message.c_str());
-        };
-        controller_ = std::make_unique<cdpui::UiController>(
-            *engine_, model_, std::move(hooks), environmentFlag("CDPLAT_IN3D_VERBOSE"));
-        // Tiroir animé : identification dès la mise sous tension, pour avoir la
-        // pochette avant l'arrivée du disque. Le résultat n'est montré qu'ensuite
-        if (config_.tray.enabled && !environmentFlag("CDPLAT_IN3D_REDUCE_MOTION")) {
-            controller_->setDetectDelay(std::chrono::milliseconds(0));
-        }
     }
 
     // Réveille la boucle principale ; appelable depuis tout thread
@@ -388,16 +327,14 @@ private:
         const bool reduceMotion = environmentFlag("CDPLAT_IN3D_REDUCE_MOTION");
         const bool debugFps = environmentFlag("CDPLAT_IN3D_DEBUG_FPS");
         const std::string screenshot = environment("CDPLAT_IN3D_SCREENSHOT");
-        Quality quality = renderer_->quality();
+        Quality quality = cd_->quality();
+        const CameraConfig& cameraConfig = cd_->config().camera;
 
-        Camera camera(config_.camera);
-        Animator animator(config_, reduceMotion, quality != Quality::Low);
-        Interaction interaction(layout_, config_);
-        auto parallax = std::make_unique<Parallax>(config_.camera, !reduceMotion,
+        Camera camera(cameraConfig);
+        auto parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
                                                    quality != Quality::Low);
         QualityMonitor monitor;
-        ViewState view;
-        nlohmann::json lastModel;
+        cdphost::IAppliance3d* shown = &active();
         bool dirty = true;
         bool wasAnimating = false;
         double lastFrame = -1;
@@ -419,7 +356,6 @@ private:
             SDL_Event event;
             bool pending = idleWaitMs > 0 ? SDL_WaitEventTimeout(&event, idleWaitMs)
                                           : SDL_PollEvent(&event);
-            std::vector<UiInput> inputs;
             while (pending) {
                 const Viewport v = viewport();
                 const float density = SDL_GetWindowPixelDensity(window_.window());
@@ -445,20 +381,21 @@ private:
                     case SDL_EVENT_FINGER_DOWN:
                         // Pendant la séquence, la façade n'est plus là où se
                         // trouvent ses zones tactiles : les contacts sont ignorés
-                        if (!fingerDown && !animator.sequenceRunning()) {   // premier doigt seulement
+                        if (!fingerDown && !shown->contactsBlocked()) {   // premier doigt seulement
                             fingerDown = true;
                             finger = event.tfinger.fingerID;
                             SDL_HideCursor();
                             parallax->touchUsed();
-                            interaction.pointerDown(fingerAt(event.tfinger.x, event.tfinger.y),
-                                                    view, camera, inputs);
+                            shown->pointerDown(fingerAt(event.tfinger.x, event.tfinger.y),
+                                               camera);
                             dirty = true;
                         }
                         break;
                     case SDL_EVENT_FINGER_MOTION:
                         if (fingerDown && event.tfinger.fingerID == finger) {
-                            interaction.pointerMove(fingerAt(event.tfinger.x, event.tfinger.y),
-                                                    camera, inputs);
+                            shown->pointerMove(fingerAt(event.tfinger.x, event.tfinger.y),
+                                               camera);
+                            dirty = true;
                         }
                         break;
                     case SDL_EVENT_FINGER_UP:
@@ -466,10 +403,10 @@ private:
                         if (fingerDown && event.tfinger.fingerID == finger) {
                             fingerDown = false;
                             if (event.type == SDL_EVENT_FINGER_UP) {
-                                interaction.pointerUp(fingerAt(event.tfinger.x, event.tfinger.y),
-                                                      view, camera, inputs);
+                                shown->pointerUp(fingerAt(event.tfinger.x, event.tfinger.y),
+                                                 camera);
                             } else {
-                                interaction.pointerCancel(inputs);
+                                shown->pointerCancel();
                             }
                             dirty = true;
                         }
@@ -479,47 +416,41 @@ private:
                             SDL_ShowCursor();
                             const Point at = mouseAt(event.motion.x, event.motion.y);
                             parallax->mouseMoved(at);
-                            interaction.pointerMove(at, camera, inputs);
+                            shown->pointerMove(at, camera);
+                            dirty = dirty || shown->pointerActive();
                         }
                         break;
-                    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-                        const Point at = mouseAt(event.button.x, event.button.y);
-                        runtime_log::verboseEnvf("[GLES] souris bouton %d en %.0f,%.0f : '%s'\n",
-                                                 event.button.button, at.x, at.y,
-                                                 interaction.hitTest(at, view, camera).c_str());
+                    case SDL_EVENT_MOUSE_BUTTON_DOWN:
                         if (event.button.which != SDL_TOUCH_MOUSEID &&
                             event.button.button == SDL_BUTTON_LEFT &&
-                            !animator.sequenceRunning()) {
-                            interaction.pointerDown(mouseAt(event.button.x, event.button.y), view,
-                                                    camera, inputs);
+                            !shown->contactsBlocked()) {
+                            shown->pointerDown(mouseAt(event.button.x, event.button.y), camera);
                             dirty = true;
                         }
                         break;
-                    }
                     case SDL_EVENT_MOUSE_BUTTON_UP:
                         if (event.button.which != SDL_TOUCH_MOUSEID &&
                             event.button.button == SDL_BUTTON_LEFT) {
-                            interaction.pointerUp(mouseAt(event.button.x, event.button.y), view,
-                                                  camera, inputs);
+                            shown->pointerUp(mouseAt(event.button.x, event.button.y), camera);
                             dirty = true;
                         }
                         break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // SDL : y positif quand la molette tourne vers le haut
-                        if (event.wheel.y != 0 && !animator.sequenceRunning()) {
-                            interaction.wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
-                                              event.wheel.y > 0 ? -1 : 1, view, camera, inputs);
+                        if (event.wheel.y != 0 && !shown->contactsBlocked()) {
+                            shown->wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
+                                         event.wheel.y > 0 ? -1 : 1, camera);
                         }
                         break;
                     case SDL_EVENT_WINDOW_FOCUS_LOST:
-                        if (interaction.pointerActive() && !fingerDown) {
-                            interaction.pointerCancel(inputs);
+                        if (shown->pointerActive() && !fingerDown) {
+                            shown->pointerCancel();
                             dirty = true;
                         }
                         break;
                     case SDL_EVENT_KEY_DOWN:
                         if (!event.key.repeat) {
-                            handleKey(event.key, inputs);
+                            handleKey(event.key, *shown);
                         }
                         break;
                     default:
@@ -528,55 +459,42 @@ private:
                 pending = SDL_PollEvent(&event);
             }
 
-            for (const UiInput& input : inputs) {
-                // Trace des contacts (-v) : diagnostic des écrans tactiles
-                runtime_log::verboseEnvf("[GLES] entree %d '%s' %d\n",
-                                         static_cast<int>(input.type), input.text.c_str(),
-                                         input.index);
-                controller_->enqueueInput(input);
-            }
             const double now = nowMs();
-            controller_->tick(std::chrono::steady_clock::now());
-            if (controller_->quitRequested()) {
-                break;
-            }
-            nlohmann::json model = controller_->viewModel();
-            if (model != lastModel) {
-                view = ViewState::fromJson(model);
-                lastModel = std::move(model);
-                powered_ = view.power;
-                dirty = true;
-            }
-            {
-                std::lock_guard<std::mutex> lock(sharedMutex_);
-                if (spectrumChanged_) {
-                    renderer_->setSpectrum(spectrum_, now);
-                    spectrumChanged_ = false;
-                    dirty = dirty || view.eqEnabled;
-                }
-                if (coverChanged_) {
-                    currentCover_ = coverImage_;
-                    renderer_->setCover(currentCover_);
-                    animator.coverChanged(currentCover_.width > 0, now);
-                    coverChanged_ = false;
+            // Les deux logiques avancent ; seul l'appareil affiché est dessiné
+            for (cdphost::IAppliance3d* appliance : all_) {
+                if (appliance->update(now) && appliance == shown) {
                     dirty = true;
                 }
             }
-            animator.update(view, interaction.pressed(), now);
-            parallax->setPressed(interaction.pointerActive());
+            if (shown->quitRequested()) {
+                break;
+            }
+            if (switchRequested_) {
+                switchRequested_ = false;
+                shown->pointerCancel();
+                if (switcher_->requestSwitch()) {
+                    // Sans animation : l'appareil choisi démarre aussitôt
+                    switcher_->finishSwitch();
+                    shown = &active();
+                    shown->update(now);
+                    fingerDown = false;
+                    dirty = true;
+                }
+            }
+            parallax->setPressed(shown->pointerActive());
             const bool cameraMoved = parallax->update(now);
             if (cameraMoved) {
                 camera.setAngles(parallax->yawDeg(), parallax->pitchDeg());
             }
 
-            const bool animating = animator.active(now);
+            const bool animating = shown->animating(now);
             // Le défilement avance par pas de 1/60 s
-            const bool scrolling = renderer_->needsFrame(view, now);
+            const bool scrolling = shown->needsFrame(now);
             const long long scrollStep = static_cast<long long>(now / (1000.0 / 60));
             const bool scrollDue = scrolling && scrollStep != lastScrollStep;
             if (debugFps && now - lastOverlay >= 500) {
                 lastOverlay = now;
-                renderer_->setOverlay(statistics(intervals, renderTimes));
+                shown->setOverlay(statistics(*shown, intervals, renderTimes));
                 dirty = true;
             }
             // Une dernière image après la fin d'une animation montre l'état final
@@ -610,7 +528,7 @@ private:
                 wasAnimating = animating;
                 lastScrollStep = scrollStep;
                 const double start = nowMs();
-                renderer_->render(view, animator, camera, viewport(), now);
+                shown->render(camera, viewport(), now);
                 renderTimes.push_back(nowMs() - start);
 
                 if (!screenshot.empty() && now - startedAt >= kScreenshotDelayMs) {
@@ -645,8 +563,7 @@ private:
                         if (!rebuild(quality)) {
                             return kExitFallback;
                         }
-                        animator.setCoverFlip(quality != Quality::Low);
-                        parallax = std::make_unique<Parallax>(config_.camera, !reduceMotion,
+                        parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
                                                               quality != Quality::Low);
                         camera.setAngles(0, 0);
                         dirty = true;
@@ -657,7 +574,7 @@ private:
 
             if (now - lastLog >= kLogIntervalMs) {
                 lastLog = now;
-                runtime_log::infof("[GLES] %s", statistics(intervals, renderTimes).c_str());
+                runtime_log::infof("[GLES] %s", statistics(*shown, intervals, renderTimes).c_str());
                 intervals.clear();
                 renderTimes.clear();
             }
@@ -671,10 +588,15 @@ private:
         return 0;
     }
 
-    void handleKey(const SDL_KeyboardEvent& key, std::vector<UiInput>& inputs) {
+    void handleKey(const SDL_KeyboardEvent& key, cdphost::IAppliance3d& target) {
         const bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
+        const bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
         // Code de touche déjà traduit selon la disposition du clavier (AZERTY...)
-        const std::string name = cdp3d::keyName(key.key);
+        std::string name = cdp3d::keyName(key.key);
+        // Rangée des chiffres : sur AZERTY, elle donne des signes sans Maj
+        if (key.scancode >= SDL_SCANCODE_1 && key.scancode <= SDL_SCANCODE_9) {
+            name = std::string(1, static_cast<char>('1' + (key.scancode - SDL_SCANCODE_1)));
+        }
         if (name.empty()) {
             return;
         }
@@ -683,32 +605,31 @@ private:
             SDL_SetWindowFullscreen(window_.window(), !full);
             return;
         }
-        inputs.push_back(UiInput{UiInput::Type::Key, name, 0, ctrl});
+        target.key(name, ctrl, shift);
     }
 
     bool rebuild(cdp3d::Quality quality) {
-        std::string error;
-        renderer_->destroy();
-        if (!renderer_->create(quality, error)) {
-            report(error);
-            return false;
+        for (cdphost::IAppliance3d* appliance : all_) {
+            std::string error;
+            appliance->destroyGraphics();
+            if (!appliance->createGraphics(quality, error)) {
+                report(error);
+                return false;
+            }
         }
-        renderer_->setCover(currentCover_);
         return true;
     }
 
-    std::string statistics(const std::vector<double>& intervals,
+    std::string statistics(const cdphost::IAppliance3d& appliance,
+                           const std::vector<double>& intervals,
                            const std::vector<double>& renderTimes) const {
         const double median = cdp3d::percentile(intervals, 0.5);
-        char line[256];
+        char line[384];
         std::snprintf(line, sizeof(line),
-                      "%.0f img/s  med %.1f ms  p95 %.1f ms  cpu %.1f ms  %d appels  "
-                      "%d sommets  %.1f Mo  %s",
+                      "%.0f img/s  med %.1f ms  p95 %.1f ms  cpu %.1f ms  %s  %s",
                       median > 0 ? 1000.0 / median : 0.0, median,
                       cdp3d::percentile(intervals, 0.95), cdp3d::percentile(renderTimes, 0.5),
-                      renderer_->stats().drawCalls, renderer_->vertexCount(),
-                      renderer_->gpuBytes() / (1024.0 * 1024.0),
-                      cdp3d::qualityName(renderer_->quality()));
+                      appliance.statistics().c_str(), cdp3d::qualityName(cd_->quality()));
         return line;
     }
 
@@ -737,34 +658,21 @@ private:
     }
 
     IPlayerEngine* engine_{nullptr};
-    cdpui::LayoutModel model_;
-    cdp3d::SceneLayout layout_;
-    cdp3d::Scene3dConfig config_;
-    int columns_{16};
-    int rows_{12};
-    bool stereo_{false};
-
     cdp3d::GlWindow window_;
     cdp3d::WindowOptions options_;
     bool videoUsed_{false};
     bool forced_{false};
-    std::unique_ptr<cdp3d::SceneRenderer> renderer_;
-    std::unique_ptr<cdpui::UiController> controller_;
-    // Déclaré en dernier des services : détruit avant le contrôleur
-    std::unique_ptr<cdpui::CoverArtService> cover_;
-
-    std::mutex sharedMutex_;
-    std::vector<int> spectrum_;
-    bool spectrumChanged_{false};
-    cdp3d::ImageData coverImage_;
-    bool coverChanged_{false};
-    cdp3d::ImageData currentCover_;
+    std::unique_ptr<cdp3d::CdAppliance> cd_;
+#if CDP_HAS_RADIO
+    std::unique_ptr<radio3d::RadioAppliance> radio_;
+#endif
+    std::vector<cdphost::IAppliance3d*> all_;
+    std::unique_ptr<cdphost::SourceSwitcher> switcher_;
+    bool switchRequested_{false};
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};
-    std::atomic<bool> powered_{false};
     std::atomic<bool> wakePending_{false};
-    std::chrono::steady_clock::time_point lastSpectrum_{};
 };
 
 } // namespace

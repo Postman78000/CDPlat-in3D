@@ -12,9 +12,10 @@ int main() {
     std::string error;
     CHECK(parseSceneResources(readResources(), layout, config, error));
 
-    // Le bouton tuner est désactivé dans ressources.json
-    CHECK(layout.buttons.size() == 7);
-    CHECK(layout.button("tuner") == nullptr);
+    // Huit boutons, dont celui de la bascule vers le tuner, à gauche du tiroir
+    CHECK(layout.buttons.size() == 8);
+    CHECK(layout.button("tuner") != nullptr);
+    CHECK(layout.button("tuner")->rect.x == 26 && layout.button("tuner")->rect.y == 86);
     CHECK(layout.button("play") != nullptr);
     CHECK(layout.button("play")->rect.x == 304 && layout.button("play")->rect.y == 470);
     CHECK(layout.lcdFrame.w == 677 && layout.lcdFrame.h == 284);

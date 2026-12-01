@@ -1183,6 +1183,14 @@ void PlayerEngine::run() {
         
         if (entry == kStandbyEntry) {
             processStandby();
+        } else if (entry == kReleaseAudioEntry) {
+            // Après la veille : plus rien n'est en lecture
+            if (player_) {
+                player_->stop();
+            }
+            if (output_) {
+                output_->close();
+            }
         } else if (entry >= kSelectionEntry) {
             processBluetoothSelection(entry - kSelectionEntry);
         } else if (entry != 0) {

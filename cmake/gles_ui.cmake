@@ -116,16 +116,32 @@ add_library(cdp_cd_gles_render STATIC
     ${_gles}/render/scene.cpp)
 target_link_libraries(cdp_cd_gles_render PUBLIC cdp_cd_gles_core)
 
-# Ne lie pas player_engine : le plugin ne voit que l'interface IPlayerEngine
-add_library(player_champagne_gles MODULE ${_gles}/gles_plugin.cpp)
+# Lecteur de CD dans l'hôte 3D
+add_library(cdp_cd_appliance STATIC ${_gles}/cd_appliance.cpp)
+target_link_libraries(cdp_cd_appliance PUBLIC
+    cdp_cd_gles_render cdp_ui_services cdp_ui_core cdp_host cdp_platform)
+target_include_directories(cdp_cd_appliance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Hôte 3D des deux appareils. Ne lie pas player_engine : il ne voit que
+# l'interface IPlayerEngine. Le nom du plugin est conservé pour le programme
+add_library(player_champagne_gles MODULE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_gles/gles_host.cpp")
 target_link_libraries(player_champagne_gles PRIVATE
-    cdp_cd_gles_render cdp_ui_services cdp_ui_core cdp_platform Threads::Threads)
+    cdp_cd_appliance cdp_host cdp_platform Threads::Threads)
+if(CDP_BUILD_RADIO)
+    # Cibles définies par cmake/radio_gles.cmake
+    target_link_libraries(player_champagne_gles PRIVATE cdp_radio_appliance)
+    target_compile_definitions(player_champagne_gles PRIVATE CDP_HAS_RADIO=1)
+else()
+    target_compile_definitions(player_champagne_gles PRIVATE CDP_HAS_RADIO=0)
+endif()
 set_target_properties(player_champagne_gles PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
     PREFIX "")
 add_dependencies(player_champagne_gles web_assets)
 
-foreach(_target cdp_gles_core cdp_cd_gles_core cdp_cd_gles_render player_champagne_gles)
+foreach(_target cdp_gles_core cdp_cd_gles_core cdp_cd_gles_render cdp_cd_appliance
+                player_champagne_gles)
     set_target_properties(${_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     list(APPEND CDP_TARGETS ${_target})
 endforeach()

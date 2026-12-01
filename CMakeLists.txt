@@ -339,6 +339,13 @@ target_include_directories(cdp_ui_services SYSTEM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 list(APPEND CDP_TARGETS cdp_ui_services)
 
+# Hôte de la mini-chaîne : appareil actif et bascule, sans règle d'appareil
+add_library(cdp_host STATIC plugins/common/host/source_switcher.cpp)
+set_target_properties(cdp_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cdp_host PUBLIC nlohmann_json::nlohmann_json)
+target_compile_options(cdp_host PRIVATE ${CDP_WARNING_FLAGS})
+
 # ============================================================================
 # Plugin d'interface WebView
 # ============================================================================
@@ -399,6 +406,12 @@ set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
 set(_resources "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources")
 file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
 file(GLOB _web_assets CONFIGURE_DEPENDS "${_resources}/*.png" "${_resources}/*.json")
+
+if(CDP_BUILD_RADIO)
+    file(GLOB _radio_assets CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources/*.json")
+    list(APPEND _web_assets ${_radio_assets})
+endif()
 # Textures des finitions de la façade (interface 3D)
 file(GLOB _finish_textures CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/images/metal_brosse*.png")
@@ -490,6 +503,13 @@ endif()
 
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_toc)
+    cdp_add_test(test_source_switcher cdp_host)
+    # Séparation des sources des deux appareils (règle 7 du cahier des charges
+    # du tuner)
+    add_test(NAME test_dependencies
+        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DGRAPH=${CMAKE_CURRENT_BINARY_DIR}/dependances.txt
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_dependencies.cmake)
 
     # Logique d'interface, sans WebView
     cdp_add_test(test_text_utils cdp_ui_core)
@@ -554,6 +574,48 @@ if(CDP_BUILD_TOOLS AND CDP_OS_LINUX)
     )
     list(APPEND CDP_TARGETS auto_pairing_test)
 endif()
+
+# Graphe des bibliothèques liées, relu par test_dependencies
+function(cdp_link_closure target out)
+    set(_seen "")
+    set(_queue ${target})
+    while(_queue)
+        list(POP_FRONT _queue _current)
+        if(NOT TARGET ${_current})
+            continue()
+        endif()
+        get_target_property(_type ${_current} TYPE)
+        set(_links "")
+        get_target_property(_interface ${_current} INTERFACE_LINK_LIBRARIES)
+        if(_interface)
+            list(APPEND _links ${_interface})
+        endif()
+        if(NOT _type STREQUAL "INTERFACE_LIBRARY")
+            get_target_property(_direct ${_current} LINK_LIBRARIES)
+            if(_direct)
+                list(APPEND _links ${_direct})
+            endif()
+        endif()
+        foreach(_link IN LISTS _links)
+            string(REGEX REPLACE "^\\$<LINK_ONLY:(.*)>$" "\\1" _link "${_link}")
+            if(TARGET ${_link} AND NOT _link IN_LIST _seen)
+                list(APPEND _seen ${_link})
+                list(APPEND _queue ${_link})
+            endif()
+        endforeach()
+    endwhile()
+    set(${out} "${_seen}" PARENT_SCOPE)
+endfunction()
+set(_graph "")
+get_property(_all_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(_target IN LISTS _all_targets)
+    if(_target MATCHES "^cdp_|^player_")
+        cdp_link_closure(${_target} _closure)
+        string(REPLACE ";" " " _closure "${_closure}")
+        string(APPEND _graph "${_target}: ${_closure}\n")
+    endif()
+endforeach()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/dependances.txt" "${_graph}")
 
 foreach(_target IN LISTS CDP_TARGETS)
     target_compile_options(${_target} PRIVATE ${CDP_WARNING_FLAGS})

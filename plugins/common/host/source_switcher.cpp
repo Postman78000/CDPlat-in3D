@@ -1,0 +1,84 @@
+#include "source_switcher.h"
+
+#include <nlohmann/json.hpp>
+
+#include <fstream>
+#include <stdexcept>
+#include <system_error>
+
+namespace cdphost {
+
+SourceSwitcher::SourceSwitcher(std::vector<IAppliance*> appliances,
+                               std::filesystem::path stateFile, const std::string& requested)
+    : appliances_(std::move(appliances)), stateFile_(std::move(stateFile)) {
+    if (appliances_.empty()) {
+        throw std::invalid_argument("aucun appareil");
+    }
+    std::string wanted;
+    if (!stateFile_.empty()) {
+        std::ifstream in(stateFile_, std::ios::binary);
+        const nlohmann::json stored = nlohmann::json::parse(in, nullptr, false);
+        if (stored.is_object() && stored.contains("source") && stored["source"].is_string()) {
+            wanted = stored["source"].get<std::string>();
+        }
+    }
+    for (const std::string& name : {wanted, requested}) {
+        for (size_t i = 0; i < appliances_.size(); ++i) {
+            if (appliances_[i]->id() == name) {
+                active_ = i;
+            }
+        }
+    }
+}
+
+IAppliance* SourceSwitcher::other() const {
+    return appliances_.size() > 1 ? appliances_[(active_ + 1) % appliances_.size()] : nullptr;
+}
+
+bool SourceSwitcher::requestSwitch() {
+    IAppliance* next = other();
+    if (!next || switching_ || !active().isOn()) {
+        return false;
+    }
+    leaving_ = &active();
+    // La sortie audio est libérée avant que l'autre ne l'ouvre
+    leaving_->deactivate();
+    active_ = (active_ + 1) % appliances_.size();
+    switching_ = true;
+    save();
+    if (active().startsBeforeAnimation()) {
+        active().activate();
+    }
+    return true;
+}
+
+void SourceSwitcher::finishSwitch() {
+    if (!switching_) {
+        return;
+    }
+    switching_ = false;
+    leaving_ = nullptr;
+    if (!active().startsBeforeAnimation()) {
+        active().activate();
+    }
+}
+
+void SourceSwitcher::save() const {
+    if (stateFile_.empty()) {
+        return;
+    }
+    std::error_code code;
+    std::filesystem::create_directories(stateFile_.parent_path(), code);
+    std::filesystem::path temporary = stateFile_;
+    temporary += ".tmp";
+    {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        out << nlohmann::json{{"source", active().id()}}.dump();
+        if (!out) {
+            return;
+        }
+    }
+    std::filesystem::rename(temporary, stateFile_, code);
+}
+
+} // namespace cdphost

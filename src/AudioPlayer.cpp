@@ -44,7 +44,8 @@ bool AudioPlayer::play(int track) {
     resume_lsn_ = 0;
     resume_skip_frames_ = 0;
     
-    if (output_.isInitialized()) {
+    // La sortie a pu être rendue lors d'une bascule vers l'autre appareil
+    if (output_.isInitialized() || output_.initialize()) {
         output_.prepare();
     }
     
