@@ -25,6 +25,10 @@ public:
     void eject();
     int getTrackCount() const { return static_cast<int>(toc_.tracks.size()); }
     bool isOpen() const;
+    // Le dernier open() a été refusé par le système (droits d'accès)
+    bool accessDenied() const { return access_denied_; }
+    // Session Bureau à distance : Windows y refuse par défaut l'accès au lecteur
+    static bool remoteSession();
     bool hasMedia(const char* device) const;   // sans ouvrir le disque
 
     cdp_lsn_t getTrackFirstSector(int track) const;   // -1 si invalide
@@ -44,6 +48,7 @@ private:
 
     std::unique_ptr<Impl> impl_;
     Toc toc_;
+    bool access_denied_{false};
 };
 
 #endif // CD_DRIVE_HPP

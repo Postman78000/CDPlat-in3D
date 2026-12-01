@@ -3,6 +3,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -11,10 +12,12 @@
 namespace cdpui {
 
 // Pochettes : cache local puis Cover Art Archive, sur un thread dédié.
-// Le résultat est une URI "data:" (chaîne vide : pas de pochette).
+// Le résultat est le contenu du fichier image (PNG, JPEG ou WebP) ; une chaîne
+// vide signifie qu'il n'y a pas de pochette. Le plugin web en fait une URI
+// "data:" avec toDataUri(), le plugin natif le décode lui-même.
 class CoverArtService {
 public:
-    using Callback = std::function<void(const std::string& dataUri)>;
+    using Callback = std::function<void(const std::string& imageBytes)>;
 
     explicit CoverArtService(Callback onCover);
     ~CoverArtService();
@@ -25,6 +28,12 @@ public:
     void request(const std::string& releaseId, const std::string& artist, const std::string& album);
     void clear();
     void stop();
+
+    // Cache d'une pochette ; `base` est le chemin sans extension. Une image WebP
+    // est convertie en PNG, seul format alors conservé. Les deux fonctions
+    // retournent le contenu utilisable, ou vide
+    static std::string saveCover(const std::filesystem::path& base, const std::string& bytes);
+    static std::string loadCachedCover(const std::filesystem::path& base);
 
     // "data:image/...;base64,..." ou vide si le format n'est pas reconnu
     static std::string toDataUri(const std::string& bytes);

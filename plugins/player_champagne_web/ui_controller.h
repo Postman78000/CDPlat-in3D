@@ -54,6 +54,9 @@ public:
 
     UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks hooks, bool debugKeys = false);
 
+    // Délai entre la mise sous tension et la détection du disque (500 ms par défaut)
+    void setDetectDelay(std::chrono::milliseconds delay) { detectDelay_ = delay; }
+
     // Appelables depuis n'importe quel thread
     void enqueueEvent(const PlayerEvent& event);
     void enqueueInput(const UiInput& input);
@@ -125,6 +128,7 @@ private:
     void toggleButton(Button& button);
     void applyPowerState(bool on, bool detectDisc);
     void enableControls();
+    void forgetDisc();
 
     void bluetoothButtonReleased();
     void triggerBluetoothOutputSelection();
@@ -161,6 +165,7 @@ private:
     // Power
     TimePoint powerOffUntil_{};
     TimePoint detectDiscAt_{};
+    std::chrono::milliseconds detectDelay_{kPowerOnDetectDelay};
 
     // LCD
     std::string lcdTop_{"CD PLAYER"};
@@ -175,6 +180,7 @@ private:
     std::vector<int> trackDurations_;
     int trackCount_{0};
     int currentTrack_{0};
+    int lookupStatus_{PlayerEvent::LOOKUP_NONE};
 
     // Bluetooth
     bool btListening_{false};

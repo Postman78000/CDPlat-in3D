@@ -30,6 +30,81 @@ Quand les paquets `-dev:arm64` sont installés, deux conflits Debian empêchent
 
 Toujours ajouter `--no-remove`.
 
+## Interface 3D (OpenGL ES)
+
+Construite par défaut (`-DCDP_BUILD_GLES_PLUGIN=OFF` pour s'en passer).
+Description : [CDC_migration_interface_3D.md](CDC_migration_interface_3D.md),
+état : [REALISATION_3D.md](REALISATION_3D.md).
+
+Debian : `sudo apt-get install libglm-dev libgles-dev libegl-dev libsdl3-dev`.
+Les deux interfaces demandent aussi `libwebp-dev` (pochettes WebP).
+
+### Finitions de la façade
+
+Métal brossé champagne (par défaut), argenté ou noir. Priorité : option
+`--finish champagne|argent|noir` (ou variable `CDPLAT_IN3D_FINISH`), puis choix
+fait à l'installation, puis champagne.
+
+| Installation | Choix | Fichier écrit |
+|---|---|---|
+| Windows (`setup.exe`) | Page de l'installeur ; en silencieux `/S /FINITION=noir` | `finition.txt` à côté de `cdplayer.exe` |
+| Paquet `.deb` | Question debconf ; ensuite `sudo dpkg-reconfigure cdplat-in3d` | `/etc/cdplat-in3d/finition` |
+| Version portable | Aucun : champagne, ou `--finish` | — |
+
+Les textures (`resources/images`) sont produites par `brushed_metal.py`
+(NumPy et Pillow requis, seulement pour les régénérer) :
+`python brushed_metal.py 2048 resources/images`.
+Si `libsdl3-dev` n'existe pas sur la distribution, SDL 3.2.10 est téléchargée et
+compilée par CMake, puis livrée dans le paquet. Il faut alors, **avant** la
+configuration, les en-têtes des affichages voulus (`libdrm-dev`, `libgbm-dev`
+pour DRM/KMS, `libwayland-dev`, `wayland-protocols`, `libxkbcommon-dev` pour
+Wayland, `libudev-dev` pour les entrées) : un affichage dont les en-têtes
+manquent est silencieusement absent. Vérifier dans la sortie de configuration
+que `kmsdrm` et `wayland` sont activés.
+
+Compilation croisée : installer les mêmes paquets pour l'architecture cible
+(`libsdl3-dev:arm64` ou `:armhf`).
+
+Windows : SDL3, GLM et ANGLE viennent de vcpkg (la première configuration
+compile ANGLE, environ 8 minutes). earcut, stb et la police sont dans
+`third_party/`.
+
+```text
+cdplayer --ui auto|3d|2d      # auto : 3D, sinon interface web (défaut)
+         --quality auto|low|medium|high
+         --reduce-motion      # seul l'enfoncement des boutons reste animé
+         --debug-fps          # statistiques en surimpression
+         --screenshot f.png   # capture de l'interface 3D, puis arrêt
+```
+
+Variables équivalentes : `CDPLAT_IN3D_UI`, `CDPLAT_IN3D_QUALITY`,
+`CDPLAT_IN3D_REDUCE_MOTION`, `CDPLAT_IN3D_DEBUG_FPS`. Les réglages visuels sont
+dans la section facultative `scene3d` de `ressources.json` (§6 du cahier des
+charges).
+
+Sans session graphique (DRM/KMS), le service
+`cdplat-in3d-kms.service` est fourni mais non activé ; ses prérequis sont en
+tête du fichier.
+
+Tests : `test_gles_render` compare le rendu aux images de
+`tests/references/3d/` et `test_gles_plugin` pilote le plugin par des
+événements SDL ; les deux sont ignorés sans OpenGL ES. Sous Linux sans écran :
+`SDL_VIDEO_DRIVER=offscreen ctest ...`. Après un changement visuel voulu,
+contrôler les captures (`test_gles_render --output dossier`) puis régénérer les
+références avec `test_gles_render --update`.
+
+## Compilation croisée armhf (Orange Pi PC)
+
+Avec les dépendances `:armhf` installées (non essayé à ce jour) :
+
+```bash
+cmake --preset linux-armhf-release
+cmake --build --preset linux-armhf-release
+./build_deb.sh 2.0.2 build/linux-armhf-release
+```
+
+`build_deb.sh` exige aussi l'interface web (WebKitGTK `:armhf`), qui sert de repli.
+
 ## Compilation croisée arm64 (WSL Debian)
 
 ```bash

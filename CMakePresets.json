@@ -40,6 +40,12 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "linux-armhf-release",
+      "inherits": "linux-base",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/debian-armhf.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
       "name": "windows-base",
       "hidden": true,
       "inherits": "base",
@@ -63,6 +69,7 @@
     { "name": "linux-release", "configurePreset": "linux-release" },
     { "name": "linux-asan", "configurePreset": "linux-asan" },
     { "name": "linux-arm64-release", "configurePreset": "linux-arm64-release" },
+    { "name": "linux-armhf-release", "configurePreset": "linux-armhf-release" },
     { "name": "windows-msvc-debug", "configurePreset": "windows-msvc-debug" },
     { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" }
   ],

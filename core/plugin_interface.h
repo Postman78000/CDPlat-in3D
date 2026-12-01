@@ -31,7 +31,21 @@ struct PlayerEvent {
         BLUETOOTH_CONNECTED,       // Bluetooth device connected
         BLUETOOTH_DISCONNECTED,    // Bluetooth device disconnected
         REMOTE_COMMAND,            // Remote-origin command received by engine
-        IR_LEARNING                // IR remote learning step event
+        IR_LEARNING,               // IR remote learning step event
+        CD_LOOKUP_STATUS           // État de la recherche MusicBrainz (intValue)
+    };
+
+    // Valeurs de intValue pour CD_LOOKUP_STATUS
+    enum LookupStatus {
+        LOOKUP_NONE = 0,
+        LOOKUP_SEARCHING,          // première requête en cours
+        LOOKUP_UNREACHABLE,        // service injoignable ; la recherche continue
+        LOOKUP_UNKNOWN_DISC,       // disque absent de MusicBrainz
+        LOOKUP_REJECTED,           // requête refusée par le service
+        // Le disque est là, mais le lecteur n'a pas pu l'ouvrir
+        LOOKUP_DRIVE_DENIED,       // accès refusé par le système
+        LOOKUP_DRIVE_REMOTE,       // accès refusé en session Bureau à distance
+        LOOKUP_DRIVE_UNREADABLE    // disque illisible, ou pas encore prêt
     };
     
     Type type;
@@ -70,6 +84,10 @@ public:
     // Player control
     virtual void executeCommand(char cmd) = 0;
     
+    // Mise en veille (appareil éteint) : le disque est libéré et le lecteur n'est
+    // plus surveillé. La commande 'd' relance la détection
+    virtual void enterStandby() {}
+
     // Player state
     virtual bool isCDInitialized() const = 0;
     virtual bool isPlaying() const = 0;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(cdplat-in3d VERSION 2.0.2 LANGUAGES C CXX)
+project(cdplat-in3d VERSION 3.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +25,7 @@ option(ENABLE_DEBUG "Enable debug console output" ON)
 option(CDP_BUILD_LEGACY_FB_PLUGIN "Construire l'ancien plugin framebuffer/SDL2 (Linux)" OFF)
 option(CDP_BUILD_TESTS "Construire le harness et les tests" ON)
 option(CDP_BUILD_TOOLS "Construire les outils (Linux)" ${CDP_OS_LINUX})
+option(CDP_BUILD_GLES_PLUGIN "Construire l'interface 3D OpenGL ES" ON)
 option(CDP_WEBVIEW_DEVTOOLS "Outils de développement de la WebView" OFF)
 
 set(CDP_UI "WEBVIEW" CACHE STRING "Technologie d'interface")
@@ -289,6 +290,30 @@ target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_ui_core PUBLIC nlohmann_json::nlohmann_json)
 list(APPEND CDP_TARGETS cdp_ui_core)
 
+# libwebp (BSD-3-Clause) : conversion des pochettes WebP en PNG
+find_package(WebP CONFIG QUIET)
+if(TARGET WebP::webp)
+    set(CDP_WEBP_LIBRARY WebP::webp)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CDP_WEBP REQUIRED IMPORTED_TARGET libwebp)
+    set(CDP_WEBP_LIBRARY PkgConfig::CDP_WEBP)
+endif()
+
+# Services communs aux deux interfaces (pochettes)
+add_library(cdp_ui_services STATIC
+    plugins/common/cover_art_service.cpp
+    plugins/common/image_convert.cpp
+    plugins/common/ui_support.cpp)
+set_target_properties(cdp_ui_services PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_ui_services PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cdp_ui_services PUBLIC
+    cdp_platform CURL::libcurl Threads::Threads nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_ui_services PRIVATE ${CDP_WEBP_LIBRARY})
+target_include_directories(cdp_ui_services SYSTEM PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+list(APPEND CDP_TARGETS cdp_ui_services)
+
 # ============================================================================
 # Plugin d'interface WebView
 # ============================================================================
@@ -324,12 +349,11 @@ if(CDP_BUILD_WEB_PLUGIN)
 
     # Ne lie pas player_engine : le plugin ne voit que l'interface IPlayerEngine
     add_library(player_champagne_web MODULE
-        plugins/player_champagne_web/cover_art_service.cpp
         plugins/player_champagne_web/web_bridge.cpp
         plugins/player_champagne_web/web_plugin.cpp
     )
     target_link_libraries(player_champagne_web PRIVATE
-        webview::core cdp_ui_core cdp_platform CURL::libcurl Threads::Threads)
+        webview::core cdp_ui_core cdp_ui_services cdp_platform Threads::Threads)
     if(CDP_WEBVIEW_DEVTOOLS)
         target_compile_definitions(player_champagne_web PRIVATE CDP_WEBVIEW_DEVTOOLS_ENABLED=1)
     else()
@@ -340,24 +364,41 @@ if(CDP_BUILD_WEB_PLUGIN)
         PREFIX "")
     list(APPEND CDP_TARGETS player_champagne_web)
 
-    # Fichiers web : sources, ressources graphiques et police générée
-    set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
-    set(_resources "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources")
-    file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
-    file(GLOB _web_assets CONFIGURE_DEPENDS "${_resources}/*.png" "${_resources}/*.json")
-    add_custom_target(web_assets
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
-        COMMAND ${CMAKE_COMMAND}
-            "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/matrix_display.h"
-            "-DOUTPUT=${CMAKE_BINARY_DIR}/web/font5x7.js"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_font_js.cmake"
-        COMMENT "Assemblage de l'interface web"
-        VERBATIM)
-    add_dependencies(player_champagne_web web_assets)
 else()
     message(STATUS "Interface WebView : non construite")
+endif()
+
+# Fichiers des interfaces : page web, ressources graphiques et police générée.
+# L'interface 3D lit elle aussi web/assets/ressources.json.
+set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
+set(_resources "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources")
+file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
+file(GLOB _web_assets CONFIGURE_DEPENDS "${_resources}/*.png" "${_resources}/*.json")
+# Textures des finitions de la façade (interface 3D)
+file(GLOB _finish_textures CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/images/metal_brosse*.png")
+add_custom_target(web_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/textures"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_finish_textures}
+        "${CMAKE_BINARY_DIR}/web/assets/textures"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
+    COMMAND ${CMAKE_COMMAND}
+        "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/core/font5x7.h"
+        "-DOUTPUT=${CMAKE_BINARY_DIR}/web/font5x7.js"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_font_js.cmake"
+    COMMENT "Assemblage des ressources d'interface"
+    VERBATIM)
+if(TARGET player_champagne_web)
+    add_dependencies(player_champagne_web web_assets)
+endif()
+
+# ============================================================================
+# Plugin d'interface 3D natif (SDL3 + OpenGL ES 2.0)
+# ============================================================================
+if(CDP_BUILD_GLES_PLUGIN)
+    include(cmake/gles_ui.cmake)
 endif()
 
 # ============================================================================
@@ -409,9 +450,11 @@ target_include_directories(cdplayer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/core
 )
 list(APPEND CDP_TARGETS cdplayer)
-if(TARGET player_champagne_web)
-    add_dependencies(cdplayer player_champagne_web)
-endif()
+foreach(_ui player_champagne_web player_champagne_gles)
+    if(TARGET ${_ui})
+        add_dependencies(cdplayer ${_ui})
+    endif()
+endforeach()
 if(CDP_OS_WINDOWS)
     # Icône de l'exe, des raccourcis et de la fenêtre
     target_sources(cdplayer PRIVATE resources/icon/cdplat-in3d.rc)
@@ -426,12 +469,26 @@ if(CDP_BUILD_TESTS)
     # Logique d'interface, sans WebView
     cdp_add_test(test_text_utils cdp_ui_core)
     cdp_add_test(test_ui_controller cdp_ui_core)
+    cdp_add_test(test_cover_convert cdp_ui_services ${CDP_WEBP_LIBRARY})
+    target_include_directories(test_cover_convert SYSTEM PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_ui_controller PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
     cdp_add_test(test_discid player_engine)
     cdp_add_test(test_mb_parse player_engine)
     cdp_add_test(test_spectrum player_engine)
     cdp_add_test(test_read_ahead player_engine)
+    # Sans lier player_engine : le lecteur de CD et la sortie audio sont simulés.
+    # Seuls ses en-têtes et ceux de ses dépendances sont nécessaires
+    find_package(Threads REQUIRED)
+    cdp_add_test(test_audio_player Threads::Threads)
+    target_sources(test_audio_player PRIVATE src/AudioPlayer.cpp)
+    target_include_directories(test_audio_player PRIVATE
+        $<TARGET_PROPERTY:player_engine,INCLUDE_DIRECTORIES>)
+    if(TARGET FFTW3::fftw3)
+        target_include_directories(test_audio_player PRIVATE
+            $<TARGET_PROPERTY:FFTW3::fftw3,INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
     foreach(_test test_discid test_mb_parse)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")
@@ -481,21 +538,53 @@ if(TARGET player_champagne_web)
     install(TARGETS player_champagne_web
         LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
         RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
+endif()
+if(TARGET player_champagne_gles)
+    install(TARGETS player_champagne_gles
+        LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
+        RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
+    if(CDP_OS_WINDOWS)
+        # ANGLE est chargé à l'exécution : invisible pour l'analyse des dépendances
+        install(FILES ${CDP_ANGLE_DLLS} DESTINATION ".")
+    endif()
+endif()
+if(TARGET player_champagne_web OR TARGET player_champagne_gles)
     install(DIRECTORY "${CMAKE_BINARY_DIR}/web/" DESTINATION ${CDP_INSTALL_WEBDIR})
+    if(CDP_OS_WINDOWS)
+        set(_cdp_docdir ".")
+    else()
+        set(_cdp_docdir "share/doc/cdplat-in3d")
+    endif()
+    install(FILES THIRD_PARTY.md DESTINATION ${_cdp_docdir})
+    # Notice de libwebp, exigée par sa licence quand la DLL est distribuée
+    set(_cdp_webp_notice
+        "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/share/libwebp/copyright")
+    if(EXISTS "${_cdp_webp_notice}")
+        install(FILES "${_cdp_webp_notice}" RENAME LICENSE-libwebp.txt
+            DESTINATION ${_cdp_docdir})
+    endif()
+    install(FILES third_party/dejavu/LICENSE.txt RENAME LICENSE-DejaVu.txt
+        DESTINATION ${_cdp_docdir})
 endif()
 
 if(CDP_OS_WINDOWS)
     # Dépendances relevées dans les binaires eux-mêmes : les DLL indirectes
     # (zlib pour libcurl) échappent à TARGET_RUNTIME_DLLS
     set(_cdp_modules "")
-    if(TARGET player_champagne_web)
-        set(_cdp_modules $<TARGET_FILE:player_champagne_web>)
+    foreach(_ui player_champagne_web player_champagne_gles)
+        if(TARGET ${_ui})
+            list(APPEND _cdp_modules $<TARGET_FILE:${_ui}>)
+        endif()
+    endforeach()
+    if(TARGET player_champagne_gles)
+        # Dépendances propres aux DLL d'ANGLE
+        list(APPEND _cdp_modules ${CDP_ANGLE_DLLS})
     endif()
     install(CODE "
         file(GET_RUNTIME_DEPENDENCIES
             EXECUTABLES $<TARGET_FILE:cdplayer> $<TARGET_FILE:cd_probe>
             MODULES ${_cdp_modules}
-            DIRECTORIES \"${CMAKE_BINARY_DIR}\"
+            DIRECTORIES \"${CMAKE_BINARY_DIR}\" \"${CDP_ANGLE_DIR}\"
             RESOLVED_DEPENDENCIES_VAR _resolved
             UNRESOLVED_DEPENDENCIES_VAR _unresolved
             CONFLICTING_DEPENDENCIES_PREFIX _conflict

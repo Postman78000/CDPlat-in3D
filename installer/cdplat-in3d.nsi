@@ -16,6 +16,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
+!include "finition.nsh"
 
 !define APPNAME "CDPlat-in3D"
 !define APPEXE "cdplayer.exe"
@@ -48,6 +49,8 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
+; Après le choix du dossier : une installation précédente propose son réglage
+Page custom FinishPageCreate FinishPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !ifdef PERUSER
   !define MUI_FINISHPAGE_RUN "$INSTDIR\${APPEXE}"
@@ -89,6 +92,7 @@ Function .onInit
     Abort
   ${EndIf}
   !insertmacro SelectScope
+  Call ReadFinishOption
 FunctionEnd
 
 Function un.onInit
@@ -101,6 +105,7 @@ Section "${APPNAME}" SecApp
   !include "${FILES_NSH}"
 
   SetOutPath "$INSTDIR"
+  Call WriteFinish
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPEXE}"
@@ -149,6 +154,7 @@ Section "Uninstall"
   ; Seuls les fichiers installés sont supprimés ; un dossier n'est retiré que
   ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) est conservé.
   !include "${UNFILES_NSH}"
+  Delete "$INSTDIR\finition.txt"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

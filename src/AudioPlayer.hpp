@@ -36,6 +36,7 @@ public:
     void setSpectrumAdapter(SpectrumLCDAdapter* adapter) { spectrum_adapter_ = adapter; }
 
 private:
+    bool changeTrack(int track);
     bool startAudioThread();
     void joinAudioThread();
     void audioThread();

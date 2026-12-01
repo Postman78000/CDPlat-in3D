@@ -281,11 +281,31 @@ void UiController::applyPowerState(bool on, bool detectDisc) {
         }
         detectDiscAt_ = TimePoint{};
         powerOffUntil_ = now_ + kPowerOffCountdown;
+        engine_.enterStandby();
         return;
     }
     enableControls();
     if (detectDisc) {
-        detectDiscAt_ = now_ + kPowerOnDetectDelay;
+        // Rien du disque précédent avant la nouvelle lecture
+        forgetDisc();
+        lcdTop_ = "CD PLAYER";
+        lcdBottom_ = "READY";
+        detectDiscAt_ = now_ + detectDelay_;
+    }
+}
+
+void UiController::forgetDisc() {
+    lookupStatus_ = PlayerEvent::LOOKUP_NONE;
+    trackCount_ = 0;
+    currentTrack_ = 0;
+    trackDurations_.clear();
+    trackTitles_.clear();
+    artist_.clear();
+    album_.clear();
+    releaseId_.clear();
+    requestedCover_.clear();
+    if (hooks_.clearCover) {
+        hooks_.clearCover();
     }
 }
 
@@ -554,7 +574,8 @@ void UiController::handleEvent(const PlayerEvent& event) {
             if (event.trackCount > 0) {
                 trackCount_ = event.trackCount;
             }
-            if (currentTrack_ == 0 && event.intValue > 0) {
+            // Le moteur fait foi : après un arrêt, il est revenu à la piste 1
+            if (event.intValue > 0) {
                 currentTrack_ = event.intValue;
             }
             if (event.boolValue) {
@@ -575,6 +596,7 @@ void UiController::handleEvent(const PlayerEvent& event) {
             album_ = event.album;
             releaseId_ = event.releaseId;
             trackTitles_ = event.trackTitles;
+            lookupStatus_ = PlayerEvent::LOOKUP_NONE;
             if (!releaseId_.empty()) {
                 requestCover();
             }
@@ -586,22 +608,37 @@ void UiController::handleEvent(const PlayerEvent& event) {
             album_ = event.album;
             releaseId_ = event.releaseId;
             trackTitles_ = event.trackTitles;
+            lookupStatus_ = PlayerEvent::LOOKUP_NONE;
             requestCover();
             lcdShowDisc();
             break;
 
-        case PlayerEvent::CD_EJECTED:
-            trackCount_ = 0;
-            currentTrack_ = 0;
-            trackDurations_.clear();
-            trackTitles_.clear();
-            artist_.clear();
-            album_.clear();
-            releaseId_.clear();
-            requestedCover_.clear();
-            if (hooks_.clearCover) {
-                hooks_.clearCover();
+        case PlayerEvent::CD_LOOKUP_STATUS: {
+            lookupStatus_ = event.intValue;
+            // Disque non ouvert : ni pistes ni fiche, seulement la cause
+            if (lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_DENIED ||
+                lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_REMOTE) {
+                lcdTop_ = "ACCES CD REFUSE";
+                lcdBottom_ = lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_REMOTE
+                                 ? "SESSION A DISTANCE"
+                                 : "REFUSE PAR LE SYSTEME";
+                break;
             }
+            if (lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_UNREADABLE) {
+                lcdTop_ = "CD ILLISIBLE";
+                lcdBottom_ = "VERIFIEZ LE DISQUE";
+                break;
+            }
+            // En lecture, l'écran garde la piste : l'état paraîtra à l'arrêt
+            const Button* play = findButton("play");
+            if (trackCount_ > 0 && !(play && play->on)) {
+                lcdShowDisc();
+            }
+            break;
+        }
+
+        case PlayerEvent::CD_EJECTED:
+            forgetDisc();
             lcdTop_ = "NO DISC";
             lcdBottom_.clear();
             break;
@@ -702,6 +739,15 @@ void UiController::lcdShowDisc() {
         total += duration;
     }
     lcdTop_ = std::to_string(trackCount_) + " pistes - " + formatDuration(total);
+    if (artist_.empty() && album_.empty()) {
+        switch (lookupStatus_) {
+            case PlayerEvent::LOOKUP_SEARCHING: lcdBottom_ = "RECHERCHE EN COURS..."; return;
+            case PlayerEvent::LOOKUP_UNREACHABLE: lcdBottom_ = "SERVEUR LENT, PATIENTEZ..."; return;
+            case PlayerEvent::LOOKUP_UNKNOWN_DISC: lcdBottom_ = "DISQUE INCONNU"; return;
+            case PlayerEvent::LOOKUP_REJECTED: lcdBottom_ = "RECHERCHE REFUSEE"; return;
+            default: break;
+        }
+    }
     lcdBottom_ = (artist_.empty() ? std::string("UNKNOWN ARTIST") : artist_) + " - " +
                  (album_.empty() ? std::string("UNKNOWN ALBUM") : album_);
 }

@@ -2,6 +2,8 @@
 #define PLAYER_ENGINE_H
 
 #include "platform.h"
+#include "disc_state_replay.h"
+#include "media_watch.h"
 #include "plugin_interface.h"
 #include "spectrum_lcd_adapter.h"
 #include <functional>
@@ -66,6 +68,7 @@ public:
     void cancelIrLearning() override;
     void commitIrLearning() override;
 
+    void enterStandby() override { enqueue(kStandbyEntry); }
     void selectBluetoothDevice(int index) override;
     void configureSpectrum(int bands, bool stereo, int maxLevel) override;
     std::vector<int> getSpectrumLevels() override;
@@ -86,6 +89,9 @@ private:
     // Recherche MusicBrainz hors du thread moteur (une seule à la fois)
     void startMetadataLookup(const std::string& mbDiscId);
     void cancelMetadataLookup();
+    void unloadDisc();
+    void processStandby();
+    void reportOpenFailure();
     void sendMetadataEvent(const MusicBrainzDiscInfo& info);
     char mapSppTextCommand(const std::string& command) const;
     std::string handleSppRemoteCommand(const std::string& rawCommand);
@@ -121,6 +127,7 @@ private:
     // Command queue
     // Caractère de commande, ou kSelectionEntry + index d'appareil
     static constexpr int kSelectionEntry = 0x100;
+    static constexpr int kStandbyEntry = -1;
     std::queue<int> command_queue_;
     std::mutex queue_mutex_;
     std::condition_variable queue_cv_;
@@ -178,7 +185,12 @@ private:
     static constexpr float DISPLAY_UPDATE_INTERVAL = 0.1f;  // Update every 100ms
     
     // Tray detection
-    bool last_tray_open_state_;  // Track media presence state to detect insertion transitions
+    cdp::MediaWatch media_watch_;
+    // Aucune lecture du disque ni du cache avant la première commande 'd'
+    bool detection_enabled_{false};
+    bool open_failed_{false};               // un échec est affiché à l'écran
+    bool last_media_present_{false};        // pour le journal
+    cdp::DiscStateReplay disc_state_;       // protégé par callback_mutex_
     
     // Verbose logging
     bool verbose_;

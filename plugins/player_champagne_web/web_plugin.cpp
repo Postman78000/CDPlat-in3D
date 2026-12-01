@@ -1,5 +1,6 @@
 // Plugin d'interface WebView (WebKitGTK sous Linux, WebView2 sous Windows)
-#include "cover_art_service.h"
+#include "../common/cover_art_service.h"
+#include "../common/ui_support.h"
 #include "layout_model.h"
 #include "ui_controller.h"
 #include "web_bridge.h"
@@ -15,10 +16,8 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <memory>
 #include <mutex>
-#include <sstream>
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -36,31 +35,6 @@ std::string environment(const char* name) {
 bool environmentFlag(const char* name) {
     const std::string value = environment(name);
     return !value.empty() && value != "0";
-}
-
-std::string readFile(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    std::ostringstream content;
-    content << in.rdbuf();
-    return content.str();
-}
-
-// --webroot (CDPLAT_IN3D_WEBROOT), sinon les emplacements standard
-fs::path findWebRoot() {
-    std::vector<fs::path> candidates;
-    const std::string requested = environment("CDPLAT_IN3D_WEBROOT");
-    if (!requested.empty()) {
-        candidates.push_back(cdp::pathFromUtf8(requested));
-    } else {
-        candidates = cdp::webRootCandidates();
-    }
-    for (const fs::path& candidate : candidates) {
-        std::error_code ec;
-        if (fs::exists(candidate / "index.html", ec)) {
-            return candidate;
-        }
-    }
-    return fs::path();
 }
 
 std::string dump(const json& value) {
@@ -93,20 +67,6 @@ int number(const json& node, const char* key) {
     return 0;
 }
 
-std::string preferredOutputDevice() {
-    std::ifstream in(cdp::cacheFile("preferred_devices.json"), std::ios::binary);
-    if (!in.is_open()) {
-        return std::string();
-    }
-    return text(json::parse(in, nullptr, false), "output");
-}
-
-bool saveInputPin(const std::string& pin) {
-    std::ofstream out(cdp::cacheFile("input_pairing_pin.txt"), std::ios::trunc);
-    out << pin;
-    return out.good();
-}
-
 class WebInterfacePlugin : public IInterfacePlugin {
 public:
     ~WebInterfacePlugin() override { shutdown(); }
@@ -114,13 +74,13 @@ public:
     bool initialize(IPlayerEngine* engine) override {
         engine_ = engine;
 
-        const fs::path webRoot = findWebRoot();
+        const fs::path webRoot = cdpui::findResourceRoot("index.html");
         if (webRoot.empty()) {
             runtime_log::errorf("[WebUI] web root not found (use --webroot <dir>)");
             std::fprintf(stderr, "[WebUI] dossier web introuvable (--webroot <dir>)\n");
             return false;
         }
-        const std::string layoutText = readFile(webRoot / "assets" / "ressources.json");
+        const std::string layoutText = cdpui::readTextFile(webRoot / "assets" / "ressources.json");
         cdpui::LayoutModel layout;
         const json layoutJson = json::parse(layoutText, nullptr, false);
         if (!cdpui::LayoutModel::parse(layoutText, layout) || !layoutJson.is_object()) {
@@ -128,7 +88,8 @@ public:
             return false;
         }
 
-        cover_ = std::make_unique<cdpui::CoverArtService>([this](const std::string& uri) {
+        cover_ = std::make_unique<cdpui::CoverArtService>([this](const std::string& image) {
+            const std::string uri = cdpui::CoverArtService::toDataUri(image);
             const std::string value = uri.empty() ? "null" : dump(json(uri));
             {
                 std::lock_guard<std::mutex> lock(coverMutex_);
@@ -138,8 +99,8 @@ public:
         });
 
         cdpui::UiHooks hooks;
-        hooks.savePin = saveInputPin;
-        hooks.preferredBluetoothAddress = preferredOutputDevice;
+        hooks.savePin = cdpui::saveInputPin;
+        hooks.preferredBluetoothAddress = cdpui::preferredOutputDevice;
         hooks.requestCover = [this](const std::string& id, const std::string& artist,
                                     const std::string& album) { cover_->request(id, artist, album); };
         hooks.clearCover = [this] { cover_->clear(); };

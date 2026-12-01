@@ -1,0 +1,37 @@
+# CDPlat-in3D en affichage direct DRM/KMS, sans compositeur ni session
+# graphique (cahier des charges 3D, §7.6). Obligatoire sur l'Orange Pi 4 Pro.
+#
+# Fourni mais NON activé. Avant de l'activer :
+#   1. remplacer User= par le compte du lecteur ;
+#   2. arrêter tout serveur graphique utilisant le même écran ;
+#   3. sudo systemctl daemon-reload && sudo systemctl enable --now cdplat-in3d-kms
+[Unit]
+Description=CDPlat-in3D (interface 3D sur DRM/KMS)
+After=systemd-user-sessions.service sound.target network-online.target
+Wants=network-online.target
+Conflicts=getty@tty1.service display-manager.service
+
+[Service]
+User=cdplayer
+SupplementaryGroups=video render input audio cdrom bluetooth
+# La console tty1 donne accès à l'écran ; elle est restaurée à l'arrêt
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+
+Environment=SDL_VIDEO_DRIVER=kmsdrm
+# Orange Pi 4 Pro : si les bibliothèques du pilote propriétaire ne sont pas aux
+# emplacements standard, indiquer leur chemin
+#Environment=SDL_VIDEO_EGL_DRIVER=/usr/lib/libEGL.so
+#Environment=SDL_OPENGL_ES_DRIVER=/usr/lib/libGLESv2.so
+#Environment=CDPLAT_IN3D_ALSA_DEVICE=default
+
+ExecStart=/usr/local/bin/cdplayer --ui 3d --fullscreen
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

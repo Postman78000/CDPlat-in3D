@@ -118,8 +118,17 @@ bool CDDrive::isOpen() const {
 #endif
 }
 
+bool CDDrive::remoteSession() {
+#if CDP_CD_WIN32
+    return GetSystemMetrics(SM_REMOTESESSION) != 0;
+#else
+    return false;
+#endif
+}
+
 bool CDDrive::open(const char* device) {
     close();
+    access_denied_ = false;
     if (!device) {
         return false;
     }
@@ -175,6 +184,7 @@ bool CDDrive::open(const char* device) {
     impl_->handle = openDevice(device, GENERIC_READ);
     if (impl_->handle == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
+        access_denied_ = error == ERROR_ACCESS_DENIED;
         ERROR_PRINT("Failed to open device %s (error %lu%s)\n", device, error,
                     error == ERROR_ACCESS_DENIED ? " : access denied to the raw drive" : "");
         return false;

@@ -117,80 +117,49 @@ void AudioPlayer::stop() {
 }
 
 bool AudioPlayer::nextTrack() {
-    int track = current_track_;
-    int track_count = drive_.getTrackCount();
-    
-    bool was_playing = playing_;
-    
-    if (was_playing) {
-        stop_requested_ = true;
-        joinAudioThread();
-    }
-    
-    // Loop to first track if at last track
-    if (track >= track_count) {
-        current_track_ = 1;
-    } else {
-        current_track_ = track + 1;
-    }
-    
-    if (was_playing) {
-        stop_requested_ = false;
-        playing_ = true;
-        paused_ = false;
-        resume_lsn_ = 0;
-        resume_skip_frames_ = 0;
-        
-        if (output_.isInitialized()) {
-            output_.prepare();
-        }
-        
-        if (!startAudioThread()) {
-            ERROR_PRINT("Failed to create audio thread\n");
-            playing_ = false;
-            return false;
-        }
-    }
-    
-    return true;
+    const int track = current_track_;
+    // Après la dernière piste, retour à la première
+    return changeTrack(track >= drive_.getTrackCount() ? 1 : track + 1);
 }
 
 bool AudioPlayer::previousTrack() {
-    int track = current_track_;
-    int track_count = drive_.getTrackCount();
-    
-    bool was_playing = playing_;
-    
+    const int track = current_track_;
+    // Avant la première piste, passage à la dernière
+    return changeTrack(track <= 1 ? drive_.getTrackCount() : track - 1);
+}
+
+// En lecture, la nouvelle piste démarre aussitôt ; en pause ou à l'arrêt, elle
+// attend la demande de lecture. Dans tous les cas elle part de son début
+bool AudioPlayer::changeTrack(int track) {
+    const bool was_playing = playing_;
+
     if (was_playing) {
         stop_requested_ = true;
-        joinAudioThread();
     }
-    
-    // Loop to last track if at first track
-    if (track <= 1) {
-        current_track_ = track_count;
-    } else {
-        current_track_ = track - 1;
-    }
-    
+    // Le thread ne doit plus écrire la position de reprise après sa remise à zéro
+    joinAudioThread();
+
+    current_track_ = track;
+    // La position de reprise appartenait à la piste quittée
+    resume_lsn_ = 0;
+    resume_skip_frames_ = 0;
+
     if (was_playing) {
         stop_requested_ = false;
         playing_ = true;
         paused_ = false;
-        resume_lsn_ = 0;
-        resume_skip_frames_ = 0;
-        
+
         if (output_.isInitialized()) {
             output_.prepare();
         }
-        
+
         if (!startAudioThread()) {
             ERROR_PRINT("Failed to create audio thread\n");
             playing_ = false;
             return false;
         }
     }
-    
+
     return true;
 }
 

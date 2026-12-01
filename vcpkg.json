@@ -1,6 +1,6 @@
 {
   "name": "cdplat-in3d",
-  "version": "2.0.2",
+  "version": "3.0.0",
   "dependencies": [
     {
       "name": "curl",
@@ -11,7 +11,14 @@
     },
     "nlohmann-json",
     "fftw3",
-    "miniaudio"
+    "libwebp",
+    "miniaudio",
+    "sdl3",
+    "glm",
+    {
+      "name": "angle",
+      "platform": "windows"
+    }
   ],
   "builtin-baseline": "ba33ef1a2fb3c6519e819cd767bb8fd1677f1323"
 }

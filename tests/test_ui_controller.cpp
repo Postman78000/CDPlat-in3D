@@ -1,4 +1,6 @@
 // Contrôleur d'interface : moteur factice et horloge simulée
+#include "../core/disc_state_replay.h"
+#include "../core/media_watch.h"
 #include "../plugins/player_champagne_web/layout_model.h"
 #include "../plugins/player_champagne_web/ui_controller.h"
 #include "test_check.h"
@@ -20,6 +22,8 @@ public:
     int irStarted{0}, irCancelled{0}, irCommitted{0};
     unsigned caps{CAP_BLUETOOTH | CAP_IR | CAP_CD | CAP_AUDIO};
 
+    int standbys{0};
+    void enterStandby() override { ++standbys; }
     void executeCommand(char cmd) override { commands += cmd; }
     bool isCDInitialized() const override { return false; }
     bool isPlaying() const override { return false; }
@@ -164,6 +168,15 @@ void testButtons(const LayoutModel& layout) {
     CHECK(!f.on("play"));                    // réconcilié avec le moteur
     f.engine.take();
 
+    // La piste affichée suit celle que le moteur annonce à la lecture
+    f.event(make(PlayerEvent::TRACK_CHANGED, 3));
+    CHECK(f.vm()["lcd"].dump().find("3/") != std::string::npos);
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 0, false));   // stop
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 1, true));    // lecture
+    CHECK(f.vm()["lcd"].dump().find("1/") != std::string::npos);
+    CHECK(f.vm()["lcd"].dump().find("3/") == std::string::npos);
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 0, false));
+
     f.input(Type::PointerDown, "stop");
     f.advance(3500);
     f.input(Type::PointerUp, "stop");
@@ -299,6 +312,18 @@ void testDisc(const LayoutModel& layout) {
     CHECK(f.vm()["lcd"]["bottom"] == "UNKNOWN ARTIST - UNKNOWN ALBUM");
     CHECK(f.covers.empty());
 
+    // État de la recherche en ligne
+    f.event(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_SEARCHING));
+    CHECK(f.vm()["lcd"]["bottom"] == "RECHERCHE EN COURS...");
+    f.event(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_UNREACHABLE));
+    CHECK(f.vm()["lcd"]["bottom"] == "SERVEUR LENT, PATIENTEZ...");
+    f.event(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_UNKNOWN_DISC));
+    CHECK(f.vm()["lcd"]["bottom"] == "DISQUE INCONNU");
+    // Un autre disque repart sans état
+    f.event(inserted);
+    CHECK(f.vm()["lcd"]["bottom"] == "UNKNOWN ARTIST - UNKNOWN ALBUM");
+    f.event(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_SEARCHING));
+
     PlayerEvent meta = make(PlayerEvent::CD_METADATA, 0, true);
     meta.artist = "Bj\xC3\xB6rk";
     meta.album = "D\xC3\xA9" "but";
@@ -319,15 +344,129 @@ void testDisc(const LayoutModel& layout) {
     f.event(track);
     CHECK(f.vm()["lcd"]["bottom"] == "Bjork - Track 3");
 
+    const int clearedBefore = f.coverCleared;   // la mise sous tension efface déjà
     f.event(make(PlayerEvent::CD_EJECTED));
     CHECK(f.vm()["lcd"]["top"] == "NO DISC" && f.vm()["lcd"]["bottom"] == "");
-    CHECK(f.coverCleared == 1);
+    CHECK(f.coverCleared == clearedBefore + 1);
 
     // D5 : une erreur non Bluetooth ne touche pas aux popups
     f.click("bluetooth");
     f.event(make(PlayerEvent::PLAYER_ERROR, 0, false, "Lecture impossible"));
     CHECK(f.vm()["popups"]["bt"]["visible"]);
     CHECK(f.vm()["lcd"]["bottom"] == "Lecture impossible");
+}
+
+// Interface qui se met à l'écoute après l'ouverture du disque
+void testLateInterface(const LayoutModel& layout) {
+    cdp::DiscStateReplay state;
+    PlayerEvent inserted = make(PlayerEvent::CD_INSERTED, 0, true);
+    inserted.trackCount = 2;
+    inserted.trackDurations = {60, 60};
+    state.record(inserted);
+    state.record(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_SEARCHING));
+
+    const auto lcd = [&layout, &state] {
+        Fixture f(layout);
+        f.powerOn();
+        state.replay([&f](const PlayerEvent& event) { f.event(event); });
+        return f.vm()["lcd"];
+    };
+    CHECK(lcd()["top"] == "2 pistes - 2:00");
+    CHECK(lcd()["bottom"] == "RECHERCHE EN COURS...");
+
+    PlayerEvent meta = make(PlayerEvent::CD_METADATA, 0, true);
+    meta.artist = "A";
+    meta.album = "B";
+    state.record(meta);
+    CHECK(lcd()["top"] == "2 pistes - 2:00");
+    CHECK(lcd()["bottom"] == "A - B");
+
+    // Un nouveau disque ne reprend rien du précédent
+    state.record(inserted);
+    CHECK(lcd()["bottom"] == "UNKNOWN ARTIST - UNKNOWN ALBUM");
+
+    state.record(make(PlayerEvent::CD_EJECTED));
+    int replayed = 0;
+    state.replay([&replayed](const PlayerEvent&) { ++replayed; });
+    CHECK(replayed == 0);
+}
+
+// La détection suit l'animation de démarrage, et un échec se voit à l'écran
+void testStartupDetection(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.ui->setDetectDelay(std::chrono::milliseconds(4300));
+    f.engine.take();
+    f.click("power");
+    f.advance(4000);
+    CHECK(f.engine.take().empty());
+    f.advance(500);
+    CHECK(f.engine.take() == "d");
+
+    f.event(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_DRIVE_REMOTE));
+    CHECK(f.vm()["lcd"]["top"] == "ACCES CD REFUSE");
+    CHECK(f.vm()["lcd"]["bottom"] == "SESSION A DISTANCE");
+    f.event(make(PlayerEvent::CD_LOOKUP_STATUS, PlayerEvent::LOOKUP_DRIVE_UNREADABLE));
+    CHECK(f.vm()["lcd"]["top"] == "CD ILLISIBLE");
+    // Le disque finit par s'ouvrir : l'échec disparaît
+    PlayerEvent inserted = make(PlayerEvent::CD_INSERTED, 0, true);
+    inserted.trackCount = 2;
+    inserted.trackDurations = {60, 60};
+    f.event(inserted);
+    CHECK(f.vm()["lcd"]["top"] == "2 pistes - 2:00");
+
+    // Extinction : mise en veille, sans toucher à l'écran qui s'éteint
+    CHECK(f.engine.standbys == 0);
+    f.click("power");
+    CHECK(f.engine.standbys == 1);
+    CHECK(f.vm()["lcd"]["top"] == "2 pistes - 2:00");
+    // Rallumage : écran remis à zéro, aucune lecture avant la fin de l'animation
+    f.engine.take();
+    f.click("power");
+    CHECK(f.vm()["lcd"]["top"] == "CD PLAYER" && f.vm()["lcd"]["bottom"] == "READY");
+    f.advance(4000);
+    CHECK(f.engine.take().empty());
+    f.advance(500);
+    CHECK(f.engine.take() == "d");
+
+    // Extinction avant la fin de l'animation : la détection est abandonnée
+    f.click("power");
+    f.engine.take();
+    f.click("power");
+    f.advance(2000);
+    f.click("power");
+    f.advance(5000);
+    CHECK(f.engine.take().empty());
+}
+
+void testMediaWatch() {
+    using Watch = cdp::MediaWatch;
+    Watch watch;
+    CHECK(watch.poll(false, false) == Watch::Action::None);
+    CHECK(watch.poll(true, false) == Watch::Action::Load);
+
+    // Ouverture trop tôt : nouvel essai, mais pas sans fin
+    int attempts = 1;
+    watch.openFailed();
+    while (watch.poll(true, false) == Watch::Action::Load) {
+        ++attempts;
+        watch.openFailed();
+    }
+    CHECK(attempts == Watch::kMaxOpenAttempts);
+    CHECK(watch.poll(false, false) == Watch::Action::None);
+    CHECK(watch.poll(true, false) == Watch::Action::Load);
+
+    // Retrait par le bouton du lecteur, puis autre disque
+    CHECK(watch.poll(true, true) == Watch::Action::None);
+    CHECK(watch.poll(false, true) == Watch::Action::None);   // réponse isolée
+    CHECK(watch.poll(true, true) == Watch::Action::None);
+    CHECK(watch.poll(false, true) == Watch::Action::None);
+    CHECK(watch.poll(false, true) == Watch::Action::Unload);
+    CHECK(watch.poll(false, false) == Watch::Action::None);
+    CHECK(watch.poll(true, false) == Watch::Action::Load);
+
+    // Éjection logicielle sans effet : le disque n'est pas rechargé aussitôt
+    CHECK(watch.poll(true, true) == Watch::Action::None);
+    CHECK(watch.poll(true, false) == Watch::Action::None);
 }
 
 void testRemoteAndKeys(const LayoutModel& layout) {
@@ -439,6 +578,9 @@ int main() {
     testBluetoothInput(layout);
     testUnavailable(layout);
     testDisc(layout);
+    testLateInterface(layout);
+    testMediaWatch();
+    testStartupDetection(layout);
     testRemoteAndKeys(layout);
     testIr(layout);
     testIrEntry(layout);

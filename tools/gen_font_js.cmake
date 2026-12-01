@@ -1,6 +1,6 @@
-# Génère font5x7.js à partir de la table kFont5x7 de matrix_display.h
+# Génère font5x7.js à partir de la table kFont5x7 de core/font5x7.h
 # (source unique de la police de l'afficheur à points).
-# Usage : cmake -DINPUT=<matrix_display.h> -DOUTPUT=<font5x7.js> -P gen_font_js.cmake
+# Usage : cmake -DINPUT=<font5x7.h> -DOUTPUT=<font5x7.js> -P gen_font_js.cmake
 if(NOT INPUT OR NOT OUTPUT)
     message(FATAL_ERROR "INPUT et OUTPUT sont obligatoires")
 endif()

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Question posée à l'installation et par « dpkg-reconfigure cdplat-in3d »
+set -e
+. /usr/share/debconf/confmodule
+
+# Un choix déjà enregistré, même modifié à la main, reste la proposition
+if [ -r /etc/cdplat-in3d/finition ]; then
+    current=""
+    read -r current < /etc/cdplat-in3d/finition || true
+    case "$current" in
+        champagne|argent|noir) db_set cdplat-in3d/finition "$current" ;;
+    esac
+fi
+
+db_input high cdplat-in3d/finition || true
+db_go || true
