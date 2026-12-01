@@ -97,6 +97,11 @@ CdTrayDimensions cdTrayDimensions(const CdTrayConfig& config, const Opening& ope
     return d;
 }
 
+float cdTrayFaceGap(const CdTrayConfig& config, const Opening& opening) {
+    const float room = opening.height / 2 + opening.chamfer - config.plateTop;
+    return std::clamp(config.faceGap, 0.0f, std::max(0.0f, room));
+}
+
 MeshData buildCdDisc(const CdTrayConfig& config, const Opening& opening) {
     const CdTrayDimensions d = cdTrayDimensions(config, opening);
     const float radius = config.discMm / 2 * d.unitsPerMm;
@@ -128,10 +133,11 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
     CdTrayMeshes out;
     const CdTrayDimensions d = cdTrayDimensions(config, opening);
 
-    // Face avant : remplit le bord extérieur du chanfrein de l'ouverture
-    const float width = opening.width + 2 * opening.chamfer;
-    const float height = opening.height + 2 * opening.chamfer;
-    const float radius = opening.radius + opening.chamfer;
+    // Face avant : le bord extérieur du chanfrein de l'ouverture, moins le jeu
+    const float gap = cdTrayFaceGap(config, opening);
+    const float width = opening.width + 2 * (opening.chamfer - gap);
+    const float height = opening.height + 2 * (opening.chamfer - gap);
+    const float radius = std::max(1.0f, opening.radius + opening.chamfer - gap);
     const float bevel = std::clamp(config.faceBevel, 0.0f, config.faceThickness);
     const Outline rim = roundedRect(width, height, radius, cornerSegments);
     const Outline front = roundedRect(width - 2 * bevel, height - 2 * bevel,
@@ -147,6 +153,22 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
     const glm::vec2 faceOrigin(-width / 2, -height / 2);
     out.body.append(wall(rim, -config.faceThickness, -bevel, true));
     out.body.append(flat(rim, {}, -config.faceThickness, faceOrigin, {width, height}, true));
+
+    if (gap > 0) {
+        // Juste en avant des surfaces métalliques qu'elle recouvre ; l'écart reste
+        // lisible par un tampon de profondeur de 16 bits
+        constexpr float kLift = 0.4f;
+        const Outline mouth = roundedRect(opening.width - 2 * kLift,
+                                          opening.height - 2 * kLift, opening.radius,
+                                          cornerSegments);
+        out.groove.append(flat(mouth, {}, -opening.depth + kLift, {-width / 2, -height / 2},
+                               {width, height}));
+        out.groove.append(wall(mouth, -opening.depth + kLift, -opening.chamfer, false));
+        // Le contour de l'ouverture déborde la face : uv sans objet, mais bornés
+        for (Vertex& v : out.groove.vertices) {
+            v.uv = glm::clamp(v.uv, glm::vec2(0.0f), glm::vec2(1.0f));
+        }
+    }
 
     // Plateau, en plan : y compté vers le fond à partir de la façade
     const float depthCenter = config.faceThickness + d.plateDepth / 2;

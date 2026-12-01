@@ -101,7 +101,42 @@ int main() {
         right = std::max(right, p.x);
     });
     CHECK(std::abs(front) < 1e-3f);
-    CHECK(std::abs((right - left) - (opening.width + 2 * opening.chamfer)) < 0.01f);
+    const float gap = cdTrayFaceGap(cfg, opening);
+    CHECK(gap >= 4.0f);   // la rainure dessine le tiroir fermé
+    CHECK(std::abs((right - left) - (opening.width + 2 * (opening.chamfer - gap))) < 0.01f);
+    // La face couvre encore le dessus du plateau
+    float faceTop = -1e9f;
+    for (const Vertex& v : tray.face.vertices) {
+        faceTop = std::max(faceTop, v.position.y);
+    }
+    CHECK(faceTop >= cfg.plateTop - 1e-3f);
+    // Rainure : dans l'ouverture, en retrait de la façade, et plus large que la face
+    checkMesh(tray.groove);
+    float grooveWidth = 0, grooveFront = -1e9f, grooveBack = 1e9f;
+    for (const Vertex& v : tray.groove.vertices) {
+        grooveWidth = std::max(grooveWidth, 2 * std::abs(v.position.x));
+        grooveFront = std::max(grooveFront, v.position.z);
+        grooveBack = std::min(grooveBack, v.position.z);
+    }
+    CHECK(grooveWidth <= opening.width && grooveWidth > right - left);
+    CHECK(grooveFront <= -opening.chamfer + 1e-3f && grooveBack > -opening.depth);
+
+    // Sans jeu : face au contour exact du trou, sans rainure
+    CdTrayConfig joined = cfg;
+    joined.faceGap = 0;
+    const CdTrayMeshes flush = buildCdTray(joined, opening, 8);
+    CHECK(flush.groove.indices.empty());
+    float flushWidth = 0;
+    for (const Vertex& v : flush.face.vertices) {
+        flushWidth = std::max(flushWidth, 2 * std::abs(v.position.x));
+    }
+    CHECK(std::abs(flushWidth - (opening.width + 2 * opening.chamfer)) < 0.01f);
+    // Un jeu trop grand est limité, un jeu négatif ignoré
+    joined.faceGap = 100;
+    CHECK(opening.height / 2 + opening.chamfer - cdTrayFaceGap(joined, opening) >=
+          cfg.plateTop - 1e-3f);
+    joined.faceGap = -3;
+    CHECK(cdTrayFaceGap(joined, opening) == 0);
     // uv de la face avant = uv de la façade au même endroit
     int shifted = 0;
     for (const Vertex& v : tray.face.vertices) {

@@ -2,8 +2,8 @@
 
 // Réglages du tiroir CD (section scene3d.tray de ressources.json).
 // Longueurs en unités de la mise en page (1024x600), sauf mention contraire.
-// La face avant prend les dimensions de l'ouverture de la façade
-// (scene3d.facade.drawer) : elles ne se règlent pas ici.
+// La face avant se déduit de l'ouverture de la façade (scene3d.facade.drawer),
+// au jeu faceGap près : ses dimensions ne se règlent pas ici.
 
 namespace cdp3d {
 
@@ -30,7 +30,12 @@ struct CdTrayConfig {
 
     // Face avant
     float faceThickness{7.0f};
-    float faceBevel{1.0f};     // 0 : aucun joint visible, tiroir fermé
+    float faceBevel{2.0f};     // arête qui accroche la lumière
+    // Jeu autour de la face, depuis le bord extérieur du chanfrein : il laisse
+    // voir une rainure sombre qui dessine le tiroir fermé. 0 : face jointive
+    // (avec faceBevel à 0, le tiroir devient invisible). Limité pour que la face
+    // couvre encore le dessus du plateau
+    float faceGap{5.0f};
 
     // Course : le tiroir coulisse à l'horizontale, le long de l'axe z du lecteur
     float travel{0.0f};        // 0 : calculée pour dégager entièrement le plateau

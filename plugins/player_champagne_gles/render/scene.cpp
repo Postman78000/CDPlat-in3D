@@ -105,7 +105,7 @@ struct SceneRenderer::Impl {
     bool trayReady{false};
     glm::mat4 trayNode{1};
 
-    Mesh face, floors, lips, screws, drawerFlap, segments, unitQuad;
+    Mesh face, floors, lips, screws, drawerFlap, trayGroove, segments, unitQuad;
     std::map<std::string, std::unique_ptr<Mesh>> plates;   // solides par dimensions
 
     Texture brush, brushRound, matcapTexture, occlusion, icons, white, shadow;
@@ -230,8 +230,14 @@ struct SceneRenderer::Impl {
                 }
             }
             framePoints = playerBoundingPoints(config.sequence, config.buttonShape.height, open);
-            // Pas d'ombre d'ouverture sur la face du tiroir : même teinte qu'autour
-            shaded.pop_back();
+            // Pas d'ombre sur la face du tiroir : même teinte qu'autour. Avec un
+            // jeu, l'ombre extérieure souligne le contour de la fente
+            if (cdTrayFaceGap(config.tray, trayOpening) > 0) {
+                trayGroove.upload(tray.groove);
+                shaded.back().outsideShadeOnly = true;
+            } else {
+                shaded.pop_back();
+            }
         }
         const Rect& drawer = config.facadeShape.drawer;
         if (!trayReady && drawer.w > 20 && drawer.h > 20) {
@@ -373,6 +379,14 @@ struct SceneRenderer::Impl {
         metal.set("uSpecTint", vec(finishColors.specular));
     }
 
+    void useMatte() {
+        matte.use();
+        matte.set("uViewProj", viewProjection);
+        matte.set("uRotation", rotation);
+        matte.set("uOpacity", 1.0f);
+        matte.set("uDim", dim);
+    }
+
     // Tiroir CD : face de la même matière que la façade, intérieur noir mat
     void drawTray(const Animator& animator, double nowMs) {
         trayNode = glm::mat4(1);
@@ -394,18 +408,20 @@ struct SceneRenderer::Impl {
         trayFace.set("uOcclusionStrength", 0.9f);
         trayFace.set("uSheen", 1.0f);
         trayFaceMesh.draw(frame);
+        if (cdTrayFaceGap(config.tray, trayOpening) > 0) {
+            useMatte();
+            matte.set("uModel", cdTrayNode(config.tray, trayOpening, {}));
+            matte.set("uColor", glm::vec3(0.022f));
+            trayGroove.draw(frame);
+        }
         if (pose.closed()) {
             return;   // l'intérieur est entièrement caché
         }
         // Masque le fond métallique de l'ouverture, et ce qui est encore rentré
         solid(glm::mat4(1), config.facadeShape.drawer, -kDrawerDepth + 0.1f, rgba(6, 6, 6), 1,
               dim);
-        matte.use();
-        matte.set("uViewProj", viewProjection);
+        useMatte();
         matte.set("uModel", trayNode);
-        matte.set("uRotation", rotation);
-        matte.set("uOpacity", 1.0f);
-        matte.set("uDim", dim);
         matte.set("uColor", glm::vec3(0.070f));
         trayBody.draw(frame);
         matte.set("uColor", glm::vec3(0.045f));
@@ -997,6 +1013,7 @@ int SceneRenderer::vertexCount() const {
     int total = 0;
     for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments,
                              &s.trayFaceMesh, &s.trayBody, &s.trayRecess,
+                             &s.trayGroove,
                              &s.discMesh, &s.playerBody}) {
         total += mesh->vertexCount();
     }
@@ -1011,6 +1028,7 @@ size_t SceneRenderer::gpuBytes() const {
     size_t total = 0;
     for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments,
                              &s.trayFaceMesh, &s.trayBody, &s.trayRecess,
+                             &s.trayGroove,
                              &s.discMesh, &s.playerBody}) {
         total += mesh->bytes();
     }

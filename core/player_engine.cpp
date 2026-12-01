@@ -1444,8 +1444,10 @@ void PlayerEngine::processCommand(char cmd) {
                 if (activeAdapter) {
                     activeAdapter->start();
                 }
-                player_->play(1);
-                PlayerEvent event{PlayerEvent::PLAY_STATE_CHANGED, 1, true, ""};
+                // La piste choisie à l'arrêt ; 1 après l'arrêt ou un nouveau disque
+                player_->play(player_->getCurrentTrack());
+                PlayerEvent event{PlayerEvent::PLAY_STATE_CHANGED, player_->getCurrentTrack(),
+                                  true, ""};
                 event.discId.clear();
                 event.trackCount = drive_ ? drive_->getTrackCount() : 0;
                 event.trackDurations.clear();

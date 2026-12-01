@@ -202,6 +202,7 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
     tray.segments = std::clamp(trayNode.value("segments", tray.segments), 12, 256);
     trayNumber("face_thickness", tray.faceThickness, 2, 30);
     trayNumber("face_bevel", tray.faceBevel, 0, 6);
+    trayNumber("face_gap", tray.faceGap, 0, 20);
     trayNumber("travel", tray.travel, 0, 1200);
 
     const json& sequenceNode = section(scene, "sequence");

@@ -228,7 +228,7 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
                     // Bord de l'ouverture : plus marqué du côté de l'ombre (dessous)
                     const float side = p.y < 0 ? 0.30f : 0.20f;
                     light = std::min(light, 1.0f - side * (1 - smooth(std::min(1.0f, d / reach))));
-                } else {
+                } else if (!o.outsideShadeOnly) {
                     light = std::min(light, 0.55f + 0.30f * smooth(std::min(1.0f, -d / 14.0f)));
                 }
             }

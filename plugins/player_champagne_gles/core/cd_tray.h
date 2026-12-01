@@ -30,7 +30,13 @@ struct CdTrayMeshes {
     MeshData face;             // face avant : matière de la façade
     MeshData body;             // intérieur : plateau, parois, dos de la face
     MeshData recess;           // intérieur : logements du disque, un ton plus sombre
+    // Rainure autour de la face : fond et parois de l'ouverture. Fixe, dans le
+    // même repère que le chariot fermé ; vide sans jeu
+    MeshData groove;
 };
+
+// Jeu réellement appliqué autour de la face avant
+float cdTrayFaceGap(const CdTrayConfig& config, const Opening& opening);
 
 CdTrayDimensions cdTrayDimensions(const CdTrayConfig& config, const Opening& opening);
 

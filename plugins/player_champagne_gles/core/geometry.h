@@ -55,6 +55,7 @@ struct Opening {
     float radius{0};
     float depth{0};
     float chamfer{0};
+    bool outsideShadeOnly{false};   // ombre autour du bord, rien à l'intérieur
 };
 
 struct FacadeMeshes {

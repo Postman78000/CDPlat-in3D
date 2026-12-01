@@ -422,8 +422,8 @@ int main(int argc, char* argv[]) {
             opening.step(2300);
             shot("sequence_depose", opening);
         }
-        // Raccord du tiroir : fermé et sans biseau, il doit être indiscernable
-        // d'une façade pleine, sans aucune ouverture
+        // Raccord du tiroir : fermé, sans jeu ni biseau, il doit être indiscernable
+        // d'une façade pleine, sans aucune ouverture (alignement des textures)
         if (compare) {
           for (const Finish finish : {Finish::Champagne, Finish::Silver, Finish::Black}) {
             Scene3dConfig finished = config;
@@ -443,6 +443,7 @@ int main(int argc, char* argv[]) {
             };
             Scene3dConfig flush = finished;
             flush.tray.faceBevel = 0;
+            flush.tray.faceGap = 0;
             Scene3dConfig plain = finished;
             plain.facadeShape.drawer = {0, 0, 0, 0};
             ImageData withTray, withoutTray;
@@ -475,6 +476,41 @@ int main(int argc, char* argv[]) {
             std::printf("raccord      %d pixels, %d ecarts de plus de 6 niveaux, maximum %d\n",
                         checked, differing, worst);
             CHECK(differing <= checked / 1000);
+
+            // Avec les réglages par défaut, la rainure tranche sur la face dans
+            // les trois finitions : on compare le point le plus sombre d'une coupe
+            // verticale du bord haut à la face située juste en dessous
+            ImageData grooved;
+            atRest(finished, grooved);
+            if (!output.empty()) {
+                const char* suffix = finish == Finish::Silver  ? "argent"
+                                     : finish == Finish::Black ? "noir"
+                                                               : "champagne";
+                CHECK(writePng(output / (std::string("tiroir_ferme_") + suffix + ".png"),
+                               grooved));
+            }
+            const auto light = [&grooved](int x, int y) {
+                const uint8_t* p = grooved.at(x, y);
+                return (p[0] * 30 + p[1] * 59 + p[2] * 11) / 100;
+            };
+            double groove = 0, face = 0;
+            int columns = 0;
+            for (int x = static_cast<int>(drawer.x) + 40; x < drawer.x + drawer.w - 40; x += 7) {
+                if (ink.contains({x + 0.5f, ink.cy()})) {
+                    continue;
+                }
+                int darkest = 255;
+                for (int y = static_cast<int>(drawer.y) - 4; y <= drawer.y + 5; ++y) {
+                    darkest = std::min(darkest, light(x, y));
+                }
+                groove += darkest;
+                face += light(x, static_cast<int>(drawer.y) + 14);
+                ++columns;
+            }
+            groove /= columns;
+            face /= columns;
+            std::printf("rainure      luminosite %.0f, face %.0f\n", groove, face);
+            CHECK(groove < 0.45 * face);
           }
         }
         // Perte puis recréation : toutes les ressources se reconstruisent

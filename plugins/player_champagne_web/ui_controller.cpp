@@ -574,7 +574,8 @@ void UiController::handleEvent(const PlayerEvent& event) {
             if (event.trackCount > 0) {
                 trackCount_ = event.trackCount;
             }
-            if (currentTrack_ == 0 && event.intValue > 0) {
+            // Le moteur fait foi : après un arrêt, il est revenu à la piste 1
+            if (event.intValue > 0) {
                 currentTrack_ = event.intValue;
             }
             if (event.boolValue) {

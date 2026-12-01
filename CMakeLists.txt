@@ -478,6 +478,17 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_mb_parse player_engine)
     cdp_add_test(test_spectrum player_engine)
     cdp_add_test(test_read_ahead player_engine)
+    # Sans lier player_engine : le lecteur de CD et la sortie audio sont simulés.
+    # Seuls ses en-têtes et ceux de ses dépendances sont nécessaires
+    find_package(Threads REQUIRED)
+    cdp_add_test(test_audio_player Threads::Threads)
+    target_sources(test_audio_player PRIVATE src/AudioPlayer.cpp)
+    target_include_directories(test_audio_player PRIVATE
+        $<TARGET_PROPERTY:player_engine,INCLUDE_DIRECTORIES>)
+    if(TARGET FFTW3::fftw3)
+        target_include_directories(test_audio_player PRIVATE
+            $<TARGET_PROPERTY:FFTW3::fftw3,INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
     foreach(_test test_discid test_mb_parse)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")

@@ -168,6 +168,15 @@ void testButtons(const LayoutModel& layout) {
     CHECK(!f.on("play"));                    // réconcilié avec le moteur
     f.engine.take();
 
+    // La piste affichée suit celle que le moteur annonce à la lecture
+    f.event(make(PlayerEvent::TRACK_CHANGED, 3));
+    CHECK(f.vm()["lcd"].dump().find("3/") != std::string::npos);
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 0, false));   // stop
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 1, true));    // lecture
+    CHECK(f.vm()["lcd"].dump().find("1/") != std::string::npos);
+    CHECK(f.vm()["lcd"].dump().find("3/") == std::string::npos);
+    f.event(make(PlayerEvent::PLAY_STATE_CHANGED, 0, false));
+
     f.input(Type::PointerDown, "stop");
     f.advance(3500);
     f.input(Type::PointerUp, "stop");
