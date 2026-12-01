@@ -3,7 +3,7 @@
 // Dessin d'une façade du tuner à partir de son modèle de vue. Ne connaît ni la
 // logique ni la fenêtre. Un contexte GL ES 2.0 doit être courant
 
-#include "../core/radio_layout.h"
+#include "radio/surface/radio_layout.h"
 #include "gles_core/camera.h"
 #include "gles_core/painter.h"
 #include "radio/ui/radio_view.h"

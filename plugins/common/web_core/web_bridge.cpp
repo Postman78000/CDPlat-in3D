@@ -1,6 +1,6 @@
 #include "web_bridge.h"
-#include "../../core/platform.h"
-#include "../../core/platform_paths.h"
+#include "core/platform.h"
+#include "core/platform_paths.h"
 
 #ifdef _MSC_VER
   #pragma warning(push, 0)
@@ -114,6 +114,19 @@ void WebBridge::navigateToFile(const std::filesystem::path& file) {
     if (state_->view) {
         state_->view->navigate(fileUrl(file));
     }
+}
+
+void WebBridge::navigateLater(const std::filesystem::path& file) {
+    std::lock_guard<std::mutex> lock(state_->mutex);
+    if (state_->closed || !state_->view) {
+        return;
+    }
+    // Les envois destinés à l'ancienne page sont abandonnés
+    state_->nextState.clear();
+    state_->nextSpectrum.clear();
+    state_->nextCover.clear();
+    webview::webview* view = state_->view.get();
+    view->dispatch([view, url = fileUrl(file)] { view->navigate(url); });
 }
 
 void WebBridge::run() {

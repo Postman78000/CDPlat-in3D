@@ -2,9 +2,9 @@
 // zones de contact sans chevauchement, configuration bornée
 #include "test_check.h"
 
-#include "core/radio_layout.h"
+#include "radio/surface/radio_layout.h"
 #include "core/radio_gauge.h"
-#include "core/radio_popup.h"
+#include "radio/surface/radio_popup.h"
 #include "gles_core/texgen.h"
 
 #include <cmath>

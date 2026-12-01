@@ -14,7 +14,6 @@ namespace {
 
 constexpr float kPi = 3.14159265358979f;
 
-constexpr std::array<double, 7> kVuMarks = {-20, -10, -5, -2, 0, 1, 3};
 const char* const kVuLabels[] = {"-20", "-10", "-5", "-2", "0", "+1", "+3"};
 
 void centred(Surface& surface, TrueTypeFont& font, const std::string& text, float cx, float cy,
@@ -69,24 +68,6 @@ std::string clipped(TrueTypeFont& font, std::string text, float width, float siz
 }
 
 } // namespace
-
-float vuFraction(double db) {
-    if (db <= kVuMarks.front()) {
-        return 0;
-    }
-    for (size_t i = 1; i < kVuMarks.size(); ++i) {
-        if (db <= kVuMarks[i]) {
-            const double part = (db - kVuMarks[i - 1]) / (kVuMarks[i] - kVuMarks[i - 1]);
-            return static_cast<float>((static_cast<double>(i - 1) + part) /
-                                      (kVuMarks.size() - 1));
-        }
-    }
-    return 1;
-}
-
-VuGeometry vuGeometry(float width, float height) {
-    return {width / 2, height * 1.04f, height * 0.74f, height * 0.84f};
-}
 
 void drawVuFace(Surface& surface, TrueTypeFont& font, bool lit) {
     const float w = surface.logicalWidth();

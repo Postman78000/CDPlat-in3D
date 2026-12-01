@@ -4,7 +4,6 @@
 // Sans GPU ni SDL. Les positions sont en coordonnées de scène (écran)
 
 #include "radio_layout.h"
-#include "gles_core/camera.h"
 #include "radio/ui/radio_ui_controller.h"
 
 #include <string>
@@ -13,6 +12,24 @@
 namespace radio3d {
 
 using Inputs = std::vector<webradio::RadioInput>;
+
+// Passage de l'écran au plan de la façade : par la caméra en 3D, direct en 2D
+class SurfaceProjection {
+public:
+    virtual ~SurfaceProjection() = default;
+    // Point du plan à la hauteur z vu à la position écran donnée
+    virtual Point toPlane(Point screen, float z) const = 0;
+    // Le rectangle de la façade placé à la hauteur z contient-il ce point ?
+    virtual bool contains(const Rect& rect, float z, Point screen) const = 0;
+};
+
+class FlatProjection : public SurfaceProjection {
+public:
+    Point toPlane(Point screen, float) const override { return screen; }
+    bool contains(const Rect& rect, float, Point screen) const override {
+        return rect.contains(screen);
+    }
+};
 
 class RadioInteraction {
 public:
@@ -24,20 +41,20 @@ public:
 
     explicit RadioInteraction(const FacadeLayout& layout) : layout_(layout) {}
 
-    void pointerDown(Point screen, const webradio::RadioView& view, const cdp3d::Camera& camera,
+    void pointerDown(Point screen, const webradio::RadioView& view, const SurfaceProjection& projection,
                      Inputs& out);
-    void pointerMove(Point screen, const webradio::RadioView& view, const cdp3d::Camera& camera,
+    void pointerMove(Point screen, const webradio::RadioView& view, const SurfaceProjection& projection,
                      Inputs& out);
-    void pointerUp(Point screen, const webradio::RadioView& view, const cdp3d::Camera& camera,
+    void pointerUp(Point screen, const webradio::RadioView& view, const SurfaceProjection& projection,
                    Inputs& out);
     void pointerCancel(Inputs& out);
     // direction > 0 : molette vers le bas
     void wheel(Point screen, int direction, const webradio::RadioView& view,
-               const cdp3d::Camera& camera, Inputs& out) const;
+               const SurfaceProjection& projection, Inputs& out) const;
 
     // Commande visée (« next », « station »…), « ok », « pays:N » ; vide : rien
     std::string hitTest(Point screen, const webradio::RadioView& view,
-                        const cdp3d::Camera& camera) const;
+                        const SurfaceProjection& projection) const;
 
     // Un contact est en cours : le parallaxe est alors gelé
     bool pointerActive() const { return active_; }
@@ -48,7 +65,7 @@ public:
 
     // Angle du doigt autour d'un bouton, mesuré dans le plan de son dessus :
     // 0 vers le haut, sens horaire, dans ]-180, 180]. false : zone morte
-    bool fingerAngle(const Element& knob, Point screen, const cdp3d::Camera& camera,
+    bool fingerAngle(const Element& knob, Point screen, const SurfaceProjection& projection,
                      float& degrees) const;
 
 private:

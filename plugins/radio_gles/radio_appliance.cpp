@@ -1,5 +1,6 @@
 #include "radio_appliance.h"
 
+#include "camera_projection.h"
 #include "gles_core/finish.h"
 #include "src/runtime_log.h"
 
@@ -78,19 +79,19 @@ void RadioAppliance::send(const Inputs& inputs) {
 
 void RadioAppliance::pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) {
     Inputs out;
-    interaction_->pointerDown(at, view_, camera, out);
+    interaction_->pointerDown(at, view_, CameraProjection(camera), out);
     send(out);
 }
 
 void RadioAppliance::pointerMove(cdp3d::Point at, const cdp3d::Camera& camera) {
     Inputs out;
-    interaction_->pointerMove(at, view_, camera, out);
+    interaction_->pointerMove(at, view_, CameraProjection(camera), out);
     send(out);
 }
 
 void RadioAppliance::pointerUp(cdp3d::Point at, const cdp3d::Camera& camera) {
     Inputs out;
-    interaction_->pointerUp(at, view_, camera, out);
+    interaction_->pointerUp(at, view_, CameraProjection(camera), out);
     send(out);
 }
 
@@ -102,7 +103,7 @@ void RadioAppliance::pointerCancel() {
 
 void RadioAppliance::wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) {
     Inputs out;
-    interaction_->wheel(at, direction, view_, camera, out);
+    interaction_->wheel(at, direction, view_, CameraProjection(camera), out);
     send(out);
 }
 

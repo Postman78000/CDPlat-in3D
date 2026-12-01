@@ -379,13 +379,38 @@ if(CDP_BUILD_WEB_PLUGIN)
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(webview)
 
-    # Ne lie pas player_engine : le plugin ne voit que l'interface IPlayerEngine
-    add_library(player_champagne_web MODULE
-        plugins/player_champagne_web/web_bridge.cpp
-        plugins/player_champagne_web/web_plugin.cpp
-    )
+    # Pont WebView commun aux deux appareils
+    add_library(cdp_web_core STATIC plugins/common/web_core/web_bridge.cpp)
+    set_target_properties(cdp_web_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(cdp_web_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cdp_web_core PRIVATE webview::core)
+    target_link_libraries(cdp_web_core PUBLIC cdp_platform nlohmann_json::nlohmann_json)
+
+    add_library(cdp_cd_web STATIC plugins/player_champagne_web/cd_web_appliance.cpp)
+    set_target_properties(cdp_cd_web PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(cdp_cd_web PUBLIC
+        cdp_web_core cdp_ui_core cdp_ui_services cdp_host)
+    list(APPEND CDP_TARGETS cdp_cd_web)
+
+    # Hôte 2D des deux appareils. Ne lie pas player_engine : il ne voit que
+    # l'interface IPlayerEngine. Le nom du plugin est conservé pour le programme
+    add_library(player_champagne_web MODULE plugins/host_web/web_host.cpp)
     target_link_libraries(player_champagne_web PRIVATE
-        webview::core cdp_ui_core cdp_ui_services cdp_platform Threads::Threads)
+        cdp_cd_web cdp_web_core cdp_host cdp_platform Threads::Threads)
+    # webview::core fournit ses réglages d'édition de liens
+    target_link_libraries(player_champagne_web PRIVATE webview::core)
+    if(CDP_BUILD_RADIO)
+        add_library(cdp_radio_web_appliance STATIC
+            plugins/radio_web/radio_web_appliance.cpp)
+        set_target_properties(cdp_radio_web_appliance PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        target_link_libraries(cdp_radio_web_appliance PUBLIC
+            cdp_radio_web cdp_web_core cdp_ui_services cdp_host)
+        list(APPEND CDP_TARGETS cdp_radio_web_appliance)
+        target_link_libraries(player_champagne_web PRIVATE cdp_radio_web_appliance)
+        target_compile_definitions(player_champagne_web PRIVATE CDP_HAS_RADIO=1)
+    else()
+        target_compile_definitions(player_champagne_web PRIVATE CDP_HAS_RADIO=0)
+    endif()
     if(CDP_WEBVIEW_DEVTOOLS)
         target_compile_definitions(player_champagne_web PRIVATE CDP_WEBVIEW_DEVTOOLS_ENABLED=1)
     else()
@@ -411,6 +436,9 @@ if(CDP_BUILD_RADIO)
     file(GLOB _radio_assets CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources/*.json")
     list(APPEND _web_assets ${_radio_assets})
+    file(GLOB _radio_web_files CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_web/web/*")
+    list(APPEND _web_files ${_radio_web_files})
 endif()
 # Textures des finitions de la façade (interface 3D)
 file(GLOB _finish_textures CONFIGURE_DEPENDS

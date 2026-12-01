@@ -1,11 +1,11 @@
 #include "radio_scene.h"
 
 #include "../core/radio_gauge.h"
-#include "../core/radio_popup.h"
+#include "radio/surface/lcd_content.h"
+#include "radio/surface/radio_popup.h"
 
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
-#include "plugins/common/text_utils.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -73,19 +73,6 @@ Rgba rgba(glm::vec3 c, float alpha = 1.0f) {
 
 glm::vec4 color4(int r, int g, int b, float a = 1) {
     return {r / 255.0f, g / 255.0f, b / 255.0f, a};
-}
-
-// Afficheur à points : ASCII, avec les signes propres à l'afficheur
-std::string dots(const std::string& utf8) {
-    std::string text = utf8;
-    const auto replace = [&text](const std::string& from, const char* to) {
-        for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + 1)) {
-            text.replace(at, from.size(), to);
-        }
-    };
-    replace("\xC2\xB7", "-");           // ·
-    replace("\xE2\x86\x90", "<");       // ←
-    return cdpui::toLcdAscii(text);
 }
 
 // Décalage d'un texte trop long : pause, défilement, pause, retour (§4.8)
@@ -376,12 +363,8 @@ struct RadioRenderer::Impl {
             icon.commit();
         }
         painter.image(area, z, icon.texture);
-        std::string legend = view.power ? webradio::linkName(view.link) : "WI-FI";
-        if (view.power && view.link != webradio::LinkType::Offline) {
-            legend += " \xC2\xB7 " + std::to_string(bars) + " BARRES";
-        }
-        text(e.id, {e.rect.x + 36, e.rect.y, e.rect.w - 36, e.rect.h}, z, legend, e.size,
-             e.spacing, look.ink, Align::Left, 0.92f);
+        text(e.id, {e.rect.x + 36, e.rect.y, e.rect.w - 36, e.rect.h}, z,
+             networkLegend(view, bars), e.size, e.spacing, look.ink, Align::Left, 0.92f);
     }
 
     // ---------------------------------------------------------- afficheur
@@ -392,7 +375,7 @@ struct RadioRenderer::Impl {
         if (value.empty() || width <= 0) {
             return;
         }
-        const std::string ascii = dots(value);
+        const std::string ascii = lcdText(value);
         const float full = cdp3d::lcd::matrixWidth(ascii, pitch);
         float offset = 0;
         if (scroll) {
@@ -429,48 +412,17 @@ struct RadioRenderer::Impl {
         const float z = floor + 0.6f;
         const float inner = window.w - 2 * lcd.margin;
         if (view.power) {
-            const bool dial = layout.first(Kind::Dial) != nullptr;
-            const bool live = view.state == StreamState::Live;
-            // Ligne d'état : message prioritaire, sinon mémoire et état ou genre
-            std::string message = view.message;
-            const bool volumeOnLcd = layout.first(Kind::VolumeValue) == nullptr;
-            if (message.empty() && volumeOnLcd) {
-                message = view.volumeMessage;
-            }
-            if (!message.empty()) {
-                line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner, message,
-                     colour, z, Align::Left, nullptr);
+            const LcdContent content = lcdContent(view, layout);
+            if (!content.message.empty()) {
+                line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner,
+                     content.message, colour, z, Align::Left, nullptr);
             } else {
-                std::string left = view.position;
-                if (view.splash) {
-                    left.clear();
-                } else if (lcd.buffer >= 0) {
-                    left += " > " + view.stateText;
-                } else if (dial) {
-                    if (view.position.empty() || view.position[0] != 'P') {
-                        left = view.genre;
-                    } else {
-                        left += " \xC2\xB7 " + view.genre;
-                    }
-                    if (!live) {
-                        left = view.stateText;
-                    }
-                } else {
-                    left += " \xC2\xB7 " + (live ? view.genre : view.stateText);
-                }
                 line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner * 0.6f,
-                     left, colour, z, Align::Left, nullptr, 0.85f);
-                if (!view.splash) {
-                    line("lcd-format", window, lcd.state, lcd.stateDot,
-                         lcd.margin + inner * 0.6f, inner * 0.4f, view.format, colour, z,
-                         Align::Right, nullptr, 0.85f);
-                }
-                if (dial && !view.splash && view.bandIndex >= 0) {
-                    line("lcd-position", window, lcd.state, lcd.stateDot, window.w / 2 - 90, 180,
-                         "< " + std::to_string(view.bandIndex + 1) + " / " +
-                             std::to_string(view.bandSize) + " >",
-                         colour, z, Align::Center, nullptr, 0.7f);
-                }
+                     content.stateLeft, colour, z, Align::Left, nullptr, 0.85f);
+                line("lcd-format", window, lcd.state, lcd.stateDot, lcd.margin + inner * 0.6f,
+                     inner * 0.4f, content.stateRight, colour, z, Align::Right, nullptr, 0.85f);
+                line("lcd-position", window, lcd.state, lcd.stateDot, window.w / 2 - 90, 180,
+                     content.stateCenter, colour, z, Align::Center, nullptr, 0.7f);
             }
             line("lcd-nom", window, lcd.name, lcd.nameDot, lcd.margin, inner, view.station,
                  colour, z, Align::Left, &nameScroll);
@@ -794,13 +746,8 @@ struct RadioRenderer::Impl {
             text(e.id + "-n", {r.x, r.y, r.w, r.h}, z, number, 15, 0, ink);
         }
         if (e.legend && view.power) {
-            // Les genres longs sont abrégés : « CLASS. »
-            std::string genre = preset.genre;
-            if (genre.size() > 8 && genre.compare(0, 5, "CLASS") == 0) {
-                genre = "CLASS.";
-            }
-            text(e.id + "-genre", {r.x + 4, r.y + r.h * 0.62f, r.w - 8, r.h * 0.30f}, z, genre,
-                 10.5f, 2, ink, Align::Center, 0.85f);
+            text(e.id + "-genre", {r.x + 4, r.y + r.h * 0.62f, r.w - 8, r.h * 0.30f}, z,
+                 presetLegend(preset.genre), 10.5f, 2, ink, Align::Center, 0.85f);
         }
         if (e.led == LedPlace::Bar) {
             const Rect bar{r.x + r.w * 0.16f, r.y + r.h - 3.5f, r.w * 0.68f, 3};

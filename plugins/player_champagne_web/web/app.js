@@ -479,7 +479,7 @@
       if (e.key === " " || e.key.startsWith("Media") || (e.ctrlKey && e.key.toLowerCase() === "q")) {
         e.preventDefault();
       }
-      window.cdp_key({ key: e.key, ctrl: e.ctrlKey });
+      window.cdp_key({ key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey });
     });
     window.addEventListener("resize", resize);
   }
