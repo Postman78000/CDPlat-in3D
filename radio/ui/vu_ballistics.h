@@ -57,4 +57,42 @@ private:
     double pending_{0};
 };
 
+// Aiguille d'accord du cadran (§4.5) : poursuite à amortissement critique, 99 %
+// du chemin en 250 ms
+class DialNeedle {
+public:
+    static constexpr double kPulsation = 26.6;
+
+    // Sans mouvement, à la première position connue
+    void place(double position) {
+        position_ = position;
+        speed_ = 0;
+        placed_ = true;
+    }
+    void advance(double target, double seconds) {
+        if (!placed_) {
+            place(target);
+            return;
+        }
+        const double t = std::clamp(seconds, 0.0, 1.0);
+        // Solution exacte sur le pas : aucune dépendance à la cadence
+        const double offset = position_ - target;
+        const double slope = speed_ + kPulsation * offset;
+        const double decay = std::exp(-kPulsation * t);
+        position_ = target + (offset + slope * t) * decay;
+        speed_ = (speed_ - kPulsation * slope * t) * decay;
+        if (std::abs(position_ - target) < 1e-4 && std::abs(speed_) < 1e-3) {
+            position_ = target;
+            speed_ = 0;
+        }
+    }
+    bool placed() const { return placed_; }
+    double position() const { return position_; }
+
+private:
+    double position_{0};
+    double speed_{0};
+    bool placed_{false};
+};
+
 } // namespace webradio

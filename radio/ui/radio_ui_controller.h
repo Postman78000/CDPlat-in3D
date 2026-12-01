@@ -165,6 +165,7 @@ private:
     std::string logo_;
     std::vector<int> spectrum_;
     VuNeedle needles_[2];
+    DialNeedle dial_;
     TimePoint needlesAt_{};
 };
 

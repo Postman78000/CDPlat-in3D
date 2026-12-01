@@ -153,6 +153,7 @@ struct RadioRenderer::Impl {
     std::string draggedKnob;
     float dragDegrees{0};
     double needleLeft{-20}, needleRight{-20};
+    double dialAt{0};
     std::map<std::string, bool> held;
     Scroll nameScroll, titleScroll;
 
@@ -636,6 +637,8 @@ struct RadioRenderer::Impl {
             return;
         }
         const Rect area = e->rect;
+        animating = animating || std::abs(view.dialPosition - dialAt) > 1e-4;
+        dialAt = view.dialPosition;
         Label& band = label(e->id);
         std::string key = std::to_string(view.bandSize) + '|' + view.genre +
                           (view.power ? "+" : "-");

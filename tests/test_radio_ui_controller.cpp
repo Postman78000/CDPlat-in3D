@@ -187,6 +187,24 @@ void testNeedles() {
     CHECK(t.view().vuLeftDb == -20);
 }
 
+void testDial() {
+    Tuner t;
+    t.powerUp();
+    t.step(16);
+    CHECK(t.view().dialPosition == 0);
+    t.tap("previous");   // dernière station : l'aiguille glisse vers la droite
+    t.step(16);
+    const double moving = t.view().dialPosition;
+    CHECK(moving > 0 && moving < 1);
+    for (int i = 0; i < 60; ++i) {
+        t.step(16);
+    }
+    CHECK(t.view().dialPosition == 1);
+    t.tap("power");
+    t.step(500);
+    CHECK(t.view().dialPosition == 1);   // immobile en veille
+}
+
 void testStationChange() {
     Tuner t;
     t.powerUp();
@@ -454,6 +472,7 @@ int main() {
     testResume();
     testPlaybackAndDisplay();
     testNeedles();
+    testDial();
     testStationChange();
     testPresets();
     testCountries();
