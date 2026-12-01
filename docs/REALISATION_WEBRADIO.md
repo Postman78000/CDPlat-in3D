@@ -44,8 +44,8 @@ Les tests n'utilisent ni Internet ni le cache de l'utilisateur
 
 ## 3. Décisions prises pendant la réalisation
 
-La règle 5 demande de soumettre à l'auteur les décisions non couvertes. Elles
-sont réunies ici pour validation.
+La règle 5 demande de soumettre à l'auteur les décisions non couvertes.
+**L'auteur a validé les décisions ci-dessous le 1ᵉʳ décembre 2026.**
 
 1. **`interaction` et `popup_layout` restent dans le lecteur de CD** (§8.2) : ils
    dépendent de sa logique et de ses popups ; les mettre dans le socle aurait
