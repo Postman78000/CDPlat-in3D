@@ -27,6 +27,7 @@
 5. **Une branche par phase** (§11) et une pull request par phase vers `main`. Une décision non couverte par ce document est **posée en question** à l'auteur, pas tranchée en silence.
 6. Pas d'animation à la mise sous tension du tuner par son bouton de marche : contrairement au lecteur de CD, il s'allume **instantanément** (§3.9). **Seule exception** : l'animation de mini-chaîne jouée à la bascule (§3.13).
 7. **Sources séparées.** Le code du tuner est dans ses propres dossiers (§8.1) et ne dépend jamais des sources du lecteur de CD, ni l'inverse. Les deux appareils ne partagent que des **bibliothèques communes**. L'hôte, qui les réunit dans le programme, ne contient aucune règle propre à l'un ou à l'autre. Les dépendances entre cibles CMake sont vérifiées par un test (§9).
+8. **Aucun code ni bibliothèque soumis à licence de brevet n'est fourni avec le programme** (installeur, archive, paquet). Un format breveté, l'AAC aujourd'hui, est décodé **uniquement** par une bibliothèque déjà présente sur le système d'exploitation ou installée par l'utilisateur. Si aucune n'est disponible, le programme **prévient l'utilisateur** de ce qu'il doit installer, à ses frais (§3.14). Le code prévoit **plusieurs bibliothèques** de décodage, essayées dans un ordre défini.
 
 ---
 
@@ -47,7 +48,8 @@
 ### 1.2 Techniques
 
 - C++17, CMake et vcpkg, comme le reste du dépôt ; OpenGL ES 2.0 comme socle, ANGLE sous Windows, SDL3 pour la fenêtre et les entrées.
-- Décodage des flux par **FFmpeg** (`libavformat`, `libavcodec`, `libswresample`), compilé **sans** `--enable-gpl` et lié dynamiquement (LGPL 2.1).
+- Réception et découpage des flux par **FFmpeg** (`libavformat`, `libavcodec`, `libswresample`), compilé **sans** `--enable-gpl` et lié dynamiquement (LGPL 2.1). Décodage par FFmpeg des **formats libres de brevets** seulement (MP3, Vorbis, Opus, FLAC).
+- Décodage de l'**AAC** (AAC-LC, HE-AAC, HE-AAC v2) par une **bibliothèque du système ou installée par l'utilisateur**, jamais fournie par le programme (règle 8, §3.14).
 - Sortie audio par la classe existante `AudioOutput` (44,1 kHz, 16 bits, stéréo) ; rééchantillonnage par `libswresample`.
 - Mise en page de chaque façade décrite dans un fichier JSON (§6), à la manière de `ressources.json` et de sa section `scene3d`.
 - Repli 2D par la WebView déjà utilisée par le lecteur de CD (`--ui auto|3d|2d`).
@@ -163,7 +165,7 @@ Les trois façades offrent **exactement les mêmes commandes**, avec le même co
   - `GET /json/stations/byuuid?uuids=<uuid>` : rafraîchissement d'une station mémorisée dont le flux a cessé de répondre.
   - `GET /json/url/<uuid>` (compte des écoutes) : **désactivé par défaut**, activable dans la configuration.
 - **Champs conservés** : `stationuuid`, `name`, `url`, `url_resolved`, `favicon`, `tags`, `countrycode`, `codec`, `bitrate`, `hls`, `lastcheckok`, `clickcount`.
-- **Filtrage** : `lastcheckok = 1` et codec décodable (MP3, AAC, AAC+, OGG, Opus, FLAC, HLS).
+- **Filtrage** : `lastcheckok = 1` et codec connu (MP3, AAC, AAC+, OGG, Opus, FLAC, HLS). Les stations AAC restent dans la bande même si aucun décodeur AAC n'est disponible : l'utilisateur est alors prévenu à la lecture (§3.14).
 - **Cache local** (`cacheDir()/webradio/stations_<XX>.json`, et `countries.json`) valable 24 h. Sans réseau, le cache est utilisé quel que soit son âge ; sans cache ni réseau, le LCD affiche `HORS LIGNE`.
 - **Usage privé** : l'annuaire sert à l'écoute personnelle, ses données ne sont pas redistribuées. Le service est cité dans `THIRD_PARTY.md`.
 
@@ -217,6 +219,7 @@ Les trois façades offrent **exactement les mêmes commandes**, avec le même co
 | PAUSE | `PAUSE` | ▶/⏯ pendant la lecture |
 | ERREUR | `FLUX INDISPONIBLE` | Échec après les nouvelles tentatives |
 | HORS LIGNE | `HORS LIGNE` | Aucun réseau |
+| DÉCODEUR ABSENT | `DÉCODEUR AAC ABSENT` | Flux AAC sans décodeur AAC sur la machine (§3.14) ; pas de nouvelle tentative de connexion |
 
 **Règles** :
 - **Ouverture** : `url_resolved`, sinon `url`. Les listes de lecture `.pls`, `.m3u` et `.m3u8` (HLS) sont prises en charge par FFmpeg.
@@ -382,6 +385,37 @@ Le programme réunit les deux appareils ; **un seul est actif** à la fois. Chac
 | Interface 2D | Aucune |
 
 **Façades dessinées** : le programme connaît les choix des deux appareils (§4.2, §7). Le boîtier du lecteur de CD porte sa finition (`finition.txt`), celui du tuner sa façade et sa finition (`webradio.conf`). Valeur illisible : champagne pour le lecteur de CD, façade 1 champagne pour le tuner.
+
+### 3.14 Décodeurs AAC : bibliothèques du système ou de l'utilisateur
+
+**Principe** (règle 8) : le programme ne fournit aucun décodeur AAC. Il utilise le premier décodeur disponible sur la machine, choisi dans une liste ordonnée. FFmpeg, fourni avec le programme sous Windows, est compilé **sans** décodeur AAC (§7.1).
+
+**Interface** `IAacDecoder` (sources du tuner, `radio/decoders/`) : `name()`, `probe()` (disponibilité et profils pris en charge : AAC-LC, HE-AAC, HE-AAC v2), `open(config)` avec l'`AudioSpecificConfig` ou des trames ADTS/LATM, `decode(trame) → PCM flottant`, `flush()`, `close()`. `StreamPlayer` envoie les trames AAC découpées par FFmpeg (`libavformat`) au décodeur choisi, puis rééchantillonne le PCM obtenu avec `libswresample`, comme pour les autres formats.
+
+**Bibliothèques prévues**, dans l'ordre d'essai par défaut :
+
+| Système | Ordre | Bibliothèque | Origine | Chargement |
+|---|---|---|---|---|
+| Windows | 1 | **Media Foundation**, décodeur AAC de Windows (`CLSID_CMSAACDecMFT`) | Fourni par Windows 7 et suivants, licence payée par Microsoft. Absent des éditions « N » sans le Media Feature Pack | `MFTEnumEx` à l'exécution ; aucun fichier fourni |
+| Windows | 2 | **FFmpeg complet installé par l'utilisateur** (`avcodec-*.dll` avec le décodeur `aac`) | Téléchargé par l'utilisateur | `LoadLibrary` depuis le dossier indiqué par `ffmpeg_aac_dossier` (§6), sinon le `PATH` ; vérifié par `avcodec_find_decoder(AV_CODEC_ID_AAC)` |
+| Linux | 1 | **`libavcodec` du système** (décodeur `aac`) | Paquet de la distribution (Debian, Ubuntu, Raspberry Pi OS, Armbian) | `dlopen("libavcodec.so.<N>")` ; vérifié par `avcodec_find_decoder` |
+| Linux | 2 | **`libavcodec` du système, décodeur `libfdk_aac`** | Distributions qui retirent le décodeur `aac` natif (Fedora : `fdk-aac-free`) | Même bibliothèque, décodeur cherché par son nom |
+| Linux | 3 | **GStreamer** (`decodebin` avec un greffon AAC installé : `avdec_aac`, `faad` ou `fdkaacdec`) | Paquets de la distribution | `dlopen("libgstreamer-1.0.so.0")` ; greffon cherché par `gst_element_factory_find` |
+
+- Toutes ces bibliothèques sont **chargées dynamiquement à l'exécution** : le programme se construit, s'installe et démarre sans elles. Le paquet Debian les **recommande** (`Recommends`), il ne les fournit pas.
+- **Ordre** modifiable par `decodeurs_aac` (§6), par exemple `decodeurs_aac=ffmpeg,mediafoundation`. Un nom inconnu est ignoré.
+- **Choix** : au premier flux AAC, chaque décodeur de la liste est sondé dans l'ordre ; le premier qui prend en charge le **profil du flux** est retenu et mémorisé jusqu'à la fin de la session. Un décodeur qui échoue à l'ouverture ou pendant la lecture (5 erreurs de décodage consécutives) est écarté pour la session, et le suivant est essayé sans couper la station plus de 2 s.
+- **Profil partiellement pris en charge** : un décodeur limité à l'AAC-LC peut lire un flux HE-AAC sans sa partie haute fréquence (son plus sourd). Il n'est retenu pour du HE-AAC qu'en l'absence de décodeur complet. Le LCD affiche alors `AAC+ (LC)` à la place de `AAC+`.
+
+**Aucun décodeur AAC disponible** :
+- La station AAC passe à l'état **`DÉCODEUR AAC ABSENT`** (nouvel état d'erreur, §3.3) ; ⏭ et les mémoires restent utilisables, et les stations MP3, Opus, Vorbis et FLAC fonctionnent normalement.
+- **Première fois de la session** : une **popup** dans le style de la façade, sur le modèle de la popup PAYS, explique ce qu'il faut installer, selon le système détecté :
+  - Windows édition « N » : « Installez le Media Feature Pack de Windows (Paramètres › Applications › Fonctionnalités facultatives). » ;
+  - autre Windows sans décodeur : « Installez une version complète de FFmpeg (bibliothèques partagées) et indiquez son dossier dans webradio.conf (ffmpeg_aac_dossier). » ;
+  - Linux : la commande de la distribution détectée (`/etc/os-release`), par exemple `sudo apt install ffmpeg` pour Debian et ses dérivées, `sudo dnf install ffmpeg-free` ou le dépôt RPM Fusion pour Fedora, sinon un texte générique.
+- La popup précise : « Ces bibliothèques sont soumises à licence ; leur installation relève de l'utilisateur. » Elle se ferme par OK et n'est plus affichée de la session ; les fois suivantes, seul le LCD affiche l'état.
+- Le texte de la popup vient d'un fichier de ressources (`webradio/ressources/messages_decodeurs.json`), pour suivre l'évolution des noms de paquets sans recompiler.
+- L'outil `webradio_probe --decodeurs` liste les décodeurs AAC trouvés, leurs profils et celui qui serait retenu.
 
 ---
 
@@ -593,17 +627,25 @@ Les éléments sont repris des images, dont l'échelle passe de 1020 × 660 à *
 facade=1
 finition=champagne
 pays=FR
+# facultatif (§3.14)
+decodeurs_aac=mediafoundation,ffmpeg
+ffmpeg_aac_dossier=
 ```
+
+  Noms reconnus dans `decodeurs_aac` : `mediafoundation` (Windows), `ffmpeg` (FFmpeg de l'utilisateur sous Windows, `libavcodec` du système sous Linux), `fdk` (`libfdk_aac` par `libavcodec`, Linux), `gstreamer` (Linux). Valeur par défaut : `mediafoundation,ffmpeg` sous Windows, `ffmpeg,fdk,gstreamer` sous Linux.
 
 - **Installation silencieuse** : options existantes, plus `/RADIO_FACADE=2 /RADIO_FINITION=noir /PAYS=BE`. Une valeur absente garde le choix d'une installation précédente, sinon la valeur par défaut ; une valeur invalide est ignorée, avec la valeur par défaut.
 - La réinstallation présélectionne les choix précédents. La désinstallation retire `webradio.conf`, mais **conserve** les mémoires de l'utilisateur (`cacheDir()`).
-- FFmpeg (DLL LGPL) et sa licence sont ajoutés aux fichiers installés et à la liste des fichiers obligatoires de `publish_windows.ps1`.
+- FFmpeg (DLL LGPL) et sa licence sont ajoutés aux fichiers installés et à la liste des fichiers obligatoires de `publish_windows.ps1`. Ce FFmpeg est compilé par un **port vcpkg de surcharge** (`vcpkg-overlay/ffmpeg`) avec `--disable-everything` puis seulement les éléments utiles : protocoles `http`, `https`, `hls` ; démultiplexeurs `mp3`, `aac`, `ogg`, `flac`, `mpegts`, `hls` ; analyseurs `aac`, `mpegaudio`, `opus`, `vorbis`, `flac` ; décodeurs `mp3`, `mp3float`, `vorbis`, `opus`, `flac`. **Aucun décodeur ni encodeur AAC** (`aac`, `aac_fixed`, `aac_latm`), ni aucun autre format breveté.
+- `publish_windows.ps1` **refuse de publier** si une DLL FFmpeg fournie contient un décodeur AAC (contrôle par `test_codecs_fournis`, §9) ou si une bibliothèque AAC (`libfdk-aac`, `faad`) figure parmi les fichiers.
+- Aucun décodeur AAC n'est installé : Media Foundation fait partie de Windows ; un FFmpeg complet reste à la charge de l'utilisateur (§3.14).
 
 ### 7.2 Debian
 
 - **Un seul paquet**, `cdplat-in3d_<version>_<arch>.deb`, construit par `build_deb.sh`.
 - Questions **debconf** ajoutées aux existantes : façade du tuner, finition du tuner, pays (`select`, valeur par défaut tirée du territoire de `LANG`, sinon `FR`). Les réponses sont écrites dans `/etc/cdplat-in3d/webradio.conf`.
-- Dépendances ajoutées : `libavformat`, `libavcodec`, `libswresample` (Debian, version LGPL).
+- Dépendances ajoutées : `libavformat`, `libavcodec`, `libswresample`, **paquets de la distribution** (le paquet n'embarque aucune bibliothèque FFmpeg). Le décodeur AAC éventuel est donc celui de la distribution, installé par l'utilisateur ou son système.
+- `Recommends` : `gstreamer1.0-libav` (troisième décodeur AAC possible, §3.14).
 
 ---
 
@@ -630,7 +672,10 @@ cdplayer (exécutable unique)
 ```
 RadioEngine                 thread de commandes, comme PlayerEngine
  ├─ StationDirectory        Radio Browser, miroirs, cache, composition de la bande
- ├─ StreamPlayer            FFmpeg : ouverture, décodage, rééchantillonnage, tampon, reconnexion
+ ├─ StreamPlayer            FFmpeg : ouverture, découpage, décodage des formats libres,
+ │    │                     rééchantillonnage, tampon, reconnexion
+ │    ├─ AacDecoderChain    IAacDecoder : MediaFoundationAac (Windows), FfmpegAac, FdkAac,
+ │    │                     GstreamerAac (chargés à l'exécution, §3.14)
  │    └─ AudioOutput        commun ; SpectrumLCDAdapter (commun) et LevelMeter (nouveau, commun)
  ├─ PresetStore             mémoires, état persistant (§3.11)
  └─ NetworkStatus           type de liaison et qualité Wi-Fi
@@ -689,7 +734,8 @@ Le reste du lecteur de CD ne change pas.
 
 | Composant | Usage | Licence |
 |---|---|---|
-| FFmpeg (`libavformat`, `libavcodec`, `libswresample`) | Flux HTTP/ICY/HLS, décodage MP3, AAC/HE-AAC, Vorbis, Opus, FLAC | LGPL 2.1, **sans** `--enable-gpl` ; liaison dynamique ; licence copiée à l'installation. Brevets AAC : voir §10 |
+| FFmpeg (`libavformat`, `libavcodec`, `libswresample`) | Flux HTTP/ICY/HLS, décodage MP3, Vorbis, Opus, FLAC | LGPL 2.1, **sans** `--enable-gpl` ; liaison dynamique ; licence copiée à l'installation. Sous Windows, compilé **sans AAC** (§7.1) ; sous Linux, bibliothèques de la distribution |
+| Décodeurs AAC (Media Foundation, FFmpeg complet, `libfdk_aac`, GStreamer) | Décodage AAC, HE-AAC, HE-AAC v2 | **Jamais fournis** : système d'exploitation ou installation par l'utilisateur, à ses frais (règle 8, §3.14) |
 | libcurl, nlohmann/json, SDL3, ANGLE, GLM, stb, libwebp, earcut | Déjà utilisés | Déjà cités dans `THIRD_PARTY.md` |
 | Données de Radio Browser | Annuaire | **Usage privé**, sans redistribution des données ; service cité dans `THIRD_PARTY.md` |
 
@@ -705,6 +751,8 @@ Le reste du lecteur de CD ne change pas.
 |---|---|
 | `test_station_directory` | Lecture des réponses JSON (fichiers d'exemple), filtrage, table des genres, composition de la bande (N, places par genre, ordre), zones du cadran, cache expiré ou absent |
 | `test_stream_player` | Serveur HTTP local qui diffuse un petit fichier MP3 de test avec métadonnées ICY : démarrage à 2 s de tampon, titre lu, coupure du serveur, puis reconnexion selon les délais, état ERREUR après les échecs |
+| `test_aac_decoders` | Chaîne de décodeurs avec des décodeurs simulés : ordre par défaut et ordre de `decodeurs_aac`, nom inconnu ignoré, décodeur indisponible sauté, décodeur limité à l'AAC-LC retenu pour du HE-AAC seulement en dernier recours (`AAC+ (LC)`), bascule sur le suivant après 5 erreurs, aucun décodeur → état `DÉCODEUR AAC ABSENT` et popup une seule fois par session, texte de la popup choisi selon le système. Sur la machine de test, décodage réel d'un petit fichier ADTS (AAC-LC et HE-AAC v2) par chaque décodeur **présent** ; ceux qui sont absents sont signalés, sans échec |
+| `test_codecs_fournis` | Les DLL FFmpeg du dossier d'installation Windows ne contiennent **aucun** décodeur ni encodeur AAC (`avcodec_find_decoder(AV_CODEC_ID_AAC)` nul), et aucun fichier `fdk-aac` ou `faad` n'est fourni ; lancé aussi par `publish_windows.ps1` |
 | `test_icy` | Découpage `StreamTitle`, UTF-8 et Latin-1, titre vide |
 | `test_presets` | Rappel, appui long sur une mémoire vide puis occupée (écrasement), mémoire vide rappelée, aucune station sélectionnée ; persistance et fichier corrompu |
 | `test_radio_ui_controller` | Modèle de vue des trois façades : textes du LCD, voyants, débounce de 600 ms, **mêmes commandes produites par les trois façades** (un même scénario d'entrées donne le même résultat sur chacune), crans du bouton STATION identiques à ⏮/⏭, popup PAYS (France, États-Unis, Royaume-Uni en tête, puis ordre alphabétique sans tenir compte des accents ; saut par lettre ; validation ; annulation), volume, veille |
@@ -725,6 +773,7 @@ Aucun test automatique ne dépend d'Internet. Les réponses de l'annuaire et les
 ### 9.2 Recette manuelle
 
 - Sur Windows et chaque cible matérielle : écoute d'au moins une station par codec (MP3, AAC+, Opus, FLAC, HLS) ; coupure du réseau puis rétablissement ; changement de pays ; mémorisation par appui long, écrasement d'une mémoire occupée ; bascule CD ⇄ tuner en 3D et en 2D ; fluidité des aiguilles et des boutons rotatifs.
+- Décodeurs AAC : station AAC+ écoutée avec chaque décodeur disponible (Media Foundation ; FFmpeg de l'utilisateur ; `libavcodec` du système sur Raspberry Pi OS) ; sur une machine sans décodeur AAC (Windows N sans Media Feature Pack, ou machine virtuelle), popup et état `DÉCODEUR AAC ABSENT`, puis lecture après installation de la bibliothèque indiquée.
 - Les VU-mètres réagissent au son réel ; l'aiguille de la façade 3 suit le bouton STATION sans saccade.
 
 ### 9.3 Critères d'acceptation
@@ -743,7 +792,9 @@ Aucun test automatique ne dépend d'Internet. Les réponses de l'annuaire et les
 | Indisponibilité de Radio Browser | Miroirs multiples ; cache local ; les mémoires conservent les adresses des flux |
 | Adresses de flux périmées | `lastcheckok`, rafraîchissement par `byuuid`, état ERREUR explicite |
 | Taille et compilation de FFmpeg (vcpkg sous Windows, armhf) | Port vcpkg limité aux composants utiles ; paquets Debian sur Linux ; mesure dès la phase P1 |
-| Brevets AAC / HE-AAC | Écoute et diffusion du programme **privées** : décodeur AAC de FFmpeg retenu. **Avant toute diffusion publique du programme** (release publique, dépôt public), réexaminer la question des brevets ; solution technique possible : décodage AAC par Media Foundation sous Windows et par la bibliothèque FFmpeg du système sous Linux, sans fournir soi-même de décodeur AAC |
+| Brevets AAC / HE-AAC | Réglé par la règle 8 : aucun décodeur AAC fourni ; décodage par Media Foundation ou par une bibliothèque installée par l'utilisateur (§3.14) ; contrôle `test_codecs_fournis` avant chaque publication |
+| Windows « N » ou distribution sans décodeur AAC | Les stations AAC ne jouent pas tant que l'utilisateur n'a rien installé ; popup explicite, état `DÉCODEUR AAC ABSENT`, les autres formats restent lisibles |
+| Media Foundation : décodeur limité ou trames mal acceptées (ADTS ou LATM, configuration HE-AAC implicite) | Trames transmises au format ADTS (`MF_MT_AAC_PAYLOAD_TYPE = 1`) ; flux LATM convertis en ADTS ; essais réels dès la phase P1 |
 | Remplissage du GPU du Raspberry Pi 3 (verres, halos, VU-mètres) | Niveau de qualité bas sans reflets animés ; mesure sur cible |
 | Régression du lecteur de CD pendant l'extraction du socle | Phase P0 dédiée ; images de référence identiques exigées |
 | Deux façades à dessiner pendant l'animation de mini-chaîne (Raspberry Pi 3, Orange Pi PC) | La façade inactive est éteinte : pas d'afficheur animé, de halo ni de reflet animé. En qualité basse, moletages et graduations simplifiés. Mesure sur cible en phase P7 |
@@ -755,7 +806,7 @@ Aucun test automatique ne dépend d'Internet. Les réponses de l'annuaire et les
 | Phase | Branche | Contenu | Fin de phase |
 |---|---|---|---|
 | P0 | `feature/webradio-p0-socle` | Extraction de `cdp_gles_core` (§8.2) | Lecteur de CD identique, tous ses tests au vert |
-| P1 | `feature/webradio-p1-moteur` | `StationDirectory`, `StreamPlayer`, `PresetStore`, `NetworkStatus` ; outil en ligne de commande `webradio_probe` (liste, lecture, métadonnées) | Écoute réelle sous Windows et Linux, mesures de CPU sur Pi 3 |
+| P1 | `feature/webradio-p1-moteur` | `StationDirectory`, `StreamPlayer`, chaîne de décodeurs AAC (§3.14), FFmpeg sans AAC (port de surcharge), `PresetStore`, `NetworkStatus` ; outil en ligne de commande `webradio_probe` (liste, lecture, métadonnées, `--decodeurs`) | Écoute réelle sous Windows et Linux, mesures de CPU sur Pi 3 |
 | P2 | `feature/webradio-p2-logique` | `RadioUiController`, modèle de vue, clavier | Tests de logique au vert |
 | P3 | `feature/webradio-p3-facade1` | Rendu de la façade 1, logo, analyseur, bouton VOLUME, popup PAYS | Images de référence de la façade 1 |
 | P4 | `feature/webradio-p4-facade2` | Boutons rotatifs, VU-mètres, voyants | Images de référence de la façade 2, balistique VU |
