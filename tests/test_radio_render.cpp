@@ -5,7 +5,7 @@
 #include "test_check.h"
 #include "radio_scenario.h"
 
-#include "core/radio_layout.h"
+#include "radio/surface/radio_layout.h"
 #include "render/radio_scene.h"
 #include "gles_core/gl_window.h"
 #include "core/platform_paths.h"

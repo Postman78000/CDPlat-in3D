@@ -35,10 +35,10 @@ const Element* RadioInteraction::element(const std::string& id) const {
 }
 
 bool RadioInteraction::fingerAngle(const Element& knob, Point screen,
-                                   const cdp3d::Camera& camera, float& degrees) const {
+                                   const SurfaceProjection& projection, float& degrees) const {
     // Même rayon que pour les contacts : la perspective et le parallaxe ne
     // faussent ni le sens ni l'amplitude
-    const Point p = camera.unproject(screen, topOf(knob));
+    const Point p = projection.toPlane(screen, topOf(knob));
     const float dx = p.x - knob.rect.cx();
     const float dy = p.y - knob.rect.cy();
     if (std::hypot(dx, dy) < knob.radius * kDeadZone) {
@@ -49,10 +49,10 @@ bool RadioInteraction::fingerAngle(const Element& knob, Point screen,
 }
 
 std::string RadioInteraction::hitTest(Point screen, const webradio::RadioView& view,
-                                      const cdp3d::Camera& camera) const {
+                                      const SurfaceProjection& projection) const {
     const bool popup = view.countries.visible || view.decoder.visible;
     if (popup) {
-        const Point p = camera.unproject(screen, kPopupZ);
+        const Point p = projection.toPlane(screen, kPopupZ);
         const Rect panel = view.countries.visible ? kCountryPanel : kDecoderPanel;
         if (panel.contains(p)) {
             if (view.decoder.visible) {
@@ -71,12 +71,12 @@ std::string RadioInteraction::hitTest(Point screen, const webradio::RadioView& v
     for (const Element* control : layout_.controls()) {
         const float top = topOf(*control);
         if (control->round()) {
-            const Point p = camera.unproject(screen, top);
+            const Point p = projection.toPlane(screen, top);
             if (std::hypot(p.x - control->rect.cx(), p.y - control->rect.cy()) <=
                 control->radius) {
                 return control->command;
             }
-        } else if (cdp3d::quadContains(camera.projectRect(control->rect, top), screen)) {
+        } else if (projection.contains(control->rect, top, screen)) {
             return control->command;
         }
     }
@@ -84,11 +84,11 @@ std::string RadioInteraction::hitTest(Point screen, const webradio::RadioView& v
 }
 
 void RadioInteraction::pointerDown(Point screen, const webradio::RadioView& view,
-                                   const cdp3d::Camera& camera, Inputs& out) {
+                                   const SurfaceProjection& projection, Inputs& out) {
     if (active_) {
         return;   // un seul contact à la fois
     }
-    const std::string target = hitTest(screen, view, camera);
+    const std::string target = hitTest(screen, view, projection);
     if (target.empty()) {
         return;
     }
@@ -113,7 +113,7 @@ void RadioInteraction::pointerDown(Point screen, const webradio::RadioView& view
             offset_ = 0;
             volume_ = static_cast<float>(view.volume);
             sentVolume_ = view.volume;
-            angleKnown_ = fingerAngle(*control, screen, camera, lastAngle_);
+            angleKnown_ = fingerAngle(*control, screen, projection, lastAngle_);
             return;
         }
     }
@@ -152,7 +152,7 @@ void RadioInteraction::turn(float degrees, Inputs& out) {
 }
 
 void RadioInteraction::pointerMove(Point screen, const webradio::RadioView& view,
-                                   const cdp3d::Camera& camera, Inputs& out) {
+                                   const SurfaceProjection& projection, Inputs& out) {
     if (!active_) {
         return;
     }
@@ -175,7 +175,7 @@ void RadioInteraction::pointerMove(Point screen, const webradio::RadioView& view
         // Capture : le geste reste à ce bouton même si le doigt en sort
         const Element* knob = element(knob_);
         float angle = 0;
-        if (!knob || !fingerAngle(*knob, screen, camera, angle)) {
+        if (!knob || !fingerAngle(*knob, screen, projection, angle)) {
             angleKnown_ = false;   // la mesure reprendra sans à-coup
             return;
         }
@@ -204,20 +204,20 @@ void RadioInteraction::pointerMove(Point screen, const webradio::RadioView& view
         return;
     }
     // Une touche abandonnée en glissant ne s'actionne pas
-    if (!pressed_.empty() && hitTest(screen, view, camera) != pressed_) {
+    if (!pressed_.empty() && hitTest(screen, view, projection) != pressed_) {
         pressed_.clear();
         out.push_back(input(Type::PointerCancel));
     }
 }
 
 void RadioInteraction::pointerUp(Point screen, const webradio::RadioView& view,
-                                 const cdp3d::Camera& camera, Inputs& out) {
+                                 const SurfaceProjection& projection, Inputs& out) {
     if (!active_) {
         return;
     }
     if (list_) {
         if (!dragged_ && pressed_.rfind("pays:", 0) == 0 &&
-            hitTest(screen, view, camera) == pressed_) {
+            hitTest(screen, view, projection) == pressed_) {
             out.push_back(input(Type::ListSelect, {}, std::stoi(pressed_.substr(5))));
         }
     } else if (knob_.empty() && !pressed_.empty()) {
@@ -242,11 +242,11 @@ void RadioInteraction::pointerCancel(Inputs& out) {
 }
 
 void RadioInteraction::wheel(Point screen, int direction, const webradio::RadioView& view,
-                             const cdp3d::Camera& camera, Inputs& out) const {
+                             const SurfaceProjection& projection, Inputs& out) const {
     if (direction == 0 || view.decoder.visible) {
         return;
     }
-    const std::string target = hitTest(screen, view, camera);
+    const std::string target = hitTest(screen, view, projection);
     // Vers le haut : sens horaire
     const int turn = direction > 0 ? -1 : 1;
     if (target == "station") {

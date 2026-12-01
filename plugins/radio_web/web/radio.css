@@ -1,0 +1,86 @@
+/* Façades 2D du tuner : plaque tirée de la texture de la finition */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  user-select: none;
+  touch-action: none;
+}
+
+#stage {
+  position: absolute;
+  width: 1024px;
+  height: 600px;
+  transform-origin: 0 0;
+  font-family: "DejaVu Sans Mono", Consolas, monospace;
+  --ink: #45331a;
+  --key-ink: #382b17;
+}
+
+#stage.argent { --ink: #232327; --key-ink: #232327; }
+#stage.noir { --ink: #d4d4da; --key-ink: #dcdce2; }
+
+#stage > * { position: absolute; box-sizing: border-box; }
+
+.plate-bg {
+  left: 0; top: 0; width: 1024px; height: 600px;
+  border-radius: 14px;
+  background-size: 1024px 1024px;
+  box-shadow: inset 0 2px 3px rgba(255,255,255,.45), inset 0 -3px 4px rgba(0,0,0,.45);
+}
+
+.engraving { color: var(--ink); white-space: pre; overflow: hidden; display: flex; align-items: center; }
+.engraving.center { justify-content: center; }
+.engraving.right { justify-content: flex-end; }
+
+.plaque {
+  border-radius: 8px;
+  background: rgba(255,255,255,.10);
+  box-shadow: 0 3px 6px rgba(0,0,0,.4), inset 0 1px 2px rgba(255,255,255,.6),
+              inset 0 -2px 3px rgba(0,0,0,.35);
+}
+
+.screw {
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f4f4f4, #777 70%);
+  box-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+
+.key {
+  border-radius: 9px;
+  background: linear-gradient(rgba(255,255,255,.28), rgba(0,0,0,.10));
+  box-shadow: 0 4px 7px rgba(0,0,0,.45), inset 0 1px 1px rgba(255,255,255,.7),
+              0 0 0 1px rgba(0,0,0,.35);
+  color: var(--key-ink);
+}
+.key.preset { border-radius: 5px; }
+.key.pressed { transform: translateY(3px); box-shadow: 0 1px 2px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.35); }
+.key > * { position: absolute; pointer-events: none; }
+.key svg { overflow: visible; }
+.key .label { white-space: pre; text-align: center; font-size: 11px; letter-spacing: 2px; }
+
+.dot { border-radius: 50%; background: #2a2a2e; box-shadow: 0 0 0 1.5px rgba(0,0,0,.35); }
+.dot.lit { box-shadow: 0 0 8px 2px currentColor; background: currentColor; }
+
+.window {
+  border-radius: 6px;
+  background: #070709;
+  box-shadow: 0 0 0 4px rgba(255,255,255,.28), 0 0 0 5px rgba(0,0,0,.35),
+              inset 0 3px 8px rgba(0,0,0,.9);
+  overflow: hidden;
+}
+.window canvas, .window svg, .window img { position: absolute; left: 0; top: 0; }
+
+.knob { border-radius: 50%; filter: drop-shadow(0 6px 6px rgba(0,0,0,.5)); }
+.round { border-radius: 50%; box-shadow: 0 5px 8px rgba(0,0,0,.5); }
+
+.popup {
+  border-radius: 14px;
+  border: 6px solid rgba(200,200,200,.55);
+  box-shadow: 0 14px 40px rgba(0,0,0,.75);
+  overflow: hidden;
+}
+.popup canvas { position: absolute; left: 0; top: 0; }
+.shade { left: 0; top: 0; width: 1024px; height: 600px; background: rgba(0,0,0,.5); }
+.hidden { display: none; }

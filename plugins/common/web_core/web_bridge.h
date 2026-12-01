@@ -22,6 +22,8 @@ public:
     bool create(bool debug, const std::string& title, int width, int height, std::string& error);
     bool bind(const std::string& name, Handler handler);
     void navigateToFile(const std::filesystem::path& file);
+    // Changement de page demandé depuis n'importe quel thread
+    void navigateLater(const std::filesystem::path& file);
     void run();       // bloque jusqu'à la fermeture
     void destroy();
 

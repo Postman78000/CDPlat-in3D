@@ -2,7 +2,7 @@
 
 // Le tuner dans l'hôte 3D
 
-#include "core/radio_interaction.h"
+#include "radio/surface/radio_interaction.h"
 #include "render/radio_scene.h"
 #include "plugins/common/host/appliance3d.h"
 #include "radio/radio_setup.h"

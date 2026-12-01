@@ -4,25 +4,11 @@
 set(_rgles "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_gles")
 set(_rres "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources")
 
-set(_radio_generated "${CMAKE_CURRENT_BINARY_DIR}/radio_generated")
-add_custom_command(
-    OUTPUT "${_radio_generated}/radio_embedded.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_radio_generated}"
-    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_rres}/webradio.json"
-        "-DOUTPUT=${_radio_generated}/radio_embedded.h" -P "${_rgles}/embed_layout.cmake"
-    DEPENDS "${_rres}/webradio.json" "${_rgles}/embed_layout.cmake"
-    COMMENT "Intégration de la mise en page du tuner"
-    VERBATIM)
-
 # Sans GPU : mise en page, cadrans, contacts
 add_library(cdp_radio_gles_core STATIC
-    ${_rgles}/core/radio_gauge.cpp
-    ${_rgles}/core/radio_interaction.cpp
-    ${_rgles}/core/radio_layout.cpp
-    "${_radio_generated}/radio_embedded.h")
+    ${_rgles}/core/radio_gauge.cpp)
 target_include_directories(cdp_radio_gles_core PUBLIC ${_rgles})
-target_include_directories(cdp_radio_gles_core PRIVATE "${_radio_generated}")
-target_link_libraries(cdp_radio_gles_core PUBLIC cdp_gles_core cdp_radio_ui cdp_text)
+target_link_libraries(cdp_radio_gles_core PUBLIC cdp_gles_core cdp_radio_surface)
 
 add_library(cdp_radio_gles_render STATIC
     ${_rgles}/render/radio_scene.cpp)

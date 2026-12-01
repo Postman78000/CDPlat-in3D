@@ -4,8 +4,10 @@
 #include "test_check.h"
 #include "radio_mock_backend.h"
 
-#include "core/radio_interaction.h"
-#include "core/radio_popup.h"
+#include "../plugins/radio_gles/camera_projection.h"
+
+#include "radio/surface/radio_interaction.h"
+#include "radio/surface/radio_popup.h"
 
 #include <cmath>
 #include <cstdio>
@@ -40,6 +42,7 @@ Totals totals(const Inputs& inputs) {
 struct Rig {
     FacadeLayout layout;
     cdp3d::Camera camera;
+    CameraProjection projection{camera};
     RadioView view;
 
     explicit Rig(int facade, float yaw = 0, float pitch = 0) {
@@ -63,12 +66,12 @@ struct Rig {
                   float distance = 0.7f) {
         RadioInteraction touch(layout);
         Inputs out;
-        touch.pointerDown(finger(id, from, distance), view, camera, out);
+        touch.pointerDown(finger(id, from, distance), view, projection, out);
         const int count = static_cast<int>(std::ceil(std::abs(sweep) / step));
         for (int i = 1; i <= count; ++i) {
-            touch.pointerMove(finger(id, from + sweep * i / count, distance), view, camera, out);
+            touch.pointerMove(finger(id, from + sweep * i / count, distance), view, projection, out);
         }
-        touch.pointerUp(finger(id, from + sweep, distance), view, camera, out);
+        touch.pointerUp(finger(id, from + sweep, distance), view, projection, out);
         CHECK(!touch.pointerActive());
         return totals(out);
     }
@@ -91,25 +94,25 @@ void testStation() {
     // Changement de sens en cours de geste
     RadioInteraction touch(rig.layout);
     Inputs out;
-    touch.pointerDown(rig.finger("station", 0), rig.view, rig.camera, out);
+    touch.pointerDown(rig.finger("station", 0), rig.view, rig.projection, out);
     for (float a = 3; a <= 60; a += 3) {
-        touch.pointerMove(rig.finger("station", a), rig.view, rig.camera, out);
+        touch.pointerMove(rig.finger("station", a), rig.view, rig.projection, out);
     }
     CHECK(totals(out).steps == 4);
     for (float a = 57; a >= -33; a -= 3) {   // hors d'une limite de cran
-        touch.pointerMove(rig.finger("station", a), rig.view, rig.camera, out);
+        touch.pointerMove(rig.finger("station", a), rig.view, rig.projection, out);
     }
     CHECK(totals(out).steps == -2);
     // Capture : le doigt sort du bouton, le geste continue
     for (float a = -33; a <= 61; a += 3) {
-        touch.pointerMove(rig.finger("station", a, 3.0f), rig.view, rig.camera, out);
+        touch.pointerMove(rig.finger("station", a, 3.0f), rig.view, rig.projection, out);
     }
     CHECK(totals(out).steps >= 3);
     // Seul le bouton tenu réagit, aucune touche enfoncée au passage
     for (const RadioInput& input : out) {
         CHECK(input.type == Type::StationSteps);
     }
-    touch.pointerUp({0, 0}, rig.view, rig.camera, out);
+    touch.pointerUp({0, 0}, rig.view, rig.projection, out);
 
     // Seuil de départ de 4°, et un simple contact ne fait rien
     CHECK(rig.circle("station", 0, 0).events == 0);
@@ -122,12 +125,12 @@ void testStation() {
     CHECK(rig.circle("station", 0, 180, 3, 0.2f).events == 0);
     RadioInteraction through(rig.layout);
     Inputs crossed;
-    through.pointerDown(rig.finger("station", 0), rig.view, rig.camera, crossed);
-    through.pointerMove(rig.finger("station", 0, 0.1f), rig.view, rig.camera, crossed);
-    through.pointerMove(rig.finger("station", 180, 0.7f), rig.view, rig.camera, crossed);
+    through.pointerDown(rig.finger("station", 0), rig.view, rig.projection, crossed);
+    through.pointerMove(rig.finger("station", 0, 0.1f), rig.view, rig.projection, crossed);
+    through.pointerMove(rig.finger("station", 180, 0.7f), rig.view, rig.projection, crossed);
     CHECK(totals(crossed).events == 0);
     for (float a = 183; a <= 211; a += 3) {
-        through.pointerMove(rig.finger("station", a), rig.view, rig.camera, crossed);
+        through.pointerMove(rig.finger("station", a), rig.view, rig.projection, crossed);
     }
     CHECK(totals(crossed).steps == 1);
 }
@@ -144,16 +147,16 @@ void testVolume() {
         // Au-delà de la butée, revenir en arrière agit aussitôt
         RadioInteraction touch(rig.layout);
         Inputs out;
-        touch.pointerDown(rig.finger("volume", 0), rig.view, rig.camera, out);
+        touch.pointerDown(rig.finger("volume", 0), rig.view, rig.projection, out);
         for (float a = 5; a <= 400; a += 5) {
-            touch.pointerMove(rig.finger("volume", a), rig.view, rig.camera, out);
+            touch.pointerMove(rig.finger("volume", a), rig.view, rig.projection, out);
         }
         CHECK(totals(out).volume == 50);
         for (float a = 395; a >= 373; a -= 2) {
-            touch.pointerMove(rig.finger("volume", a), rig.view, rig.camera, out);
+            touch.pointerMove(rig.finger("volume", a), rig.view, rig.projection, out);
         }
         CHECK(totals(out).volume < 42 && totals(out).volume > 37);
-        touch.pointerUp({0, 0}, rig.view, rig.camera, out);
+        touch.pointerUp({0, 0}, rig.view, rig.projection, out);
     }
     Rig standby(3);
     standby.view.power = false;
@@ -169,35 +172,35 @@ void testContacts() {
                                                             : 12.0f;
             const Point at = rig.camera.project(control->center(), top);
             RadioInteraction touch(rig.layout);
-            CHECK(touch.hitTest(at, rig.view, rig.camera) == control->command);
+            CHECK(touch.hitTest(at, rig.view, rig.projection) == control->command);
             if (control->kind != Kind::Knob) {
                 Inputs out;
-                touch.pointerDown(at, rig.view, rig.camera, out);
-                touch.pointerDown(at, rig.view, rig.camera, out);   // second doigt
-                touch.pointerUp(at, rig.view, rig.camera, out);
+                touch.pointerDown(at, rig.view, rig.projection, out);
+                touch.pointerDown(at, rig.view, rig.projection, out);   // second doigt
+                touch.pointerUp(at, rig.view, rig.projection, out);
                 CHECK(out.size() == 2 && out[0].type == Type::PointerDown &&
                       out[1].type == Type::PointerUp && out[0].text == control->command);
                 out.clear();
-                touch.pointerDown(at, rig.view, rig.camera, out);
-                touch.pointerMove({-100, -100}, rig.view, rig.camera, out);
-                touch.pointerUp({-100, -100}, rig.view, rig.camera, out);
+                touch.pointerDown(at, rig.view, rig.projection, out);
+                touch.pointerMove({-100, -100}, rig.view, rig.projection, out);
+                touch.pointerUp({-100, -100}, rig.view, rig.projection, out);
                 CHECK(out.size() == 2 && out[1].type == Type::PointerCancel);
             }
         }
-        CHECK(RadioInteraction(rig.layout).hitTest({512, 10}, rig.view, rig.camera).empty());
+        CHECK(RadioInteraction(rig.layout).hitTest({512, 10}, rig.view, rig.projection).empty());
     }
 
     // Molette
     Rig rig(2);
     RadioInteraction touch(rig.layout);
     Inputs out;
-    touch.wheel(rig.finger("station", 40), -1, rig.view, rig.camera, out);
+    touch.wheel(rig.finger("station", 40), -1, rig.view, rig.projection, out);
     CHECK(out.back().type == Type::StationSteps && out.back().index == 1);
-    touch.wheel(rig.finger("station", 40), 1, rig.view, rig.camera, out);
+    touch.wheel(rig.finger("station", 40), 1, rig.view, rig.projection, out);
     CHECK(out.back().index == -1);
-    touch.wheel(rig.finger("volume", 0), -1, rig.view, rig.camera, out);
+    touch.wheel(rig.finger("volume", 0), -1, rig.view, rig.projection, out);
     CHECK(out.back().type == Type::VolumeDelta && out.back().index == 2);
-    touch.wheel({400, 150}, 1, rig.view, rig.camera, out);
+    touch.wheel({400, 150}, 1, rig.view, rig.projection, out);
     CHECK(out.back().type == Type::VolumeDelta && out.back().index == -2);
 
     // Popup des pays : clic, glisser et molette
@@ -208,27 +211,27 @@ void testContacts() {
         return rig.camera.project({r.cx(), r.cy()}, kPopupZ);
     };
     out.clear();
-    touch.wheel(at(countryLine(0)), 1, rig.view, rig.camera, out);
+    touch.wheel(at(countryLine(0)), 1, rig.view, rig.projection, out);
     CHECK(out.back().type == Type::ListScroll && out.back().index == 1);
     out.clear();
-    touch.pointerDown(at(countryLine(2)), rig.view, rig.camera, out);
-    touch.pointerUp(at(countryLine(2)), rig.view, rig.camera, out);
+    touch.pointerDown(at(countryLine(2)), rig.view, rig.projection, out);
+    touch.pointerUp(at(countryLine(2)), rig.view, rig.projection, out);
     CHECK(out.size() == 1 && out[0].type == Type::ListSelect && out[0].index == 18);
     out.clear();
     const Point start = at(countryLine(6));
-    touch.pointerDown(start, rig.view, rig.camera, out);
-    touch.pointerMove({start.x, start.y - 100}, rig.view, rig.camera, out);
-    touch.pointerUp({start.x, start.y - 100}, rig.view, rig.camera, out);
+    touch.pointerDown(start, rig.view, rig.projection, out);
+    touch.pointerMove({start.x, start.y - 100}, rig.view, rig.projection, out);
+    touch.pointerUp({start.x, start.y - 100}, rig.view, rig.projection, out);
     CHECK(out.size() == 1 && out[0].type == Type::ListScroll && out[0].index == 2);
 
     rig.view.countries.visible = false;
     rig.view.decoder.visible = true;
     out.clear();
-    touch.pointerDown(at(kDecoderOk), rig.view, rig.camera, out);
-    touch.pointerUp(at(kDecoderOk), rig.view, rig.camera, out);
+    touch.pointerDown(at(kDecoderOk), rig.view, rig.projection, out);
+    touch.pointerUp(at(kDecoderOk), rig.view, rig.projection, out);
     CHECK(out.size() == 2 && out[0].text == "ok");
     out.clear();
-    touch.wheel(at(kDecoderOk), 1, rig.view, rig.camera, out);
+    touch.wheel(at(kDecoderOk), 1, rig.view, rig.projection, out);
     CHECK(out.empty());
 }
 
