@@ -1,0 +1,769 @@
+#include "radio_ui_controller.h"
+
+#include "radio/text.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+
+namespace webradio {
+
+namespace {
+
+const char* const kDash = "\xE2\x80\x94";          // —
+const char* const kSeparator = " \xC2\xB7 ";       // ·
+const char* const kLeftArrow = " \xE2\x86\x90 ";   // ←
+
+constexpr RadioUiController::TimePoint kNever{};
+
+const char* const kCommands[] = {"power", "cd",   "country", "previous",
+                                 "next",  "play", "stop",    "mute"};
+
+int presetIndex(const std::string& target) {
+    return target.size() == 7 && target.compare(0, 6, "preset") == 0 && target[6] >= '1' &&
+                   target[6] <= '8'
+               ? target[6] - '1'
+               : -1;
+}
+
+// Majuscules ASCII et latines accentuées, pour l'afficheur
+std::string upperText(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == 0xC3 && i + 1 < text.size()) {
+            unsigned char next = static_cast<unsigned char>(text[i + 1]);
+            if (next >= 0xA0 && next <= 0xBE && next != 0xB7) {
+                next = static_cast<unsigned char>(next - 0x20);
+            }
+            out += static_cast<char>(c);
+            out += static_cast<char>(next);
+            ++i;
+        } else {
+            out += static_cast<char>(c < 0x80 ? std::toupper(c) : c);
+        }
+    }
+    return out;
+}
+
+std::string firstTags(const Station& station) {
+    std::string out;
+    int count = 0;
+    for (const std::string& tag : station.tagList()) {
+        out += (count ? kSeparator : "") + upperText(tag);
+        if (++count == 3) {
+            break;
+        }
+    }
+    return out;
+}
+
+std::string duration(double seconds) {
+    const long total = static_cast<long>(seconds);
+    char text[32];
+    if (total >= 3600) {
+        std::snprintf(text, sizeof(text), "%ld:%02ld:%02ld", total / 3600, total / 60 % 60,
+                      total % 60);
+    } else {
+        std::snprintf(text, sizeof(text), "%02ld:%02ld", total / 60, total % 60);
+    }
+    return text;
+}
+
+std::string frequency(int rate) {
+    char text[16];
+    if (rate % 1000 == 0) {
+        std::snprintf(text, sizeof(text), "%d kHz", rate / 1000);
+    } else {
+        std::snprintf(text, sizeof(text), "%d,%d kHz", rate / 1000, rate % 1000 / 100);
+    }
+    return text;
+}
+
+} // namespace
+
+RadioUiController::RadioUiController(IRadioBackend& backend, RadioSettings settings,
+                                     RadioHooks hooks)
+    : backend_(backend), settings_(std::move(settings)), hooks_(std::move(hooks)),
+      saved_(backend.loadState()) {
+    selected_ = saved_.lastStation;
+    backend_.setVolume(saved_.volume);
+    backend_.setMuted(saved_.muted);
+}
+
+RadioUiController::~RadioUiController() { flush(); }
+
+void RadioUiController::enqueueInput(const RadioInput& input) {
+    std::lock_guard<std::mutex> lock(queueMutex_);
+    inputs_.push_back(input);
+}
+
+std::string RadioUiController::activeCountry() const {
+    return saved_.activeCountry.empty() ? settings_.preferredCountry : saved_.activeCountry;
+}
+
+void RadioUiController::changed() {
+    if (dirtySince_ == kNever) {
+        dirtySince_ = now_;
+    }
+}
+
+void RadioUiController::flush() {
+    if (dirtySince_ != kNever) {
+        backend_.saveState(saved_);
+        dirtySince_ = kNever;
+    }
+}
+
+void RadioUiController::showMessage(const std::string& text) {
+    message_ = text;
+    messageUntil_ = now_ + kMessage;
+    volumeUntil_ = kNever;
+}
+
+// ------------------------------------------------------------------ marche
+void RadioUiController::powerOn(bool resume) {
+    if (power_) {
+        return;
+    }
+    power_ = true;
+    pressed_.clear();
+    splashUntil_ = now_ + kSplash;
+    resumeAfterSplash_ = resume && saved_.autoResume && saved_.lastStation.has_value();
+    if (resume && saved_.lastStation) {
+        selected_ = saved_.lastStation;
+    }
+    state_ = StreamState::Stopped;
+    if (band_.country != activeCountry() || band_.empty()) {
+        loadBand();
+    }
+    if (selected_) {
+        logoUuid_.clear();
+        select(*selected_);
+    }
+    if (hooks_.powerChanged) {
+        hooks_.powerChanged(true);
+    }
+}
+
+void RadioUiController::powerOff() {
+    if (!power_) {
+        return;
+    }
+    power_ = false;
+    stopPlayback();
+    popup_.visible = false;
+    decoderPopup_ = false;
+    pressed_.clear();
+    message_.clear();
+    splashUntil_ = kNever;
+    resumeAfterSplash_ = false;
+    messageUntil_ = volumeUntil_ = recordUntil_ = kNever;
+    spectrum_.clear();
+    snapshot_ = {};
+    flush();
+    if (hooks_.powerChanged) {
+        hooks_.powerChanged(false);
+    }
+}
+
+void RadioUiController::loadBand() {
+    bandLoading_ = true;
+    bandOffline_ = false;
+    backend_.requestBand(activeCountry());
+}
+
+// ------------------------------------------------------------------ boucle
+void RadioUiController::tick(TimePoint now) {
+    now_ = now;
+    for (const RadioEvent& event : backend_.takeEvents()) {
+        handle(event);
+    }
+    std::deque<RadioInput> inputs;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        inputs.swap(inputs_);
+    }
+    for (const RadioInput& input : inputs) {
+        handle(input);
+    }
+    if (!power_) {
+        if (dirtySince_ != kNever && now_ - dirtySince_ >= kSaveDelay) {
+            flush();
+        }
+        return;
+    }
+
+    const int preset = presetIndex(pressed_);
+    if (preset >= 0 && !longPressDone_ && now_ - pressedAt_ >= kLongPress) {
+        longPressDone_ = true;
+        store(preset);
+    }
+    if (splashUntil_ != kNever && now_ >= splashUntil_) {
+        splashUntil_ = kNever;
+        if (resumeAfterSplash_) {
+            resumeAfterSplash_ = false;
+            tune();
+        }
+    }
+    if (tuneAt_ != kNever && now_ >= tuneAt_) {
+        tune();
+    }
+    if (dirtySince_ != kNever && now_ - dirtySince_ >= kSaveDelay) {
+        flush();
+    }
+    snapshot_ = backend_.snapshot();
+    spectrum_ = backend_.spectrumLevels();
+}
+
+void RadioUiController::handle(const RadioEvent& event) {
+    switch (event.type) {
+        case RadioEvent::Type::StreamState:
+            state_ = event.state;
+            break;
+        case RadioEvent::Type::StreamInfo:
+            info_ = event.info;
+            break;
+        case RadioEvent::Type::Title:
+            streamTitle_ = event.text;
+            break;
+        case RadioEvent::Type::BandLoaded:
+            if (event.band.country != activeCountry()) {
+                break;
+            }
+            bandLoading_ = false;
+            bandOffline_ = event.source == Source::None;
+            band_ = event.band;
+            if (!selected_ && !band_.empty()) {
+                select(band_.stations.front());
+            }
+            break;
+        case RadioEvent::Type::CountriesLoaded:
+            countries_ = event.countries;
+            countriesLoaded_ = event.source != Source::None;
+            if (popup_.visible) {
+                fillCountries();
+            }
+            break;
+        case RadioEvent::Type::LogoLoaded:
+            if (event.text == logoUuid_) {
+                logo_ = event.data;
+            }
+            break;
+        case RadioEvent::Type::DecoderMissing:
+            decoderLines_ = event.lines;
+            if (power_ && !decoderShown_) {
+                decoderShown_ = true;
+                decoderPopup_ = true;
+                popup_.visible = false;
+            }
+            break;
+        case RadioEvent::Type::Network:
+            network_ = event.network;
+            break;
+    }
+}
+
+// ------------------------------------------------------------------ entrées
+void RadioUiController::handle(const RadioInput& input) {
+    if (input.type == RadioInput::Type::Key) {
+        key(input);
+        return;
+    }
+    // En veille, seul le bouton de marche répond (§3.9)
+    if (!power_ && input.text != "power" && input.type != RadioInput::Type::PointerCancel) {
+        return;
+    }
+    switch (input.type) {
+        case RadioInput::Type::PointerDown:
+            pointerDown(input.text);
+            break;
+        case RadioInput::Type::PointerUp:
+            pointerUp(input.text);
+            break;
+        case RadioInput::Type::PointerCancel:
+            pressed_.clear();
+            break;
+        case RadioInput::Type::StationSteps:
+            if (!decoderPopup_) {
+                stationSteps(input.index);
+            }
+            break;
+        case RadioInput::Type::VolumeDelta:
+            if (!decoderPopup_ && !popup_.visible) {
+                changeVolume(input.index);
+            }
+            break;
+        case RadioInput::Type::ListSelect:
+            if (popup_.visible) {
+                chooseCountry(input.index);
+            }
+            break;
+        case RadioInput::Type::ListScroll:
+            if (popup_.visible) {
+                moveCountry(input.index);
+            }
+            break;
+        case RadioInput::Type::Key:
+            break;
+    }
+}
+
+void RadioUiController::pointerDown(const std::string& target) {
+    pressed_ = target;
+    pressedAt_ = now_;
+    longPressDone_ = false;
+}
+
+void RadioUiController::pointerUp(const std::string& target) {
+    const bool same = !pressed_.empty() && pressed_ == target;
+    const bool longDone = longPressDone_;
+    pressed_.clear();
+    longPressDone_ = false;
+    if (same && !longDone) {
+        activate(target);
+    }
+}
+
+void RadioUiController::activate(const std::string& target) {
+    if (target == "power") {
+        if (power_) {
+            powerOff();
+        } else {
+            powerOn();
+        }
+        return;
+    }
+    if (!power_) {
+        return;
+    }
+    if (decoderPopup_) {
+        if (target == "ok" || target == "stop" || target == "play") {
+            decoderPopup_ = false;
+        }
+        return;
+    }
+    if (target == "cd") {
+        popup_.visible = false;
+        if (hooks_.switchSource) {
+            hooks_.switchSource();
+        }
+        return;
+    }
+    if (popup_.visible) {
+        // Mêmes touches pour naviguer, valider ou annuler (§3.2)
+        if (target == "previous") {
+            moveCountry(-1);
+        } else if (target == "next") {
+            moveCountry(1);
+        } else if (target == "play" || target == "ok") {
+            chooseCountry(popup_.selected);
+        } else if (target == "stop" || target == "country") {
+            closeCountries();
+        }
+        return;
+    }
+    const int preset = presetIndex(target);
+    if (preset >= 0) {
+        recall(preset);
+    } else if (target == "country") {
+        openCountries();
+    } else if (target == "previous") {
+        move(-1);
+    } else if (target == "next") {
+        move(1);
+    } else if (target == "play") {
+        playPause();
+    } else if (target == "stop") {
+        stopPlayback();
+    } else if (target == "mute") {
+        toggleMute();
+    }
+}
+
+void RadioUiController::key(const RadioInput& input) {
+    std::string name = input.text;
+    if (name.size() == 1) {
+        name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
+    }
+    if (input.ctrl) {
+        if (name == "q") {
+            quit_ = true;
+            if (hooks_.quit) {
+                hooks_.quit();
+            }
+        } else if (name == "Tab" && power_) {
+            activate("cd");
+        }
+        return;
+    }
+    if (!power_) {
+        return;
+    }
+    if (decoderPopup_) {
+        if (name == "Escape" || name == "Enter" || name == " ") {
+            decoderPopup_ = false;
+        }
+        return;
+    }
+    if (popup_.visible) {
+        if (name == "Escape" || name == "MediaStop") {
+            closeCountries();
+        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+            chooseCountry(popup_.selected);
+        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+            moveCountry(-1);
+        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+            moveCountry(1);
+        } else if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z') {
+            jumpToLetter(name[0]);
+        }
+        return;
+    }
+    if (name == " " || name == "MediaPlayPause") {
+        playPause();
+    } else if (name == "s" || name == "MediaStop") {
+        stopPlayback();
+    } else if (name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        move(-1);
+    } else if (name == "ArrowRight" || name == "MediaTrackNext") {
+        move(1);
+    } else if (name.size() == 1 && name[0] >= '1' && name[0] <= '8') {
+        if (input.shift) {
+            store(name[0] - '1');
+        } else {
+            recall(name[0] - '1');
+        }
+    } else if (name == "p") {
+        openCountries();
+    } else if (name == "+" || name == "=") {
+        changeVolume(2);
+    } else if (name == "-") {
+        changeVolume(-2);
+    } else if (name == "m") {
+        toggleMute();
+    }
+}
+
+// ------------------------------------------------------------------ lecture
+void RadioUiController::select(const Station& station) {
+    selected_ = station;
+    if (logoUuid_ != station.uuid) {
+        logoUuid_ = station.uuid;
+        logo_.clear();
+        backend_.requestLogo(station);
+    }
+}
+
+void RadioUiController::move(int delta) {
+    const int size = band_.size();
+    if (size == 0 || delta == 0) {
+        return;
+    }
+    int index = selected_ ? band_.indexOf(selected_->uuid) : -1;
+    if (index < 0) {
+        index = delta > 0 ? -1 : size;
+    }
+    index = ((index + delta) % size + size) % size;
+    select(band_.stations[index]);
+    splashUntil_ = kNever;
+    resumeAfterSplash_ = false;
+    // La connexion n'est ouverte qu'après le dernier mouvement ; à l'arrêt, la
+    // station est seulement choisie
+    tuneAt_ = wantPlay_ ? now_ + kTuneDelay : kNever;
+}
+
+void RadioUiController::stationSteps(int notches) {
+    const int direction = notches > 0 ? 1 : -1;
+    for (int i = 0; i < std::abs(notches); ++i) {
+        notches_.push_back(now_);
+        while (!notches_.empty() && now_ - notches_.front() > std::chrono::seconds(1)) {
+            notches_.pop_front();
+        }
+        const int step =
+            static_cast<int>(notches_.size()) >= kFastNotches ? kFastStep : 1;
+        if (popup_.visible) {
+            moveCountry(direction * step);
+        } else {
+            move(direction * step);
+        }
+    }
+}
+
+void RadioUiController::tune() {
+    tuneAt_ = kNever;
+    splashUntil_ = kNever;
+    if (!selected_) {
+        return;
+    }
+    wantPlay_ = true;
+    if (tunedUuid_ != selected_->uuid) {
+        tunedUuid_ = selected_->uuid;
+        info_ = {};
+    }
+    streamTitle_.clear();
+    state_ = StreamState::Connecting;
+    saved_.lastStation = selected_;
+    changed();
+    backend_.play(*selected_);
+}
+
+void RadioUiController::playPause() {
+    resumeAfterSplash_ = false;
+    const bool failed = state_ == StreamState::Error || state_ == StreamState::NoDecoder;
+    if (wantPlay_ && !failed && tuneAt_ == kNever) {
+        wantPlay_ = false;
+        state_ = StreamState::Paused;
+        streamTitle_.clear();
+        backend_.pause();
+        return;
+    }
+    if (!selected_ && !band_.empty()) {
+        select(band_.stations.front());
+    }
+    tune();
+}
+
+void RadioUiController::stopPlayback() {
+    wantPlay_ = false;
+    tuneAt_ = kNever;
+    resumeAfterSplash_ = false;
+    state_ = StreamState::Stopped;
+    streamTitle_.clear();
+    backend_.stop();
+}
+
+void RadioUiController::toggleMute() {
+    saved_.muted = !saved_.muted;
+    backend_.setMuted(saved_.muted);
+    changed();
+}
+
+void RadioUiController::changeVolume(int delta) {
+    if (delta == 0) {
+        return;
+    }
+    saved_.volume = std::clamp(saved_.volume + delta, 0, 100);
+    // Un changement de volume rétablit le son
+    if (saved_.muted) {
+        saved_.muted = false;
+        backend_.setMuted(false);
+    }
+    backend_.setVolume(saved_.volume);
+    volumeUntil_ = now_ + kMessage;
+    messageUntil_ = kNever;
+    changed();
+}
+
+// ------------------------------------------------------------------ mémoires
+void RadioUiController::recall(int preset) {
+    if (!saved_.presets[preset]) {
+        showMessage("M\xC3\x89MOIRE " + std::to_string(preset + 1) + " VIDE");
+        return;
+    }
+    select(*saved_.presets[preset]);
+    resumeAfterSplash_ = false;
+    tune();
+}
+
+void RadioUiController::store(int preset) {
+    if (!selected_) {
+        showMessage("AUCUNE STATION");
+        return;
+    }
+    saved_.presets[preset] = *selected_;
+    showMessage("P" + std::to_string(preset + 1) + kLeftArrow + upperText(selected_->name));
+    recordUntil_ = now_ + kRecordLed;
+    changed();
+    flush();   // une mémoire n'attend pas
+}
+
+// ------------------------------------------------------------------ pays
+void RadioUiController::fillCountries() {
+    const std::string wanted =
+        popupSelectionMoved_ && popup_.selected < static_cast<int>(popup_.items.size())
+            ? popup_.items[popup_.selected].code
+            : activeCountry();
+    popup_.items.clear();
+    for (const Country& country : orderCountries(countries_)) {
+        popup_.items.push_back({country.code, country.name, country.stationCount,
+                                country.code == settings_.preferredCountry});
+    }
+    popup_.loading = false;
+    popup_.selected = 0;
+    for (size_t i = 0; i < popup_.items.size(); ++i) {
+        if (popup_.items[i].code == wanted) {
+            popup_.selected = static_cast<int>(i);
+        }
+    }
+}
+
+void RadioUiController::openCountries() {
+    popup_ = {};
+    popup_.visible = true;
+    popupSelectionMoved_ = false;
+    if (countriesLoaded_) {
+        fillCountries();
+    } else {
+        popup_.loading = true;
+        backend_.requestCountries();
+    }
+}
+
+void RadioUiController::moveCountry(int lines) {
+    if (popup_.items.empty()) {
+        return;
+    }
+    popup_.selected = std::clamp(popup_.selected + lines, 0,
+                                 static_cast<int>(popup_.items.size()) - 1);
+    popupSelectionMoved_ = true;
+}
+
+void RadioUiController::jumpToLetter(char letter) {
+    for (size_t i = 0; i < popup_.items.size(); ++i) {
+        const std::string folded = foldForSort(popup_.items[i].name);
+        // Les trois premiers pays sont hors de l'ordre alphabétique
+        if (i >= 3 && !folded.empty() && folded[0] == letter) {
+            popup_.selected = static_cast<int>(i);
+            popupSelectionMoved_ = true;
+            return;
+        }
+    }
+}
+
+void RadioUiController::chooseCountry(int index) {
+    if (popup_.loading || index < 0 || index >= static_cast<int>(popup_.items.size())) {
+        return;
+    }
+    const std::string code = popup_.items[index].code;
+    closeCountries();
+    if (code != activeCountry() || band_.empty()) {
+        saved_.activeCountry = code;
+        band_ = {};
+        loadBand();
+        changed();
+    }
+}
+
+// ------------------------------------------------------------------ vue
+RadioView RadioUiController::view() const {
+    RadioView v;
+    v.power = power_;
+    v.volume = saved_.volume;
+    v.muted = saved_.muted;
+    v.country = activeCountry();
+    v.link = network_.type;
+
+    for (const char* name : kCommands) {
+        ButtonView button;
+        button.pressed = pressed_ == name;
+        button.enabled = power_ || std::string(name) == "power";
+        button.on = power_;
+        v.buttons[name] = button;
+    }
+    for (int i = 0; i < kPresets; ++i) {
+        const std::string name = "preset" + std::to_string(i + 1);
+        PresetView& preset = v.presets[i];
+        const std::optional<Station>& stored = saved_.presets[i];
+        preset.filled = stored.has_value();
+        preset.genre = stored && !stored->genre.empty() ? stored->genre : kDash;
+        preset.name = stored ? stored->name : std::string();
+        preset.active =
+            power_ && stored && selected_ && stored->uuid == selected_->uuid;
+        if (pressed_ == name && !longPressDone_) {
+            preset.longPress = std::clamp(
+                std::chrono::duration<double>(now_ - pressedAt_).count() /
+                    std::chrono::duration<double>(kLongPress).count(),
+                0.0, 1.0);
+        }
+        v.buttons[name] = {pressed_ == name, preset.active, power_};
+    }
+    v.bandSize = band_.size();
+    v.bandIndex = selected_ ? band_.indexOf(selected_->uuid) : -1;
+    v.zones = band_.zones;
+    if (v.bandIndex >= 0 && v.bandSize > 1) {
+        v.dialPosition = static_cast<double>(v.bandIndex) / (v.bandSize - 1);
+    }
+    if (!power_) {
+        return v;   // en veille, les afficheurs sont éteints
+    }
+
+    v.state = state_;
+    v.stateText = streamStateText(state_);
+    v.splash = splashUntil_ != kNever;
+    const int preset = selected_ ? saved_.presetOf(selected_->uuid) : -1;
+    if (preset >= 0) {
+        v.position = "P" + std::to_string(preset + 1);
+    } else if (v.bandIndex >= 0) {
+        v.position = std::to_string(v.bandIndex + 1) + "/" + std::to_string(v.bandSize);
+    } else {
+        v.position = kDash;
+    }
+
+    // Les données du flux ne valent que pour la station qu'il joue
+    const bool tuned = selected_ && selected_->uuid == tunedUuid_ && tuneAt_ == kNever;
+    if (v.splash) {
+        v.station = "INTERNET RADIO";
+        v.title = "PR\xC3\x8AT";
+    } else if (selected_) {
+        v.station = selected_->name;
+        v.genre = selected_->genre;
+        v.stationUuid = selected_->uuid;
+        v.stationTags = firstTags(*selected_);
+        v.logo = logo_;
+        const std::string title = tuned ? formatTitle(streamTitle_) : std::string();
+        v.title = !title.empty() ? title : (!v.stationTags.empty() ? v.stationTags : kDash);
+        const bool known = tuned && !info_.codec.empty();
+        const std::string codec = known ? info_.codec : upperText(selected_->codec);
+        const int bitrate = known && info_.bitrate > 0 ? info_.bitrate : selected_->bitrate;
+        v.format = codec;
+        if (bitrate > 0) {
+            v.format += " " + std::to_string(bitrate) + " kbps";
+        }
+        v.hd = known && (info_.lossless || bitrate >= 256);
+        v.stereo = tuned && info_.channels == 2;
+        if (tuned && info_.sampleRate > 0) {
+            v.details = frequency(info_.sampleRate) + kSeparator +
+                        (info_.channels >= 2 ? "ST\xC3\x89R\xC3\x89O" : "MONO") + kSeparator +
+                        duration(snapshot_.listenSeconds);
+        }
+    } else {
+        v.station = "INTERNET RADIO";
+        v.title = kDash;
+    }
+
+    if (now_ < messageUntil_) {
+        v.message = message_;
+    } else if (bandLoading_) {
+        v.message = "CHARGEMENT...";
+    } else if (bandOffline_ && state_ == StreamState::Stopped) {
+        v.message = "HORS LIGNE";
+    }
+    if (now_ < volumeUntil_) {
+        v.volumeMessage = "VOLUME " + std::to_string(saved_.volume);
+    }
+
+    const bool playing = state_ == StreamState::Live;
+    v.bufferPercent = snapshot_.bufferPercent;
+    v.quality = network_.online() || playing
+                    ? receptionQuality(playing, snapshot_.bufferSeconds, snapshot_.rateRatio,
+                                       snapshot_.underruns)
+                    : 0.0;
+    v.networkBars = networkBars(network_, v.quality);
+    v.wifiLed = network_.online();
+    const bool connecting =
+        state_ == StreamState::Connecting || state_ == StreamState::Buffering;
+    const auto halfPeriods =
+        std::chrono::duration_cast<std::chrono::milliseconds>(now_.time_since_epoch()).count() /
+        250;
+    v.streamLed = playing || (connecting && halfPeriods % 2 == 0);
+    v.recordLed = now_ < recordUntil_;
+    v.buttons["play"].on = playing || connecting;
+    v.buttons["mute"].on = saved_.muted;
+    v.countries = popup_;
+    v.decoder = {decoderPopup_, decoderLines_};
+    v.spectrum = spectrum_;
+    return v;
+}
+
+} // namespace webradio

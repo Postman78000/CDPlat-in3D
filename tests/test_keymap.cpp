@@ -19,6 +19,8 @@ int main() {
     CHECK(keyName(SDLK_Q) == "q" && keyName(SDLK_E) == "e" && keyName(SDLK_F) == "f");
     CHECK(keyName(static_cast<SDL_Keycode>('F')) == "F");
     CHECK(keyName(SDLK_7) == "7");
+    CHECK(keyName(SDLK_TAB) == "Tab");
+    CHECK(keyName(SDLK_KP_PLUS) == "+" && keyName(SDLK_KP_MINUS) == "-");
     CHECK(keyName(SDLK_LSHIFT).empty() && keyName(SDLK_F1).empty());
     CHECK(keyName(SDLK_DELETE).empty() && keyName(SDLK_UNKNOWN).empty());
     return TEST_RESULT();

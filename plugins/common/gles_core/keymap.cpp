@@ -9,6 +9,9 @@ std::string keyName(SDL_Keycode key) {
         case SDLK_KP_ENTER:             return "Enter";
         case SDLK_ESCAPE:               return "Escape";
         case SDLK_BACKSPACE:            return "Backspace";
+        case SDLK_TAB:                  return "Tab";
+        case SDLK_KP_PLUS:              return "+";
+        case SDLK_KP_MINUS:             return "-";
         case SDLK_UP:                   return "ArrowUp";
         case SDLK_DOWN:                 return "ArrowDown";
         case SDLK_LEFT:                 return "ArrowLeft";

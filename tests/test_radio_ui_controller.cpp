@@ -1,0 +1,441 @@
+// Logique d'écran du tuner : textes, voyants, connexion différée, mémoires,
+// popups, volume, veille et clavier
+#include "test_check.h"
+#include "radio_mock_backend.h"
+
+#include "radio/decoder_help.h"
+#include "radio/ui/radio_ui_controller.h"
+
+#include <chrono>
+
+using namespace webradio;
+using Type = RadioInput::Type;
+
+namespace {
+
+struct Tuner {
+    MockRadioBackend backend;
+    int switches{0};
+    std::unique_ptr<RadioUiController> ui;
+    RadioUiController::TimePoint now{RadioUiController::TimePoint{} + std::chrono::hours(1)};
+
+    explicit Tuner(const RadioState& stored = {}) {
+        backend.stored = stored;
+        RadioHooks hooks;
+        hooks.switchSource = [this] { ++switches; };
+        ui = std::make_unique<RadioUiController>(backend, RadioSettings{"BE"}, hooks);
+    }
+    void step(int ms = 0) {
+        now += std::chrono::milliseconds(ms);
+        ui->tick(now);
+    }
+    void input(Type type, const std::string& text = {}, int index = 0) {
+        ui->enqueueInput({type, text, index, false, false});
+        step();
+    }
+    void tap(const std::string& target) {
+        input(Type::PointerDown, target);
+        step(50);
+        input(Type::PointerUp, target);
+    }
+    void key(const std::string& name, bool shift = false, bool ctrl = false) {
+        ui->enqueueInput({Type::Key, name, 0, ctrl, shift});
+        step();
+    }
+    void loadBand(int count = 64, const std::string& country = "BE") {
+        backend.event(RadioEvent::Type::BandLoaded);
+        backend.pending.back().band = mockBand(country, count);
+        backend.pending.back().source = Source::Network;
+        step();
+    }
+    void powerUp() {
+        tap("power");
+        loadBand();
+        step(1600);
+        backend.calls.clear();
+    }
+    RadioView view() { return ui->view(); }
+};
+
+void testPowerAndStandby() {
+    Tuner t;
+    CHECK(!t.view().power && t.view().station.empty());
+    CHECK(t.view().button("power").enabled && !t.view().button("next").enabled);
+    // En veille, seuls la marche et Ctrl+Q répondent
+    t.tap("next");
+    t.tap("cd");
+    t.key(" ");
+    t.input(Type::VolumeDelta, "volume", 5);
+    CHECK(t.switches == 0 && t.view().volume == 42);
+    CHECK(t.backend.count("play") == 0 && t.backend.count("bande") == 0);
+    t.key("q", false, true);
+    CHECK(t.ui->quitRequested());
+
+    t.tap("power");
+    RadioView v = t.view();
+    CHECK(v.power && v.splash && v.station == "INTERNET RADIO" && v.title == "PR\xC3\x8AT");
+    CHECK(v.message == "CHARGEMENT...");
+    CHECK(v.country == "BE");   // pays de prédilection au premier lancement
+    CHECK(t.backend.count("bande BE") == 1);
+    t.loadBand();
+    t.step(1600);
+    v = t.view();
+    CHECK(!v.splash && v.station == "Station 0" && v.message.empty());
+    CHECK(v.position == "1/64" && v.title == "JAZZ \xC2\xB7 SOUL \xC2\xB7 GROOVE");
+    CHECK(v.format == "MP3 128 kbps" && v.state == StreamState::Stopped);
+    CHECK(t.backend.count("play") == 0);   // rien à reprendre
+    t.tap("power");
+    CHECK(!t.view().power && t.backend.calls.back() == "stop");
+}
+
+void testResume() {
+    RadioState stored;
+    stored.lastStation = mockStation(5);
+    stored.volume = 10;
+    stored.activeCountry = "CH";
+    Tuner t(stored);
+    CHECK(t.backend.calls[0] == "volume 10");
+    t.tap("power");
+    CHECK(t.backend.count("bande CH") == 1 && t.backend.count("play") == 0);
+    t.step(1600);
+    CHECK(t.backend.count("play s5") == 1);   // après l'écran d'accueil
+    CHECK(t.view().state == StreamState::Connecting);
+
+    RadioState manual = stored;
+    manual.autoResume = false;
+    Tuner quiet(manual);
+    quiet.tap("power");
+    quiet.step(1600);
+    CHECK(quiet.backend.count("play") == 0 && quiet.view().station == "Station 5");
+}
+
+void testPlaybackAndDisplay() {
+    Tuner t;
+    t.powerUp();
+    t.tap("play");
+    CHECK(t.backend.calls.back() == "play s0");
+    CHECK(t.view().stateText == "CONNEXION...");
+    t.backend.state(StreamState::Buffering);
+    t.step();
+    CHECK(t.view().stateText == "MISE EN TAMPON" && t.view().button("play").on);
+
+    t.backend.state(StreamState::Live);
+    t.backend.event(RadioEvent::Type::StreamInfo);
+    t.backend.pending.back().info = {"MP3", 320, 44100, 2, false};
+    t.backend.title("Miles Davis - So What");
+    t.backend.event(RadioEvent::Type::Network);
+    t.backend.pending.back().network = {LinkType::Wifi, 80};
+    t.backend.current.state = StreamState::Live;
+    t.backend.current.bufferPercent = 72;
+    t.backend.current.bufferSeconds = 5;
+    t.backend.current.rateRatio = 1;
+    t.backend.current.listenSeconds = 167;
+    t.step(10);
+    RadioView v = t.view();
+    CHECK(v.stateText == "EN DIRECT" && v.title == "Miles Davis \xE2\x80\x93 So What");
+    CHECK(v.format == "MP3 320 kbps" && v.hd && v.stereo && v.bufferPercent == 72);
+    CHECK(v.details == "44,1 kHz \xC2\xB7 ST\xC3\x89R\xC3\x89O \xC2\xB7 02:47");
+    CHECK(v.streamLed && v.wifiLed && v.networkBars == 4 && v.quality > 0.99);
+    t.backend.current.listenSeconds = 3725;
+    t.step();
+    CHECK(t.view().details.find("1:02:05") != std::string::npos);
+
+    t.tap("play");   // pause : reprise en direct ensuite
+    CHECK(t.backend.calls.back() == "pause" && t.view().stateText == "PAUSE");
+    t.tap("play");
+    CHECK(t.backend.calls.back() == "play s0");
+    t.tap("stop");
+    CHECK(t.backend.calls.back() == "stop" && t.view().stateText == "ARR\xC3\x8AT");
+    CHECK(!t.view().streamLed);
+
+    // Voyant FLUX clignotant à 2 Hz pendant la connexion
+    t.tap("play");
+    int lit = 0, dark = 0;
+    for (int i = 0; i < 20; ++i) {
+        t.step(50);
+        (t.view().streamLed ? lit : dark) += 1;
+    }
+    CHECK(lit >= 8 && dark >= 8);
+
+    // Échec : un appui sur lecture réessaie au lieu de mettre en pause
+    t.backend.state(StreamState::Error);
+    t.step();
+    CHECK(t.view().stateText == "FLUX INDISPONIBLE");
+    const int plays = t.backend.count("play");
+    t.tap("play");
+    CHECK(t.backend.count("play") == plays + 1);
+}
+
+void testStationChange() {
+    Tuner t;
+    t.powerUp();
+    // À l'arrêt : sélection sans lecture, bouclage aux extrémités
+    t.tap("previous");
+    CHECK(t.view().station == "Station 63" && t.view().position == "64/64");
+    t.tap("next");
+    CHECK(t.view().station == "Station 0");
+    t.step(1000);
+    CHECK(t.backend.count("play") == 0);
+
+    t.tap("play");
+    t.backend.calls.clear();
+    for (int i = 0; i < 3; ++i) {
+        t.tap("next");
+        t.step(200);
+    }
+    CHECK(t.view().station == "Station 3");    // le nom s'affiche aussitôt
+    CHECK(t.backend.count("play") == 0);       // connexion différée
+    t.step(300);
+    CHECK(t.backend.count("play") == 0);
+    t.step(200);
+    CHECK(t.backend.count("play") == 1 && t.backend.calls.back() == "play s3");
+
+    // Un cran du bouton STATION vaut un appui sur suivant ou précédent
+    Tuner knob;
+    knob.powerUp();
+    Tuner keys;
+    keys.powerUp();
+    for (Tuner* tuner : {&knob, &keys}) {
+        tuner->tap("play");
+        tuner->step(2000);
+    }
+    knob.input(Type::StationSteps, "station", 1);
+    knob.step(1200);
+    knob.input(Type::StationSteps, "station", 1);
+    knob.step(1200);
+    knob.input(Type::StationSteps, "station", -1);
+    knob.step(1200);
+    keys.tap("next");
+    keys.step(1200);
+    keys.tap("next");
+    keys.step(1200);
+    keys.tap("previous");
+    keys.step(1200);
+    CHECK(knob.backend.commands() == keys.backend.commands());
+    CHECK(knob.view().station == keys.view().station);
+
+    // Rotation rapide : à partir de 6 crans par seconde, pas de 4 stations
+    Tuner fast;
+    fast.powerUp();
+    for (int i = 0; i < 8; ++i) {
+        fast.input(Type::StationSteps, "station", 1);
+        fast.step(100);
+    }
+    CHECK(fast.view().station == "Station 17");   // 5 pas de 1, puis 3 pas de 4
+}
+
+void testPresets() {
+    Tuner t;
+    t.powerUp();
+    t.tap("preset3");
+    CHECK(t.view().message == "M\xC3\x89MOIRE 3 VIDE");
+    t.step(2100);
+    CHECK(t.view().message.empty());
+
+    // Appui long de 2 s : mémorise, sans rappel au relâchement
+    t.input(Type::PointerDown, "preset3");
+    t.step(1000);
+    CHECK(t.view().presets[2].longPress > 0.49 && t.view().presets[2].longPress < 0.51);
+    CHECK(!t.view().presets[2].filled);
+    t.step(1100);
+    RadioView v = t.view();
+    CHECK(v.presets[2].filled && v.presets[2].active && v.presets[2].genre == "JAZZ");
+    CHECK(v.presets[2].longPress == 0 && v.recordLed);
+    CHECK(v.message == "P3 \xE2\x86\x90 STATION 0" && v.position == "P3");
+    CHECK(v.presets[0].genre == "\xE2\x80\x94");
+    CHECK(t.backend.saved.presetOf("s0") == 2);   // enregistrée aussitôt
+    t.input(Type::PointerUp, "preset3");
+    CHECK(t.backend.count("play") == 0);
+    t.step(1100);
+    CHECK(!t.view().recordLed);
+
+    // Écrasement d'une mémoire occupée
+    t.tap("next");
+    t.input(Type::PointerDown, "preset3");
+    t.step(2100);
+    t.input(Type::PointerUp, "preset3");
+    CHECK(t.backend.saved.presets[2]->uuid == "s1");
+
+    // Rappel : lecture immédiate quel que soit l'état
+    t.tap("next");
+    t.tap("preset3");
+    CHECK(t.backend.calls.back() == "play s1" && t.view().position == "P3");
+    // Maj + chiffre mémorise, le chiffre seul rappelle
+    t.key("8", true);
+    CHECK(t.view().presets[7].filled);
+    t.key("8");
+    CHECK(t.backend.calls.back() == "play s1");
+
+    // Un appui relâché ailleurs ne fait rien
+    const size_t calls = t.backend.calls.size();
+    t.input(Type::PointerDown, "next");
+    t.input(Type::PointerUp, "previous");
+    t.input(Type::PointerDown, "preset1");
+    t.input(Type::PointerCancel);
+    t.step(2500);
+    CHECK(t.backend.calls.size() == calls && !t.view().presets[0].filled);
+
+    // Aucune station choisie
+    Tuner empty;
+    empty.tap("power");
+    empty.step(1600);
+    empty.key("1", true);
+    CHECK(empty.view().message == "AUCUNE STATION");
+}
+
+void testCountries() {
+    Tuner t;
+    t.powerUp();
+    t.tap("country");
+    CHECK(t.view().countries.visible && t.view().countries.loading);
+    CHECK(t.backend.count("pays") == 1);
+    t.backend.event(RadioEvent::Type::CountriesLoaded);
+    t.backend.pending.back().countries = {{"BE", "", 40}, {"CH", "", 30}, {"EC", "", 5},
+                                          {"DE", "", 90}, {"ES", "", 8}, {"EG", "", 2},
+                                          {"FR", "", 1234}, {"US", "", 5000}, {"GB", "", 900}};
+    t.backend.pending.back().source = Source::Network;
+    t.step();
+    RadioView v = t.view();
+    CHECK(!v.countries.loading && v.countries.items.size() == 9);
+    const char* const expected[] = {"FR", "US", "GB", "DE", "BE", "EG", "EC", "ES", "CH"};
+    // Allemagne, Belgique, Égypte, Équateur, Espagne, Suisse
+    for (int i = 0; i < 9; ++i) {
+        CHECK(v.countries.items[i].code == expected[i]);
+    }
+    CHECK(v.countries.selected == 4 && v.countries.items[4].preferred);
+    CHECK(formatCount(v.countries.items[0].stationCount) == "1 234");
+
+    t.input(Type::StationSteps, "station", 1);
+    CHECK(t.view().countries.selected == 5);
+    t.step(1100);
+    t.tap("previous");
+    CHECK(t.view().countries.selected == 4);
+    t.input(Type::ListScroll, {}, -99);
+    CHECK(t.view().countries.selected == 0);
+    t.key("e");   // premier pays en E : Égypte
+    CHECK(t.view().countries.selected == 5);
+    t.key("s");   // Suisse, hors des trois premiers
+    CHECK(t.view().countries.selected == 8);
+    t.key("z");
+    CHECK(t.view().countries.selected == 8);
+    // Les autres touches sont sans effet sous la popup
+    const size_t calls = t.backend.calls.size();
+    t.tap("preset1");
+    t.tap("mute");
+    t.input(Type::VolumeDelta, "volume", 5);
+    CHECK(t.backend.calls.size() == calls);
+    t.tap("country");   // annule
+    CHECK(!t.view().countries.visible && t.view().country == "BE");
+
+    t.tap("play");
+    t.tap("country");
+    CHECK(!t.view().countries.loading);   // liste déjà connue
+    t.input(Type::ListSelect, {}, 8);
+    v = t.view();
+    CHECK(!v.countries.visible && v.country == "CH" && v.message == "CHARGEMENT...");
+    CHECK(t.backend.count("bande CH") == 1);
+    CHECK(t.backend.count("stop") == 0);   // la lecture continue
+    CHECK(v.station == "Station 0");
+    t.loadBand(10, "BE");   // réponse d'un ancien pays : ignorée
+    CHECK(t.view().message == "CHARGEMENT...");
+    t.loadBand(10, "CH");
+    CHECK(t.view().message.empty() && t.view().bandSize == 10);
+    t.step(500);
+    CHECK(t.backend.saved.activeCountry == "CH");
+
+    t.key("p");
+    t.key("Escape");
+    CHECK(!t.view().countries.visible);
+}
+
+void testVolumeMuteAndSwitch() {
+    Tuner t;
+    t.powerUp();
+    t.input(Type::VolumeDelta, "volume", 5);
+    CHECK(t.view().volume == 47 && t.view().volumeMessage == "VOLUME 47");
+    CHECK(t.backend.calls.back() == "volume 47");
+    t.step(2100);
+    CHECK(t.view().volumeMessage.empty());
+    t.input(Type::VolumeDelta, "volume", 500);
+    CHECK(t.view().volume == 100);
+    t.key("-");
+    t.key("-");
+    t.key("+");
+    CHECK(t.view().volume == 98);
+
+    t.tap("mute");
+    CHECK(t.view().muted && t.view().button("mute").on && t.view().volume == 98);
+    CHECK(t.backend.calls.back() == "muet");
+    t.key("-");   // un changement de volume rétablit le son
+    CHECK(!t.view().muted);
+    t.key("m");
+    t.key("m");
+    CHECK(!t.view().muted);
+
+    t.tap("cd");
+    t.key("Tab", false, true);
+    CHECK(t.switches == 2);
+    t.tap("power");
+    t.tap("cd");
+    CHECK(t.switches == 2);
+    CHECK(t.backend.saved.volume == 96);
+}
+
+void testDecoderPopupAndOffline() {
+    Tuner t;
+    t.powerUp();
+    for (int round = 0; round < 2; ++round) {
+        t.tap("play");
+        t.backend.state(StreamState::NoDecoder);
+        t.backend.event(RadioEvent::Type::DecoderMissing);
+        t.backend.pending.back().lines = {"DECODEUR", "installez"};
+        t.step();
+        CHECK(t.view().stateText == "D\xC3\x89" "CODEUR AAC ABSENT");
+        CHECK(t.view().decoder.visible == (round == 0));   // une fois par session
+        if (round == 0) {
+            t.tap("next");   // sans effet sous la popup
+            CHECK(t.view().station == "Station 0");
+            t.tap("ok");
+            CHECK(!t.view().decoder.visible);
+        }
+    }
+    t.tap("next");
+    CHECK(t.view().station == "Station 1");
+
+    Tuner offline;
+    offline.tap("power");
+    offline.backend.event(RadioEvent::Type::BandLoaded);
+    offline.backend.pending.back().band.country = "BE";
+    offline.step(1600);
+    CHECK(offline.view().message == "HORS LIGNE" && offline.view().bandSize == 0);
+    offline.tap("next");
+    offline.tap("play");
+    CHECK(offline.backend.count("play") == 0);
+
+    SystemInfo windows;
+    windows.windows = true;
+    CHECK(decoderHelp(windows, "").size() >= 6);
+    windows.windowsN = true;
+    CHECK(decoderHelp(windows, "")[1].find("Media Feature Pack") != std::string::npos);
+    const SystemInfo debian = parseOsRelease("ID=raspbian\nID_LIKE=\"debian\"\n");
+    CHECK(decoderHelp(debian, "{}")[2] == "sudo apt install ffmpeg");
+    CHECK(decoderHelp(parseOsRelease("ID=fedora\n"), "")[2] == "sudo dnf install ffmpeg-free");
+    CHECK(decoderHelp(parseOsRelease("ID=gentoo\n"), "")[1].find("GStreamer") ==
+          std::string::npos);
+    CHECK(decoderHelp(debian, R"({"debian":["autre texte"]})")[1] == "autre texte");
+    CHECK(offline.view().toJson()["bandSize"] == 0);
+}
+
+} // namespace
+
+int main() {
+    testPowerAndStandby();
+    testResume();
+    testPlaybackAndDisplay();
+    testStationChange();
+    testPresets();
+    testCountries();
+    testVolumeMuteAndSwitch();
+    testDecoderPopupAndOffline();
+    return TEST_RESULT();
+}
