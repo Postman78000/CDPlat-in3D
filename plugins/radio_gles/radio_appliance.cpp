@@ -51,7 +51,8 @@ void RadioAppliance::activate() {
 }
 
 void RadioAppliance::deactivate() {
-    interaction_->pointerCancel(*std::make_unique<Inputs>());
+    Inputs dropped;   // l'extinction annule de toute façon l'appui en cours
+    interaction_->pointerCancel(dropped);
     controller_->powerOff();
     // La sortie audio est rendue avant que l'autre appareil ne l'ouvre
     if (!engine_->release(3000)) {
