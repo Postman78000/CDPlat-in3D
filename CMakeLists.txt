@@ -26,6 +26,7 @@ option(CDP_BUILD_LEGACY_FB_PLUGIN "Construire l'ancien plugin framebuffer/SDL2 (
 option(CDP_BUILD_TESTS "Construire le harness et les tests" ON)
 option(CDP_BUILD_TOOLS "Construire les outils (Linux)" ${CDP_OS_LINUX})
 option(CDP_BUILD_GLES_PLUGIN "Construire l'interface 3D OpenGL ES" ON)
+option(CDP_BUILD_RADIO "Construire le tuner de web radios" ON)
 option(CDP_WEBVIEW_DEVTOOLS "Outils de développement de la WebView" OFF)
 
 set(CDP_UI "WEBVIEW" CACHE STRING "Technologie d'interface")
@@ -160,13 +161,15 @@ find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 set(CDP_ENGINE_LIBS cdp_platform Threads::Threads CURL::libcurl nlohmann_json::nlohmann_json)
 set(CDP_ENGINE_INCLUDES "")
 set(CDP_ENGINE_DEFINES "")
+set(CDP_AUDIO_LIBS "")
 
 # ============================================================================
 # Dépendances Windows (vcpkg + SDK)
 # ============================================================================
 if(CDP_OS_WINDOWS)
     find_package(FFTW3 CONFIG REQUIRED)
-    list(APPEND CDP_ENGINE_LIBS FFTW3::fftw3 bcrypt)
+    list(APPEND CDP_AUDIO_LIBS FFTW3::fftw3)
+    list(APPEND CDP_ENGINE_LIBS bcrypt)
     set(CDP_WITH_BLUETOOTH OFF)
     set(CDP_WITH_IR_GPIO OFF)
 endif()
@@ -188,15 +191,16 @@ if(CDP_OS_LINUX)
     find_library(CDIO_CDDA_LIB NAMES cdio_cdda libcdio_cdda.so.2 libcdio_cdda.so REQUIRED)
     find_library(CDIO_PARANOIA_LIB NAMES cdio_paranoia libcdio_paranoia.so.2 libcdio_paranoia.so REQUIRED)
 
-    list(APPEND CDP_ENGINE_LIBS ${FFTW3_LIB} OpenSSL::Crypto
+    list(APPEND CDP_AUDIO_LIBS ${FFTW3_LIB})
+    list(APPEND CDP_ENGINE_LIBS OpenSSL::Crypto
          ${CDIO_LIB} ${CDIO_CDDA_LIB} ${CDIO_PARANOIA_LIB})
 
     if(CDP_AUDIO_BACKEND STREQUAL "ALSA")
         find_package(ALSA REQUIRED)
-        list(APPEND CDP_ENGINE_LIBS ${ALSA_LIBRARIES})
+        list(APPEND CDP_AUDIO_LIBS ${ALSA_LIBRARIES})
         list(APPEND CDP_ENGINE_INCLUDES ${ALSA_INCLUDE_DIRS})
     else()
-        list(APPEND CDP_ENGINE_LIBS ${CMAKE_DL_LIBS} m)
+        list(APPEND CDP_AUDIO_LIBS ${CMAKE_DL_LIBS} m)
     endif()
 
     # Disc ID : libdiscid si présente, sinon calcul interne
@@ -238,14 +242,30 @@ endif()
 message(STATUS "IR GPIO: ${CDP_WITH_IR_GPIO} ; Bluetooth: ${CDP_WITH_BLUETOOTH}")
 
 # ============================================================================
+# Audio commun : sortie PCM et analyseur de spectre (lecteur de CD et tuner)
+# ============================================================================
+add_library(cdp_audio STATIC
+    core/audio_spectrum_analyzer.cpp
+    core/spectrum_lcd_adapter.cpp
+    src/AudioOutput.cpp
+)
+set_target_properties(cdp_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(cdp_audio PUBLIC cdp_platform Threads::Threads ${CDP_AUDIO_LIBS})
+target_compile_definitions(cdp_audio PUBLIC ${CDP_ENGINE_DEFINES})
+target_include_directories(cdp_audio PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CDP_ENGINE_INCLUDES}
+)
+target_compile_options(cdp_audio PRIVATE ${CDP_WARNING_FLAGS})
+
+# ============================================================================
 # Core Player Engine (static library)
 # ============================================================================
 add_library(player_engine STATIC
     core/player_engine.cpp
-    core/audio_spectrum_analyzer.cpp
-    core/spectrum_lcd_adapter.cpp
     src/CDDrive.cpp
-    src/AudioOutput.cpp
     src/AudioPlayer.cpp
     src/MusicBrainzClient.cpp
     src/BluetoothSppServer.cpp
@@ -254,7 +274,7 @@ add_library(player_engine STATIC
 )
 
 set_target_properties(player_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(player_engine PUBLIC ${CDP_ENGINE_LIBS})
+target_link_libraries(player_engine PUBLIC cdp_audio ${CDP_ENGINE_LIBS})
 target_compile_definitions(player_engine PUBLIC ${CDP_ENGINE_DEFINES})
 
 if(CDP_WITH_BLUETOOTH)
@@ -493,6 +513,18 @@ if(CDP_BUILD_TESTS)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")
     endforeach()
+endif()
+
+# ============================================================================
+# Tuner de web radios
+# ============================================================================
+if(CDP_BUILD_RADIO)
+    if(CDP_OS_WINDOWS)
+        set(CDP_PROBE_INSTALL_DIR ".")
+    else()
+        set(CDP_PROBE_INSTALL_DIR "bin")
+    endif()
+    include(cmake/radio.cmake)
 endif()
 
 # ============================================================================

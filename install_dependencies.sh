@@ -9,7 +9,7 @@ sudo apt-get install -y \
     libcurl4-openssl-dev nlohmann-json3-dev libfftw3-dev \
     libasound2-dev libcdio-dev libcdio-paranoia-dev libdiscid-dev libssl-dev \
     libbluetooth-dev libgpiod-dev \
-    xvfb xauth
+    libavformat-dev libavcodec-dev libavutil-dev libswresample-dev     xvfb xauth
 
 echo
 echo "Construire : cmake --preset linux-release && cmake --build --preset linux-release"

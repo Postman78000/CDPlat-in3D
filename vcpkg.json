@@ -12,6 +12,17 @@
     "nlohmann-json",
     "fftw3",
     "libwebp",
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": [
+        "avcodec",
+        "avformat",
+        "swresample",
+        "network"
+      ],
+      "platform": "windows"
+    },
     "miniaudio",
     "sdl3",
     "glm",
