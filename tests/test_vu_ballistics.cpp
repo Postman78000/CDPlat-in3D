@@ -67,6 +67,25 @@ int main() {
     }
     CHECK(needle.db() == -20 && !needle.moving());
 
+    // Aiguille d'accord : première position sans mouvement, puis 99 % en 250 ms
+    // sans dépassement, quelle que soit la cadence
+    for (const double frame : {1.0 / 120, 1.0 / 60, 1.0 / 25}) {
+        webradio::DialNeedle dial;
+        dial.advance(0.2, 1.0);
+        CHECK(dial.position() == 0.2);
+        double elapsed = 0, reached = -1, highest = 0;
+        while (elapsed < 1.0) {
+            dial.advance(0.8, frame);
+            elapsed += frame;
+            highest = std::max(highest, dial.position());
+            if (reached < 0 && dial.position() >= 0.2 + 0.99 * 0.6) {
+                reached = elapsed;
+            }
+        }
+        CHECK(reached >= 0.23 && reached <= 0.28 + frame);
+        CHECK(highest <= 0.8 + 1e-9 && dial.position() == 0.8);
+    }
+
     // Niveau efficace : sinusoïde pleine échelle à gauche (-3 dB), silence à
     // droite
     std::vector<int16_t> samples(2 * 4410, 0);

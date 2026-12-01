@@ -227,6 +227,12 @@ void RadioUiController::moveInstruments() {
         power_ && wantPlay_ ? backend_.vuLevels() : std::array<double, 2>{-120.0, -120.0};
     needles_[0].advance(levels[0], elapsed);
     needles_[1].advance(levels[1], elapsed);
+    // En veille, l'aiguille d'accord reste où elle est
+    const int index = selected_ ? band_.indexOf(selected_->uuid) : -1;
+    if (power_ && index >= 0) {
+        dial_.advance(band_.size() > 1 ? static_cast<double>(index) / (band_.size() - 1) : 0.5,
+                      elapsed);
+    }
 }
 
 void RadioUiController::handle(const RadioEvent& event) {
@@ -698,9 +704,7 @@ RadioView RadioUiController::view() const {
     v.bandSize = band_.size();
     v.bandIndex = selected_ ? band_.indexOf(selected_->uuid) : -1;
     v.zones = band_.zones;
-    if (v.bandIndex >= 0 && v.bandSize > 1) {
-        v.dialPosition = static_cast<double>(v.bandIndex) / (v.bandSize - 1);
-    }
+    v.dialPosition = dial_.position();
     if (!power_) {
         return v;   // en veille, les afficheurs sont éteints
     }
