@@ -98,7 +98,7 @@ struct SceneRenderer::Impl {
     bool mapped{false};
     std::string finishNote;
     glm::vec3 finishAverage{0};
-    Mesh trayFaceMesh, trayBody, trayRecess, discMesh, playerBody;
+    Mesh trayFaceMesh, trayFaceEdge, trayBody, trayRecess, discMesh, playerBody;
     glm::mat4 rotation{1};                 // rotation du lecteur
     std::vector<glm::vec3> framePoints;    // à garder dans la fenêtre
     Opening trayOpening;
@@ -217,6 +217,9 @@ struct SceneRenderer::Impl {
             trayOpening = meshes.openings.back();
             const CdTrayMeshes tray = buildCdTray(config.tray, trayOpening, segmentsPerCorner);
             trayFaceMesh.upload(tray.face);
+            if (!tray.faceEdge.indices.empty()) {
+                trayFaceEdge.upload(tray.faceEdge);
+            }
             trayBody.upload(tray.body);
             trayRecess.upload(tray.recess);
             discMesh.upload(buildCdDisc(config.tray, trayOpening));
@@ -224,7 +227,7 @@ struct SceneRenderer::Impl {
                 buildPlayerBody(config, playerDepth(config.sequence), segmentsPerCorner));
             std::vector<glm::vec3> open;
             const glm::mat4 node = cdTrayNode(config.tray, trayOpening, CdTrayPose{1.0f});
-            for (const MeshData* mesh : {&tray.face, &tray.body, &tray.recess}) {
+            for (const MeshData* mesh : {&tray.face, &tray.faceEdge, &tray.body, &tray.recess}) {
                 for (const Vertex& v : mesh->vertices) {
                     open.push_back(glm::vec3(node * glm::vec4(v.position, 1.0f)));
                 }
@@ -408,6 +411,10 @@ struct SceneRenderer::Impl {
         trayFace.set("uOcclusionStrength", 0.9f);
         trayFace.set("uSheen", 1.0f);
         trayFaceMesh.draw(frame);
+        if (trayFaceEdge.vertexCount() > 0) {
+            trayFace.set("uColor", surfaceColor(0.93f) * finishColors.edgeTone);
+            trayFaceEdge.draw(frame);
+        }
         if (cdTrayFaceGap(config.tray, trayOpening) > 0) {
             useMatte();
             matte.set("uModel", cdTrayNode(config.tray, trayOpening, {}));
@@ -1012,7 +1019,7 @@ int SceneRenderer::vertexCount() const {
     const Impl& s = *impl_;
     int total = 0;
     for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments,
-                             &s.trayFaceMesh, &s.trayBody, &s.trayRecess,
+                             &s.trayFaceMesh, &s.trayFaceEdge, &s.trayBody, &s.trayRecess,
                              &s.trayGroove,
                              &s.discMesh, &s.playerBody}) {
         total += mesh->vertexCount();
@@ -1027,7 +1034,7 @@ size_t SceneRenderer::gpuBytes() const {
     const Impl& s = *impl_;
     size_t total = 0;
     for (const Mesh* mesh : {&s.face, &s.floors, &s.lips, &s.screws, &s.drawerFlap, &s.segments,
-                             &s.trayFaceMesh, &s.trayBody, &s.trayRecess,
+                             &s.trayFaceMesh, &s.trayFaceEdge, &s.trayBody, &s.trayRecess,
                              &s.trayGroove,
                              &s.discMesh, &s.playerBody}) {
         total += mesh->bytes();

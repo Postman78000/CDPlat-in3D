@@ -344,8 +344,7 @@ Prérequis : Windows 10 ou 11, 64 bits, et le runtime Microsoft WebView2 (préin
 Le setup n'est pas signé : Windows SmartScreen peut afficher un avertissement.
 
 ### Limites connues
-- La lecture d'un CD n'est pas encore validée sous Windows (``cd_probe.exe`` sert au diagnostic).
-- La sortie audio n'a pas été testée.
+- Bureau à distance : Windows refuse par défaut l'accès au lecteur de CD dans une session Bureau à distance (l'afficheur indique « SESSION A DISTANCE »). Utilisez le PC directement. ``cd_probe.exe`` aide au diagnostic d'un lecteur.
 - Bluetooth et télécommande infrarouge ne sont pas disponibles sous Windows.
 
 ### Composants tiers
