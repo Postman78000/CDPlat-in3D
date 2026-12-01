@@ -1,16 +1,45 @@
 #!/bin/sh
-# Question posée à l'installation et par « dpkg-reconfigure cdplat-in3d »
+# Questions posées à l'installation et par « dpkg-reconfigure cdplat-in3d »
 set -e
-. /usr/share/debconf/confmodule
+# CDP_CONF_DIR et DEBCONF_MODULE : remplacés par les tests
+. "${DEBCONF_MODULE:-/usr/share/debconf/confmodule}"
+conf_dir="${CDP_CONF_DIR:-/etc/cdplat-in3d}"
 
 # Un choix déjà enregistré, même modifié à la main, reste la proposition
-if [ -r /etc/cdplat-in3d/finition ]; then
+if [ -r "$conf_dir/finition" ]; then
     current=""
-    read -r current < /etc/cdplat-in3d/finition || true
+    read -r current < "$conf_dir/finition" || true
     case "$current" in
         champagne|argent|noir) db_set cdplat-in3d/finition "$current" ;;
     esac
 fi
 
+# Valeur d'une clé de webradio.conf
+radio_value() {
+    sed -n "s/^$1=//p" "$conf_dir/webradio.conf" | tr -d '\r' | head -n 1
+}
+if [ -r "$conf_dir/webradio.conf" ]; then
+    value=$(radio_value facade)
+    case "$value" in 1|2|3) db_set cdplat-in3d/radio-facade "$value" ;; esac
+    value=$(radio_value finition)
+    case "$value" in champagne|argent|noir) db_set cdplat-in3d/radio-finition "$value" ;; esac
+    value=$(radio_value pays)
+    case "$value" in [A-Z][A-Z]) db_set cdplat-in3d/radio-pays "$value" ;; esac
+else
+    # Première installation : le territoire de la langue du système
+    locale="${LC_ALL:-${LANG:-}}"
+    territory=$(printf '%s' "$locale" | sed -n 's/^[a-z]*_\([A-Z][A-Z]\).*/\1/p')
+    if [ -n "$territory" ]; then
+        db_get cdplat-in3d/radio-pays || RET=FR
+        db_fget cdplat-in3d/radio-pays seen || RET=false
+        if [ "$RET" != "true" ]; then
+            db_set cdplat-in3d/radio-pays "$territory" || true
+        fi
+    fi
+fi
+
 db_input high cdplat-in3d/finition || true
+db_input high cdplat-in3d/radio-facade || true
+db_input high cdplat-in3d/radio-finition || true
+db_input high cdplat-in3d/radio-pays || true
 db_go || true

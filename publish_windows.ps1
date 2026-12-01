@@ -240,9 +240,30 @@ try {
                           'web\assets\textures\metal_brosse_champagne_2048.png',
                           'web\assets\textures\metal_brosse_argent_2048.png',
                           'web\assets\textures\metal_brosse_noir_2048.png',
-                          'web\assets\textures\metal_brosse_2048_normales.png') {
+                          'web\assets\textures\metal_brosse_2048_normales.png',
+                          'webradio_probe.exe', 'web\radio.html', 'web\radio.js',
+                          'web\assets\webradio.json', 'web\assets\messages_decodeurs.json',
+                          'LICENSE-FFmpeg.txt') {
         if (-not (Test-Path (Join-Path $stage $required))) { throw "Fichier manquant dans le paquet : $required" }
     }
+
+    Write-Step 'Contrôle des codecs fournis (aucun AAC)'
+    foreach ($library in 'avformat-*.dll', 'avcodec-*.dll', 'avutil-*.dll', 'swresample-*.dll') {
+        if (-not (Get-ChildItem $stage -Filter $library)) { throw "Fichier manquant dans le paquet : $library" }
+    }
+    $forbidden = Get-ChildItem $stage -Recurse -File | Where-Object { $_.Name -match 'fdk|faad|aacdec|aacenc' }
+    if ($forbidden) { throw "Bibliothèque AAC dans le paquet : $($forbidden.Name -join ', ')" }
+    # Le contrôle s'exécute avec les DLL du paquet, et elles seules : il est
+    # copié à part, le dossier du paquet venant en tête de la recherche
+    $checkDir = Join-Path $dist 'controle-codecs'
+    New-Item -ItemType Directory -Force $checkDir | Out-Null
+    Copy-Item (Join-Path $buildDir 'test_codecs_fournis.exe') $checkDir -Force
+    $previousPath = $env:PATH
+    try {
+        $env:PATH = "$stage;$env:SystemRoot\System32"
+        Invoke-Tool (Join-Path $checkDir 'test_codecs_fournis.exe') @()
+    }
+    finally { $env:PATH = $previousPath }
 
     Write-Step 'Création du setup.exe'
     $installList = Join-Path $dist 'files.nsh'
@@ -344,6 +365,7 @@ Prérequis : Windows 10 ou 11, 64 bits, et le runtime Microsoft WebView2 (préin
 Le setup n'est pas signé : Windows SmartScreen peut afficher un avertissement.
 
 ### Limites connues
+- AAC : aucun décodeur n'est fourni. Les stations AAC utilisent celui de Windows ; sur une édition « N », installez le Media Feature Pack.
 - Bureau à distance : Windows refuse par défaut l'accès au lecteur de CD dans une session Bureau à distance (l'afficheur indique « SESSION A DISTANCE »). Utilisez le PC directement. ``cd_probe.exe`` aide au diagnostic d'un lecteur.
 - Bluetooth et télécommande infrarouge ne sont pas disponibles sous Windows.
 

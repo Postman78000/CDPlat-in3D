@@ -17,6 +17,7 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "finition.nsh"
+!include "tuner.nsh"
 
 !define APPNAME "CDPlat-in3D"
 !define APPEXE "cdplayer.exe"
@@ -51,6 +52,9 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_COMPONENTS
 ; Après le choix du dossier : une installation précédente propose son réglage
 Page custom FinishPageCreate FinishPageLeave
+Page custom RadioFacadePageCreate RadioFacadePageLeave
+Page custom RadioFinishPageCreate RadioFinishPageLeave
+Page custom RadioCountryPageCreate RadioCountryPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !ifdef PERUSER
   !define MUI_FINISHPAGE_RUN "$INSTDIR\${APPEXE}"
@@ -93,6 +97,7 @@ Function .onInit
   ${EndIf}
   !insertmacro SelectScope
   Call ReadFinishOption
+  Call ReadRadioOptions
 FunctionEnd
 
 Function un.onInit
@@ -106,6 +111,7 @@ Section "${APPNAME}" SecApp
 
   SetOutPath "$INSTDIR"
   Call WriteFinish
+  Call WriteRadio
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
   CreateShortcut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${APPEXE}"
@@ -145,7 +151,7 @@ Section "-WebView2"
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "Lecteur, interface et bibliothèques."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecApp} "Lecteur de CD, tuner de web radios, interfaces et bibliothèques."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Ajoute une icône sur le Bureau."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
@@ -155,6 +161,8 @@ Section "Uninstall"
   ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) est conservé.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\finition.txt"
+  ; Les mémoires de l'utilisateur, dans le cache, sont conservées
+  Delete "$INSTDIR\webradio.conf"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

@@ -2,7 +2,7 @@
 set -e
 
 if [ "$1" = "purge" ]; then
-    rm -f /etc/cdplat-in3d/finition
+    rm -f /etc/cdplat-in3d/finition /etc/cdplat-in3d/webradio.conf
     rmdir /etc/cdplat-in3d 2>/dev/null || true
     if [ -e /usr/share/debconf/confmodule ]; then
         . /usr/share/debconf/confmodule

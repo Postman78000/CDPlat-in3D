@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
-. /usr/share/debconf/confmodule
+# CDP_CONF_DIR et DEBCONF_MODULE : remplacés par les tests
+. "${DEBCONF_MODULE:-/usr/share/debconf/confmodule}"
+conf_dir="${CDP_CONF_DIR:-/etc/cdplat-in3d}"
 
 if [ "$1" = "configure" ]; then
     db_get cdplat-in3d/finition || RET=champagne
@@ -8,7 +10,24 @@ if [ "$1" = "configure" ]; then
         champagne|argent|noir) finish="$RET" ;;
         *) finish=champagne ;;
     esac
-    mkdir -p /etc/cdplat-in3d
-    printf '%s\n' "$finish" > /etc/cdplat-in3d/finition
-    chmod 644 /etc/cdplat-in3d/finition
+    mkdir -p "$conf_dir"
+    printf '%s\n' "$finish" > "$conf_dir/finition"
+    chmod 644 "$conf_dir/finition"
+
+    db_get cdplat-in3d/radio-facade || RET=1
+    case "$RET" in 1|2|3) facade="$RET" ;; *) facade=1 ;; esac
+    db_get cdplat-in3d/radio-finition || RET=champagne
+    case "$RET" in champagne|argent|noir) radio_finish="$RET" ;; *) radio_finish=champagne ;; esac
+    db_get cdplat-in3d/radio-pays || RET=FR
+    case "$RET" in [A-Z][A-Z]) country="$RET" ;; *) country=FR ;; esac
+    # Les réglages ajoutés à la main sont conservés
+    kept=""
+    if [ -r "$conf_dir/webradio.conf" ]; then
+        kept=$(grep -E '^(decodeurs_aac|ffmpeg_aac_dossier)=' "$conf_dir/webradio.conf" || true)
+    fi
+    {
+        printf 'facade=%s\nfinition=%s\npays=%s\n' "$facade" "$radio_finish" "$country"
+        if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
+    } > "$conf_dir/webradio.conf"
+    chmod 644 "$conf_dir/webradio.conf"
 fi

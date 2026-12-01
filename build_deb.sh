@@ -53,6 +53,22 @@ DEPS="$DEPS, libcdio-paranoia2 | libcdio-paranoia2t64, libssl3 | libssl3t64"
 if cached CDP_BUILD_GLES_PLUGIN && [ ! -f "$STAGE_DIR/usr/local/lib/cdplat-in3d/libSDL3.so.0" ]; then
     DEPS="$DEPS, libsdl3-0"
 fi
+# FFmpeg de la distribution : les versions majeures sont celles que lie le tuner.
+# Le paquet n'embarque aucune bibliothèque FFmpeg, donc aucun décodeur AAC
+RECOMMENDS="bluez"
+if cached CDP_BUILD_RADIO; then
+    plugin=$(ls "$BUILD_DIR"/plugins/player_champagne_web.so)
+    for soname in $(objdump -p "$plugin" | awk '/NEEDED/ && $2 ~ /^lib(avformat|avcodec|avutil|swresample)\.so\./ {print $2}'); do
+        # libavformat.so.61 -> libavformat61
+        package=$(printf '%s' "$soname" | sed -E 's/\.so\.([0-9]+)$/\1/')
+        DEPS="$DEPS, $package"
+    done
+    case "$DEPS" in
+        *libavformat*) ;;
+        *) echo "Erreur : bibliothèques FFmpeg introuvables dans $plugin" >&2; exit 1 ;;
+    esac
+    RECOMMENDS="$RECOMMENDS, gstreamer1.0-libav"
+fi
 if cached CDP_WITH_LIBDISCID; then DEPS="$DEPS, libdiscid0"; fi
 if cached CDP_WITH_BLUETOOTH; then DEPS="$DEPS, libbluetooth3"; fi
 if cached CDP_WITH_IR_GPIO; then DEPS="$DEPS, libgpiod3"; fi
@@ -65,15 +81,18 @@ Section: sound
 Priority: optional
 Architecture: $ARCH
 Depends: $DEPS
-Recommends: bluez
+Recommends: $RECOMMENDS
 Maintainer: CDPlat-in3D <noreply@example.invalid>
-Description: Lecteur de CD audio avec interface 3D OpenGL ES ou WebView
+Description: Lecteur de CD audio et tuner de web radios, en 3D ou en 2D
  Lecture de CD audio, métadonnées MusicBrainz, pochettes, analyseur de
- spectre, Bluetooth et télécommande infrarouge.
+ spectre, Bluetooth et télécommande infrarouge ; tuner de web radios.
 EOF
 
 # Choix de la finition de la façade à l'installation (debconf)
-install -m 644 "$ROOT_DIR/installer/debian/templates" "$STAGE_DIR/DEBIAN/templates"
+cat "$ROOT_DIR/installer/debian/templates" > "$STAGE_DIR/DEBIAN/templates"
+printf '\n' >> "$STAGE_DIR/DEBIAN/templates"
+cat "$ROOT_DIR/installer/debian/templates.pays" >> "$STAGE_DIR/DEBIAN/templates"
+chmod 644 "$STAGE_DIR/DEBIAN/templates"
 for script in config postinst postrm; do
     install -m 755 "$ROOT_DIR/installer/debian/$script" "$STAGE_DIR/DEBIAN/$script"
 done
