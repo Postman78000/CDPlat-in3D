@@ -61,6 +61,11 @@ public:
     bool animating(double nowMs) const override;
     bool needsFrame(double nowMs) const override;
     void render(const Camera& camera, const Viewport& viewport, double nowMs) override;
+    std::vector<glm::vec3> boundingPoints() const override {
+        return renderer_->boundingPoints();
+    }
+    void drawInScene(const StackFrame& frame, const Camera& camera, double nowMs) override;
+    bool ownSequence(double nowMs, float& recoil, bool& returning) const override;
     void setOverlay(const std::string& text) override { renderer_->setOverlay(text); }
     std::string statistics() const override;
     bool quitRequested() const override;

@@ -1084,7 +1084,8 @@ void RadioRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& e
             kCorner, kThickness, depth,
             impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8));
     }
-    impl_->painter.begin(viewProjection, eye, rotation, 0, impl_->painter.pixelScale());
+    impl_->painter.begin(viewProjection, eye, rotation, 0,
+                         std::max(1.0f, impl_->painter.pixelScale()));
     impl_->painter.metal(impl_->body, glm::mat4(1), vec(color), false, roughness, 0.04f, 0, 0);
 }
 

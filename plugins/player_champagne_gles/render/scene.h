@@ -5,6 +5,7 @@
 
 #include "gles_core/gfx.h"
 #include "../core/animator.h"
+#include "gles_core/stack.h"
 #include "gles_core/camera.h"
 #include "../core/popup_layout.h"
 #include "gles_core/quality.h"
@@ -39,6 +40,13 @@ public:
     bool needsFrame(const ViewState& view, double nowMs) const;
     void render(const ViewState& view, const Animator& animator, const Camera& camera,
                 const Viewport& viewport, double nowMs);
+
+    // Dessin du boîtier, de sa façade et du tiroir dans une pile de boîtiers déjà
+    // préparée (mini-chaîne) : sans effacement, ni popups
+    void renderInScene(const ViewState& view, const Animator& animator, const Camera& camera,
+                       const StackFrame& frame, double nowMs);
+    // Points à garder à l'écran : boîtier et tiroir entièrement sorti
+    std::vector<glm::vec3> boundingPoints() const;
 
     const FrameStats& stats() const { return stats_; }
     int vertexCount() const;

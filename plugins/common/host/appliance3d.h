@@ -6,8 +6,10 @@
 #include "appliance.h"
 #include "gles_core/camera.h"
 #include "gles_core/quality.h"
+#include "gles_core/stack.h"
 
 #include <string>
+#include <vector>
 
 namespace cdphost {
 
@@ -36,6 +38,19 @@ public:
     // Image complète, façade vue de face
     virtual void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
                         double nowMs) = 0;
+    // Mini-chaîne (§3.13) : points à cadrer et dessin du boîtier et de sa
+    // façade, éteinte ou non, dans la pile
+    virtual std::vector<glm::vec3> boundingPoints() const = 0;
+    virtual void drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Camera& camera,
+                             double nowMs) = 0;
+    // Séquence de mise sous tension propre à l'appareil, si elle est en cours :
+    // la mini-chaîne la suit. false : aucune
+    virtual bool ownSequence(double nowMs, float& recoil, bool& returning) const {
+        (void)nowMs;
+        (void)recoil;
+        (void)returning;
+        return false;
+    }
     // Texte de diagnostic affiché sur l'image ; vide : aucun
     virtual void setOverlay(const std::string& text) { (void)text; }
     virtual std::string statistics() const = 0;

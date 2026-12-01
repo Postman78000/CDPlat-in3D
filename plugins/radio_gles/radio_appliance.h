@@ -41,6 +41,14 @@ public:
     bool needsFrame(double nowMs) const override;
     void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
                 double nowMs) override;
+    std::vector<glm::vec3> boundingPoints() const override;
+    void drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Camera& camera,
+                     double nowMs) override;
+    // Boîtier de même taille et de même matière que celui du lecteur de CD
+    void setBody(const cdp3d::SequenceConfig& body, float frontHeight) {
+        body_ = body;
+        frontHeight_ = frontHeight;
+    }
     std::string statistics() const override;
     bool quitRequested() const override;
 
@@ -59,6 +67,8 @@ private:
     std::unique_ptr<RadioRenderer> renderer_;
     webradio::RadioView view_;
     std::string signature_;
+    cdp3d::SequenceConfig body_;
+    float frontHeight_{14};
 };
 
 } // namespace radio3d

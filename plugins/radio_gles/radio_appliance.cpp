@@ -144,6 +144,20 @@ void RadioAppliance::render(const cdp3d::Camera& camera, const cdp3d::Viewport& 
     renderer_->render(view_, camera, viewport, nowMs);
 }
 
+std::vector<glm::vec3> RadioAppliance::boundingPoints() const {
+    return cdp3d::playerBoundingPoints(body_, frontHeight_, {});
+}
+
+void RadioAppliance::drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Camera&,
+                                 double nowMs) {
+    // Le boîtier d'abord : les fonds des fenêtres, sans profondeur propre, le
+    // recouvrent ensuite
+    renderer_->drawBody(frame.viewProjection, frame.eye, frame.rotation,
+                        cdp3d::playerDepth(body_), body_.bodyColor, body_.bodyRoughness);
+    renderer_->draw(view_, frame.viewProjection, frame.eye, frame.rotation, frame.pixelScale,
+                    nowMs);
+}
+
 std::string RadioAppliance::statistics() const {
     char line[96];
     std::snprintf(line, sizeof(line), "%d appels  %.1f Mo", renderer_->stats().drawCalls,

@@ -247,6 +247,9 @@ int main(int argc, char* argv[]) {
         const int standbys = engine.standbys;
         tap(button("tuner"));
         run(800);
+        // Pendant l'animation de mini-chaîne, les contacts sont ignorés
+        tap({82, 62});
+        run(3000);
         CHECK(source().find("radio") != std::string::npos);
         CHECK(engine.standbys == standbys + 1 && engine.releases == 1);
         engine.take();
@@ -264,7 +267,7 @@ int main(int argc, char* argv[]) {
         engine.take();
         // Ctrl+Tab bascule aussi
         key(SDLK_TAB, SDL_KMOD_LCTRL);
-        run(800);
+        run(3500);
         CHECK(source().find("radio") != std::string::npos);
         CHECK(engine.releases == 2);
 
