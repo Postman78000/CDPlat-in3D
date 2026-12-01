@@ -88,6 +88,7 @@ add_library(cdp_gles_core STATIC
     ${_core}/gl.cpp
     ${_core}/gl_window.cpp
     ${_core}/keymap.cpp
+    ${_core}/painter.cpp
     ${_core}/player_sequence.cpp
     ${_core}/quality.cpp
     ${_core}/surface.cpp

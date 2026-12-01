@@ -82,6 +82,43 @@ void Surface::fillRect(float x, float y, float w, float h, Rgba color, float rad
     }
 }
 
+void Surface::line(float x0, float y0, float x1, float y1, float width, Rgba color) {
+    const float ax = x0 * scale_, ay = y0 * scale_, bx = x1 * scale_, by = y1 * scale_;
+    const float half = width * scale_ / 2;
+    const int left = static_cast<int>(std::floor(std::min(ax, bx) - half - 1));
+    const int right = static_cast<int>(std::ceil(std::max(ax, bx) + half + 1));
+    const int top = static_cast<int>(std::floor(std::min(ay, by) - half - 1));
+    const int bottom = static_cast<int>(std::ceil(std::max(ay, by) + half + 1));
+    const float dx = bx - ax, dy = by - ay;
+    const float length = std::max(1e-6f, dx * dx + dy * dy);
+    for (int y = std::max(0, top); y < std::min(height_, bottom); ++y) {
+        for (int x = std::max(0, left); x < std::min(width_, right); ++x) {
+            const float px = x + 0.5f - ax, py = y + 0.5f - ay;
+            const float t = std::clamp((px * dx + py * dy) / length, 0.0f, 1.0f);
+            const float ex = px - dx * t, ey = py - dy * t;
+            blend(x, y, color,
+                  std::clamp(half - std::sqrt(ex * ex + ey * ey) + 0.5f, 0.0f, 1.0f));
+        }
+    }
+}
+
+void Surface::arc(float cx, float cy, float radius, float width, float fromDeg, float toDeg,
+                  Rgba color) {
+    const int steps = std::max(2, static_cast<int>(std::abs(toDeg - fromDeg) / 3.0f) + 1);
+    float px = 0, py = 0;
+    for (int i = 0; i <= steps; ++i) {
+        const float angle =
+            (fromDeg + (toDeg - fromDeg) * i / steps) * 3.14159265358979f / 180.0f;
+        const float x = cx + radius * std::sin(angle);
+        const float y = cy - radius * std::cos(angle);
+        if (i > 0) {
+            line(px, py, x, y, width, color);
+        }
+        px = x;
+        py = y;
+    }
+}
+
 namespace lcd {
 
 namespace {
@@ -182,7 +219,58 @@ void renderLine(Surface& surface, const std::string& text, bool connected, const
     drawText(surface, text, x, y, cfg);
 }
 
+float matrixWidth(const std::string& ascii, float pitch) {
+    return ascii.empty() ? 0.0f : (static_cast<float>(ascii.size()) * 6 - 1) * pitch;
+}
+
+void drawMatrix(Surface& surface, const std::string& ascii, float x, float y, float pitch,
+                Rgba color, Rgba off) {
+    const float dot = pitch * 0.82f;
+    const float width = surface.logicalWidth();
+    for (size_t i = 0; i < ascii.size(); ++i) {
+        const float left = x + static_cast<float>(i) * 6 * pitch;
+        if (left + 5 * pitch < 0 || left > width) {
+            continue;
+        }
+        const unsigned char code = static_cast<unsigned char>(ascii[i]);
+        const uint8_t* rows = code >= 0x20 && code <= 0x7e ? kFont5x7[code - 0x20] : kFont5x7[0];
+        for (int row = 0; row < 7; ++row) {
+            for (int col = 0; col < 5; ++col) {
+                const bool lit = (rows[row] & (1 << (4 - col))) != 0;
+                if (lit || off.a > 0) {
+                    surface.fillRect(left + col * pitch, y + row * pitch, dot, dot,
+                                     lit ? color : off, dot * 0.25f);
+                }
+            }
+        }
+    }
+}
+
 } // namespace lcd
+
+namespace {
+
+// Point de code suivant d'un texte UTF-8 ; un octet isolé est pris tel quel
+int nextCodePoint(const std::string& text, size_t& i) {
+    const unsigned char lead = static_cast<unsigned char>(text[i++]);
+    int extra = (lead & 0xE0) == 0xC0 ? 1 : (lead & 0xF0) == 0xE0 ? 2
+                                          : (lead & 0xF8) == 0xF0 ? 3 : 0;
+    if (extra == 0 || i + extra > text.size()) {
+        return lead;
+    }
+    int code = lead & (0x3F >> extra);
+    for (int k = 0; k < extra; ++k) {
+        const unsigned char next = static_cast<unsigned char>(text[i + k]);
+        if ((next & 0xC0) != 0x80) {
+            return lead;
+        }
+        code = (code << 6) | (next & 0x3F);
+    }
+    i += extra;
+    return code;
+}
+
+} // namespace
 
 struct TrueTypeFont::Impl {
     stbtt_fontinfo info{};
@@ -203,10 +291,10 @@ float TrueTypeFont::textWidth(const std::string& text, float size, float letterS
     }
     const float scale = stbtt_ScaleForMappingEmToPixels(&impl_->info, size);
     float width = 0;
-    for (const char c : text) {
+    for (size_t i = 0; i < text.size();) {
         int advance = 0;
         int bearing = 0;
-        stbtt_GetCodepointHMetrics(&impl_->info, static_cast<unsigned char>(c), &advance, &bearing);
+        stbtt_GetCodepointHMetrics(&impl_->info, nextCodePoint(text, i), &advance, &bearing);
         width += advance * scale + letterSpacing;
     }
     return width - letterSpacing;
@@ -224,8 +312,8 @@ void TrueTypeFont::draw(Surface& surface, const std::string& text, float x, floa
     const int baseline = static_cast<int>(std::lround(centerY * zoom - (y0 + y1) / 2.0f));
     float pen = x * zoom;
     std::vector<unsigned char> bitmap;
-    for (const char c : text) {
-        const int code = static_cast<unsigned char>(c);
+    for (size_t i = 0; i < text.size();) {
+        const int code = nextCodePoint(text, i);
         stbtt_GetCodepointBitmapBox(&impl_->info, code, scale, scale, &x0, &y0, &x1, &y1);
         const int w = x1 - x0;
         const int h = y1 - y0;

@@ -31,6 +31,11 @@ public:
 
     // Coordonnées logiques ; bords anticrénelés, coins arrondis si radius > 0
     void fillRect(float x, float y, float w, float h, Rgba color, float radius = 0);
+    // Segment épais à bouts ronds, et arc de cercle (angles en degrés, 0 vers le
+    // haut, sens horaire), anticrénelés
+    void line(float x0, float y0, float x1, float y1, float width, Rgba color);
+    void arc(float cx, float cy, float radius, float width, float fromDeg, float toDeg,
+             Rgba color);
     // Mélange un pixel avec une couverture 0..1
     void blend(int x, int y, Rgba color, float coverage);
 
@@ -67,6 +72,12 @@ void drawText(Surface& surface, const std::string& text, int x, int y, const Con
 // Zone de texte à 80 %, décalage vertical de 8 px
 void renderScroll(Surface& surface, const std::string& text, long long tick, bool scrolling,
                   const Config& cfg);
+// Matrice de points à pas libre : texte ASCII, points allumés en `color`,
+// points éteints en `off` (alpha nul : non dessinés). x, y : coin haut gauche ;
+// caractères de 5x7 points espacés d'un point
+float matrixWidth(const std::string& ascii, float pitch);
+void drawMatrix(Surface& surface, const std::string& ascii, float x, float y, float pitch,
+                Rgba color, Rgba off = {0, 0, 0, 0});
 // Ligne de la liste Bluetooth, avec icône de liaison si connecté
 void renderLine(Surface& surface, const std::string& text, bool connected, const Config& cfg);
 

@@ -1,5 +1,5 @@
 #include "ui_controller.h"
-#include "text_utils.h"
+#include "../common/text_utils.h"
 
 #include <algorithm>
 #include <cctype>

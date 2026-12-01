@@ -133,6 +133,131 @@ float iconDistance(int index, Vec p) {
 
 } // namespace
 
+namespace {
+
+float disk(Vec p, float cx, float cy, float radius) {
+    return std::sqrt((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy)) - radius;
+}
+
+// Haut-parleur : corps et pavillon
+float speaker(Vec p) {
+    return std::min({box(p, -0.52f, 0, 0.18f, 0.28f, 0.04f),
+                     triangle(p, {-0.50f, 0.0f}, {0.05f, -0.58f}, {0.05f, 0.58f})});
+}
+
+// Icônes du tuner, dans l'ordre de kRadioIcons
+float radioDistance(int index, Vec p) {
+    switch (index) {
+        case 0: {   // pays : globe
+            const float radius = std::sqrt(p.x * p.x + p.y * p.y);
+            float d = std::abs(radius - 0.66f) - 0.07f;
+            // Méridien en ellipse, méridien central et trois parallèles
+            const float ellipse = std::sqrt(p.x * p.x / 0.09f + p.y * p.y / 0.4356f) - 1.0f;
+            d = std::min(d, std::abs(ellipse) * 0.28f - 0.05f);
+            const float lines = std::min({std::abs(p.y) - 0.05f, std::abs(p.y - 0.34f) - 0.045f,
+                                          std::abs(p.y + 0.34f) - 0.045f,
+                                          std::abs(p.x) - 0.045f});
+            return std::min(d, std::max(lines, radius - 0.66f));
+        }
+        case 1:   // disque
+            return std::min(std::abs(disk(p, 0, 0, 0.64f)) - 0.08f,
+                            std::abs(disk(p, 0, 0, 0.20f)) - 0.07f);
+        case 2: return iconDistance(2, p);
+        case 3: return iconDistance(3, p);
+        case 4:   // lecture ou pause
+            return std::min({triangle(p, {-0.72f, -0.60f}, {0.14f, 0.0f}, {-0.72f, 0.60f}),
+                             box(p, 0.38f, 0, 0.10f, 0.57f, 0.03f),
+                             box(p, 0.70f, 0, 0.10f, 0.57f, 0.03f)});
+        case 5: return iconDistance(0, p);
+        case 6: return iconDistance(1, p);
+        case 7: {   // son : haut-parleur et deux ondes
+            float d = speaker(p);
+            const float x = p.x + 0.05f;
+            if (std::atan2(std::abs(p.y), x) < 0.85f) {
+                const float radius = std::sqrt(x * x + p.y * p.y);
+                d = std::min({d, std::abs(radius - 0.40f) - 0.07f,
+                              std::abs(radius - 0.74f) - 0.07f});
+            }
+            return d;
+        }
+        case 8:   // muet : haut-parleur et croix
+            return std::min({speaker(p), segment(p, {0.28f, -0.26f}, {0.78f, 0.26f}, 0.08f),
+                             segment(p, {0.28f, 0.26f}, {0.78f, -0.26f}, 0.08f)});
+        case 9: return iconDistance(5, p);
+        default: return 1.0f;
+    }
+}
+
+const char* const kRadioIcons[] = {"globe", "disc",    "previous",    "next", "playpause",
+                                   "play",  "stop",    "speaker",     "speaker_off",
+                                   "power"};
+
+// Atlas de gravures à partir de distances signées. R : masque, G et B : normale,
+// A : halo
+template <typename Distance>
+ImageData engravedAtlas(int cellSize, int columns, int rows, Distance distanceOf) {
+    ImageData image;
+    image.resize(cellSize * columns, cellSize * rows);
+    // L'icône occupe 76 % de la case, le reste est réservé au halo
+    const float unit = cellSize * 0.38f;
+    std::vector<float> distance(static_cast<size_t>(cellSize) * cellSize);
+    for (int icon = 0; icon < columns * rows; ++icon) {
+        for (int y = 0; y < cellSize; ++y) {
+            for (int x = 0; x < cellSize; ++x) {
+                const Vec p{(x + 0.5f - cellSize / 2.0f) / unit,
+                            (y + 0.5f - cellSize / 2.0f) / unit};
+                distance[static_cast<size_t>(y) * cellSize + x] = distanceOf(icon, p) * unit;
+            }
+        }
+        // Gravure : profil biseauté sur 3 pixels
+        const auto depth = [&](int x, int y) {
+            x = std::clamp(x, 0, cellSize - 1);
+            y = std::clamp(y, 0, cellSize - 1);
+            const float d = distance[static_cast<size_t>(y) * cellSize + x];
+            return -std::clamp(-d / 3.0f + 0.5f, 0.0f, 1.0f);
+        };
+        const int left = (icon % columns) * cellSize;
+        const int top = (icon / columns) * cellSize;
+        for (int y = 0; y < cellSize; ++y) {
+            for (int x = 0; x < cellSize; ++x) {
+                const float d = distance[static_cast<size_t>(y) * cellSize + x];
+                // Filtre de Sobel
+                const float gx = depth(x + 1, y - 1) + 2 * depth(x + 1, y) + depth(x + 1, y + 1) -
+                                 depth(x - 1, y - 1) - 2 * depth(x - 1, y) - depth(x - 1, y + 1);
+                const float gy = depth(x - 1, y + 1) + 2 * depth(x, y + 1) + depth(x + 1, y + 1) -
+                                 depth(x - 1, y - 1) - 2 * depth(x, y - 1) - depth(x + 1, y - 1);
+                const float scale = 0.55f;
+                const float nx = -gx * scale;
+                const float ny = gy * scale;   // y de l'image vers le bas, normale vers le haut
+                const float length = std::sqrt(nx * nx + ny * ny + 1);
+                uint8_t* p = image.at(left + x, top + y);
+                p[0] = toByte(0.5f - d);
+                p[1] = toByte(0.5f + 0.5f * nx / length);
+                p[2] = toByte(0.5f + 0.5f * ny / length);
+                const float spread = cellSize * 0.10f;
+                const float glow = std::clamp(1.0f - std::max(d, 0.0f) / spread, 0.0f, 1.0f);
+                p[3] = toByte(glow * glow);
+            }
+        }
+    }
+    return image;
+}
+
+} // namespace
+
+int radioIconIndex(const std::string& name) {
+    for (int i = 0; i < static_cast<int>(sizeof(kRadioIcons) / sizeof(kRadioIcons[0])); ++i) {
+        if (name == kRadioIcons[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+ImageData radioIconAtlas(int cellSize) {
+    return engravedAtlas(cellSize, kRadioIconColumns, kRadioIconRows, radioDistance);
+}
+
 ImageData brushedMetal(int size, bool concentric, uint32_t seed) {
     ImageData image;
     image.resize(size, size);
@@ -252,51 +377,7 @@ int iconIndex(const std::string& name) {
 }
 
 ImageData iconAtlas(int cellSize) {
-    ImageData image;
-    image.resize(cellSize * kIconColumns, cellSize * kIconRows);
-    // L'icône occupe 76 % de la case, le reste est réservé au halo
-    const float unit = cellSize * 0.38f;
-    std::vector<float> distance(static_cast<size_t>(cellSize) * cellSize);
-    for (int icon = 0; icon < kIconColumns * kIconRows; ++icon) {
-        for (int y = 0; y < cellSize; ++y) {
-            for (int x = 0; x < cellSize; ++x) {
-                const Vec p{(x + 0.5f - cellSize / 2.0f) / unit,
-                            (y + 0.5f - cellSize / 2.0f) / unit};
-                distance[static_cast<size_t>(y) * cellSize + x] = iconDistance(icon, p) * unit;
-            }
-        }
-        // Gravure : profil biseauté sur 3 pixels
-        const auto depth = [&](int x, int y) {
-            x = std::clamp(x, 0, cellSize - 1);
-            y = std::clamp(y, 0, cellSize - 1);
-            const float d = distance[static_cast<size_t>(y) * cellSize + x];
-            return -std::clamp(-d / 3.0f + 0.5f, 0.0f, 1.0f);
-        };
-        const int left = (icon % kIconColumns) * cellSize;
-        const int top = (icon / kIconColumns) * cellSize;
-        for (int y = 0; y < cellSize; ++y) {
-            for (int x = 0; x < cellSize; ++x) {
-                const float d = distance[static_cast<size_t>(y) * cellSize + x];
-                // Filtre de Sobel
-                const float gx = depth(x + 1, y - 1) + 2 * depth(x + 1, y) + depth(x + 1, y + 1) -
-                                 depth(x - 1, y - 1) - 2 * depth(x - 1, y) - depth(x - 1, y + 1);
-                const float gy = depth(x - 1, y + 1) + 2 * depth(x, y + 1) + depth(x + 1, y + 1) -
-                                 depth(x - 1, y - 1) - 2 * depth(x, y - 1) - depth(x + 1, y - 1);
-                const float scale = 0.55f;
-                const float nx = -gx * scale;
-                const float ny = gy * scale;   // y de l'image vers le bas, normale vers le haut
-                const float length = std::sqrt(nx * nx + ny * ny + 1);
-                uint8_t* p = image.at(left + x, top + y);
-                p[0] = toByte(0.5f - d);
-                p[1] = toByte(0.5f + 0.5f * nx / length);
-                p[2] = toByte(0.5f + 0.5f * ny / length);
-                const float spread = cellSize * 0.10f;
-                const float glow = std::clamp(1.0f - std::max(d, 0.0f) / spread, 0.0f, 1.0f);
-                p[3] = toByte(glow * glow);
-            }
-        }
-    }
-    return image;
+    return engravedAtlas(cellSize, kIconColumns, kIconRows, iconDistance);
 }
 
 } // namespace cdp3d

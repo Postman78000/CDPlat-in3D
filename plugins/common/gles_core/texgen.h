@@ -45,4 +45,10 @@ ImageData iconAtlas(int cellSize);
 // Case de l'icône ; -1 si le nom est inconnu
 int iconIndex(const std::string& name);
 
+// Atlas des icônes du tuner, au même format
+constexpr int kRadioIconColumns = 4;
+constexpr int kRadioIconRows = 3;
+ImageData radioIconAtlas(int cellSize);
+int radioIconIndex(const std::string& name);
+
 } // namespace cdp3d

@@ -58,6 +58,29 @@ struct Opening {
     bool outsideShadeOnly{false};   // ombre autour du bord, rien à l'intérieur
 };
 
+// Tête de vis à six pans, centrée en `at` (monde), face en z = 2,5
+MeshData screwHead(glm::vec2 at, float radius = 11.0f);
+
+// Plaque de façade 1024x600 percée de fenêtres : face et bords en `face`, lèvres
+// en légère saillie autour de chaque ouverture en `lips` (largeur nulle : aucune)
+struct PlateMeshes {
+    MeshData face;
+    MeshData lips;
+};
+PlateMeshes piercedPlate(const std::vector<Opening>& openings, float cornerRadius, float bevel,
+                         float thickness, float lipWidth, int segments);
+
+// Bouton rotatif moleté centré en (0,0), posé en z = 0 : jupe de `teeth` stries
+// jusqu'à `height`, chanfrein, et capuchon légèrement en saillie, uv 0..1 sur
+// son diamètre
+struct KnobMeshes {
+    MeshData skirt;
+    MeshData cap;
+    float capRadius{0};
+    float capTop{0};
+};
+KnobMeshes knobMeshes(float radius, float height, int teeth, int segments);
+
 // Boîtier derrière la façade : parois et fond d'un parallélépipède de la largeur
 // et de la hauteur de la façade, jusqu'à z = -depth. Même contour qu'elle :
 // `cornerRadius`, `thickness` et `segments` doivent être ceux de la façade

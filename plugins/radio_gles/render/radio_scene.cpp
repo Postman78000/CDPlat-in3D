@@ -1,0 +1,1096 @@
+#include "radio_scene.h"
+
+#include "../core/radio_gauge.h"
+#include "../core/radio_popup.h"
+
+#include "gles_core/anim.h"
+#include "gles_core/geometry.h"
+#include "plugins/common/text_utils.h"
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+// Copie privée du décodeur pour les logos des stations
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_NO_STDIO
+#ifdef _MSC_VER
+#pragma warning(push, 0)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include <stb_image.h>
+#ifdef _MSC_VER
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+
+namespace radio3d {
+
+using cdp3d::KeyPaint;
+using cdp3d::Label;
+using cdp3d::Mesh;
+using cdp3d::Rgba;
+using cdp3d::Surface;
+using cdp3d::kSceneHeight;
+using cdp3d::kSceneWidth;
+using cdp3d::placeRect;
+using cdp3d::worldPoint;
+using webradio::RadioView;
+using webradio::StreamState;
+
+namespace {
+
+constexpr float kThickness = 18.0f;
+constexpr float kCorner = 14.0f;
+constexpr float kLcdDepth = 8.0f;
+constexpr float kLogoDepth = 10.0f;
+constexpr float kVuDepth = 6.0f;
+constexpr float kKeyHeight = 12.0f;
+constexpr float kMemoryHeight = 7.0f;
+constexpr float kPlaqueHeight = 6.0f;
+constexpr float kTravel = 6.0f;
+constexpr double kLogoFadeMs = 300;
+constexpr double kScrollPauseMs = 1500;
+constexpr float kScrollSpeed = 40.0f;     // unités par seconde
+constexpr float kEqualizerFall = 40.0f;   // segments par seconde
+
+glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
+
+Rgba rgba(glm::vec3 c, float alpha = 1.0f) {
+    const auto byte = [](float v) {
+        return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
+    };
+    return {byte(c.x), byte(c.y), byte(c.z), byte(alpha)};
+}
+
+glm::vec4 color4(int r, int g, int b, float a = 1) {
+    return {r / 255.0f, g / 255.0f, b / 255.0f, a};
+}
+
+// Afficheur à points : ASCII, avec les signes propres à l'afficheur
+std::string dots(const std::string& utf8) {
+    std::string text = utf8;
+    const auto replace = [&text](const std::string& from, const char* to) {
+        for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + 1)) {
+            text.replace(at, from.size(), to);
+        }
+    };
+    replace("\xC2\xB7", "-");           // ·
+    replace("\xE2\x86\x90", "<");       // ←
+    return cdpui::toLcdAscii(text);
+}
+
+// Décalage d'un texte trop long : pause, défilement, pause, retour (§4.8)
+float scrollOffset(float overflow, double elapsedMs) {
+    if (overflow <= 0) {
+        return 0;
+    }
+    const double travel = overflow / kScrollSpeed * 1000.0;
+    const double phase = std::fmod(elapsedMs, 2 * kScrollPauseMs + travel);
+    if (phase < kScrollPauseMs) {
+        return 0;
+    }
+    return static_cast<float>(
+        std::min(phase - kScrollPauseMs, travel) / 1000.0 * kScrollSpeed);
+}
+
+struct Scroll {
+    std::string text;
+    double since{0};
+    bool moving{false};
+
+    double elapsed(const std::string& value, double nowMs) {
+        if (value != text) {
+            text = value;
+            since = nowMs;
+        }
+        return nowMs - since;
+    }
+};
+
+// Encre des gravures et des icônes, selon la finition
+struct Look {
+    glm::vec3 ink;
+    glm::vec3 keyInk;
+    float keyTone;
+};
+
+Look lookOf(cdp3d::Finish finish) {
+    switch (finish) {
+        case cdp3d::Finish::Black:
+            return {{0.82f, 0.82f, 0.85f}, {0.86f, 0.86f, 0.89f}, 1.25f};
+        case cdp3d::Finish::Silver:
+            return {{0.14f, 0.14f, 0.16f}, {0.14f, 0.14f, 0.16f}, 1.0f};
+        case cdp3d::Finish::Champagne:
+        default:
+            return {{0.27f, 0.20f, 0.10f}, {0.22f, 0.17f, 0.09f}, 1.0f};
+    }
+}
+
+} // namespace
+
+struct RadioRenderer::Impl {
+    FacadeLayout layout;
+    RadioStyle style;
+    Look look;
+    cdp3d::Painter painter;
+    bool ready{false};
+
+    Mesh face, lips, screws, equalizerBars, body;
+    float bodyDepth{0};
+    std::map<std::string, std::unique_ptr<Label>> labels;
+    std::map<std::string, std::unique_ptr<Mesh>> knobSkirts, knobCaps;
+    std::map<std::string, cdp3d::KnobMeshes> knobInfo;
+    std::map<std::string, cdp3d::Tween> presses;
+    std::map<std::string, bool> held;
+    Scroll nameScroll, titleScroll;
+
+    cdp3d::Texture logoTexture;
+    std::string logoKey;
+    bool logoImage{false};
+    int logoWidth{0}, logoHeight{0};
+    double logoSince{-1e9};
+
+    std::vector<float> levels;
+    double levelsAt{0};
+    bool animating{false};
+    double now{0};
+
+    Impl(FacadeLayout l, RadioStyle s)
+        : layout(std::move(l)), style(std::move(s)), look(lookOf(style.finish)) {
+        levels.assign(32, 0);
+    }
+
+    Label& label(const std::string& id) {
+        std::unique_ptr<Label>& slot = labels[id];
+        if (!slot) {
+            slot = std::make_unique<Label>();
+        }
+        return *slot;
+    }
+
+    // Texte TrueType posé sur la façade ; redessiné quand il change
+    void text(const std::string& id, const Rect& r, float z, const std::string& value,
+              float size, float spacing, glm::vec3 color, Align align = Align::Center,
+              float opacity = 1, const glm::mat4& base = glm::mat4(1)) {
+        if (value.empty()) {
+            return;
+        }
+        Label& out = label(id);
+        const Rgba ink = rgba(color);
+        const std::string key = value + std::to_string(ink.r * 65536 + ink.g * 256 + ink.b);
+        if (out.begin(key, r.w, r.h, painter.pixelScale())) {
+            cdp3d::TrueTypeFont& font = painter.font();
+            float fit = size;
+            float width = font.textWidth(value, fit, spacing);
+            if (width > r.w) {
+                fit = std::max(6.0f, fit * r.w / width);
+                width = font.textWidth(value, fit, spacing);
+            }
+            const float x = align == Align::Left    ? 0
+                            : align == Align::Right ? r.w - width
+                                                    : (r.w - width) / 2;
+            font.draw(out.surface, value, x, r.h / 2, fit, ink, spacing);
+            out.commit();
+        }
+        painter.image(r, z, out.texture, opacity, false, base);
+    }
+
+    // ---------------------------------------------------------- création
+    bool create(cdp3d::Quality quality, std::string& error) {
+        const int segments = quality == cdp3d::Quality::Low ? 4 : 8;
+        std::vector<cdp3d::Opening> openings;
+        for (const Element& e : layout.elements) {
+            float depth = 0;
+            if (e.kind == Kind::Lcd) {
+                depth = kLcdDepth;
+            } else if (e.kind == Kind::Logo) {
+                depth = kLogoDepth;
+            } else if (e.kind == Kind::VuMeter) {
+                depth = kVuDepth;
+            } else {
+                continue;
+            }
+            const Rect r = e.rect;
+            openings.push_back({{r.cx(), kSceneHeight - r.cy()}, r.w, r.h, 6, depth, 0});
+        }
+        cdp3d::PainterStyle painted;
+        painted.finish = style.finish;
+        painted.textureDir = style.textureDir;
+        const int occlusionSize = quality == cdp3d::Quality::Low ? 512 : 1024;
+        if (!painter.create(quality, painted, cdp3d::radioIconAtlas(128),
+                            cdp3d::kRadioIconColumns, cdp3d::kRadioIconRows,
+                            cdp3d::facadeOcclusion(occlusionSize, occlusionSize / 2, openings),
+                            "", error)) {
+            return false;
+        }
+        const cdp3d::PlateMeshes plate =
+            cdp3d::piercedPlate(openings, kCorner, 3, kThickness, 5, segments);
+        face.upload(plate.face);
+        lips.upload(plate.lips);
+        cdp3d::MeshData heads;
+        for (const Element& e : layout.elements) {
+            if (e.kind == Kind::Screw) {
+                heads.append(cdp3d::screwHead({e.rect.cx(), kSceneHeight - e.rect.cy()},
+                                              e.radius));
+            }
+        }
+        if (!heads.indices.empty()) {
+            screws.upload(heads);
+        }
+        const Element* lcd = layout.first(Kind::Lcd);
+        if (layout.lcd.analyzer.w > 0) {
+            const Rect a = layout.lcd.analyzer;
+            equalizerBars.upload(cdp3d::equalizerMesh(
+                {lcd->rect.x + a.x, lcd->rect.y + a.y, a.w, a.h}, layout.lcd.columns,
+                layout.lcd.rows));
+        }
+        for (const Element& e : layout.elements) {
+            if (e.kind != Kind::Knob) {
+                continue;
+            }
+            const int teeth = quality == cdp3d::Quality::Low ? 36 : 72;
+            const cdp3d::KnobMeshes knob =
+                cdp3d::knobMeshes(e.radius, e.height, e.radius < 40 ? teeth / 2 : teeth,
+                                  segments);
+            knobSkirts[e.id] = std::make_unique<Mesh>();
+            knobSkirts[e.id]->upload(knob.skirt);
+            knobCaps[e.id] = std::make_unique<Mesh>();
+            knobCaps[e.id]->upload(knob.cap);
+            knobInfo[e.id] = knob;
+        }
+        ready = true;
+        return true;
+    }
+
+    void destroy() {
+        face.destroy();
+        lips.destroy();
+        screws.destroy();
+        equalizerBars.destroy();
+        body.destroy();
+        bodyDepth = 0;
+        labels.clear();
+        knobSkirts.clear();
+        knobCaps.clear();
+        logoTexture.destroy();
+        logoKey.clear();
+        painter.destroy();
+        ready = false;
+    }
+
+    float press(const std::string& command, const RadioView& view) {
+        const bool down = view.button(command).pressed;
+        cdp3d::Tween& tween = presses[command];
+        bool& was = held[command];
+        if (down != was) {
+            was = down;
+            tween.to(down ? 1.0f : 0.0f, now, down ? 70.0f : 160.0f,
+                     down ? cdp3d::Curve::CubicOut : cdp3d::Curve::Spring, down ? 0 : 0.08f);
+        }
+        animating = animating || tween.active(now);
+        return tween.value(now);
+    }
+
+    // ---------------------------------------------------------- façade
+    void drawPlate() {
+        painter.metal(face, glm::mat4(1), painter.surfaceColor(0.93f), true, 0.35f, 0.6f, 0.9f,
+                      1.0f);
+        painter.metal(lips, glm::mat4(1), painter.surfaceColor(1.06f), true, 0.2f, 0.3f, 0, 0.8f);
+        if (screws.vertexCount() > 0) {
+            painter.metal(screws, glm::mat4(1), painter.surfaceColor(0.72f), true, 0.2f, 0.2f, 0,
+                          0.3f);
+        }
+        for (const Element& e : layout.elements) {
+            if (e.kind != Kind::Plate) {
+                continue;
+            }
+            painter.shadow(e.rect.inset(-9), 0.15f, 0.34f);
+            painter.metal(painter.plate(e.rect.w, e.rect.h, 8, 4, kPlaqueHeight, -1),
+                          glm::translate(glm::mat4(1),
+                                         worldPoint({e.rect.cx(), e.rect.cy()}, 0)),
+                          painter.surfaceColor(0.97f), true, 0.35f, 0.6f, 0, 0.9f);
+        }
+    }
+
+    float layerZ(const Element& e) const { return e.layer > 0 ? kPlaqueHeight + 0.4f : 0.3f; }
+
+    void drawMarkings(const RadioView& view) {
+        for (const Element& e : layout.elements) {
+            const float z = layerZ(e);
+            if (e.kind == Kind::Engraving) {
+                text(e.id, e.rect, z, e.text, e.size, e.spacing, look.ink, e.align, 0.92f);
+            } else if (e.kind == Kind::Network) {
+                drawNetwork(e, view, z);
+            } else if (e.kind == Kind::StreamFlags) {
+                const bool lit[2] = {view.power && view.stereo, view.power && view.hd};
+                const char* const words[2] = {"ST\xC3\x89R\xC3\x89O", "HD"};
+                const float split = e.rect.w * 0.62f;
+                const Rect parts[2] = {{e.rect.x, e.rect.y, split - 12, e.rect.h},
+                                       {e.rect.x + split + 12, e.rect.y, e.rect.w - split - 12,
+                                        e.rect.h}};
+                for (int i = 0; i < 2; ++i) {
+                    text(e.id + std::to_string(i), parts[i], z, words[i], e.size, e.spacing,
+                         lit[i] ? litInk() : look.ink, i == 0 ? Align::Right : Align::Left,
+                         lit[i] ? 1.0f : 0.45f);
+                }
+                text(e.id + "-sep", {e.rect.x + split - 12, e.rect.y, 24, e.rect.h}, z,
+                     "\xC2\xB7", e.size, 0, look.ink, Align::Center, 0.7f);
+            } else if (e.kind == Kind::VolumeValue) {
+                if (view.power) {
+                    text(e.id, e.rect, z,
+                         (view.muted ? "-- " : "\xE2\x80\x94 ") + std::to_string(view.volume),
+                         e.size, e.spacing, e.hasColor ? vec(e.color) : vec(layout.accent),
+                         Align::Left);
+                }
+            }
+        }
+    }
+
+    // Légende rétroéclairée : lisible sur toutes les finitions
+    glm::vec3 litInk() const {
+        const glm::vec3 accent = vec(layout.lcdColor);
+        return style.finish == cdp3d::Finish::Black ? glm::mix(accent, glm::vec3(1), 0.35f)
+                                                    : accent * 0.72f;
+    }
+
+    void drawNetwork(const Element& e, const RadioView& view, float z) {
+        const int bars = view.power ? view.networkBars : 0;
+        Label& icon = label(e.id + "-icone");
+        const Rect area{e.rect.x, e.rect.y, 30, e.rect.h};
+        if (icon.begin(std::to_string(bars), area.w, area.h, painter.pixelScale())) {
+            drawWifi(icon.surface, area.w / 2, area.h - 3, 17, bars, rgba(litInk()),
+                     rgba(look.ink, 0.28f));
+            icon.commit();
+        }
+        painter.image(area, z, icon.texture);
+        std::string legend = view.power ? webradio::linkName(view.link) : "WI-FI";
+        if (view.power && view.link != webradio::LinkType::Offline) {
+            legend += " \xC2\xB7 " + std::to_string(bars) + " BARRES";
+        }
+        text(e.id, {e.rect.x + 36, e.rect.y, e.rect.w - 36, e.rect.h}, z, legend, e.size,
+             e.spacing, look.ink, Align::Left, 0.92f);
+    }
+
+    // ---------------------------------------------------------- afficheur
+    // Ligne à matrice de points. `scroll` : défile si le texte dépasse
+    void line(const std::string& id, const Rect& window, float centerY, float pitch,
+              float left, float width, const std::string& value, glm::vec3 color, float z,
+              Align align, Scroll* scroll, float opacity = 1) {
+        if (value.empty() || width <= 0) {
+            return;
+        }
+        const std::string ascii = dots(value);
+        const float full = cdp3d::lcd::matrixWidth(ascii, pitch);
+        float offset = 0;
+        if (scroll) {
+            offset = scrollOffset(full - width, scroll->elapsed(ascii, now));
+            scroll->moving = full > width;
+        }
+        const Rect area{window.x + left, window.y + centerY - 3.5f * pitch - 1, width,
+                        7 * pitch + 2};
+        Label& out = label(id);
+        const std::string key = ascii + '|' + std::to_string(static_cast<int>(offset * 4)) +
+                                '|' + std::to_string(static_cast<int>(align));
+        if (out.begin(key, area.w, area.h, painter.pixelScale())) {
+            float x = 0;
+            if (full <= width) {
+                x = align == Align::Right    ? width - full
+                    : align == Align::Center ? (width - full) / 2
+                                             : 0;
+            }
+            cdp3d::lcd::drawMatrix(out.surface, ascii, x - offset, 1, pitch, rgba(color));
+            out.commit();
+        }
+        painter.image(area, z, out.texture, opacity, true);
+    }
+
+    void drawLcd(const RadioView& view) {
+        const Element& e = *layout.first(Kind::Lcd);
+        const Rect window = e.rect;
+        const LcdLayout& lcd = layout.lcd;
+        const glm::vec3 colour = vec(layout.lcdColor);
+        const glm::vec3 background = colour * 0.028f + glm::vec3(0.012f, 0.013f, 0.016f);
+        const float floor = -kLcdDepth;
+        painter.solid(window.inset(-1), floor,
+                      glm::vec4(view.power ? background : glm::vec3(0.012f), 1));
+        const float z = floor + 0.6f;
+        const float inner = window.w - 2 * lcd.margin;
+        if (view.power) {
+            const bool dial = layout.first(Kind::Dial) != nullptr;
+            const bool live = view.state == StreamState::Live;
+            // Ligne d'état : message prioritaire, sinon mémoire et état ou genre
+            std::string message = view.message;
+            const bool volumeOnLcd = layout.first(Kind::VolumeValue) == nullptr;
+            if (message.empty() && volumeOnLcd) {
+                message = view.volumeMessage;
+            }
+            if (!message.empty()) {
+                line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner, message,
+                     colour, z, Align::Left, nullptr);
+            } else {
+                std::string left = view.position;
+                if (view.splash) {
+                    left.clear();
+                } else if (lcd.buffer >= 0) {
+                    left += " > " + view.stateText;
+                } else if (dial) {
+                    if (view.position.empty() || view.position[0] != 'P') {
+                        left = view.genre;
+                    } else {
+                        left += " \xC2\xB7 " + view.genre;
+                    }
+                    if (!live) {
+                        left = view.stateText;
+                    }
+                } else {
+                    left += " \xC2\xB7 " + (live ? view.genre : view.stateText);
+                }
+                line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner * 0.6f,
+                     left, colour, z, Align::Left, nullptr, 0.85f);
+                if (!view.splash) {
+                    line("lcd-format", window, lcd.state, lcd.stateDot,
+                         lcd.margin + inner * 0.6f, inner * 0.4f, view.format, colour, z,
+                         Align::Right, nullptr, 0.85f);
+                }
+                if (dial && !view.splash && view.bandIndex >= 0) {
+                    line("lcd-position", window, lcd.state, lcd.stateDot, window.w / 2 - 90, 180,
+                         "< " + std::to_string(view.bandIndex + 1) + " / " +
+                             std::to_string(view.bandSize) + " >",
+                         colour, z, Align::Center, nullptr, 0.7f);
+                }
+            }
+            line("lcd-nom", window, lcd.name, lcd.nameDot, lcd.margin, inner, view.station,
+                 colour, z, Align::Left, &nameScroll);
+            line("lcd-titre", window, lcd.title, lcd.titleDot, lcd.margin, inner, view.title,
+                 colour, z, Align::Left, &titleScroll, 0.92f);
+            if (lcd.buffer >= 0 && !view.splash) {
+                drawBuffer(view, window, z, colour);
+            }
+            if (lcd.details >= 0) {
+                line("lcd-details", window, lcd.details, lcd.detailsDot, lcd.margin,
+                     inner * 0.8f, view.details, colour, z, Align::Left, nullptr, 0.7f);
+            }
+            if (lcd.signal.w > 0) {
+                const int lit = static_cast<int>(std::lround(5 * view.quality));
+                const float step = lcd.signal.w / 5;
+                for (int i = 0; i < 5; ++i) {
+                    const float height = lcd.signal.h * (0.32f + 0.17f * i);
+                    painter.solid({window.x + lcd.signal.x + step * i,
+                                   window.y + lcd.signal.y + lcd.signal.h - height,
+                                   step * 0.62f, height},
+                                  z, glm::vec4(colour * (i < lit ? 0.9f : 0.18f), 1));
+                }
+            }
+        }
+        if (equalizerBars.vertexCount() > 0 && view.power) {
+            painter.equalizer(equalizerBars, glm::translate(glm::mat4(1), {0.0f, 0.0f, z}),
+                              levels, lcd.columns, lcd.rows, colour);
+        }
+    }
+
+    void drawBuffer(const RadioView& view, const Rect& window, float z,
+                    const glm::vec3& colour) {
+        const LcdLayout& lcd = layout.lcd;
+        const float pitch = lcd.stateDot * 0.9f;
+        const float labelWidth = cdp3d::lcd::matrixWidth("TAMPON", pitch);
+        const float percentWidth = cdp3d::lcd::matrixWidth("100 %", pitch);
+        line("lcd-tampon", window, lcd.buffer, pitch, lcd.margin, labelWidth, "TAMPON", colour,
+             z, Align::Left, nullptr, 0.65f);
+        const float left = window.x + lcd.margin + labelWidth + 12;
+        const float right = window.x + window.w - lcd.margin - percentWidth - 12;
+        const Rect track{left, window.y + lcd.buffer - 3, right - left, 6};
+        painter.solid(track, z, glm::vec4(colour * 0.16f, 1));
+        const float filled = track.w * std::clamp(view.bufferPercent, 0, 100) / 100.0f;
+        if (filled >= 1) {
+            painter.solid({track.x, track.y, filled, track.h}, z + 0.1f,
+                          glm::vec4(colour * 0.82f, 1));
+        }
+        line("lcd-pourcent", window, lcd.buffer, pitch, window.w - lcd.margin - percentWidth,
+             percentWidth, std::to_string(view.bufferPercent) + " %", colour, z, Align::Right,
+             nullptr, 0.65f);
+    }
+
+    void drawLogo(const RadioView& view) {
+        const Element* e = layout.first(Kind::Logo);
+        if (!e) {
+            return;
+        }
+        const Rect window = e->rect;
+        const float floor = -kLogoDepth;
+        painter.solid(window.inset(-1), floor,
+                      view.power ? color4(26, 22, 18) : color4(8, 8, 8));
+        if (!view.power || view.splash || view.stationUuid.empty()) {
+            return;
+        }
+        const std::string key =
+            view.stationUuid + '|' + std::to_string(view.logo.size()) + '|' +
+            std::to_string(painter.pixelScale());
+        if (key != logoKey) {
+            const bool changed = logoKey.compare(0, view.stationUuid.size(),
+                                                 view.stationUuid) != 0;
+            logoKey = key;
+            if (changed) {
+                logoSince = now;
+            }
+            logoImage = false;
+            if (!view.logo.empty()) {
+                const auto* bytes = reinterpret_cast<const stbi_uc*>(view.logo.data());
+                const int length = static_cast<int>(view.logo.size());
+                int width = 0, height = 0, channels = 0;
+                // Taille vérifiée avant le décodage
+                if (stbi_info_from_memory(bytes, length, &width, &height, &channels) &&
+                    width > 0 && height > 0 && width <= 1024 && height <= 1024) {
+                    stbi_uc* pixels = stbi_load_from_memory(bytes, length, &width, &height,
+                                                            &channels, 4);
+                    if (pixels) {
+                        logoTexture.upload(width, height, pixels, cdp3d::Wrap::Clamp, false);
+                        stbi_image_free(pixels);
+                        logoImage = true;
+                        logoWidth = width;
+                        logoHeight = height;
+                    }
+                }
+            }
+        }
+        const float fade = static_cast<float>(std::clamp((now - logoSince) / kLogoFadeMs, 0.0, 1.0));
+        animating = animating || fade < 1;
+        if (logoImage) {
+            const Rect room = window.inset(window.w * 0.09f);
+            const float scale = std::min(room.w / logoWidth, room.h / logoHeight);
+            const float w = logoWidth * scale;
+            const float h = logoHeight * scale;
+            painter.image({room.cx() - w / 2, room.cy() - h / 2, w, h}, floor + 0.8f,
+                          logoTexture, fade);
+        } else {
+            Label& out = label("logo-genere");
+            if (out.begin(view.stationUuid + view.station + view.stationTags, window.w, window.h,
+                          painter.pixelScale())) {
+                drawGeneratedLogo(out.surface, painter.font(), layout.accent, view.station,
+                                  view.stationTags);
+                out.commit();
+            }
+            painter.image(window, floor + 0.8f, out.texture, fade);
+        }
+    }
+
+    void drawVu(const RadioView& view) {
+        for (const Element& e : layout.elements) {
+            if (e.kind != Kind::VuMeter) {
+                continue;
+            }
+            const Rect window = e.rect;
+            Label& faceLabel = label(e.id);
+            if (faceLabel.begin(view.power ? "allume" : "eteint", window.w, window.h,
+                                painter.pixelScale())) {
+                drawVuFace(faceLabel.surface, painter.font(), view.power);
+                faceLabel.commit();
+            }
+            const float floor = -kVuDepth;
+            painter.image(window.inset(-1), floor + 0.5f, faceLabel.texture);
+            const VuGeometry geometry = vuGeometry(window.w, window.h);
+            const double db = e.role == "droite" ? view.vuRightDb : view.vuLeftDb;
+            const float angle = glm::radians(vuAngle(db));
+            const glm::vec3 pivot = worldPoint(
+                {window.x + geometry.pivotX, window.y + geometry.pivotY}, floor + 2.2f);
+            // Visible seulement dans la fenêtre : la base est sous le bord inférieur
+            const float hidden = geometry.pivotY - window.h + 2;
+            const float from = hidden / std::cos(angle);
+            const float span = geometry.needle - from;
+            const auto needle = [&](glm::vec3 shift, float width, glm::vec4 tint,
+                                    float opacity) {
+                glm::mat4 m = glm::translate(glm::mat4(1), pivot + shift);
+                m = glm::rotate(m, -angle, {0.0f, 0.0f, 1.0f});
+                m = glm::translate(m, {0.0f, from + span / 2, 0.0f});
+                painter.quadMesh(glm::scale(m, {width, span, 1.0f}), tint, opacity);
+            };
+            needle({4.0f, -4.0f, -1.2f}, 2.6f, color4(0, 0, 0), 0.22f);
+            needle({0.0f, 0.0f, 0.0f}, 2.0f, color4(20, 16, 12), 1);
+            // Calotte du pivot
+            const Rect cap{window.x + geometry.pivotX - 13, window.y + window.h - 11, 26, 11};
+            painter.metal(painter.plate(cap.w, cap.h, 5, 2, 1.5f, -1),
+                          glm::translate(glm::mat4(1),
+                                         worldPoint({cap.cx(), cap.cy()}, floor + 2.6f)),
+                          glm::vec3(0.07f), false, 0.4f, 0.1f, 0, 0);
+        }
+    }
+
+    void drawDial(const RadioView& view) {
+        const Element* e = layout.first(Kind::Dial);
+        if (!e) {
+            return;
+        }
+        const Rect area = e->rect;
+        Label& band = label(e->id);
+        std::string key = std::to_string(view.bandSize) + '|' + view.genre +
+                          (view.power ? "+" : "-");
+        for (const webradio::Zone& zone : view.zones) {
+            key += zone.genre + std::to_string(zone.first);
+        }
+        if (band.begin(key, area.w, area.h, painter.pixelScale())) {
+            drawDialBand(band.surface, painter.font(), layout.dial, view.bandSize, view.zones,
+                         view.power ? view.genre : std::string(), view.power);
+            band.commit();
+        }
+        const float z = -kLcdDepth + 1.0f;
+        painter.image(area, z, band.texture);
+        // Aiguille : tige rouge devant la graduation, avec son ombre
+        const float x = area.x + 8 + (area.w - 16) * static_cast<float>(view.dialPosition);
+        const float top = area.y + layout.dial.needleTop;
+        const float height = layout.dial.needleBottom - layout.dial.needleTop;
+        painter.solid({x + 3, top + 3, 2.5f, height}, z + 0.2f, color4(0, 0, 0), 0.4f);
+        if (view.power && painter.quality() != cdp3d::Quality::Low) {
+            painter.solid({x - 4, top, 8, height}, z + 1.0f, color4(255, 60, 44), 0.14f);
+        }
+        painter.metal(painter.plate(3.4f, height, 1.5f, 1.2f, 1.5f, 0),
+                      glm::translate(glm::mat4(1),
+                                     worldPoint({x, top + height / 2}, z + 1.2f)),
+                      view.power ? glm::vec3(1.0f, 0.22f, 0.16f) : glm::vec3(0.42f, 0.10f, 0.08f),
+                      false, 0.25f, 0.05f, 0, 0);
+    }
+
+    void drawLamps(const RadioView& view) {
+        for (const Element& e : layout.elements) {
+            if (e.kind == Kind::Led) {
+                const bool lit = view.power && (e.role == "wifi"    ? view.wifiLed
+                                                : e.role == "flux"  ? view.streamLed
+                                                : e.role == "enreg" ? view.recordLed
+                                                                    : false);
+                painter.led(e.center(), 0.5f, e.radius, vec(e.color), lit ? 1.0f : 0.0f);
+                text(e.id, {e.rect.x + 2 * e.radius + 5, e.rect.cy() - 9, 70, 18}, 0.3f, e.text,
+                     11.5f, 2.2f, look.ink, Align::Left, 0.9f);
+            } else if (e.kind == Kind::LedBar) {
+                const int count = e.segments;
+                const float gap = 2;
+                const float width = (e.rect.w - gap * (count - 1)) / count;
+                const int lit =
+                    view.power ? static_cast<int>(std::lround(count * view.quality)) : 0;
+                for (int i = 0; i < count; ++i) {
+                    const glm::vec3 tint = i >= count - 1   ? glm::vec3(0.95f, 0.20f, 0.14f)
+                                           : i >= count - 3 ? glm::vec3(0.98f, 0.68f, 0.05f)
+                                                            : glm::vec3(0.16f, 0.74f, 0.30f);
+                    const Rect r{e.rect.x + i * (width + gap), e.rect.y, width, e.rect.h};
+                    painter.solid(r.inset(-1), 0.3f, color4(20, 20, 22), 0.45f);
+                    painter.solid(r, 0.6f,
+                                  glm::vec4(i < lit ? tint : glm::vec3(0.48f, 0.49f, 0.52f), 1));
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- commandes
+    glm::vec3 keyTint() const { return painter.finishTint(0.95f * look.keyTone); }
+
+    void drawKey(const Element& e, const RadioView& view) {
+        const bool memory = e.kind == Kind::PresetKey;
+        const float amount = press(e.command, view);
+        const float height = memory ? kMemoryHeight : kKeyHeight;
+        const float travel = memory ? kTravel * 0.6f : kTravel;
+        const float sink = std::clamp(amount, -0.2f, 1.0f) * travel;
+        painter.shadow(e.rect.inset(-9).inset(4 * std::max(amount, 0.0f)), 0.12f,
+                       0.40f - 0.12f * std::clamp(amount, 0.0f, 1.0f));
+
+        const bool caption = !e.text.empty();
+        const bool valued = e.value == "pays";
+        const bool wide = e.rect.w > e.rect.h * 1.6f && e.rect.h < 52;
+        KeyPaint paint;
+        paint.size = {e.rect.w, e.rect.h};
+        paint.icon = e.icon.empty() ? -1 : cdp3d::radioIconIndex(e.icon);
+        paint.iconCenter = {0.5f, 0.5f};
+        paint.iconSize = std::min(e.rect.h * 0.62f, e.rect.w * 0.62f);
+        if (paint.icon >= 0 && (valued || (caption && wide))) {
+            paint.iconCenter = {0.34f, 0.5f};
+            paint.iconSize = std::min(e.rect.h * 0.70f, e.rect.w * 0.40f);
+        } else if (paint.icon >= 0 && caption) {
+            paint.iconCenter = {0.5f, 0.40f};
+            paint.iconSize = std::min(e.rect.h * 0.52f, e.rect.w * 0.52f);
+        }
+        paint.press = std::clamp(amount, 0.0f, 1.0f);
+        paint.color = keyTint();
+        paint.concentric = !memory;
+        paint.sheen = memory ? 0.2f : 0.45f;
+
+        // Rétroéclairage des icônes
+        const bool coloured = e.hasColor;
+        const bool isPower = e.command == "power";
+        const bool muting = e.command == "mute" && view.muted && view.power;
+        const bool backlit = coloured && view.power;
+        paint.ledOn = coloured ? vec(e.color) : litInk();
+        paint.ledOff = look.keyInk;
+        paint.led = muting ? 1.0f : backlit ? 1.0f : 0.0f;
+        if (isPower && !view.power) {
+            // En veille, seul ce voyant reste faiblement allumé
+            paint.ledOff = glm::mix(look.keyInk, paint.ledOn, 0.35f);
+        }
+        const float topZ = height - sink;
+        const cdp3d::Rect r = e.rect;
+        painter.key(painter.plate(r.w, r.h, memory ? 5.0f : 9.0f, memory ? 1.5f : 2.5f, height,
+                                  -3),
+                    glm::translate(glm::mat4(1), worldPoint({r.cx(), r.cy()}, -sink)), paint);
+
+        const glm::vec3 ink = backlit && !isPower ? litInk()
+                              : muting            ? litInk()
+                                                  : look.keyInk;
+        const float textZ = topZ + 0.4f;
+        if (valued) {
+            text(e.id + "-valeur", {r.x + r.w * 0.52f, r.y, r.w * 0.40f, r.h}, textZ,
+                 view.country, 15, 1.5f, ink, Align::Left);
+        }
+        if (!memory && caption) {
+            if (paint.icon >= 0 && wide) {
+                text(e.id + "-texte", {r.x + r.w * 0.50f, r.y, r.w * 0.44f, r.h}, textZ, e.text,
+                     12.5f, 2, ink, Align::Left);
+            } else {
+                text(e.id + "-texte", {r.x + 2, r.y + r.h * 0.68f, r.w - 4, r.h * 0.22f}, textZ,
+                     e.text, 10.5f, 2.2f, ink);
+            }
+        }
+        if (memory) {
+            drawMemory(e, view, textZ, ink, paint.press);
+        }
+    }
+
+    // Contenu d'une touche mémoire : chiffre, voyant et légende ; ou touche CD
+    void drawMemory(const Element& e, const RadioView& view, float z, glm::vec3 ink,
+                    float pressed) {
+        const Rect r = e.rect;
+        if (e.command.rfind("preset", 0) != 0) {
+            text(e.id + "-texte", {r.x, r.y + r.h * 0.66f, r.w, r.h * 0.26f}, z, e.text, 12, 2,
+                 ink);
+            return;
+        }
+        const int index = e.command.back() - '1';
+        const webradio::PresetView& preset = view.presets[index];
+        const std::string number(1, e.command.back());
+        const glm::vec3 accent = vec(layout.accent);
+        const glm::vec3 lamp = e.led == LedPlace::Left ? vec(layout.lcdColor) : accent;
+        const float lit = preset.active ? 1.0f : 0.0f;
+        if (e.led == LedPlace::Left) {
+            painter.led({r.x + r.w * 0.34f, r.cy()}, z - 0.2f, 3.2f, lamp, lit);
+            text(e.id + "-n", {r.x + r.w * 0.42f, r.y, r.w * 0.24f, r.h}, z, number, 15, 0, ink);
+        } else if (e.led == LedPlace::Top) {
+            painter.led({r.cx() - 11, r.y + r.h * 0.36f}, z - 0.2f, 3.0f, lamp, lit);
+            text(e.id + "-n", {r.cx() - 5, r.y + r.h * 0.14f, 20, r.h * 0.44f}, z, number, 16, 0,
+                 ink);
+        } else {
+            text(e.id + "-n", {r.x, r.y, r.w, r.h}, z, number, 15, 0, ink);
+        }
+        if (e.legend && view.power) {
+            // Les genres longs sont abrégés : « CLASS. »
+            std::string genre = preset.genre;
+            if (genre.size() > 8 && genre.compare(0, 5, "CLASS") == 0) {
+                genre = "CLASS.";
+            }
+            text(e.id + "-genre", {r.x + 4, r.y + r.h * 0.62f, r.w - 8, r.h * 0.30f}, z, genre,
+                 10.5f, 2, ink, Align::Center, 0.85f);
+        }
+        if (e.led == LedPlace::Bar) {
+            const Rect bar{r.x + r.w * 0.16f, r.y + r.h - 3.5f, r.w * 0.68f, 3};
+            painter.solid(bar, z, glm::vec4(preset.active ? lamp : look.ink * 0.5f, 1),
+                          preset.active ? 1.0f : 0.25f);
+            if (preset.active && painter.quality() != cdp3d::Quality::Low) {
+                painter.solid(bar.inset(-2.5f), z + 0.05f, glm::vec4(lamp, 1), 0.22f);
+            }
+        }
+        // Progression de l'appui long, le long du bord inférieur
+        if (preset.longPress > 0) {
+            painter.solid({r.x + 4, r.y + r.h + 1.5f - kTravel * 0.2f * pressed,
+                           (r.w - 8) * static_cast<float>(preset.longPress), 3.5f},
+                          z + 0.2f, glm::vec4(accent, 1));
+        }
+    }
+
+    void drawRoundButton(const Element& e, const RadioView& view) {
+        const float amount = press(e.command, view);
+        const float sink = std::clamp(amount, -0.2f, 1.0f) * 4;
+        const float d = 2 * e.radius;
+        painter.shadow(e.rect.inset(-8), 0.12f, 0.40f);
+        const glm::mat4 at = glm::translate(glm::mat4(1), worldPoint(e.center(), 0));
+        // Bague chromée
+        painter.metal(painter.plate(d, d, e.radius, 4, 7, -2), at, painter.surfaceColor(1.12f),
+                      true, 0.18f, 0.2f, 0, 0.6f);
+        KeyPaint paint;
+        const float cap = d * 0.76f;
+        paint.size = {cap, cap};
+        paint.icon = cdp3d::radioIconIndex(e.icon);
+        paint.iconSize = cap * 0.74f;
+        paint.color = vec(e.color) * (view.power ? 1.1f : 0.75f);
+        paint.ledOff = {0.94f, 0.86f, 0.84f};
+        paint.ledOn = {1.0f, 0.96f, 0.92f};
+        paint.led = view.power ? 1.0f : 0.0f;
+        paint.press = std::clamp(amount, 0.0f, 1.0f);
+        paint.roughness = 0.22f;
+        paint.sheen = 0;
+        painter.key(painter.plate(cap, cap, cap / 2, 4, 12, 2),
+                    glm::translate(glm::mat4(1), worldPoint(e.center(), -sink)), paint);
+    }
+
+    static float knobAngle(const Element& e, const RadioView& view) {
+        // 270° de course pour le volume ; le bouton STATION tourne sans butée
+        return e.command == "volume" ? -135.0f + 2.7f * view.volume
+                                     : static_cast<float>(view.stationAngle);
+    }
+
+    void drawKnob(const Element& e, const RadioView& view) {
+        const cdp3d::KnobMeshes& knob = knobInfo[e.id];
+        const float degrees = knobAngle(e, view);
+        // Cuvette autour de la base, puis ombre portée
+        painter.shadow(e.rect.inset(-14).inset(-1), 0.10f, 0.50f);
+        const glm::mat4 at = glm::translate(glm::mat4(1), worldPoint(e.center(), 0.2f));
+        const glm::mat4 turned =
+            glm::rotate(at, glm::radians(-degrees), {0.0f, 0.0f, 1.0f});
+        painter.metal(*knobSkirts[e.id], turned, painter.surfaceColor(0.78f * look.keyTone),
+                      true, 0.28f, 0.3f, 0, 0.2f);
+        // Le capuchon est brossé en cercles : les reflets restent fixes
+        painter.metal(*knobCaps[e.id], at, painter.finishTint(1.0f * look.keyTone), false,
+                      0.24f, 0.8f, 0, 0.35f, true);
+        const glm::vec3 tint = vec(e.color);
+        const float lit = view.power ? 1.0f : 0.0f;
+        const float z = knob.capTop + 0.6f;
+        const float radians = glm::radians(degrees);
+        const glm::vec2 direction(std::sin(radians), -std::cos(radians));
+        if (e.mark == Mark::Dot) {
+            const Point p{e.rect.cx() + direction.x * knob.capRadius * 0.72f,
+                          e.rect.cy() + direction.y * knob.capRadius * 0.72f};
+            painter.led(p, z, std::max(3.5f, e.radius * 0.065f), tint,
+                        e.emissive ? lit : 0.8f);
+            return;
+        }
+        const float from = knob.capRadius * 0.45f;
+        const float to = knob.capRadius * 0.86f;
+        const float width = std::max(2.4f, e.radius * 0.07f);
+        glm::mat4 m = glm::rotate(
+            glm::translate(glm::mat4(1), worldPoint(e.center(), z)),
+            -radians, {0.0f, 0.0f, 1.0f});
+        m = glm::translate(m, {0.0f, (from + to) / 2, 0.0f});
+        const bool glowing = e.emissive && view.power;
+        painter.quadMesh(glm::scale(m, {width, to - from, 1.0f}),
+                         glm::vec4(e.emissive && !view.power ? tint * 0.35f : tint, 1));
+        if (glowing && painter.quality() != cdp3d::Quality::Low) {
+            painter.quadMesh(glm::scale(m, {width * 2.8f, to - from + 4, 1.0f}),
+                             glm::vec4(tint, 1), 0.18f);
+        }
+    }
+
+    void drawControls(const RadioView& view) {
+        for (const Element& e : layout.elements) {
+            if (e.kind == Kind::Key || e.kind == Kind::PresetKey) {
+                drawKey(e, view);
+            } else if (e.kind == Kind::RoundButton) {
+                drawRoundButton(e, view);
+            } else if (e.kind == Kind::Knob) {
+                drawKnob(e, view);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- popups
+    void drawPanel(const Rect& panel) {
+        painter.shadow(panel.inset(-26), kPopupZ - 14, 0.5f);
+        painter.metal(painter.plate(panel.w + 12, panel.h + 12, 14, 4, 0, -12),
+                      glm::translate(glm::mat4(1),
+                                     worldPoint({panel.cx(), panel.cy()}, kPopupZ - 0.4f)),
+                      painter.surfaceColor(0.82f), true, 0.3f, 0.4f, 0, 0.4f);
+        painter.solid(panel.inset(4), kPopupZ,
+                      glm::vec4(vec(layout.lcdColor) * 0.03f + glm::vec3(0.02f), 1));
+    }
+
+    void drawCountries(const RadioView& view) {
+        const webradio::CountryPopupView& popup = view.countries;
+        const glm::vec3 colour = vec(layout.lcdColor);
+        drawPanel(kCountryPanel);
+        const float z = kPopupZ + 0.6f;
+        line("pays-titre", kCountryTitle, kCountryTitle.h / 2, 2.4f, 0, kCountryTitle.w,
+             "PAYS", colour, z, Align::Center, nullptr);
+        if (popup.loading || popup.items.empty()) {
+            const Rect r = countryLine(kCountryLines / 2);
+            line("pays-attente", r, r.h / 2, 2.4f, 0, r.w, "CHARGEMENT...", colour, z,
+                 Align::Center, nullptr);
+            return;
+        }
+        const int count = static_cast<int>(popup.items.size());
+        const int first = firstCountry(count, popup.selected);
+        for (int i = 0; i < kCountryLines && first + i < count; ++i) {
+            const webradio::CountryItem& item = popup.items[first + i];
+            const Rect r = countryLine(i);
+            const bool selected = first + i == popup.selected;
+            if (selected) {
+                painter.solid(r.inset(1), kPopupZ + 0.2f, glm::vec4(colour, 1), 0.26f);
+            }
+            const glm::vec3 tint = selected ? glm::vec3(1) : colour;
+            const std::string id = "pays" + std::to_string(i);
+            line(id, r, r.h / 2, 2.2f, 14, r.w - 130,
+                 item.code + "  " + item.name + (item.preferred ? " (pr\xC3\xA9""f\xC3\xA9r\xC3\xA9)" : ""),
+                 tint, z, Align::Left, nullptr);
+            line(id + "-n", r, r.h / 2, 2.0f, r.w - 110, 96,
+                 webradio::formatCount(item.stationCount), tint, z, Align::Right, nullptr, 0.8f);
+        }
+    }
+
+    void drawDecoder(const RadioView& view) {
+        const glm::vec3 colour = vec(layout.lcdColor);
+        drawPanel(kDecoderPanel);
+        const float z = kPopupZ + 0.6f;
+        const std::vector<std::string>& lines = view.decoder.lines;
+        Label& message = label("decodeur");
+        std::string key;
+        for (const std::string& one : lines) {
+            key += one + '\n';
+        }
+        if (message.begin(key, kDecoderText.w, kDecoderText.h, painter.pixelScale())) {
+            const float step = std::min(34.0f, kDecoderText.h / std::max<size_t>(1, lines.size()));
+            for (size_t i = 0; i < lines.size(); ++i) {
+                cdp3d::TrueTypeFont& font = painter.font();
+                float size = i == 0 ? 20.0f : 17.0f;
+                float width = font.textWidth(lines[i], size);
+                if (width > kDecoderText.w) {
+                    size *= kDecoderText.w / width;
+                    width = kDecoderText.w;
+                }
+                font.draw(message.surface, lines[i], (kDecoderText.w - width) / 2,
+                          step * (static_cast<float>(i) + 0.5f), size,
+                          rgba(i == 0 ? glm::vec3(1) : colour));
+            }
+            message.commit();
+        }
+        painter.image(kDecoderText, z, message.texture);
+        painter.solid(kDecoderOk, kPopupZ + 0.3f, glm::vec4(colour, 1), 0.30f);
+        text("decodeur-ok", kDecoderOk, z, "OK", 24, 3, glm::vec3(1));
+    }
+
+    // ---------------------------------------------------------- image
+    void updateLevels(const RadioView& view) {
+        const double elapsed = std::clamp(now - levelsAt, 0.0, 200.0);
+        levelsAt = now;
+        for (size_t i = 0; i < levels.size(); ++i) {
+            const float target = view.power && i < view.spectrum.size()
+                                     ? static_cast<float>(view.spectrum[i])
+                                     : 0.0f;
+            const float falling =
+                levels[i] - kEqualizerFall * static_cast<float>(elapsed / 1000.0);
+            levels[i] = view.power ? std::max(target, falling) : 0.0f;
+        }
+    }
+
+    void draw(const RadioView& view, const glm::vec3& eye) {
+        updateLevels(view);
+        const bool popup = view.power && (view.countries.visible || view.decoder.visible);
+        painter.setDim(0);
+        if (popup) {
+            painter.setDim(0.5f);
+        }
+        drawPlate();
+        drawLcd(view);
+        drawDial(view);
+        painter.glass(layout.first(Kind::Lcd)->rect, 0.4f, eye);
+        drawLogo(view);
+        if (const Element* logo = layout.first(Kind::Logo)) {
+            painter.glass(logo->rect, 0.4f, eye);
+        }
+        drawVu(view);
+        for (const Element& e : layout.elements) {
+            if (e.kind == Kind::VuMeter) {
+                painter.glass(e.rect, 0.4f, eye);
+            }
+        }
+        drawMarkings(view);
+        drawLamps(view);
+        drawControls(view);
+        if (popup) {
+            painter.setDim(0);
+            if (view.countries.visible) {
+                drawCountries(view);
+            } else {
+                drawDecoder(view);
+            }
+        }
+    }
+};
+
+RadioRenderer::RadioRenderer(FacadeLayout layout, RadioStyle style)
+    : impl_(std::make_unique<Impl>(std::move(layout), std::move(style))) {}
+RadioRenderer::~RadioRenderer() = default;
+
+bool RadioRenderer::create(cdp3d::Quality quality, std::string& error) {
+    destroy();
+    return impl_->create(quality, error);
+}
+
+void RadioRenderer::destroy() { impl_->destroy(); }
+
+const FacadeLayout& RadioRenderer::layout() const { return impl_->layout; }
+
+bool RadioRenderer::finishMapped() const { return impl_->painter.mapped(); }
+
+void RadioRenderer::draw(const RadioView& view, const glm::mat4& viewProjection,
+                         const glm::vec3& eye, const glm::mat4& rotation, float pixelScale,
+                         double nowMs) {
+    if (!impl_->ready) {
+        return;
+    }
+    impl_->now = nowMs;
+    impl_->animating = false;
+    impl_->painter.begin(viewProjection, eye, rotation, 0, pixelScale);
+    impl_->draw(view, eye);
+}
+
+void RadioRenderer::render(const RadioView& view, const cdp3d::Camera& camera,
+                           const cdp3d::Viewport& viewport, double nowMs) {
+    using cdp3d::gl;
+    gl.Viewport(0, 0, viewport.windowWidth, viewport.windowHeight);
+    gl.ClearColor(0, 0, 0, 1);
+    gl.DepthMask(GL_TRUE);
+    gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    const int width = static_cast<int>(std::lround(kSceneWidth * viewport.scale));
+    const int height = static_cast<int>(std::lround(kSceneHeight * viewport.scale));
+    const int left = static_cast<int>(std::lround(viewport.offsetX));
+    const int bottom = viewport.windowHeight - height -
+                       static_cast<int>(std::lround(viewport.offsetY));
+    gl.Viewport(left, bottom, width, height);
+    impl_->painter.stats() = {};
+    draw(view, camera.viewProjection(), camera.eye(), glm::mat4(1),
+         std::max(0.5f, viewport.scale), nowMs);
+}
+
+void RadioRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& eye,
+                             const glm::mat4& rotation, float depth, Rgb color,
+                             float roughness) {
+    if (!impl_->ready) {
+        return;
+    }
+    if (impl_->bodyDepth != depth) {
+        impl_->bodyDepth = depth;
+        impl_->body.upload(cdp3d::buildPlayerBody(
+            kCorner, kThickness, depth,
+            impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8));
+    }
+    impl_->painter.begin(viewProjection, eye, rotation, 0, impl_->painter.pixelScale());
+    impl_->painter.metal(impl_->body, glm::mat4(1), vec(color), false, roughness, 0.04f, 0, 0);
+}
+
+bool RadioRenderer::needsFrame(const RadioView& view, double nowMs) const {
+    if (!view.power) {
+        return impl_->animating;
+    }
+    bool falling = false;
+    for (const float level : impl_->levels) {
+        falling = falling || level > 0;
+    }
+    (void)nowMs;
+    return impl_->animating || impl_->nameScroll.moving || impl_->titleScroll.moving ||
+           falling || view.state == StreamState::Live;
+}
+
+cdp3d::FrameStats RadioRenderer::stats() const { return impl_->painter.stats(); }
+
+size_t RadioRenderer::gpuBytes() const { return impl_->painter.gpuBytes(); }
+
+} // namespace radio3d

@@ -1,4 +1,4 @@
-#include "../plugins/player_champagne_web/text_utils.h"
+#include "../plugins/common/text_utils.h"
 #include "test_check.h"
 
 using namespace cdpui;

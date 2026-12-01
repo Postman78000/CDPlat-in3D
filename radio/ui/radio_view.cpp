@@ -74,6 +74,7 @@ nlohmann::json RadioView::toJson() const {
             {"stationUuid", stationUuid},
             {"stationTags", stationTags},
             {"spectrum", spectrum},
+            {"stationAngle", stationAngle},
             {"vuLeftDb", vuLeftDb},
             {"vuRightDb", vuRightDb},
             {"dialPosition", dialPosition}};
