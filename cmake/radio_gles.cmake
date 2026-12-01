@@ -42,6 +42,24 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_radio_layout cdp_radio_gles_core)
     cdp_add_test(test_knob cdp_radio_gles_core)
 
+    # Mini-chaîne : les deux appareils dans la même scène
+    add_executable(test_stack_render tests/test_stack_render.cpp)
+    target_link_libraries(test_stack_render PRIVATE
+        cdp_radio_gles_render cdp_cd_gles_render cdp_ui_core cdp_platform)
+    target_compile_options(test_stack_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_stack_render PRIVATE
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/chaine"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_stack_render player_champagne_gles)
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_stack_render COMMAND test_stack_render
+                 --output "${CMAKE_BINARY_DIR}/stack_captures")
+        set_tests_properties(test_stack_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
+
     # Rendu comparé à des images de référence ; ignoré sans contexte OpenGL ES
     add_executable(test_radio_render tests/test_radio_render.cpp)
     target_link_libraries(test_radio_render PRIVATE cdp_radio_gles_render cdp_platform)

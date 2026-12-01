@@ -802,6 +802,43 @@ struct SceneRenderer::Impl {
         }
     }
 
+    // Boîtier, façade, tiroir et écrans, avec la caméra déjà réglée
+    void drawContents(const ViewState& view, const Animator& animator, const Camera& camera,
+                      double nowMs, bool body) {
+        for (const GLuint attribute : {kAttribPosition, kAttribNormal, kAttribUv}) {
+            gl.EnableVertexAttribArray(attribute);
+        }
+        gl.Enable(GL_DEPTH_TEST);
+        gl.DepthFunc(GL_LEQUAL);
+        gl.Disable(GL_CULL_FACE);
+        gl.Enable(GL_BLEND);
+        gl.BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+        // Opaques, puis écrans, puis éléments transparents
+        drawButtons(view, animator, nowMs);
+        drawFacade();
+        if (body) {
+            drawBody();
+        }
+        drawTray(animator, nowMs);
+        drawDrawerLabel();
+        gl.DepthMask(GL_FALSE);
+        drawShadows(animator, nowMs);
+        gl.DepthMask(GL_TRUE);
+        drawCover(animator, nowMs);
+        if (animator.holdingResults()) {
+            // L'identification est peut-être déjà faite : l'écran ne la montre
+            // pas encore
+            ViewState waiting = view;
+            waiting.lcdTop = "CD PLAYER";
+            waiting.lcdBottom = "READY";
+            waiting.lcdMessage = false;
+            drawDisplays(waiting, animator, camera, nowMs);
+        } else {
+            drawDisplays(view, animator, camera, nowMs);
+        }
+    }
+
     void drawOverlay(const Viewport& viewport) {
         if (overlayText.empty()) {
             return;
@@ -951,37 +988,7 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
         gl.Viewport(0, 0, viewport.windowWidth, viewport.windowHeight);
     }
 
-    for (const GLuint attribute : {kAttribPosition, kAttribNormal, kAttribUv}) {
-        gl.EnableVertexAttribArray(attribute);
-    }
-    gl.Enable(GL_DEPTH_TEST);
-    gl.DepthFunc(GL_LEQUAL);
-    gl.Disable(GL_CULL_FACE);
-    gl.Enable(GL_BLEND);
-    gl.BlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-
-    // Opaques, puis écrans, puis éléments transparents
-    s.drawButtons(view, animator, nowMs);
-    s.drawFacade();
-    if (recoil > 0) {
-        s.drawBody();
-    }
-    s.drawTray(animator, nowMs);
-    s.drawDrawerLabel();
-    gl.DepthMask(GL_FALSE);
-    s.drawShadows(animator, nowMs);
-    gl.DepthMask(GL_TRUE);
-    s.drawCover(animator, nowMs);
-    if (animator.holdingResults()) {
-        // L'identification est peut-être déjà faite : l'écran ne la montre pas encore
-        ViewState waiting = view;
-        waiting.lcdTop = "CD PLAYER";
-        waiting.lcdBottom = "READY";
-        waiting.lcdMessage = false;
-        s.drawDisplays(waiting, animator, camera, nowMs);
-    } else {
-        s.drawDisplays(view, animator, camera, nowMs);
-    }
+    s.drawContents(view, animator, camera, nowMs, recoil > 0);
 
     // Les popups et la surimpression ne suivent pas le lecteur
     if (recoil > 0) {
@@ -1018,6 +1025,32 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
         s.drawOverlay(viewport);
     }
     stats_ = s.frame;
+}
+
+void SceneRenderer::renderInScene(const ViewState& view, const Animator& animator,
+                                  const Camera& camera, const StackFrame& frame,
+                                  double nowMs) {
+    Impl& s = *impl_;
+    s.frame = FrameStats();
+    s.viewProjection = frame.viewProjection;
+    s.eye = frame.eye;
+    s.rotation = frame.rotation;
+    s.dim = 0;
+    s.pixelScale = frame.pixelScale;
+    s.drawContents(view, animator, camera, nowMs, true);
+    // Ombre de contact étroite sous le boîtier posé dessus
+    gl.DepthMask(GL_FALSE);
+    s.solid(glm::mat4(1), {8, 0, kSceneWidth - 16, 3}, 0.6f, rgba(0, 0, 0), 0.55f, 0);
+    s.solid(glm::mat4(1), {8, 3, kSceneWidth - 16, 5}, 0.6f, rgba(0, 0, 0), 0.22f, 0);
+    gl.DepthMask(GL_TRUE);
+    stats_ = s.frame;
+}
+
+std::vector<glm::vec3> SceneRenderer::boundingPoints() const {
+    return impl_->framePoints.empty()
+               ? playerBoundingPoints(impl_->config.sequence, impl_->config.buttonShape.height,
+                                      {})
+               : impl_->framePoints;
 }
 
 int SceneRenderer::vertexCount() const {

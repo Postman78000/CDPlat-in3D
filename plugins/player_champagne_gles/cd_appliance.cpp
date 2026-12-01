@@ -279,6 +279,19 @@ void CdAppliance::render(const Camera& camera, const Viewport& viewport, double 
     renderer_->render(view_, *animator_, camera, viewport, nowMs);
 }
 
+void CdAppliance::drawInScene(const StackFrame& frame, const Camera& camera, double nowMs) {
+    renderer_->renderInScene(view_, *animator_, camera, frame, nowMs);
+}
+
+bool CdAppliance::ownSequence(double nowMs, float& recoil, bool& returning) const {
+    if (!animator_ || !animator_->sequenceRunning()) {
+        return false;
+    }
+    recoil = animator_->recoil(nowMs);
+    returning = animator_->sequenceState() == SequenceState::Return;
+    return true;
+}
+
 std::string CdAppliance::statistics() const {
     char line[128];
     std::snprintf(line, sizeof(line), "%d appels  %d sommets  %.1f Mo",

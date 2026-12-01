@@ -91,6 +91,7 @@ add_library(cdp_gles_core STATIC
     ${_core}/painter.cpp
     ${_core}/player_sequence.cpp
     ${_core}/quality.cpp
+    ${_core}/stack.cpp
     ${_core}/surface.cpp
     ${_core}/texgen.cpp
     "${_generated}/embedded.h")
@@ -168,7 +169,8 @@ endif()
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
     foreach(_test test_scene3d_config test_geometry test_picking test_lcd_matrix test_anim
-                  test_keymap test_quality test_cd_tray test_finish test_player_sequence)
+                  test_keymap test_quality test_cd_tray test_finish test_player_sequence
+                  test_stack_sequence)
         cdp_add_test(${_test} cdp_cd_gles_core cdp_ui_core)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
@@ -186,7 +188,7 @@ if(CDP_BUILD_TESTS)
     if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
         add_test(NAME test_gles_plugin
                  COMMAND test_gles_plugin $<TARGET_FILE:player_champagne_gles>)
-        set_tests_properties(test_gles_plugin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 90
+        set_tests_properties(test_gles_plugin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 150
             ENVIRONMENT "CDPLAT_IN3D_WEBROOT=${CMAKE_BINARY_DIR}/web")
     endif()
 

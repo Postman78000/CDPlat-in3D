@@ -173,6 +173,7 @@ private:
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio3d::RadioAppliance>(
             setup, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch);
+        radio->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         std::string error;
         if (!radio->valid(error) || !radio->createGraphics(cd_->quality(), error)) {
             report("tuner indisponible : " + error);
@@ -181,6 +182,43 @@ private:
         radio_ = std::move(radio);
     }
 #endif
+
+    // Place de chaque appareil dans la pile : le tuner posé sur le lecteur de CD
+    static float stackOffset(const cdphost::IAppliance3d& appliance) {
+        return appliance.id() == "radio" ? cdp3d::kStackStep : 0.0f;
+    }
+
+    // Animation en cours : recul, retour, et hauteur du pivot dans la pile
+    bool stackPose(const cdphost::IAppliance3d& shown, double now, float& recoil,
+                   float& pivotY) const {
+        bool returning = false;
+        if (!shown.ownSequence(now, recoil, returning)) {
+            if (!arrival_.running(now)) {
+                return false;
+            }
+            recoil = arrival_.recoil(now);
+            returning = arrival_.state(now) == cdp3d::StackSequence::State::Return;
+        }
+        // Sans second appareil, la séquence d'origine du lecteur de CD
+        if (all_.size() < 2) {
+            return false;
+        }
+        const float travel = cdp3d::stackTravel(returning, recoil);
+        pivotY = departureY_ + (stackOffset(shown) - departureY_) * travel;
+        return true;
+    }
+
+    void renderStack(const cdp3d::Camera& camera, float recoil, float pivotY, double now) {
+        std::vector<cdp3d::StackBox> boxes;
+        for (cdphost::IAppliance3d* appliance : all_) {
+            boxes.push_back({stackOffset(*appliance), appliance->boundingPoints(),
+                             [appliance, &camera, now](const cdp3d::StackFrame& frame) {
+                                 appliance->drawInScene(frame, camera, now);
+                             }});
+        }
+        cdp3d::renderStack(cd_->config().sequence, recoil, pivotY, boxes, camera,
+                           viewport());
+    }
 
     cdphost::IAppliance3d& active() {
         const std::string id = switcher_->active().id();
@@ -335,6 +373,10 @@ private:
                                                    quality != Quality::Low);
         QualityMonitor monitor;
         cdphost::IAppliance3d* shown = &active();
+        departureY_ = stackOffset(*shown);
+        arrival_.configure(cd_->config().sequence);
+        const bool animations = !reduceMotion && cd_->config().tray.enabled;
+        bool stacked = false;
         bool dirty = true;
         bool wasAnimating = false;
         double lastFrame = -1;
@@ -381,7 +423,7 @@ private:
                     case SDL_EVENT_FINGER_DOWN:
                         // Pendant la séquence, la façade n'est plus là où se
                         // trouvent ses zones tactiles : les contacts sont ignorés
-                        if (!fingerDown && !shown->contactsBlocked()) {   // premier doigt seulement
+                        if (!fingerDown && !stacked && !shown->contactsBlocked()) {   // premier doigt seulement
                             fingerDown = true;
                             finger = event.tfinger.fingerID;
                             SDL_HideCursor();
@@ -422,7 +464,7 @@ private:
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_DOWN:
                         if (event.button.which != SDL_TOUCH_MOUSEID &&
-                            event.button.button == SDL_BUTTON_LEFT &&
+                            event.button.button == SDL_BUTTON_LEFT && !stacked &&
                             !shown->contactsBlocked()) {
                             shown->pointerDown(mouseAt(event.button.x, event.button.y), camera);
                             dirty = true;
@@ -437,7 +479,7 @@ private:
                         break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // SDL : y positif quand la molette tourne vers le haut
-                        if (event.wheel.y != 0 && !shown->contactsBlocked()) {
+                        if (event.wheel.y != 0 && !stacked && !shown->contactsBlocked()) {
                             shown->wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
                                          event.wheel.y > 0 ? -1 : 1, camera);
                         }
@@ -472,22 +514,42 @@ private:
             if (switchRequested_) {
                 switchRequested_ = false;
                 shown->pointerCancel();
-                if (switcher_->requestSwitch()) {
-                    // Sans animation : l'appareil choisi démarre aussitôt
-                    switcher_->finishSwitch();
+                const float from = stackOffset(*shown);
+                // Un nouvel appui pendant une animation est ignoré
+                if (!stacked && switcher_->requestSwitch()) {
                     shown = &active();
+                    departureY_ = from;
+                    if (animations && !shown->startsBeforeAnimation()) {
+                        arrival_.start(now);
+                    }
                     shown->update(now);
                     fingerDown = false;
                     dirty = true;
                 }
             }
+            float recoil = 0;
+            float pivotY = 0;
+            const bool wasStacked = stacked;
+            stacked = stackPose(*shown, now, recoil, pivotY);
+            if (!stacked) {
+                // Animation terminée, ou aucune : l'appareil choisi démarre
+                if (switcher_->switching()) {
+                    switcher_->finishSwitch();
+                    shown->update(now);
+                    dirty = true;
+                }
+                // La prochaine mise sous tension part de l'appareil affiché
+                departureY_ = stackOffset(*shown);
+                arrival_.stop();
+            }
+            dirty = dirty || stacked != wasStacked;
             parallax->setPressed(shown->pointerActive());
             const bool cameraMoved = parallax->update(now);
             if (cameraMoved) {
                 camera.setAngles(parallax->yawDeg(), parallax->pitchDeg());
             }
 
-            const bool animating = shown->animating(now);
+            const bool animating = stacked || shown->animating(now);
             // Le défilement avance par pas de 1/60 s
             const bool scrolling = shown->needsFrame(now);
             const long long scrollStep = static_cast<long long>(now / (1000.0 / 60));
@@ -528,7 +590,11 @@ private:
                 wasAnimating = animating;
                 lastScrollStep = scrollStep;
                 const double start = nowMs();
-                shown->render(camera, viewport(), now);
+                if (stacked) {
+                    renderStack(camera, recoil, pivotY, now);
+                } else {
+                    shown->render(camera, viewport(), now);
+                }
                 renderTimes.push_back(nowMs() - start);
 
                 if (!screenshot.empty() && now - startedAt >= kScreenshotDelayMs) {
@@ -668,6 +734,8 @@ private:
 #endif
     std::vector<cdphost::IAppliance3d*> all_;
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
+    cdp3d::StackSequence arrival_;
+    float departureY_{0};
     bool switchRequested_{false};
 
     std::atomic<bool> running_{false};
