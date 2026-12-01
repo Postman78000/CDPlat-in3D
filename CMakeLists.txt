@@ -693,6 +693,13 @@ if(TARGET player_champagne_web OR TARGET player_champagne_gles)
         install(FILES "${_cdp_webp_notice}" RENAME LICENSE-libwebp.txt
             DESTINATION ${_cdp_docdir})
     endif()
+    # Licence de FFmpeg (LGPL), distribué sous Windows
+    set(_cdp_ffmpeg_notice
+        "${CMAKE_BINARY_DIR}/vcpkg_installed/${VCPKG_TARGET_TRIPLET}/share/ffmpeg/copyright")
+    if(CDP_BUILD_RADIO AND EXISTS "${_cdp_ffmpeg_notice}")
+        install(FILES "${_cdp_ffmpeg_notice}" RENAME LICENSE-FFmpeg.txt
+            DESTINATION ${_cdp_docdir})
+    endif()
     install(FILES third_party/dejavu/LICENSE.txt RENAME LICENSE-DejaVu.txt
         DESTINATION ${_cdp_docdir})
 endif()
@@ -710,9 +717,13 @@ if(CDP_OS_WINDOWS)
         # Dépendances propres aux DLL d'ANGLE
         list(APPEND _cdp_modules ${CDP_ANGLE_DLLS})
     endif()
+    set(_cdp_probes "")
+    if(TARGET webradio_probe)
+        set(_cdp_probes $<TARGET_FILE:webradio_probe>)
+    endif()
     install(CODE "
         file(GET_RUNTIME_DEPENDENCIES
-            EXECUTABLES $<TARGET_FILE:cdplayer> $<TARGET_FILE:cd_probe>
+            EXECUTABLES $<TARGET_FILE:cdplayer> $<TARGET_FILE:cd_probe> ${_cdp_probes}
             MODULES ${_cdp_modules}
             DIRECTORIES \"${CMAKE_BINARY_DIR}\" \"${CDP_ANGLE_DIR}\"
             RESOLVED_DEPENDENCIES_VAR _resolved

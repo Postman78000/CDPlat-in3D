@@ -145,6 +145,14 @@ if(CDP_BUILD_TESTS)
     set_tests_properties(test_stream_player PROPERTIES TIMEOUT 120)
     cdp_add_test(test_radio_ui_controller cdp_radio_ui)
     cdp_add_test(test_vu_ballistics cdp_radio_ui)
+    cdp_add_test(test_installer_countries cdp_radio_engine)
+    target_compile_definitions(test_installer_countries PRIVATE
+        CDP_TEST_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
+    if(CDP_OS_LINUX)
+        add_test(NAME test_debconf
+            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_debconf.sh
+                ${CMAKE_CURRENT_SOURCE_DIR})
+    endif()
     cdp_add_test(test_radio_web cdp_radio_web)
     if(CDP_OS_WINDOWS)
         # Le FFmpeg fourni avec le programme ne contient aucun AAC (règle 8)

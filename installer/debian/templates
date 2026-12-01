@@ -9,3 +9,21 @@ Description: Finition de la façade (métal brossé) :
  .
  Le choix est enregistré dans /etc/cdplat-in3d/finition. Pour le modifier :
  sudo dpkg-reconfigure cdplat-in3d
+
+Template: cdplat-in3d/radio-facade
+Type: select
+Choices-C: 1, 2, 3
+Choices: 1 · Champagne (afficheur bleu), 2 · Anthracite (afficheur ambre et VU-mètres), 3 · Aluminium (cadran à aiguille)
+Default: 1
+Description: Façade du tuner de web radios :
+ Trois modèles : champagne à afficheur bleu, anthracite à afficheur ambre et
+ VU-mètres, aluminium à cadran.
+ .
+ Les réglages du tuner sont enregistrés dans /etc/cdplat-in3d/webradio.conf.
+
+Template: cdplat-in3d/radio-finition
+Type: select
+Choices: champagne, argent, noir
+Default: champagne
+Description: Finition de la façade du tuner (métal brossé) :
+ Champagne (par défaut), argenté ou noir.

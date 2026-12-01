@@ -1,0 +1,85 @@
+#!/bin/sh
+# Scripts debconf du paquet avec un faux debconf : valeurs par défaut, choix,
+# valeurs invalides, réinstallation et réglages ajoutés à la main
+# Usage : sh tests/test_debconf.sh <dépôt>
+set -eu
+
+source_dir="$1"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+# Faux module : les réponses sont des fichiers de $work/db
+cat > "$work/confmodule" <<'EOF'
+db_dir="$FAKE_DB"
+key() { printf '%s' "$1" | tr '/' '_'; }
+db_get() { RET=""; if [ -f "$db_dir/$(key "$1")" ]; then RET=$(cat "$db_dir/$(key "$1")"); else return 1; fi; }
+db_set() { printf '%s' "$2" > "$db_dir/$(key "$1")"; }
+db_fget() { RET=false; if [ -f "$db_dir/$(key "$1").seen" ]; then RET=true; fi; }
+db_input() { :; }
+db_go() { :; }
+db_purge() { :; }
+EOF
+
+run() {
+    FAKE_DB="$work/db" DEBCONF_MODULE="$work/confmodule" CDP_CONF_DIR="$work/etc" \
+        sh "$source_dir/installer/debian/$1" configure
+}
+
+expect() {
+    actual=$(cat "$work/etc/webradio.conf" | tr '\n' ' ')
+    if [ "$actual" != "$1" ]; then
+        echo "ECHEC $2 : '$actual' au lieu de '$1'" >&2
+        failures=$((failures + 1))
+    fi
+}
+
+reset() {
+    rm -rf "$work/db" "$work/etc"
+    mkdir -p "$work/db"
+}
+
+# Défauts, sans réponse ni langue connue
+reset
+LANG=C LC_ALL= run config
+LANG=C LC_ALL= run postinst
+expect "facade=1 finition=champagne pays=FR " "defauts"
+
+# Pays tiré de la langue du système à la première installation
+reset
+LC_ALL= LANG=fr_BE.UTF-8 run config
+run postinst
+expect "facade=1 finition=champagne pays=BE " "langue"
+
+# Chaque choix, puis valeurs invalides
+reset
+printf '3' > "$work/db/cdplat-in3d_radio-facade"
+printf 'noir' > "$work/db/cdplat-in3d_radio-finition"
+printf 'CH' > "$work/db/cdplat-in3d_radio-pays"
+run postinst
+expect "facade=3 finition=noir pays=CH " "choix"
+printf '9' > "$work/db/cdplat-in3d_radio-facade"
+printf 'or' > "$work/db/cdplat-in3d_radio-finition"
+printf 'France' > "$work/db/cdplat-in3d_radio-pays"
+run postinst
+expect "facade=1 finition=champagne pays=FR " "invalides"
+
+# Réinstallation : le fichier, même modifié à la main, est la proposition ; les
+# réglages AAC sont conservés
+reset
+mkdir -p "$work/etc"
+printf 'facade=2\nfinition=argent\npays=CA\ndecodeurs_aac=gstreamer\n' > "$work/etc/webradio.conf"
+LC_ALL= LANG=fr_BE.UTF-8 run config
+run postinst
+expect "facade=2 finition=argent pays=CA decodeurs_aac=gstreamer " "reinstallation"
+[ "$(cat "$work/etc/finition")" = "champagne" ] || { echo "ECHEC finition du lecteur" >&2; failures=$((failures + 1)); }
+
+# Les modèles déclarent toutes les questions posées
+for name in finition radio-facade radio-finition radio-pays; do
+    cat "$source_dir/installer/debian/templates" "$source_dir/installer/debian/templates.pays" |
+        tr -d '\r' | grep -qx "Template: cdplat-in3d/$name" ||
+        { echo "ECHEC modele absent : $name" >&2; failures=$((failures + 1)); }
+done
+
+[ "$failures" -eq 0 ] && echo "debconf : tout est conforme"
+exit "$failures"
