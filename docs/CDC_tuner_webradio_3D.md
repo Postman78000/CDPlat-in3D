@@ -570,7 +570,7 @@ Les éléments sont repris des images, dont l'échelle passe de 1020 × 660 à *
 | Légende et valeur du volume | [868, 343, 110, 14], [868, 362, 110, 16] |
 | **Touche CD** | [878, 402, 108, 38] |
 | Mémoires 1 à 8 | y = 456, hauteur 46, largeur 110, x = 35 + 120,4 × i |
-| Commandes **PAYS** ⏮ ⏯ ⏭ ■ 🔇 ⏻ | y = 517, hauteur 57, largeur 125, mêmes x que la façade 1 |
+| Commandes **PAYS** ⏮ ⏯ ⏭ ■ 🔇 ⏻ | y = 517, hauteur 57, largeur 125, x = 35 + 138 × i (pas relevé sur l'image : au pas de la façade 1, 120,8, des touches de 125 se chevaucheraient) |
 
 ### 5.3 Façade 3
 

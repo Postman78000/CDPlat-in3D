@@ -17,6 +17,7 @@ add_custom_command(
 # Sans GPU : mise en page, cadrans, contacts
 add_library(cdp_radio_gles_core STATIC
     ${_rgles}/core/radio_gauge.cpp
+    ${_rgles}/core/radio_interaction.cpp
     ${_rgles}/core/radio_layout.cpp
     "${_radio_generated}/radio_embedded.h")
 target_include_directories(cdp_radio_gles_core PUBLIC ${_rgles})
@@ -35,6 +36,7 @@ endforeach()
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_radio_layout cdp_radio_gles_core)
+    cdp_add_test(test_knob cdp_radio_gles_core)
 
     # Rendu comparé à des images de référence ; ignoré sans contexte OpenGL ES
     add_executable(test_radio_render tests/test_radio_render.cpp)

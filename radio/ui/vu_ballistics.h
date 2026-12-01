@@ -1,0 +1,60 @@
+#pragma once
+
+// Balistique des VU-mètres (§4.4) : système du second ordre atteignant 99 % de
+// la déviation en 300 ms avec 1,25 % de dépassement, à pas fixe de 1/120 s,
+// indépendant de la cadence d'affichage
+
+#include <algorithm>
+#include <cmath>
+
+namespace webradio {
+
+class VuNeedle {
+public:
+    static constexpr double kStep = 1.0 / 120.0;
+    static constexpr double kDamping = 0.8127;
+    static constexpr double kPulsation = 13.51;
+    static constexpr double kMinDb = -20.0;
+    static constexpr double kMaxDb = 3.0;
+
+    // Avance de `seconds` vers le niveau visé, en VU (0 = référence). Un niveau
+    // très bas ramène l'aiguille à sa butée
+    void advance(double targetVu, double seconds) {
+        // Le système porte sur l'amplitude, comme un galvanomètre
+        const double target = targetVu <= -90 ? 0.0 : std::pow(10.0, std::min(targetVu, 12.0) / 20.0);
+        pending_ += std::clamp(seconds, 0.0, 1.0);
+        while (pending_ >= kStep - 1e-9) {
+            pending_ -= kStep;
+            integrate(target);
+        }
+    }
+    double amplitude() const { return position_; }
+    // Position affichée, bornée aux graduations
+    double db() const {
+        return position_ > 1e-4 ? std::clamp(20.0 * std::log10(position_), kMinDb, kMaxDb)
+                                : kMinDb;
+    }
+    bool moving() const { return std::abs(speed_) > 1e-4; }
+
+private:
+    // Solution exacte de l'oscillateur amorti sur un pas à consigne constante :
+    // aucune erreur d'intégration
+    void integrate(double target) {
+        const double decay = kDamping * kPulsation;
+        const double damped = kPulsation * std::sqrt(1.0 - kDamping * kDamping);
+        const double offset = position_ - target;
+        const double other = (speed_ + decay * offset) / damped;
+        const double envelope = std::exp(-decay * kStep);
+        const double c = std::cos(damped * kStep);
+        const double s = std::sin(damped * kStep);
+        position_ = target + envelope * (offset * c + other * s);
+        speed_ = envelope * ((other * damped - decay * offset) * c -
+                             (offset * damped + decay * other) * s);
+    }
+
+    double position_{0};
+    double speed_{0};
+    double pending_{0};
+};
+
+} // namespace webradio

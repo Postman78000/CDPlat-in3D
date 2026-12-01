@@ -5,6 +5,7 @@
 // pour les trois façades (§2.4). Sans fenêtre ni réseau : testable seul
 
 #include "radio_view.h"
+#include "vu_ballistics.h"
 #include "radio/radio_backend.h"
 
 #include <chrono>
@@ -105,6 +106,7 @@ private:
     void closeCountries() { popup_.visible = false; }
     void fillCountries();
     void moveCountry(int lines);
+    void moveInstruments();
     void jumpToLetter(char letter);
     void chooseCountry(int index);
     void loadBand();
@@ -162,6 +164,8 @@ private:
     std::string logoUuid_;
     std::string logo_;
     std::vector<int> spectrum_;
+    VuNeedle needles_[2];
+    TimePoint needlesAt_{};
 };
 
 } // namespace webradio

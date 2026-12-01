@@ -41,6 +41,9 @@ public:
     void drawBody(const glm::mat4& viewProjection, const glm::vec3& eye,
                   const glm::mat4& rotation, float depth, cdp3d::Rgb color, float roughness);
 
+    // Rotation en cours d'un bouton tenu, pas encore au cran (aimantation)
+    void setKnobDrag(const std::string& element, float degrees);
+
     // true : une animation ou un défilement impose une nouvelle image
     bool needsFrame(const webradio::RadioView& view, double nowMs) const;
 
