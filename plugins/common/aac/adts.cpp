@@ -1,6 +1,6 @@
 #include "aac_decoder.h"
 
-namespace webradio {
+namespace cdpaac {
 
 namespace {
 
@@ -83,4 +83,4 @@ bool parseAdtsHeader(const uint8_t* data, size_t size, int& sampleRate, int& cha
     return true;
 }
 
-} // namespace webradio
+} // namespace cdpaac

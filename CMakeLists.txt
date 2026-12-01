@@ -27,6 +27,7 @@ option(CDP_BUILD_TESTS "Construire le harness et les tests" ON)
 option(CDP_BUILD_TOOLS "Construire les outils (Linux)" ${CDP_OS_LINUX})
 option(CDP_BUILD_GLES_PLUGIN "Construire l'interface 3D OpenGL ES" ON)
 option(CDP_BUILD_RADIO "Construire le tuner de web radios" ON)
+option(CDP_BUILD_USB "Construire le lecteur USB" ON)
 option(CDP_WEBVIEW_DEVTOOLS "Outils de développement de la WebView" OFF)
 
 set(CDP_UI "WEBVIEW" CACHE STRING "Technologie d'interface")
@@ -248,6 +249,7 @@ add_library(cdp_audio STATIC
     core/audio_spectrum_analyzer.cpp
     core/spectrum_lcd_adapter.cpp
     src/AudioOutput.cpp
+    src/PcmOutput.cpp
 )
 set_target_properties(cdp_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(cdp_audio PUBLIC cdp_platform Threads::Threads ${CDP_AUDIO_LIBS})
@@ -569,6 +571,13 @@ if(CDP_BUILD_TESTS)
 endif()
 
 # ============================================================================
+# FFmpeg et décodage AAC (tuner et lecteur USB)
+# ============================================================================
+if(CDP_BUILD_RADIO OR CDP_BUILD_USB)
+    include(cmake/media.cmake)
+endif()
+
+# ============================================================================
 # Tuner de web radios
 # ============================================================================
 if(CDP_BUILD_RADIO)
@@ -581,6 +590,13 @@ if(CDP_BUILD_RADIO)
     if(CDP_BUILD_GLES_PLUGIN)
         include(cmake/radio_gles.cmake)
     endif()
+endif()
+
+# ============================================================================
+# Lecteur USB
+# ============================================================================
+if(CDP_BUILD_USB)
+    include(cmake/usb.cmake)
 endif()
 
 # ============================================================================

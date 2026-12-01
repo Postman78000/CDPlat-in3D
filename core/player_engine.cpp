@@ -4,6 +4,7 @@
 #include "../src/AudioOutput.hpp"
 #include "../src/AudioPlayer.hpp"
 #include "../src/MusicBrainzClient.hpp"
+#include "pcm_output.h"
 #include "../src/BluetoothManager.hpp"
 #include "../src/BluetoothSppServer.hpp"
 #include "../src/BluetoothHidHostListener.hpp"
@@ -620,6 +621,10 @@ bool PlayerEngine::configureAudioOutputDevice(const std::string& deviceName, con
     }
 
     const bool ok = output_->setDevice(deviceName);
+    if (ok) {
+        // Les autres appareils suivent la sortie choisie ici (EF-FMT-11)
+        cdp::setAudioDeviceName(deviceName);
+    }
     verboseLog(verbose_,
                "[PlayerEngine][BT][AUDIO] route reason=%s device=%s => %s\n",
                reason ? reason : "unknown",

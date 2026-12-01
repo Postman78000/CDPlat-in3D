@@ -7,7 +7,7 @@
 #include <cstring>
 #include <mutex>
 
-namespace webradio {
+namespace cdpaac {
 
 namespace {
 
@@ -47,6 +47,7 @@ struct Api {
     int (*structureGetInt)(const void*, const char*, int*){};
     void (*miniObjectUnref)(void*){};
     int (*appPushBuffer)(void*, void*){};
+    int (*appEndOfStream)(void*){};
     void* (*appTryPullSample)(void*, uint64_t){};
 
     bool available{false};
@@ -74,6 +75,7 @@ struct Api {
             core.resolve(structureGetInt, "gst_structure_get_int") &&
             core.resolve(miniObjectUnref, "gst_mini_object_unref") &&
             app.resolve(appPushBuffer, "gst_app_src_push_buffer") &&
+            app.resolve(appEndOfStream, "gst_app_src_end_of_stream") &&
             app.resolve(appTryPullSample, "gst_app_sink_try_pull_sample");
         if (!complete || !initCheck(nullptr, nullptr, nullptr)) {
             detail = "GStreamer inutilisable";
@@ -174,7 +176,23 @@ public:
             return false;
         }
         // La sortie est asynchrone : tout ce qui est prêt est recueilli
-        while (void* sample = api().appTryPullSample(sink_, 2 * kMillisecond)) {
+        collect(2 * kMillisecond, out);
+        return true;
+    }
+
+    bool drain(PcmBlock& out) override {
+        out.clear();
+        if (!pipeline_ || api().appEndOfStream(source_) != 0) {   // GST_FLOW_OK
+            return false;
+        }
+        // Après la fin du flux, la lecture rend un échantillon nul sans attendre ;
+        // le délai ne borne qu'un greffon bloqué
+        collect(500 * kMillisecond, out);
+        return true;
+    }
+
+    void collect(uint64_t wait, PcmBlock& out) {
+        while (void* sample = api().appTryPullSample(sink_, wait)) {
             int rate = 0, channels = 0;
             if (void* caps = api().sampleGetCaps(sample)) {
                 const void* structure = api().capsGetStructure(caps, 0);
@@ -192,7 +210,6 @@ public:
             }
             api().miniObjectUnref(sample);
         }
-        return true;
     }
 
     void flush() override {}
@@ -223,4 +240,4 @@ private:
 
 std::unique_ptr<IAacDecoder> makeGstreamerAac() { return std::make_unique<GstreamerAac>(); }
 
-} // namespace webradio
+} // namespace cdpaac

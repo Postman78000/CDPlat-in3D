@@ -2,7 +2,7 @@
 
 #include "core/platform.h"
 
-namespace webradio {
+namespace cdpaac {
 
 std::vector<std::string> defaultAacOrder() {
 #if CDP_OS_WINDOWS
@@ -31,4 +31,4 @@ std::unique_ptr<IAacDecoder> makeAacDecoder(const std::string& name, const AacOp
     return nullptr;
 }
 
-} // namespace webradio
+} // namespace cdpaac

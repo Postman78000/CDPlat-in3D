@@ -45,6 +45,13 @@ Description : [CDC_tuner_webradio_3D.md](CDC_tuner_webradio_3D.md).
 - Diagnostic : `webradio_probe --decodeurs --reseau`, puis
   `webradio_probe --pays FR --ecouter 1`.
 
+## Lecteur USB (en cours de développement)
+
+Construit par défaut (`-DCDP_BUILD_USB=OFF` pour s'en passer). Il demande les
+mêmes bibliothèques FFmpeg que le tuner. Au jalon J1, il n'existe que le moteur
+audio et l'outil `usb_probe`, qui n'est pas joint aux paquets. Suivi :
+[REALISATION_USB.md](REALISATION_USB.md).
+
 ## Interface 3D (OpenGL ES)
 
 Construite par défaut (`-DCDP_BUILD_GLES_PLUGIN=OFF` pour s'en passer).

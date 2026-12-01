@@ -7,7 +7,7 @@
 
 #include "audio_sink.h"
 #include "config.h"
-#include "decoders/aac_chain.h"
+#include "aac.h"
 #include "station.h"
 
 #include <atomic>

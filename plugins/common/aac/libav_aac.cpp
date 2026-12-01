@@ -15,7 +15,7 @@ extern "C" {
 #include <map>
 #include <mutex>
 
-namespace webradio {
+namespace cdpaac {
 
 namespace {
 
@@ -209,18 +209,13 @@ public:
         std::memcpy(packet_->data, data, size);
         const int sent = api_->sendPacket(context_, packet_);
         api_->packetUnref(packet_);
-        if (sent < 0) {
-            return false;
-        }
-        while (true) {
-            const int result = api_->receiveFrame(context_, frame_);
-            if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
-                return true;
-            }
-            if (result < 0 || !append(out)) {
-                return false;
-            }
-        }
+        return sent >= 0 && receive(out);
+    }
+
+    bool drain(PcmBlock& out) override {
+        out.clear();
+        // Un paquet nul annonce la fin du flux
+        return context_ && api_->sendPacket(context_, nullptr) >= 0 && receive(out);
     }
 
     void flush() override {
@@ -244,6 +239,18 @@ public:
     }
 
 private:
+    bool receive(PcmBlock& out) {
+        while (true) {
+            const int result = api_->receiveFrame(context_, frame_);
+            if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
+                return true;
+            }
+            if (result < 0 || !append(out)) {
+                return false;
+            }
+        }
+    }
+
     bool append(PcmBlock& out) {
         const int channels = frame_->ch_layout.nb_channels;
         if (channels < 1 || channels > 8) {
@@ -287,4 +294,4 @@ std::unique_ptr<IAacDecoder> makeLibavAac(const std::string& name, const std::st
     return std::make_unique<LibavAac>(name, codec, options.ffmpegDir);
 }
 
-} // namespace webradio
+} // namespace cdpaac
