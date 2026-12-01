@@ -28,7 +28,11 @@ add_library(cdp_radio_gles_render STATIC
     ${_rgles}/render/radio_scene.cpp)
 target_link_libraries(cdp_radio_gles_render PUBLIC cdp_radio_gles_core)
 
-foreach(_target cdp_radio_gles_core cdp_radio_gles_render)
+# Le tuner dans l'hôte 3D
+add_library(cdp_radio_appliance STATIC ${_rgles}/radio_appliance.cpp)
+target_link_libraries(cdp_radio_appliance PUBLIC cdp_radio_gles_render cdp_host)
+
+foreach(_target cdp_radio_gles_core cdp_radio_gles_render cdp_radio_appliance)
     set_target_properties(${_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
     list(APPEND CDP_TARGETS ${_target})
 endforeach()

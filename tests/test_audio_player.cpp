@@ -80,6 +80,7 @@ int CDDrive::readSector(void* buffer, cdp_lsn_t lsn, int sectors) {
 struct AudioOutput::Impl {};
 AudioOutput::AudioOutput(std::string deviceName) : device_name_(std::move(deviceName)) {}
 AudioOutput::~AudioOutput() = default;
+bool AudioOutput::initialize() { return true; }
 bool AudioOutput::prepare() { return true; }
 void AudioOutput::stop() {}
 bool AudioOutput::isInitialized() const { return true; }

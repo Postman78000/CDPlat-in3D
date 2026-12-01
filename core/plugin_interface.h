@@ -88,6 +88,10 @@ public:
     // plus surveillé. La commande 'd' relance la détection
     virtual void enterStandby() {}
 
+    // Ferme le périphérique audio après la mise en veille, pour qu'un autre
+    // appareil puisse l'ouvrir ; il est rouvert à la prochaine lecture
+    virtual void releaseAudio() {}
+
     // Player state
     virtual bool isCDInitialized() const = 0;
     virtual bool isPlaying() const = 0;

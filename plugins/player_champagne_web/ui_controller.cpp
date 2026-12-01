@@ -252,8 +252,38 @@ void UiController::handlePointerUp(const std::string&) {
     }
 }
 
+void UiController::switchOn() {
+    Button* power = findButton("power");
+    if (power && !power->on) {
+        power->on = true;
+        applyPowerState(true, true);
+    }
+}
+
+void UiController::switchOff() {
+    Button* power = findButton("power");
+    if (!power || !power->on) {
+        return;
+    }
+    power->on = false;
+    applyPowerState(false, false);
+    powerOffUntil_ = TimePoint{};
+    bt_ = BtPopup{};
+    pin_ = PinPopup{};
+    ir_ = IrPopup{};
+    engine_.releaseAudio();
+}
+
 void UiController::toggleButton(Button& button) {
     if (button.spec.momentary) {
+        // La bascule revient à l'hôte, pas au moteur : le bouton ne reste pas
+        // allumé
+        if (button.spec.name == "tuner") {
+            if (isPowerOn() && hooks_.switchSource) {
+                hooks_.switchSource();
+            }
+            return;
+        }
         button.on = true;
         button.autoOffAt = now_ + kMomentaryPulse;
         return;
@@ -324,6 +354,8 @@ void UiController::handleKey(const std::string& key, bool ctrl) {
     if (ctrl) {
         if (lower == "q") {
             quit_ = true;
+        } else if (key == "Tab" && isPowerOn() && hooks_.switchSource) {
+            hooks_.switchSource();
         }
         return;
     }

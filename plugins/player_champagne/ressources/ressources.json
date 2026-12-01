@@ -77,10 +77,10 @@
       "display_height": 32,
       "icon_scale": 1.0,
       "key_event": "",
-      "momentary": false,
+      "momentary": true,
       "layer": 1,
       "base_image": "bouton.png",
-      "disabled": true
+      "disabled": false
     },
     {
       "name": "bluetooth",

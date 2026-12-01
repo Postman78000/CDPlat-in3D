@@ -69,6 +69,7 @@ public:
     void commitIrLearning() override;
 
     void enterStandby() override { enqueue(kStandbyEntry); }
+    void releaseAudio() override { enqueue(kReleaseAudioEntry); }
     void selectBluetoothDevice(int index) override;
     void configureSpectrum(int bands, bool stereo, int maxLevel) override;
     std::vector<int> getSpectrumLevels() override;
@@ -128,6 +129,7 @@ private:
     // Caractère de commande, ou kSelectionEntry + index d'appareil
     static constexpr int kSelectionEntry = 0x100;
     static constexpr int kStandbyEntry = -1;
+    static constexpr int kReleaseAudioEntry = -2;
     std::queue<int> command_queue_;
     std::mutex queue_mutex_;
     std::condition_variable queue_cv_;

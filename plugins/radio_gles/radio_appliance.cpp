@@ -1,0 +1,156 @@
+#include "radio_appliance.h"
+
+#include "gles_core/finish.h"
+#include "src/runtime_log.h"
+
+#include <cstdio>
+
+namespace radio3d {
+
+RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
+                               std::function<void()> requestSwitch) {
+    const std::string& source =
+        setup.layoutJson.empty() ? builtInLayoutJson() : setup.layoutJson;
+    if (!parseFacadeLayout(source, setup.choices.facade, layout_, layoutError_) &&
+        !parseFacadeLayout(builtInLayoutJson(), setup.choices.facade, layout_, layoutError_)) {
+        return;
+    }
+    layoutError_.clear();
+    RadioStyle style;
+    if (!cdp3d::parseFinish(setup.choices.finish, style.finish)) {
+        style.finish = cdp3d::Finish::Champagne;
+    }
+    style.textureDir = textureDir;
+    runtime_log::infof("[GLES] tuner : facade %d, finition %s", setup.choices.facade,
+                       cdp3d::finishName(style.finish));
+    renderer_ = std::make_unique<RadioRenderer>(layout_, style);
+    interaction_ = std::make_unique<RadioInteraction>(layout_);
+    engine_ = webradio::makeRadioEngine(setup);
+    webradio::RadioHooks hooks;
+    hooks.switchSource = std::move(requestSwitch);
+    controller_ = std::make_unique<webradio::RadioUiController>(
+        *engine_, webradio::RadioSettings{setup.choices.country}, std::move(hooks));
+    update(0);
+}
+
+RadioAppliance::~RadioAppliance() {
+    controller_.reset();   // enregistre l'état tant que le moteur existe
+    engine_.reset();
+}
+
+bool RadioAppliance::valid(std::string& error) const {
+    error = layoutError_;
+    return controller_ != nullptr;
+}
+
+bool RadioAppliance::isOn() const { return controller_ && controller_->isOn(); }
+
+void RadioAppliance::activate() {
+    controller_->powerOn(true);
+}
+
+void RadioAppliance::deactivate() {
+    interaction_->pointerCancel(*std::make_unique<Inputs>());
+    controller_->powerOff();
+    // La sortie audio est rendue avant que l'autre appareil ne l'ouvre
+    if (!engine_->release(3000)) {
+        runtime_log::warningf("[GLES] tuner : sortie audio non liberee a temps");
+    }
+}
+
+bool RadioAppliance::createGraphics(cdp3d::Quality quality, std::string& error) {
+    return renderer_->create(quality, error);
+}
+
+void RadioAppliance::destroyGraphics() {
+    if (renderer_) {
+        renderer_->destroy();
+    }
+}
+
+void RadioAppliance::send(const Inputs& inputs) {
+    for (const webradio::RadioInput& input : inputs) {
+        runtime_log::verboseEnvf("[GLES] tuner entree %d '%s' %d\n",
+                                 static_cast<int>(input.type), input.text.c_str(), input.index);
+        controller_->enqueueInput(input);
+    }
+}
+
+void RadioAppliance::pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) {
+    Inputs out;
+    interaction_->pointerDown(at, view_, camera, out);
+    send(out);
+}
+
+void RadioAppliance::pointerMove(cdp3d::Point at, const cdp3d::Camera& camera) {
+    Inputs out;
+    interaction_->pointerMove(at, view_, camera, out);
+    send(out);
+}
+
+void RadioAppliance::pointerUp(cdp3d::Point at, const cdp3d::Camera& camera) {
+    Inputs out;
+    interaction_->pointerUp(at, view_, camera, out);
+    send(out);
+}
+
+void RadioAppliance::pointerCancel() {
+    Inputs out;
+    interaction_->pointerCancel(out);
+    send(out);
+}
+
+void RadioAppliance::wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) {
+    Inputs out;
+    interaction_->wheel(at, direction, view_, camera, out);
+    send(out);
+}
+
+void RadioAppliance::key(const std::string& name, bool ctrl, bool shift) {
+    controller_->enqueueInput(
+        {webradio::RadioInput::Type::Key, name, 0, ctrl, shift});
+}
+
+bool RadioAppliance::pointerActive() const { return interaction_->pointerActive(); }
+
+bool RadioAppliance::update(double) {
+    controller_->tick(std::chrono::steady_clock::now());
+    view_ = controller_->view();
+    renderer_->setKnobDrag(interaction_->heldKnob(), interaction_->knobOffsetDeg());
+    // Les valeurs animées en continu (spectre, aiguilles) relèvent de
+    // needsFrame() : elles ne comptent pas comme un changement d'écran
+    webradio::RadioView still = view_;
+    still.spectrum.clear();
+    still.vuLeftDb = still.vuRightDb = 0;
+    still.dialPosition = 0;
+    still.quality = 0;
+    std::string signature = still.toJson().dump(
+        -1, ' ', false, nlohmann::json::error_handler_t::replace);
+    signature += std::to_string(view_.logo.size()) +
+                 std::to_string(interaction_->knobOffsetDeg());
+    const bool changed = signature != signature_;
+    signature_ = std::move(signature);
+    return changed;
+}
+
+bool RadioAppliance::animating(double) const { return false; }
+
+bool RadioAppliance::needsFrame(double nowMs) const {
+    return renderer_->needsFrame(view_, nowMs);
+}
+
+void RadioAppliance::render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
+                            double nowMs) {
+    renderer_->render(view_, camera, viewport, nowMs);
+}
+
+std::string RadioAppliance::statistics() const {
+    char line[96];
+    std::snprintf(line, sizeof(line), "%d appels  %.1f Mo", renderer_->stats().drawCalls,
+                  renderer_->gpuBytes() / (1024.0 * 1024.0));
+    return line;
+}
+
+bool RadioAppliance::quitRequested() const { return controller_->quitRequested(); }
+
+} // namespace radio3d

@@ -86,22 +86,29 @@ int main() {
         checkMesh(facade.floors, "fonds");
         checkMesh(facade.lips, "levres");
         checkMesh(facade.screws, "vis");
-        // 7 boutons, fenêtre LCD, pochette et tiroir
-        CHECK(facade.openings.size() == 10);
+        // 8 boutons, fenêtre LCD, pochette et tiroir
+        CHECK(facade.openings.size() == 11);
+        CHECK(facade.hasDrawer);
         // Les ouvertures sont percées : l'aire de la face est celle de la plaque
-        // moins celle des trous (aux coins arrondis près)
+        // moins celle des trous, coins arrondis compris (aux segments près)
         float holes = 0;
         for (const Opening& o : facade.openings) {
-            holes += (o.width + 2 * o.chamfer) * (o.height + 2 * o.chamfer);
+            const float radius = o.radius + o.chamfer;
+            holes += (o.width + 2 * o.chamfer) * (o.height + 2 * o.chamfer) -
+                     0.858f * radius * radius;
         }
-        const float plateArea = (kSceneWidth - 6) * (kSceneHeight - 6);
-        CHECK(std::abs(flatArea(facade.face, 0) - (plateArea - holes)) < 1500);
+        const float corner = config.facadeShape.cornerRadius - config.facadeShape.bevel;
+        const float plateArea =
+            (kSceneWidth - 6) * (kSceneHeight - 6) - 0.858f * corner * corner;
+        const float gap = std::abs(flatArea(facade.face, 0) - (plateArea - holes));
+        std::printf("aire de la face : ecart %.0f\n", gap);
+        CHECK(gap < (segments >= 8 ? 400.0f : 1200.0f));
     }
 
     // Un tiroir qui recouvre un bouton est ignoré
     Scene3dConfig overlapping = config;
     overlapping.facadeShape.drawer = {20, 460, 300, 100};
-    CHECK(buildFacade(layout, overlapping, 4).openings.size() == 9);
+    CHECK(buildFacade(layout, overlapping, 4).openings.size() == 10);
 
     const MeshData equalizer =
         equalizerMesh(layout.equalizer, layout.equalizerColumns, layout.equalizerRows);

@@ -59,6 +59,7 @@ add_library(cdp_radio_engine STATIC
     ${_radio}/playlist.cpp
     ${_radio}/preset_store.cpp
     ${_radio}/radio_engine.cpp
+    ${_radio}/radio_setup.cpp
     ${_radio}/station.cpp
     ${_radio}/station_directory.cpp
     ${_radio}/stream_player.cpp

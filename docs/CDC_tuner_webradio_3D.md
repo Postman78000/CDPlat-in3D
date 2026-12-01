@@ -711,6 +711,8 @@ Chaque façade se dessine en deux modes : **active** (état venant du modèle de
 
 ### 8.4 Hôte et bascule
 
+**Réalisation (phase P6)** : la logique d'écran du lecteur de CD vit dans le plugin d'interface ; les deux appareils et le `SourceSwitcher` sont donc créés par le plugin hôte (`plugins/host_gles` en 3D), et `main.cpp` lui transmet les options par l'environnement, comme les autres. Le dossier des états (`source.json`, tuner) et le serveur d'annuaire peuvent être remplacés par `CDPLAT_IN3D_STATE_DIR` et `CDPLAT_IN3D_RADIO_SERVER` : les tests n'utilisent ni le cache de l'utilisateur ni Internet.
+
 `SourceSwitcher`, dans l'hôte :
 - garde l'appareil actif, l'état de marche commun et les enregistre (`cacheDir()/source.json`) ;
 - exécute la bascule (§3.12) : veille et libération de l'audio par l'appareil quitté, activation de l'autre, déclenchement de l'animation de mini-chaîne en 3D ;

@@ -8,6 +8,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstring>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -192,6 +193,9 @@ int main(int argc, char* argv[]) {
     const char* uiOption = nullptr;
     const char* qualityOption = nullptr;
     const char* finishOption = nullptr;
+    const char* sourceOption = nullptr;
+    const char* radioFacadeOption = nullptr;
+    const char* radioFinishOption = nullptr;
     const char* screenshot = nullptr;
     bool reduceMotion = false;
     
@@ -219,6 +223,12 @@ int main(int argc, char* argv[]) {
             uiOption = argv[++i];
         } else if (strcmp(argv[i], "--finish") == 0 && i + 1 < argc) {
             finishOption = argv[++i];
+        } else if (strcmp(argv[i], "--source") == 0 && i + 1 < argc) {
+            sourceOption = argv[++i];
+        } else if (strcmp(argv[i], "--radio-facade") == 0 && i + 1 < argc) {
+            radioFacadeOption = argv[++i];
+        } else if (strcmp(argv[i], "--radio-finish") == 0 && i + 1 < argc) {
+            radioFinishOption = argv[++i];
         } else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
             qualityOption = argv[++i];
         } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
@@ -242,6 +252,28 @@ int main(int argc, char* argv[]) {
         strcmp(finishOption, "argent") != 0 && strcmp(finishOption, "noir") != 0) {
         std::cerr << "--finish : champagne, argent ou noir attendu (recu : " << finishOption
                   << ")\n";
+        return 2;
+    }
+
+    const auto oneOf = [](const char* value, std::initializer_list<const char*> allowed) {
+        for (const char* name : allowed) {
+            if (strcmp(value, name) == 0) {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (sourceOption && !oneOf(sourceOption, {"cd", "radio"})) {
+        std::cerr << "--source : cd ou radio attendu (recu : " << sourceOption << ")\n";
+        return 2;
+    }
+    if (radioFacadeOption && !oneOf(radioFacadeOption, {"1", "2", "3"})) {
+        std::cerr << "--radio-facade : 1, 2 ou 3 attendu (recu : " << radioFacadeOption << ")\n";
+        return 2;
+    }
+    if (radioFinishOption && !oneOf(radioFinishOption, {"champagne", "argent", "noir"})) {
+        std::cerr << "--radio-finish : champagne, argent ou noir attendu (recu : "
+                  << radioFinishOption << ")\n";
         return 2;
     }
 
@@ -273,7 +305,10 @@ int main(int argc, char* argv[]) {
                   << "  --device <path>         CD device (default: /dev/cdrom)\n"
                   << "  --ui <auto|3d|2d>       3D interface, 2D (WebView), or 3D with 2D fallback\n"
                   << "  --quality <level>       3D quality: auto, low, medium, high\n"
-                  << "  --finish <name>         3D front panel: champagne, argent, noir\n"
+                  << "  --finish <name>         CD front panel: champagne, argent, noir\n"
+                  << "  --source <cd|radio>     Appliance shown at startup\n"
+                  << "  --radio-facade <1|2|3>  Tuner front panel\n"
+                  << "  --radio-finish <name>   Tuner finish: champagne, argent, noir\n"
                   << "  --reduce-motion         3D: only keep the button press animation\n"
                   << "  --screenshot <file>     3D: save a PNG of the interface and quit\n"
                   << "  --plugin <path>         Plugin path (.so / .dll)\n"
@@ -303,6 +338,15 @@ int main(int argc, char* argv[]) {
     }
     if (qualityOption) {
         cdp::setEnv("CDPLAT_IN3D_QUALITY", qualityOption);
+    }
+    if (sourceOption) {
+        cdp::setEnv("CDPLAT_IN3D_SOURCE", sourceOption);
+    }
+    if (radioFacadeOption) {
+        cdp::setEnv("CDPLAT_IN3D_RADIO_FACADE", radioFacadeOption);
+    }
+    if (radioFinishOption) {
+        cdp::setEnv("CDPLAT_IN3D_RADIO_FINISH", radioFinishOption);
     }
     if (reduceMotion) {
         cdp::setEnv("CDPLAT_IN3D_REDUCE_MOTION", "1");

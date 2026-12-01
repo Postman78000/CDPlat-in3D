@@ -17,6 +17,9 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -43,6 +46,10 @@ public:
     void setSpectrumAdapter(SpectrumLCDAdapter*) override {}
     std::vector<int> getSpectrumLevels() override { return std::vector<int>(16, 6); }
     void selectBluetoothDevice(int index) override { selected = index; }
+    void enterStandby() override { ++standbys; }
+    void releaseAudio() override { ++releases; }
+    std::atomic<int> standbys{0};
+    std::atomic<int> releases{0};
     unsigned capabilities() const override { return CAP_BLUETOOTH | CAP_IR | CAP_CD | CAP_AUDIO; }
 
     std::string take() {
@@ -110,6 +117,14 @@ int main(int argc, char* argv[]) {
     }
     // Forcée : ni mesure de démarrage ni refus d'un rendu logiciel
     cdp::setEnv("CDPLAT_IN3D_UI", "3d");
+    // Ni le cache de l'utilisateur ni Internet : états dans un dossier temporaire
+    // et annuaire sur un port fermé de la machine
+    const std::filesystem::path state =
+        std::filesystem::temp_directory_path() / "cdplat-test-plugin";
+    std::filesystem::remove_all(state);
+    cdp::setEnv("CDPLAT_IN3D_STATE_DIR", cdp::pathToUtf8(state).c_str());
+    cdp::setEnv("CDPLAT_IN3D_RADIO_SERVER", "http://127.0.0.1:9");
+    cdp::setEnv("CDPLAT_IN3D_RADIO_FACADE", "1");
 
     SceneLayout layout;
     Scene3dConfig config;
@@ -201,7 +216,7 @@ int main(int argc, char* argv[]) {
         expect("p", "touche espace");
         key(SDLK_E);
         expect("e", "touche E");
-        tap({100, 100});          // zone vide
+        tap({100, 150});          // zone vide
         run(300);
         CHECK(engine.take().empty());
 
@@ -218,6 +233,40 @@ int main(int argc, char* argv[]) {
         tap(camera.project({line.cx(), line.cy()}, kPopupZ));
         run(300);
         CHECK(engine.selected == 1);
+        key(SDLK_ESCAPE);
+        run(600);
+        engine.take();
+
+        // Bascule vers le tuner : les touches ne vont plus au lecteur de CD
+        const auto source = [&] {
+            std::ifstream in(state / "source.json");
+            std::ostringstream content;
+            content << in.rdbuf();
+            return content.str();
+        };
+        const int standbys = engine.standbys;
+        tap(button("tuner"));
+        run(800);
+        CHECK(source().find("radio") != std::string::npos);
+        CHECK(engine.standbys == standbys + 1 && engine.releases == 1);
+        engine.take();
+        key(SDLK_SPACE);
+        key(SDLK_E);
+        run(500);
+        CHECK(engine.take().empty());
+
+        // Retour par la touche CD de la façade 1 : mise sous tension du lecteur
+        tap({82, 62});
+        run(1000);
+        CHECK(source().find("\"cd\"") != std::string::npos);
+        expect("d", "retour au lecteur de CD : detection du disque");
+        run(8500);
+        engine.take();
+        // Ctrl+Tab bascule aussi
+        key(SDLK_TAB, SDL_KMOD_LCTRL);
+        run(800);
+        CHECK(source().find("radio") != std::string::npos);
+        CHECK(engine.releases == 2);
 
         key(SDLK_Q, SDL_KMOD_LCTRL);   // quitte
         run(1500);

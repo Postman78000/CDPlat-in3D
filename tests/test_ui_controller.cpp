@@ -102,7 +102,8 @@ PlayerEvent make(PlayerEvent::Type type, int value = 0, bool flag = false,
 void testLayout(const LayoutModel& layout) {
     CHECK(layout.button("play") && layout.button("play")->keyEvent == 'p');
     CHECK(layout.button("next") && layout.button("next")->momentary);
-    CHECK(layout.button("tuner") && layout.button("tuner")->disabled);
+    CHECK(layout.button("tuner") && !layout.button("tuner")->disabled);
+    CHECK(layout.button("tuner")->momentary && layout.button("tuner")->keyEvent == '\0');
     CHECK(layout.bluetooth.scanInput == 'I' && layout.bluetooth.scanOutput == 'O');
     CHECK(layout.bluetooth.cancelSelection == 'X');
     CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 12);
@@ -114,7 +115,7 @@ void testLayout(const LayoutModel& layout) {
 void testPower(const LayoutModel& layout) {
     Fixture f(layout);
     CHECK(f.vm()["lcd"]["top"] == "CD PLAYER" && f.vm()["lcd"]["bottom"] == "READY");
-    CHECK(!f.vm()["buttons"].contains("tuner"));
+    CHECK(!f.enabled("tuner"));
     CHECK(!f.enabled("play") && f.enabled("power"));
     f.click("play");
     CHECK(f.engine.take().empty());          // éteint : aucun effet

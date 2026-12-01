@@ -1,0 +1,64 @@
+#pragma once
+
+// Le tuner dans l'hôte 3D
+
+#include "core/radio_interaction.h"
+#include "render/radio_scene.h"
+#include "plugins/common/host/appliance3d.h"
+#include "radio/radio_setup.h"
+#include "radio/ui/radio_ui_controller.h"
+
+#include <functional>
+#include <memory>
+#include <string>
+
+namespace radio3d {
+
+class RadioAppliance : public cdphost::IAppliance3d {
+public:
+    RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
+                   std::function<void()> requestSwitch);
+    ~RadioAppliance() override;
+    // false : mise en page illisible
+    bool valid(std::string& error) const;
+
+    std::string id() const override { return "radio"; }
+    bool isOn() const override;
+    void activate() override;
+    void deactivate() override;
+
+    bool createGraphics(cdp3d::Quality quality, std::string& error) override;
+    void destroyGraphics() override;
+    void pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) override;
+    void pointerMove(cdp3d::Point at, const cdp3d::Camera& camera) override;
+    void pointerUp(cdp3d::Point at, const cdp3d::Camera& camera) override;
+    void pointerCancel() override;
+    void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) override;
+    void key(const std::string& name, bool ctrl, bool shift) override;
+    bool pointerActive() const override;
+    bool update(double nowMs) override;
+    bool animating(double nowMs) const override;
+    bool needsFrame(double nowMs) const override;
+    void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
+                double nowMs) override;
+    std::string statistics() const override;
+    bool quitRequested() const override;
+
+    // Façade et modèle de vue, pour la mini-chaîne
+    RadioRenderer& renderer() { return *renderer_; }
+    const webradio::RadioView& view() const { return view_; }
+
+private:
+    void send(const Inputs& inputs);
+
+    FacadeLayout layout_;
+    std::string layoutError_;
+    std::unique_ptr<webradio::RadioEngine> engine_;
+    std::unique_ptr<webradio::RadioUiController> controller_;
+    std::unique_ptr<RadioInteraction> interaction_;
+    std::unique_ptr<RadioRenderer> renderer_;
+    webradio::RadioView view_;
+    std::string signature_;
+};
+
+} // namespace radio3d
