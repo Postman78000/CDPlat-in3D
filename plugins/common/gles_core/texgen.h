@@ -4,7 +4,6 @@
 // identique sur tous les GPU (graine fixe) et testable sans écran.
 
 #include "geometry.h"
-#include "scene_config.h"
 
 #include <cstdint>
 #include <string>

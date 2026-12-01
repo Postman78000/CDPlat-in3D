@@ -8,8 +8,8 @@
 //     └ tiroir (cdTrayNode)    translation le long de l'axe Z du lecteur
 //         └ CD (cdTrayDiscModel)  descente le long de l'axe Y, puis immobile
 
-#include "cd_tray.h"
 #include "sequence_config.h"
+#include "sequence_pose.h"
 
 #include <glm/glm.hpp>
 

@@ -4,8 +4,8 @@
 // Sans --update, chaque image est comparée à sa référence (écart moyen <= 2
 // niveaux sur 255). Code 77 : aucun contexte OpenGL ES 2.0 (test ignoré).
 
-#include "../plugins/player_champagne_gles/core/quality.h"
-#include "../plugins/player_champagne_gles/render/gl_window.h"
+#include "../plugins/common/gles_core/quality.h"
+#include "../plugins/common/gles_core/gl_window.h"
 #include "../plugins/player_champagne_gles/render/scene.h"
 #include "../plugins/player_champagne_web/layout_model.h"
 #include "../plugins/player_champagne_web/ui_controller.h"

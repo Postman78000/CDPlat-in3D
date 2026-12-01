@@ -1,6 +1,8 @@
 #include "scene.h"
 
-#include "../core/finish.h"
+#include "../core/cd_tray.h"
+#include "../core/facade.h"
+#include "gles_core/finish.h"
 #include "embedded.h"
 
 #include "../../../core/platform_paths.h"
@@ -209,7 +211,8 @@ struct SceneRenderer::Impl {
         floors.upload(meshes.floors);
         lips.upload(meshes.lips);
         screws.upload(meshes.screws);
-        segments.upload(equalizerMesh(layout));
+        segments.upload(equalizerMesh(layout.equalizer, layout.equalizerColumns,
+                                      layout.equalizerRows));
         unitQuad.upload(quad(1, 1));
         std::vector<Opening> shaded = meshes.openings;
         trayReady = config.tray.enabled && meshes.hasDrawer;
@@ -224,7 +227,9 @@ struct SceneRenderer::Impl {
             trayRecess.upload(tray.recess);
             discMesh.upload(buildCdDisc(config.tray, trayOpening));
             playerBody.upload(
-                buildPlayerBody(config, playerDepth(config.sequence), segmentsPerCorner));
+                buildPlayerBody(config.facadeShape.cornerRadius,
+                                config.facadeShape.thickness,
+                                playerDepth(config.sequence), segmentsPerCorner));
             std::vector<glm::vec3> open;
             const glm::mat4 node = cdTrayNode(config.tray, trayOpening, CdTrayPose{1.0f});
             for (const MeshData* mesh : {&tray.face, &tray.faceEdge, &tray.body, &tray.recess}) {

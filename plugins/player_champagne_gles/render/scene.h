@@ -3,11 +3,11 @@
 // Dessin de la façade. Ne dépend ni de SDL ni du contrôleur : il affiche un
 // modèle de vue, à un instant donné. Un contexte GL ES 2.0 doit être courant.
 
-#include "gfx.h"
+#include "gles_core/gfx.h"
 #include "../core/animator.h"
-#include "../core/camera.h"
+#include "gles_core/camera.h"
 #include "../core/popup_layout.h"
-#include "../core/quality.h"
+#include "gles_core/quality.h"
 
 #include <memory>
 #include <string>

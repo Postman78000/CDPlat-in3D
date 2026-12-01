@@ -1,7 +1,7 @@
 // Port C++ de lcd-matrix.js : les valeurs attendues viennent des formules JS
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/surface.h"
+#include "../plugins/common/gles_core/surface.h"
 #include "../plugins/player_champagne_gles/core/view_state.h"
 
 using namespace cdp3d;

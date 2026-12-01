@@ -1,7 +1,7 @@
 // Touches SDL -> noms KeyboardEvent.key attendus par UiController::handleKey
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/keymap.h"
+#include "../plugins/common/gles_core/keymap.h"
 
 using cdp3d::keyName;
 

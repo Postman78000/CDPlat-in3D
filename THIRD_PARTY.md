@@ -13,7 +13,7 @@
 | En-têtes OpenGL ES / EGL | registre Khronos | MIT, Apache 2.0 | vcpkg ou `libgles-dev` |
 
 Les fonctions OpenGL ES sont chargées à l'exécution par un chargeur propre au
-projet (`plugins/player_champagne_gles/render/gl.h`) : aucun lien avec
+projet (`plugins/common/gles_core/gl.h`) : aucun lien avec
 `libEGL` ni `libGLESv2`.
 
 ## Pochettes (interfaces 2D et 3D)

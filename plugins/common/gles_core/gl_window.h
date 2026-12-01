@@ -3,8 +3,8 @@
 // Fenêtre SDL3 et contexte OpenGL ES 2.0 (EGL, ou ANGLE sous Windows)
 
 #include "gl.h"
-#include "../core/surface.h"
-#include "../core/texgen.h"
+#include "surface.h"
+#include "texgen.h"
 
 #include <SDL3/SDL.h>
 

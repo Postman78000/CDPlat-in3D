@@ -1,9 +1,12 @@
 // Séquence de mise sous tension : états, rotations, boîtier, cadrage et CD
 #include "test_check.h"
 
-#include "../plugins/player_champagne_gles/core/camera.h"
-#include "../plugins/player_champagne_gles/core/player_sequence.h"
+#include "../plugins/player_champagne_gles/core/cd_tray.h"
+#include "../plugins/player_champagne_gles/core/facade.h"
+#include "../plugins/common/gles_core/camera.h"
+#include "../plugins/common/gles_core/player_sequence.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -293,7 +296,8 @@ int main() {
     CHECK(drift < 1e-3f);
 
     // Boîtier : parois et fond, normales unitaires tournées vers l'extérieur
-    const MeshData body = buildPlayerBody(config, playerDepth(cfg), 8);
+    const MeshData body = buildPlayerBody(config.facadeShape.cornerRadius,
+                                          config.facadeShape.thickness, playerDepth(cfg), 8);
     int badNormals = 0, inward = 0;
     float back = 0, left = 1e9f, rightEdge = -1e9f;
     for (const Vertex& v : body.vertices) {

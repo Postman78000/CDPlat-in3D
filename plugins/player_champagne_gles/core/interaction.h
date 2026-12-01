@@ -2,7 +2,7 @@
 
 // Contacts (picking par projection) et gestes -> UiInput. Sans GPU ni SDL.
 
-#include "camera.h"
+#include "gles_core/camera.h"
 #include "popup_layout.h"
 #include "view_state.h"
 #include "../../player_champagne_web/ui_controller.h"
