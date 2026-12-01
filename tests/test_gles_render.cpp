@@ -493,24 +493,31 @@ int main(int argc, char* argv[]) {
                 const uint8_t* p = grooved.at(x, y);
                 return (p[0] * 30 + p[1] * 59 + p[2] * 11) / 100;
             };
-            double groove = 0, face = 0;
+            double groove = 0, face = 0, edge = 0;
             int columns = 0;
             for (int x = static_cast<int>(drawer.x) + 40; x < drawer.x + drawer.w - 40; x += 7) {
                 if (ink.contains({x + 0.5f, ink.cy()})) {
                     continue;
                 }
-                int darkest = 255;
+                int darkest = 255, brightest = 0;
                 for (int y = static_cast<int>(drawer.y) - 4; y <= drawer.y + 5; ++y) {
                     darkest = std::min(darkest, light(x, y));
+                    brightest = std::max(brightest, light(x, y));
                 }
                 groove += darkest;
+                edge += brightest;
                 face += light(x, static_cast<int>(drawer.y) + 14);
                 ++columns;
             }
             groove /= columns;
             face /= columns;
-            std::printf("rainure      luminosite %.0f, face %.0f\n", groove, face);
+            edge /= columns;
+            std::printf("rainure      luminosite %.0f, face %.0f, arete %.0f\n", groove, face, edge);
             CHECK(groove < 0.45 * face);
+            // Finition noire : l'arête éclaircie détache le tiroir de la façade sombre
+            if (finish == Finish::Black) {
+                CHECK(edge > 2.0 * face);
+            }
           }
         }
         // Perte puis recréation : toutes les ressources se reconstruisent

@@ -143,12 +143,15 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
     const Outline front = roundedRect(width - 2 * bevel, height - 2 * bevel,
                                       std::max(0.5f, radius - bevel), cornerSegments);
     addFlat(out.face, front, {}, 0.0f);
+    // Biseau à part : il peut être éclairci pour dessiner le tiroir fermé
     if (bevel > 0) {
-        addBand(out.face, rim, -bevel, front, 0.0f, true);
+        addBand(out.faceEdge, rim, -bevel, front, 0.0f, true);
     }
-    for (Vertex& v : out.face.vertices) {
-        const glm::vec2 closed = glm::vec2(v.position) + opening.center;
-        v.uv = {closed.x / kSceneWidth, 1.0f - closed.y / kSceneHeight};
+    for (MeshData* mesh : {&out.face, &out.faceEdge}) {
+        for (Vertex& v : mesh->vertices) {
+            const glm::vec2 closed = glm::vec2(v.position) + opening.center;
+            v.uv = {closed.x / kSceneWidth, 1.0f - closed.y / kSceneHeight};
+        }
     }
     const glm::vec2 faceOrigin(-width / 2, -height / 2);
     out.body.append(wall(rim, -config.faceThickness, -bevel, true));

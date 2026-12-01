@@ -192,7 +192,7 @@ int main() {
     const CdTrayMeshes tray = buildCdTray(config.tray, opening, 8);
     std::vector<glm::vec3> trayOpen;
     const glm::mat4 openNode = cdTrayNode(config.tray, opening, CdTrayPose{1.0f});
-    for (const MeshData* mesh : {&tray.face, &tray.body, &tray.recess}) {
+    for (const MeshData* mesh : {&tray.face, &tray.faceEdge, &tray.body, &tray.recess}) {
         for (const Vertex& v : mesh->vertices) {
             trayOpen.push_back(glm::vec3(openNode * glm::vec4(v.position, 1.0f)));
         }
@@ -236,7 +236,7 @@ int main() {
     for (const float slide : {0.0f, 0.25f, 0.5f, 1.0f}) {
         const glm::mat4 node = cdTrayNode(config.tray, opening, CdTrayPose{slide});
         tilted += !(near(node[1].y, 1.0f) && near(node[2].z, 1.0f));
-        for (const MeshData* mesh : {&tray.face, &tray.body, &tray.recess}) {
+        for (const MeshData* mesh : {&tray.face, &tray.faceEdge, &tray.body, &tray.recess}) {
             for (const Vertex& v : mesh->vertices) {
                 const glm::vec3 p(node * glm::vec4(v.position, 1.0f));
                 outside += std::abs(p.x - opening.center.x) >

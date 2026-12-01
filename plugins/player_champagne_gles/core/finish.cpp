@@ -144,15 +144,15 @@ FinishStyle finishStyle(Finish finish) {
     switch (finish) {
         case Finish::Silver:
             return {Rgb::bytes(178, 180, 183), Rgb::bytes(248, 250, 255),
-                    Rgb::bytes(42, 46, 52), 0.68f, Rgb::bytes(48, 52, 58), 1.0f};
+                    Rgb::bytes(42, 46, 52), 0.68f, Rgb::bytes(48, 52, 58), 1.0f, 1.0f};
         case Finish::Black:
             return {Rgb::bytes(28, 28, 30), Rgb::bytes(235, 238, 245),
-                    Rgb::bytes(205, 208, 214), 0.72f, Rgb::bytes(176, 180, 188), 1.35f};
+                    Rgb::bytes(205, 208, 214), 0.72f, Rgb::bytes(176, 180, 188), 1.35f, 3.2f};
         case Finish::Champagne:
             break;
     }
     return {Rgb::bytes(196, 176, 140), Rgb::bytes(255, 240, 209),
-            Rgb::bytes(70, 48, 20), 150.0f / 255.0f, Rgb::bytes(62, 50, 32), 1.0f};
+            Rgb::bytes(70, 48, 20), 150.0f / 255.0f, Rgb::bytes(62, 50, 32), 1.0f, 1.0f};
 }
 
 bool loadFinishTextures(const fs::path& directory, Finish finish, int size, bool withNormals,

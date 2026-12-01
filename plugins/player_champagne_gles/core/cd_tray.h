@@ -28,6 +28,7 @@ struct CdTrayDimensions {
 
 struct CdTrayMeshes {
     MeshData face;             // face avant : matière de la façade
+    MeshData faceEdge;         // biseau de la face avant (vide sans biseau)
     MeshData body;             // intérieur : plateau, parois, dos de la face
     MeshData recess;           // intérieur : logements du disque, un ton plus sombre
     // Rainure autour de la face : fond et parois de l'ouverture. Fixe, dans le

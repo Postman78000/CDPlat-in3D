@@ -33,6 +33,7 @@ struct FinishStyle {
     float inkAlpha;
     Rgb ledOff;        // icônes éteintes des boutons
     float buttonTone;  // éclaircit les boutons noirs, qui se confondraient
+    float edgeTone;    // éclaircit le biseau du tiroir : contour visible, tiroir fermé
 };
 FinishStyle finishStyle(Finish finish);
 

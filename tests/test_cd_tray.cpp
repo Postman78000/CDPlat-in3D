@@ -37,7 +37,7 @@ void checkMesh(const MeshData& mesh) {
 
 template <typename Visit>
 void eachVertex(const CdTrayMeshes& tray, const glm::mat4& node, Visit visit) {
-    for (const MeshData* mesh : {&tray.face, &tray.body, &tray.recess}) {
+    for (const MeshData* mesh : {&tray.face, &tray.faceEdge, &tray.body, &tray.recess}) {
         for (const Vertex& v : mesh->vertices) {
             visit(glm::vec3(node * glm::vec4(v.position, 1.0f)));
         }
@@ -62,6 +62,7 @@ int main() {
     const CdTrayDimensions size = cdTrayDimensions(cfg, opening);
     const CdTrayMeshes tray = buildCdTray(cfg, opening, 8);
     checkMesh(tray.face);
+    checkMesh(tray.faceEdge);
     checkMesh(tray.body);
     checkMesh(tray.recess);
     std::printf("plateau %.0f x %.0f, logement %.0f, course %.0f ; %zu sommets\n",
@@ -106,8 +107,10 @@ int main() {
     CHECK(std::abs((right - left) - (opening.width + 2 * (opening.chamfer - gap))) < 0.01f);
     // La face couvre encore le dessus du plateau
     float faceTop = -1e9f;
-    for (const Vertex& v : tray.face.vertices) {
-        faceTop = std::max(faceTop, v.position.y);
+    for (const MeshData* mesh : {&tray.face, &tray.faceEdge}) {
+        for (const Vertex& v : mesh->vertices) {
+            faceTop = std::max(faceTop, v.position.y);
+        }
     }
     CHECK(faceTop >= cfg.plateTop - 1e-3f);
     // Rainure : dans l'ouverture, en retrait de la façade, et plus large que la face
@@ -127,8 +130,10 @@ int main() {
     const CdTrayMeshes flush = buildCdTray(joined, opening, 8);
     CHECK(flush.groove.indices.empty());
     float flushWidth = 0;
-    for (const Vertex& v : flush.face.vertices) {
-        flushWidth = std::max(flushWidth, 2 * std::abs(v.position.x));
+    for (const MeshData* mesh : {&flush.face, &flush.faceEdge}) {
+        for (const Vertex& v : mesh->vertices) {
+            flushWidth = std::max(flushWidth, 2 * std::abs(v.position.x));
+        }
     }
     CHECK(std::abs(flushWidth - (opening.width + 2 * opening.chamfer)) < 0.01f);
     // Un jeu trop grand est limité, un jeu négatif ignoré
@@ -139,10 +144,12 @@ int main() {
     CHECK(cdTrayFaceGap(joined, opening) == 0);
     // uv de la face avant = uv de la façade au même endroit
     int shifted = 0;
-    for (const Vertex& v : tray.face.vertices) {
-        const glm::vec3 world(closed * glm::vec4(v.position, 1.0f));
-        shifted += std::abs(v.uv.x - world.x / kSceneWidth) > 1e-5f ||
-                   std::abs(v.uv.y - (1.0f - world.y / kSceneHeight)) > 1e-5f;
+    for (const MeshData* mesh : {&tray.face, &tray.faceEdge}) {
+        for (const Vertex& v : mesh->vertices) {
+            const glm::vec3 world(closed * glm::vec4(v.position, 1.0f));
+            shifted += std::abs(v.uv.x - world.x / kSceneWidth) > 1e-5f ||
+                       std::abs(v.uv.y - (1.0f - world.y / kSceneHeight)) > 1e-5f;
+        }
     }
     CHECK(shifted == 0);
 
