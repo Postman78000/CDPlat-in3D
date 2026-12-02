@@ -218,10 +218,23 @@ int main(int argc, char* argv[]) {
     {
         UsbView v = base();
         v.screen = Screen::DecoderHelp;
-        v.helpLines = {"DECODEUR AAC ABSENT", "Installez FFmpeg :", "sudo apt install ffmpeg",
+        v.helpLines = {"DECODEUR AAC ABSENT",
+                       "Installez une version complete de FFmpeg",
+                       "(bibliotheques partagees) et indiquez",
+                       "son dossier dans webradio.conf",
+                       "(ffmpeg_aac_dossier).",
                        "Ces bibliotheques sont soumises a licence ;",
                        "leur installation releve de l'utilisateur."};
         scenes.push_back({"popup_aac", v});
+    }
+    {
+        UsbView v = base();
+        v.screen = Screen::DecoderHelp;
+        v.helpNotice = true;
+        v.helpLines = {"POCHETTES EN LIGNE", "Une adresse e-mail est demandee par",
+                       "MusicBrainz. Renseignez \"contact\"", "dans usb.json (dossier des reglages),",
+                       "ou relancez l'installation."};
+        scenes.push_back({"popup_contact", v});
     }
     {
         UsbView v = playing();

@@ -197,13 +197,12 @@ LcdFrame lcdFrame(const UsbView& v) {
         // Titre en rouge, puis les lignes du message ; Lecture ferme. Un avis reste à la couleur
         // de l'afficheur
         f.error = !v.helpNotice;
+        // Toutes les lignes du message sont en petits caractères, comme les listes : la première en
+        // grand était coupée quand elle dépassait la largeur de l'afficheur
         if (!v.helpLines.empty()) {
             f.stateLeft = v.helpLines[0];
         }
-        if (v.helpLines.size() > 1) {
-            f.text = v.helpLines[1];
-        }
-        for (size_t i = 2; i < v.helpLines.size() && f.list.size() < 5; ++i) {
+        for (size_t i = 1; i < v.helpLines.size() && f.list.size() < 6; ++i) {
             f.list.push_back(v.helpLines[i]);
         }
         f.bottomRight = message("afficheur.popup.ok");

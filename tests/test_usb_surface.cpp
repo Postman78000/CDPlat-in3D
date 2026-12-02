@@ -420,8 +420,9 @@ void testLcdKeyMenuAndHelp() {
     v.screen = Screen::DecoderHelp;
     v.helpLines = {"DECODEUR AAC ABSENT", "Installez FFmpeg :", "sudo apt install ffmpeg", "a", "b", "c", "d", "e"};
     f = lcdFrame(v);
-    CHECK(f.error && f.stateLeft == "DECODEUR AAC ABSENT" && f.text == "Installez FFmpeg :");
-    CHECK(f.list.size() == 5 && f.list[0] == "sudo apt install ffmpeg" && f.bottomRight == "OK");
+    CHECK(f.error && f.stateLeft == "DECODEUR AAC ABSENT" && f.text.empty());
+    CHECK(f.list.size() == 6 && f.list[0] == "Installez FFmpeg :" && f.list[1] == "sudo apt install ffmpeg" &&
+          f.bottomRight == "OK");
 }
 
 int main() {
