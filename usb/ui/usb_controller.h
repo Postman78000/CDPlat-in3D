@@ -115,7 +115,7 @@ private:
 
     struct Pending {                    // résultat du sélecteur de dossier
         bool running{false};
-        bool done{false};
+        std::atomic<bool> done{false};  // écrit en dernier par le fil du sélecteur
         std::optional<std::filesystem::path> folder;
         SourceManager::AddResult result{SourceManager::AddResult::NotFound};
         UsbKey key;
