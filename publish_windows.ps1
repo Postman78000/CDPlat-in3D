@@ -370,9 +370,10 @@ Le setup n'est pas signé : Windows SmartScreen peut afficher un avertissement.
 - AAC : aucun décodeur n'est fourni. Les stations AAC utilisent celui de Windows ; sur une édition « N », installez le Media Feature Pack.
 - Bureau à distance : Windows refuse par défaut l'accès au lecteur de CD dans une session Bureau à distance (l'afficheur indique « SESSION A DISTANCE »). Utilisez le PC directement. ``cd_probe.exe`` aide au diagnostic d'un lecteur.
 - Bluetooth et télécommande infrarouge ne sont pas disponibles sous Windows.
+- Lecteur USB : les pochettes en ligne (MusicBrainz, Cover Art Archive) exigent une adresse e-mail de contact, demandée à l'installation (``/USB_CONTACT=`` en installation silencieuse) ou réglée dans ``usb.json`` ; sans elle, seuls les pochettes locales et le cache servent. Non encore éprouvés sur matériel : clé USB physique, partage SMB réel et son sur toutes les cartes.
 
 ### Composants tiers
-libcurl (licence curl), zlib (licence zlib), FFTW (GPL v2 ou ultérieure), webview (MIT),
+libcurl (licence curl), zlib (licence zlib), FFTW (GPL v2 ou ultérieure), webview (MIT), TagLib (LGPL 2.1 ou MPL 1.1), SQLite (domaine public),
 miniaudio (domaine public ou MIT-0), nlohmann/json (MIT), SDL3 (zlib), ANGLE (BSD-3-Clause),
 GLM (MIT), libwebp (BSD-3-Clause), earcut.hpp (ISC), stb (MIT), FFmpeg (LGPL 2.1 ou ultérieure, liaison
 dynamique, sans décodeur AAC), police DejaVu Sans Mono, Microsoft WebView2 et runtime
