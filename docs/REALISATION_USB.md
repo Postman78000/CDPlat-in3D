@@ -10,7 +10,7 @@ Mise en œuvre du
 | J2 – Bibliothèque | **Réalisé, à valider** (2 décembre 2026) |
 | J3 – Sources | **Validé** par l'auteur (2 décembre 2026) |
 | J4 – Façade et bascule | **Validé** par l'auteur (2 décembre 2026) |
-| J5 – Animation | **Réalisé, à valider** (2 décembre 2026) |
+| J5 – Animation | **Validé** par l'auteur (2 décembre 2026) |
 | J6 | Non commencé |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
