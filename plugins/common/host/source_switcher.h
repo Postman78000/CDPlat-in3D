@@ -27,6 +27,9 @@ public:
     // Bascule vers l'autre appareil. Refusée en veille, pendant une bascule en
     // cours ou sans second appareil
     bool requestSwitch();
+    // Bascule vers l'appareil d'identifiant `target` (« cd », « radio », « usb »).
+    // Refusée en veille, pendant une bascule, pour l'appareil déjà actif ou inconnu
+    bool requestSwitch(const std::string& target);
     // Fin de l'animation (immédiatement sans animation)
     void finishSwitch();
     bool switching() const { return switching_; }

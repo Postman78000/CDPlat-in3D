@@ -1,0 +1,278 @@
+#pragma once
+
+// Seule source de vérité de l'écran du lecteur USB : états des touches, navigation,
+// choix de la source, reprise, minuteries, volume et erreurs. Ses commandes sont les
+// mêmes pour la 3D et la 2D. Sans fenêtre : testable seule, avec un moteur audio
+// sans périphérique
+
+#include "local_cover.h"
+#include "usb_input.h"
+#include "usb_view.h"
+#include "usb/audio/audio_engine.h"
+#include "usb/library/library_index.h"
+#include "usb/library/scanner.h"
+#include "usb/playback/play_queue.h"
+#include "usb/settings/usb_settings.h"
+#include "usb/sources/folder_picker.h"
+#include "usb/sources/source_manager.h"
+#include "usb/store/store.h"
+
+#include <atomic>
+#include <chrono>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+namespace cdpusb {
+
+struct UsbHooks {
+    std::function<void(const std::string&)> switchTo;   // « cd » ou « radio »
+    std::function<void()> quit;                         // Ctrl+Q
+    std::function<void()> wake;                         // réveille l'hôte, depuis tout fil
+    std::function<void(bool)> powerChanged;
+};
+
+// Collaborateurs, qui doivent survivre au contrôleur
+struct UsbServices {
+    AudioEngine* engine{nullptr};
+    SourceManager* sources{nullptr};
+    Store* store{nullptr};
+    IFolderPicker* picker{nullptr};            // peut être nul
+    UsbSettings settings;
+    std::filesystem::path settingsFile;        // vide : réglages non enregistrés
+    std::string decoderMessages;               // messages_decodeurs.json ; vide : textes intégrés
+    bool keyboard{true};                       // saisie du nom d'une clé possible (P16)
+};
+
+class UsbController {
+public:
+    using Clock = std::chrono::steady_clock;
+    using TimePoint = Clock::time_point;
+
+    UsbController(UsbServices services, UsbHooks hooks);
+    ~UsbController();
+
+    // Appelable depuis n'importe quel fil
+    void enqueueInput(const UsbInput& input);
+
+    // Les appels suivants viennent tous du même fil
+    void tick(TimePoint now);
+    void powerOn(bool resume = true);
+    void powerOff();
+    bool isOn() const { return power_; }
+    // Enregistre la reprise sans attendre
+    void flush();
+    const UsbView& view() const { return view_; }
+    bool quitRequested() const { return quit_; }
+    // Éjection demandée par le système (fil de surveillance) : arrête la lecture et
+    // ferme tous les fichiers de la clé avant de rendre la main (EF-SRC-12)
+    void prepareRemoval(const UsbKey& key);
+
+    // Durées (EF-PLY-03, 12 ; EF-VOL-01 ; EF-UI-05)
+    static constexpr auto kIdleReturn = std::chrono::milliseconds(8000);
+    static constexpr auto kResumePrompt = std::chrono::milliseconds(5000);
+    static constexpr auto kVolumeShown = std::chrono::milliseconds(2000);
+    static constexpr auto kErrorShown = std::chrono::milliseconds(4000);
+    static constexpr auto kTypedKeep = std::chrono::milliseconds(1500);
+    static constexpr auto kLongPress = std::chrono::milliseconds(600);
+    static constexpr auto kResumeSave = std::chrono::milliseconds(5000);
+    // Spectre : 14 colonnes de 12 rangées, comme la mise en page de la façade
+    static constexpr int kSpectrumBands = 14;
+    static constexpr int kSpectrumRows = 12;
+    static constexpr auto kSpectrumInterval = std::chrono::milliseconds(33);
+    static constexpr auto kIndexRefresh = std::chrono::milliseconds(250);
+    static constexpr double kResumeRewind = 2.0;    // EF-PLY-13
+    static constexpr int kNavWindow = 5;
+    static constexpr int kVolumeStep = 2;       // flèches et molette, comme le tuner
+
+private:
+    struct NavEntry {
+        enum class Kind { All, Artist, Album, Track, Folder, File } kind{Kind::All};
+        std::string text;
+        std::string value;      // nom d'artiste, clé d'album, dossier ou chemin de piste
+    };
+    enum class NavMode { Artists, Folders };
+    struct Navigation {
+        bool active{false};
+        NavMode mode{NavMode::Artists};
+        int level{0};                   // artistes : 0 artistes, 1 albums, 2 pistes
+        std::string artist;
+        std::string albumKey;
+        std::string folder;             // dossiers : dossier courant, relatif
+        std::vector<NavEntry> entries;
+        int selected{0};
+        std::vector<int> history;       // sélections des niveaux supérieurs
+        std::string typed;
+        TimePoint typedAt{};
+    };
+
+    struct Pending {                    // résultat du sélecteur de dossier
+        bool running{false};
+        std::atomic<bool> done{false};  // écrit en dernier par le fil du sélecteur
+        std::optional<std::filesystem::path> folder;
+        SourceManager::AddResult result{SourceManager::AddResult::NotFound};
+        UsbKey key;
+    };
+
+    void handle(const UsbInput& input);
+    void pointerDown(const std::string& target);
+    void pointerUp(const std::string& target);
+    void key(const UsbInput& input);
+    void command(const std::string& name);
+    void activate(const std::string& target);
+
+    // Sources et clé insérée
+    void handleSourceEvent(const SourceEvent& event);
+    void insertKey(const UsbKey& key);
+    void ejectKey();
+    void startScan();
+    void refreshSnapshot(bool force);
+    void openSourceList();
+    void chooseSource();
+    void addFolderFromPicker();
+    void finishPicker();
+
+    // Lecture
+    void playPause();
+    void stopPlayback();
+    void startPlayback(ScopeKind kind, const std::string& value, const std::string& startPath,
+                       double seconds, const ResumeState* restore = nullptr);
+    void applyModes();
+    void cycleShuffle();
+    void cycleRepeat();
+    void cycleReplayGain();
+    void handleEngineEvent(const EngineEvent& event);
+    void saveResume(bool withPosition = true);
+    void showError(const std::string& title, const std::string& detail);
+    void acceptResume();
+
+    // Navigation
+    void openNavigation();
+    void cycleNavigation();
+    void closeNavigation();
+    void navRebuild();
+    void navMove(int delta);
+    void navEnter();
+    void navUp();
+    void navType(char letter);
+    void fillRoot();
+
+    // Volume
+    void setVolume(int volume, bool show = true);
+    void toggleMute();
+    void buildView();
+
+    std::filesystem::path absolute(const std::string& relPath) const;
+    const ResolvedTrack* trackAt(const std::string& relPath) const;
+    ReplayGainMode replayGainMode() const;
+    static const char* replayGainWord(ReplayGainMode mode);
+
+    UsbServices services_;
+    UsbHooks hooks_;
+    AudioEngine& engine_;
+    TimePoint now_{};
+    bool quit_{false};
+    bool power_{false};
+
+    std::mutex queueMutex_;
+    std::deque<UsbInput> inputs_;
+
+    // Touches
+    std::string pressed_;
+    TimePoint pressedAt_{};
+    bool longHandled_{false};
+    bool scrubbing_{false};
+
+    // Clé insérée
+    std::optional<UsbKey> key_;
+    LibraryIndex index_;
+    std::unique_ptr<LibraryScanner> scanner_;
+    std::shared_ptr<const LibrarySnapshot> snapshot_;
+    std::unordered_map<std::string, const ResolvedTrack*> byPath_;
+    std::atomic<bool> indexDirty_{false};
+    TimePoint lastRefresh_{};
+    size_t lastIndexSize_{0};
+    std::atomic<bool> scanning_{false};
+    std::atomic<size_t> scanFiles_{0};
+    double totalSeconds_{0};
+    std::optional<ResumeState> savedResume_;
+    TimePoint resumeUntil_{};
+    std::string firstDir_;
+
+    // Lecture
+    PlayQueue queue_;
+    ScopeKind scopeKind_{ScopeKind::Key};
+    std::string scopeValue_;
+    std::vector<QueueItem> scopeItems_;     // portée, dans l'ordre naturel
+    std::vector<QueueItem> engineItems_;    // file donnée au moteur, dans l'ordre de lecture
+    std::ptrdiff_t queueOffset_{0};
+    bool orderDirty_{true};
+    int shuffle_{0};
+    int repeat_{0};
+    ReplayGainMode replayGain_{ReplayGainMode::Auto};
+    size_t currentIndex_{0};
+    bool playing_{false};            // une lecture est engagée sur la clé
+    TimePoint lastSave_{};
+
+    // Spectre du son entendu et pochette de l'album en cours
+    std::vector<int> spectrum_;
+    TimePoint spectrumAt_{};
+    CoverLoader coverLoader_;
+    std::shared_ptr<const CoverImage> cover_;
+    uint64_t coverRevision_{0};
+    std::string coverAlbum_;               // album de la dernière demande ; vide : aucune
+    void updateCover(bool active, size_t index);
+
+    // Sous-menu d'une clé virtuelle (appui long sur Lecture), saisie du nom, popup AAC
+    struct KeyMenu {
+        bool open{false};
+        std::vector<std::string> entries;
+        int selected{0};
+        std::string keyId;
+        std::string label;
+    };
+    KeyMenu keyMenu_;
+    struct Rename {
+        bool active{false};
+        std::string keyId;
+        std::string text;
+    };
+    Rename rename_;
+    bool longMenu_{false};
+    bool helpOpen_{false};
+    bool helpShown_{false};                // une fois par mise en marche
+    std::vector<std::string> helpLines_;
+    static constexpr size_t kMaxNameChars = 30;
+    bool selectedIsVirtualKey() const;
+    void openKeyMenu();
+    void chooseMenuEntry();
+    void finishRename(bool accept);
+    void renameInput(const std::string& name);
+    void showDecoderHelp();
+
+    // Écrans
+    Navigation nav_;
+    bool sourceList_{false};
+    std::vector<SourceEntryView> sourceEntries_;
+    std::vector<UsbKey> sourceKeys_;
+    int sourceSelected_{0};
+    TimePoint interactionAt_{};
+    std::string errorTitle_, errorDetail_;
+    TimePoint errorUntil_{};
+    int volume_{80};
+    bool muted_{false};
+    TimePoint volumeUntil_{};
+    std::shared_ptr<Pending> pending_;
+    std::thread pickerThread_;
+
+    UsbView view_;
+};
+
+} // namespace cdpusb

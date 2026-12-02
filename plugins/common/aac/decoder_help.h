@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace webradio {
+namespace cdpaac {
 
 struct SystemInfo {
     bool windows{false};
@@ -22,4 +22,4 @@ SystemInfo parseOsRelease(const std::string& content);
 // Lignes de la popup ; `messagesJson` vide ou invalide : textes intégrés
 std::vector<std::string> decoderHelp(const SystemInfo& system, const std::string& messagesJson);
 
-} // namespace webradio
+} // namespace cdpaac

@@ -3,7 +3,7 @@
 #include "test_check.h"
 #include "radio_mock_backend.h"
 
-#include "radio/decoder_help.h"
+#include "plugins/common/aac/decoder_help.h"
 #include "radio/ui/radio_ui_controller.h"
 
 #include <chrono>
@@ -17,13 +17,17 @@ namespace {
 struct Tuner {
     MockRadioBackend backend;
     int switches{0};
+    std::string lastTarget;
     std::unique_ptr<RadioUiController> ui;
     RadioUiController::TimePoint now{RadioUiController::TimePoint{} + std::chrono::hours(1)};
 
     explicit Tuner(const RadioState& stored = {}) {
         backend.stored = stored;
         RadioHooks hooks;
-        hooks.switchSource = [this] { ++switches; };
+        hooks.switchSource = [this](const std::string& target) {
+            ++switches;
+            lastTarget = target;
+        };
         ui = std::make_unique<RadioUiController>(backend, RadioSettings{"BE"}, hooks);
     }
     void step(int ms = 0) {
@@ -451,17 +455,17 @@ void testDecoderPopupAndOffline() {
     offline.tap("play");
     CHECK(offline.backend.count("play") == 0);
 
-    SystemInfo windows;
+    cdpaac::SystemInfo windows;
     windows.windows = true;
-    CHECK(decoderHelp(windows, "").size() >= 6);
+    CHECK(cdpaac::decoderHelp(windows, "").size() >= 6);
     windows.windowsN = true;
-    CHECK(decoderHelp(windows, "")[1].find("Media Feature Pack") != std::string::npos);
-    const SystemInfo debian = parseOsRelease("ID=raspbian\nID_LIKE=\"debian\"\n");
-    CHECK(decoderHelp(debian, "{}")[2] == "sudo apt install ffmpeg");
-    CHECK(decoderHelp(parseOsRelease("ID=fedora\n"), "")[2] == "sudo dnf install ffmpeg-free");
-    CHECK(decoderHelp(parseOsRelease("ID=gentoo\n"), "")[1].find("GStreamer") ==
+    CHECK(cdpaac::decoderHelp(windows, "")[1].find("Media Feature Pack") != std::string::npos);
+    const cdpaac::SystemInfo debian = cdpaac::parseOsRelease("ID=raspbian\nID_LIKE=\"debian\"\n");
+    CHECK(cdpaac::decoderHelp(debian, "{}")[2] == "sudo apt install ffmpeg");
+    CHECK(cdpaac::decoderHelp(cdpaac::parseOsRelease("ID=fedora\n"), "")[2] == "sudo dnf install ffmpeg-free");
+    CHECK(cdpaac::decoderHelp(cdpaac::parseOsRelease("ID=gentoo\n"), "")[1].find("GStreamer") ==
           std::string::npos);
-    CHECK(decoderHelp(debian, R"({"debian":["autre texte"]})")[1] == "autre texte");
+    CHECK(cdpaac::decoderHelp(debian, R"({"debian":["autre texte"]})")[1] == "autre texte");
     CHECK(offline.view().toJson()["bandSize"] == 0);
 }
 

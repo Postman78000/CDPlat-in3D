@@ -12,7 +12,7 @@ constexpr auto kPushInterval = std::chrono::milliseconds(33);
 }
 
 RadioWebAppliance::RadioWebAppliance(const webradio::RadioSetup& setup,
-                                     std::function<void()> requestSwitch) {
+                                     std::function<void(const std::string&)> requestSwitch) {
     const std::string& source =
         setup.layoutJson.empty() ? radio3d::builtInLayoutJson() : setup.layoutJson;
     radio3d::FacadeLayout layout;

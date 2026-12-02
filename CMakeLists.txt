@@ -442,6 +442,15 @@ if(CDP_BUILD_RADIO)
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_web/web/*")
     list(APPEND _web_files ${_radio_web_files})
 endif()
+if(CDP_BUILD_USB AND NOT CDP_BUILD_RADIO)
+    # Textes du popup du décodeur AAC, communs aux deux appareils
+    list(APPEND _web_assets "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources/messages_decodeurs.json")
+endif()
+if(CDP_BUILD_USB)
+    file(GLOB _usb_web_files CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/web/*")
+    list(APPEND _web_files ${_usb_web_files})
+endif()
 # Textures des finitions de la façade (interface 3D)
 file(GLOB _finish_textures CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/images/metal_brosse*.png")
@@ -564,6 +573,14 @@ if(CDP_BUILD_TESTS)
         target_include_directories(test_audio_player PRIVATE
             $<TARGET_PROPERTY:FFTW3::fftw3,INTERFACE_INCLUDE_DIRECTORIES>)
     endif()
+    cdp_add_test(test_cd_volume Threads::Threads)
+    target_sources(test_cd_volume PRIVATE src/AudioPlayer.cpp)
+    target_include_directories(test_cd_volume PRIVATE
+        $<TARGET_PROPERTY:player_engine,INCLUDE_DIRECTORIES>)
+    if(TARGET FFTW3::fftw3)
+        target_include_directories(test_cd_volume PRIVATE
+            $<TARGET_PROPERTY:FFTW3::fftw3,INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
     foreach(_test test_discid test_mb_parse)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")
@@ -597,6 +614,9 @@ endif()
 # ============================================================================
 if(CDP_BUILD_USB)
     include(cmake/usb.cmake)
+    if(CDP_BUILD_GLES_PLUGIN)
+        include(cmake/usb_gles.cmake)
+    endif()
 endif()
 
 # ============================================================================

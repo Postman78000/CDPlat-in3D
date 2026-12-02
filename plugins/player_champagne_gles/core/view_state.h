@@ -31,6 +31,11 @@ struct ViewState {
     bool lcdEnabled{false};
     bool lcdHidden{false};
 
+    int volume{100};
+    bool muted{false};
+    bool volumeEnabled{false};
+    bool sliderHeld{false};   // renseigné par l'hôte, pas par le modèle
+
     bool eqEnabled{false};
     bool coverVisible{false};
 

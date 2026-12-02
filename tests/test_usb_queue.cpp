@@ -234,7 +234,6 @@ void testPreviousAction() {
     CHECK(previousAction(2.9) == PreviousAction::PreviousTrack);
     CHECK(previousAction(3.0) == PreviousAction::RestartTrack);
     CHECK(previousAction(120.0) == PreviousAction::RestartTrack);
-    CHECK(kPreviousRestartSeconds == 3.0);
 }
 
 void testPreviousInShuffle() {

@@ -7,6 +7,9 @@
 #if CDP_HAS_RADIO
 #include "plugins/radio_gles/radio_appliance.h"
 #endif
+#if CDP_HAS_USB
+#include "plugins/usb_gles/usb_appliance.h"
+#endif
 
 #include "gles_core/gl_window.h"
 #include "gles_core/keymap.h"
@@ -127,6 +130,12 @@ public:
         }
         radio_.reset();
 #endif
+#if CDP_HAS_USB
+        if (usb_) {
+            usb_->destroyGraphics();
+        }
+        usb_.reset();   // enregistre la reprise et libère la sortie audio
+#endif
         if (cd_) {
             cd_->destroyGraphics();
         }
@@ -144,7 +153,8 @@ public:
 private:
     void createAppliances() {
         const bool reduceMotion = environmentFlag("CDPLAT_IN3D_REDUCE_MOTION");
-        const auto requestSwitch = [this] { switchRequested_ = true; };
+        // Chaque touche de bascule demande un appareil précis (EF-NAV-03)
+        const auto requestSwitch = [this](const std::string& target) { switchTarget_ = target; };
         cd_->connect(requestSwitch, reduceMotion);
         std::vector<cdphost::IAppliance*> appliances{cd_.get()};
         all_ = {cd_.get()};
@@ -153,6 +163,13 @@ private:
         if (radio_) {
             appliances.push_back(radio_.get());
             all_.push_back(radio_.get());
+        }
+#endif
+#if CDP_HAS_USB
+        createUsb(requestSwitch);
+        if (usb_) {
+            appliances.push_back(usb_.get());
+            all_.push_back(usb_.get());
         }
 #endif
         const std::string stateDir = environment("CDPLAT_IN3D_STATE_DIR");
@@ -165,7 +182,7 @@ private:
 
 #if CDP_HAS_RADIO
     // Un tuner impossible à créer laisse le lecteur de CD utilisable
-    void createRadio(const std::function<void()>& requestSwitch) {
+    void createRadio(const std::function<void(const std::string&)>& requestSwitch) {
         const fs::path root =
             cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         const webradio::RadioSetup setup = webradio::loadRadioSetup(
@@ -183,9 +200,28 @@ private:
     }
 #endif
 
-    // Place de chaque appareil dans la pile : le tuner posé sur le lecteur de CD
+#if CDP_HAS_USB
+    // Un lecteur USB impossible à créer laisse les autres appareils utilisables
+    void createUsb(const std::function<void(const std::string&)>& requestSwitch) {
+        const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
+        auto usb = std::make_unique<usb3d::UsbAppliance>(
+            cd_->config().finish, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch,
+            [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"));
+        usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
+        std::string error;
+        if (!usb->valid(error) || !usb->createGraphics(cd_->quality(), error)) {
+            report("lecteur USB indisponible : " + error);
+            return;
+        }
+        usb_ = std::move(usb);
+    }
+#endif
+
+    // Place de chaque appareil dans la pile, de bas en haut : lecteur de CD, tuner, lecteur USB
     static float stackOffset(const cdphost::IAppliance3d& appliance) {
-        return appliance.id() == "radio" ? cdp3d::kStackStep : 0.0f;
+        return appliance.id() == "radio" ? cdp3d::kStackStep
+               : appliance.id() == "usb" ? 2 * cdp3d::kStackStep
+                                         : 0.0f;
     }
 
     // Animation en cours : recul, retour, et hauteur du pivot dans la pile
@@ -511,12 +547,13 @@ private:
             if (shown->quitRequested()) {
                 break;
             }
-            if (switchRequested_) {
-                switchRequested_ = false;
+            if (!switchTarget_.empty()) {
+                const std::string target = std::move(switchTarget_);
+                switchTarget_.clear();
                 shown->pointerCancel();
                 const float from = stackOffset(*shown);
                 // Un nouvel appui pendant une animation est ignoré
-                if (!stacked && switcher_->requestSwitch()) {
+                if (!stacked && switcher_->requestSwitch(target)) {
                     shown = &active();
                     departureY_ = from;
                     if (animations && !shown->startsBeforeAnimation()) {
@@ -732,11 +769,14 @@ private:
 #if CDP_HAS_RADIO
     std::unique_ptr<radio3d::RadioAppliance> radio_;
 #endif
+#if CDP_HAS_USB
+    std::unique_ptr<usb3d::UsbAppliance> usb_;
+#endif
     std::vector<cdphost::IAppliance3d*> all_;
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     cdp3d::StackSequence arrival_;
     float departureY_{0};
-    bool switchRequested_{false};
+    std::string switchTarget_;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};

@@ -5,7 +5,7 @@
 
 #include "radio_mock_backend.h"
 
-#include "radio/decoder_help.h"
+#include "plugins/common/aac/decoder_help.h"
 #include "radio/ui/radio_ui_controller.h"
 
 #include <chrono>

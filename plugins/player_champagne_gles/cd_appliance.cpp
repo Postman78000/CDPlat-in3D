@@ -123,7 +123,8 @@ bool CdAppliance::createGraphics(Quality quality, std::string& error) {
 
 void CdAppliance::destroyGraphics() { renderer_.reset(); }
 
-void CdAppliance::connect(std::function<void()> requestSwitch, bool reduceMotion) {
+void CdAppliance::connect(std::function<void(const std::string&)> requestSwitch,
+                          bool reduceMotion) {
     reduceMotion_ = reduceMotion;
     animator_ = std::make_unique<Animator>(config_, reduceMotion,
                                            renderer_->quality() != Quality::Low);
@@ -206,24 +207,28 @@ void CdAppliance::pointerDown(Point at, const Camera& camera) {
                              interaction_->hitTest(at, view_, camera).c_str());
     std::vector<UiInput> out;
     interaction_->pointerDown(at, view_, camera, out);
+    view_.sliderHeld = interaction_->sliderHeld();
     send(out);
 }
 
 void CdAppliance::pointerMove(Point at, const Camera& camera) {
     std::vector<UiInput> out;
     interaction_->pointerMove(at, camera, out);
+    view_.sliderHeld = interaction_->sliderHeld();
     send(out);
 }
 
 void CdAppliance::pointerUp(Point at, const Camera& camera) {
     std::vector<UiInput> out;
     interaction_->pointerUp(at, view_, camera, out);
+    view_.sliderHeld = interaction_->sliderHeld();
     send(out);
 }
 
 void CdAppliance::pointerCancel() {
     std::vector<UiInput> out;
     interaction_->pointerCancel(out);
+    view_.sliderHeld = interaction_->sliderHeld();
     send(out);
 }
 
@@ -248,6 +253,7 @@ bool CdAppliance::update(double nowMs) {
     nlohmann::json model = controller_->viewModel();
     if (model != lastModel_) {
         view_ = ViewState::fromJson(model);
+        view_.sliderHeld = interaction_->sliderHeld();
         lastModel_ = std::move(model);
         powered_ = view_.power;
         dirty = true;

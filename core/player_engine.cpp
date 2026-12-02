@@ -41,6 +41,8 @@ constexpr int kCmdBluetoothMaxSelectable = 26;
 constexpr char kCmdBluetoothInputPinSubmit = 'P';
 
 constexpr const char* kPreferredDevicesFile = "preferred_devices.json";
+constexpr const char* kVolumeFile = "cd_volume.json";
+constexpr int kRemoteVolumeStep = 5;
 constexpr const char* kBluetoothInputPinFile = "input_pairing_pin.txt";
 
 char parseCommandChar(const json& node, const char* key, char fallback) {
@@ -482,6 +484,7 @@ void PlayerEngine::sendEvent(const PlayerEvent& event) {
         case PlayerEvent::REMOTE_COMMAND: eventName = "REMOTE_COMMAND"; break;
         case PlayerEvent::IR_LEARNING: eventName = "IR_LEARNING"; break;
         case PlayerEvent::CD_LOOKUP_STATUS: eventName = "CD_LOOKUP_STATUS"; break;
+        case PlayerEvent::VOLUME_CHANGED: eventName = "VOLUME_CHANGED"; break;
     }
     
     const bool isBluetoothEvent =
@@ -576,6 +579,52 @@ void PlayerEngine::migrateLegacyBluetoothCacheToJson() {
     }
 
     std::filesystem::remove(legacyPath, removeError);
+}
+
+void PlayerEngine::loadVolume() {
+    std::ifstream in(cdp::cacheFile(kVolumeFile));
+    if (!in.is_open()) {
+        return;
+    }
+    try {
+        json data;
+        in >> data;
+        if (data.is_object()) {
+            if (data.contains("volume") && data["volume"].is_number_integer()) {
+                volume_ = std::clamp(data["volume"].get<int>(), 0, 100);
+            }
+            if (data.contains("muted") && data["muted"].is_boolean()) {
+                muted_ = data["muted"].get<bool>();
+            }
+        }
+    } catch (const json::exception&) {
+    }
+}
+
+void PlayerEngine::saveVolume() const {
+    std::ofstream out(cdp::cacheFile(kVolumeFile), std::ios::trunc);
+    if (out.is_open()) {
+        out << json{{"volume", volume_.load()}, {"muted", muted_.load()}}.dump();
+    }
+}
+
+void PlayerEngine::applyVolume() {
+    if (player_) {
+        player_->setVolume(volume_);
+        player_->setMuted(muted_);
+    }
+}
+
+void PlayerEngine::setVolume(int volume) {
+    volume_ = std::clamp(volume, 0, 100);
+    applyVolume();
+    saveVolume();
+}
+
+void PlayerEngine::setMuted(bool muted) {
+    muted_ = muted;
+    applyVolume();
+    saveVolume();
 }
 
 std::string PlayerEngine::loadPreferredDeviceEntry(const std::string& key) const {
@@ -1062,6 +1111,8 @@ void PlayerEngine::run() {
     
     player_ = new AudioPlayer(*drive_, *output_);
     player_->setVerbose(verbose_);
+    loadVolume();
+    applyVolume();
 
 #if CDP_HAS_BLUEZ
     if (bluetooth_spp_server_) {
@@ -1512,6 +1563,26 @@ void PlayerEngine::processCommand(char cmd) {
             break;
         }
             
+        case '+':
+        case '-':
+        case 'm':
+        {
+            // Telecommande : volume par pas de 5, muet bascule ; un reglage
+            // au-dessus de zero leve le muet
+            if (normalizedCmd == 'm') {
+                muted_ = !muted_;
+            } else {
+                const int step = normalizedCmd == '+' ? kRemoteVolumeStep : -kRemoteVolumeStep;
+                volume_ = std::clamp(volume_.load() + step, 0, 100);
+                muted_ = false;
+            }
+            applyVolume();
+            saveVolume();
+            PlayerEvent event{PlayerEvent::VOLUME_CHANGED, volume_, muted_, ""};
+            sendEvent(event);
+            break;
+        }
+
         case 'n':
         {
             if (cd_initialized_ && player_->nextTrack()) {

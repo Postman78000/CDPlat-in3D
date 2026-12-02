@@ -10,7 +10,6 @@ add_library(cdp_radio_engine STATIC
     ${_radio}/band.cpp
     ${_radio}/config.cpp
     ${_radio}/countries_fr.cpp
-    ${_radio}/decoder_help.cpp
     ${_radio}/device_sink.cpp
     ${_radio}/files.cpp
     ${_radio}/logo.cpp

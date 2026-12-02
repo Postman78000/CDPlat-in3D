@@ -266,6 +266,13 @@ void SourceManager::checkNow() {
                         [&] { return probeDone_ >= wanted || probeQuit_; });
 }
 
+void SourceManager::requestCheck() {
+    std::lock_guard<std::mutex> lock(probeMutex_);
+    ++probeRequested_;
+    probeNow_ = true;
+    probeWake_.notify_all();
+}
+
 void SourceManager::probeLoop() {
     for (;;) {
         uint64_t serving = 0;

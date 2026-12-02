@@ -1,0 +1,74 @@
+#pragma once
+
+// Le lecteur USB dans l'hôte 3D
+
+#include "plugins/common/host/appliance3d.h"
+#include "render/usb_scene.h"
+#include "usb/surface/usb_interaction.h"
+#include "usb/ui/usb_setup.h"
+
+#include <functional>
+#include <memory>
+#include <string>
+
+namespace usb3d {
+
+class UsbAppliance : public cdphost::IAppliance3d {
+public:
+    // `finish` et `textureDir` : ceux du lecteur de CD ; `requestSwitch` reçoit « cd » ou
+    // « radio » ; `wake` réveille la boucle de l'hôte, depuis tout fil
+    UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
+                 std::function<void(const std::string&)> requestSwitch, std::function<void()> wake,
+                 const std::string& decoderMessages = {});
+    ~UsbAppliance() override;
+    // false : mise en page illisible ou base inutilisable
+    bool valid(std::string& error) const;
+
+    std::string id() const override { return "usb"; }
+    bool isOn() const override;
+    void activate() override;
+    void deactivate() override;
+
+    bool createGraphics(cdp3d::Quality quality, std::string& error) override;
+    void destroyGraphics() override;
+    void pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) override;
+    void pointerMove(cdp3d::Point at, const cdp3d::Camera& camera) override;
+    void pointerUp(cdp3d::Point at, const cdp3d::Camera& camera) override;
+    void pointerCancel() override;
+    void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) override;
+    void key(const std::string& name, bool ctrl, bool shift) override;
+    bool pointerActive() const override;
+    bool update(double nowMs) override;
+    bool animating(double nowMs) const override;
+    bool needsFrame(double nowMs) const override;
+    void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport, double nowMs) override;
+    std::vector<glm::vec3> boundingPoints() const override;
+    void drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Camera& camera,
+                     double nowMs) override;
+    // Boîtier de même taille et de même matière que celui du lecteur de CD
+    void setBody(const cdp3d::SequenceConfig& body, float frontHeight) {
+        body_ = body;
+        frontHeight_ = frontHeight;
+    }
+    std::string statistics() const override;
+    bool quitRequested() const override;
+
+    UsbRenderer& renderer() { return *renderer_; }
+    const cdpusb::UsbView& view() const { return view_; }
+
+private:
+    void send(const usbsurf::Inputs& inputs);
+
+    usbsurf::FacadeLayout layout_;
+    std::string layoutError_;
+    std::unique_ptr<cdpusb::UsbRuntime> runtime_;
+    std::unique_ptr<usbsurf::UsbInteraction> interaction_;
+    std::unique_ptr<UsbRenderer> renderer_;
+    cdpusb::UsbView view_;
+    std::string signature_;
+    cdp3d::SequenceConfig body_;
+    float frontHeight_{14};
+    std::string runtimeError_;
+};
+
+} // namespace usb3d

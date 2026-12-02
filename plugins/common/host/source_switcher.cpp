@@ -37,13 +37,23 @@ IAppliance* SourceSwitcher::other() const {
 
 bool SourceSwitcher::requestSwitch() {
     IAppliance* next = other();
-    if (!next || switching_ || !active().isOn()) {
+    return next && requestSwitch(next->id());
+}
+
+bool SourceSwitcher::requestSwitch(const std::string& target) {
+    size_t index = appliances_.size();
+    for (size_t i = 0; i < appliances_.size(); ++i) {
+        if (appliances_[i]->id() == target) {
+            index = i;
+        }
+    }
+    if (index == appliances_.size() || index == active_ || switching_ || !active().isOn()) {
         return false;
     }
     leaving_ = &active();
     // La sortie audio est libérée avant que l'autre ne l'ouvre
     leaving_->deactivate();
-    active_ = (active_ + 1) % appliances_.size();
+    active_ = index;
     switching_ = true;
     save();
     if (active().startsBeforeAnimation()) {

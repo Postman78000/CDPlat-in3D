@@ -2,11 +2,24 @@
 #include "Debug.hpp"
 #include "SectorReadAhead.hpp"
 #include "../core/spectrum_lcd_adapter.h"
+#include "../core/volume_law.h"
+#include <algorithm>
+#include <vector>
 #include <cstdio>
 #include <cstdarg>
 #include <chrono>
 #include <memory>
 #include <system_error>
+
+void AudioPlayer::setVolume(int volume) {
+    volume_ = std::clamp(volume, 0, 100);
+    target_gain_ = cdp::volumeGain(volume_, muted_);
+}
+
+void AudioPlayer::setMuted(bool muted) {
+    muted_ = muted;
+    target_gain_ = cdp::volumeGain(volume_, muted_);
+}
 
 AudioPlayer::AudioPlayer(CDDrive& drive, AudioOutput& output)
     : drive_(drive), output_(output), spectrum_adapter_(nullptr), playing_(false), paused_(false),
@@ -185,6 +198,8 @@ void AudioPlayer::audioThread() {
     int track = current_track_;
     cdp_lsn_t first_lsn, last_lsn, current_lsn;
     int16_t buffer[kCdSectorBytes / sizeof(int16_t)];
+    std::vector<int16_t> gain_buffer;
+    float applied_gain = target_gain_.load();
     
     first_lsn = drive_.getTrackFirstSector(track);
     last_lsn = drive_.getTrackLastSector(track);
@@ -245,7 +260,25 @@ void AudioPlayer::audioThread() {
                 logVerbose("resume: skipping %d frames\n", frames_to_write);
             }
             
-            const long written = output_.write(data_ptr, static_cast<size_t>(frames_to_write));
+            // Gain : copie des echantillons, sauf en passage direct (100, sans muet)
+            const float target = target_gain_.load();
+            const int16_t* out_ptr = data_ptr;
+            if (target != 1.0f || applied_gain != 1.0f) {
+                gain_buffer.resize(static_cast<size_t>(frames_to_write) * 2);
+                const float step = (target - applied_gain) / static_cast<float>(frames_to_write);
+                float g = applied_gain;
+                for (int f = 0; f < frames_to_write; ++f) {
+                    g += step;
+                    for (int c = 0; c < 2; ++c) {
+                        const float v = static_cast<float>(data_ptr[f * 2 + c]) * g;
+                        gain_buffer[static_cast<size_t>(f) * 2 + c] = static_cast<int16_t>(
+                            std::clamp(v, -32768.0f, 32767.0f));
+                    }
+                }
+                applied_gain = target;
+                out_ptr = gain_buffer.data();
+            }
+            const long written = output_.write(out_ptr, static_cast<size_t>(frames_to_write));
             if (written < 0) {
                 // If stop was requested, don't try to recover or log errors
                 if (stop_requested_) {

@@ -29,7 +29,9 @@ struct UiInput {
         PinKey,          // text = "0".."9", "EFF" ou "OK"
         IrValidate,
         IrCancel,
-        Key              // text = KeyboardEvent.key, ctrl
+        Key,             // text = KeyboardEvent.key, ctrl
+        Volume,          // index = volume voulu (0 à 100), par le curseur
+        VolumeStep       // index = pas du volume (molette, flèches)
     };
     Type type{Type::PointerDown};
     std::string text;
@@ -45,9 +47,9 @@ struct UiHooks {
                        const std::string& album)> requestCover;
     std::function<void()> clearCover;
     std::function<void(const std::string& message)> log;
-    // Bouton « tuner » et Ctrl+Tab : bascule vers l'autre appareil, décidée par
-    // l'hôte
-    std::function<void()> switchSource;
+    // Boutons « tuner » et « usb », Ctrl+Tab : bascule vers l'appareil désigné
+    // (« radio » ou « usb »), faite par l'hôte
+    std::function<void(const std::string&)> switchSource;
 };
 
 class UiController {
@@ -133,6 +135,9 @@ private:
     void handlePinKey(const std::string& key);
     void handleIrEvent(const PlayerEvent& event);
     void handleRemoteCommand(char command);
+    void changeVolume(int volume);
+    void toggleMute();
+    void showVolume();
 
     void toggleButton(Button& button);
     void applyPowerState(bool on, bool detectDisc);
@@ -190,6 +195,10 @@ private:
     int trackCount_{0};
     int currentTrack_{0};
     int lookupStatus_{PlayerEvent::LOOKUP_NONE};
+
+    // Volume et muet, tenus par le moteur ; ici, leur reflet pour l'affichage
+    int volume_{100};
+    bool muted_{false};
 
     // Bluetooth
     bool btListening_{false};

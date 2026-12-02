@@ -15,7 +15,7 @@ namespace radio2d {
 class RadioWebAppliance : public cdphost::IApplianceWeb {
 public:
     RadioWebAppliance(const webradio::RadioSetup& setup,
-                      std::function<void()> requestSwitch);
+                      std::function<void(const std::string&)> requestSwitch);
     ~RadioWebAppliance() override;
     bool valid() const { return controller_ != nullptr; }
 

@@ -8,6 +8,12 @@
 #if CDP_HAS_RADIO
 #include "plugins/radio_web/radio_web_appliance.h"
 #endif
+#ifndef CDP_HAS_USB
+#define CDP_HAS_USB 0
+#endif
+#if CDP_HAS_USB
+#include "plugins/usb_web/usb_web_appliance.h"
+#endif
 
 #include "core/platform.h"
 #include "core/platform_paths.h"
@@ -50,7 +56,10 @@ public:
             std::fprintf(stderr, "[WebUI] dossier web introuvable (--webroot <dir>)\n");
             return false;
         }
-        const auto requestSwitch = [this] { switchRequested_ = true; };
+        const auto requestSwitch = [this](const std::string& target) {
+            std::lock_guard<std::mutex> lock(switchMutex_);
+            switchTarget_ = target;
+        };
         cd_ = std::make_unique<cdpui::CdWebAppliance>(*engine);
         std::string error;
         if (!cd_->load(webRoot_, requestSwitch, error)) {
@@ -66,6 +75,20 @@ public:
         if (radio->valid()) {
             radio_ = std::move(radio);
             all_.push_back(radio_.get());
+        }
+#endif
+#if CDP_HAS_USB
+        {
+            auto usb = std::make_unique<usb2d::UsbWebAppliance>(
+                requestSwitch, "champagne",
+                cdpui::readTextFile(webRoot_ / "assets" / "messages_decodeurs.json"));
+            std::string usbError;
+            if (usb->valid(usbError)) {
+                usb_ = std::move(usb);
+                all_.push_back(usb_.get());
+            } else {
+                runtime_log::errorf("[WebUI] lecteur USB : %s", usbError.c_str());
+            }
         }
 #endif
         if (!bridge_.create(CDP_WEBVIEW_DEVTOOLS_ENABLED != 0, "CDPlat-in3D", 1024, 600,
@@ -109,7 +132,12 @@ public:
             requestStop();
             return;
         }
-        if (switchRequested_.exchange(false) && switcher_->requestSwitch()) {
+        std::string target;
+        {
+            std::lock_guard<std::mutex> lock(switchMutex_);
+            target.swap(switchTarget_);
+        }
+        if (!target.empty() && switcher_->requestSwitch(target)) {
             // En 2D, la nouvelle façade s'affiche aussitôt, sans animation
             switcher_->finishSwitch();
             shown_ = index(switcher_->active());
@@ -137,6 +165,9 @@ public:
         switcher_.reset();
 #if CDP_HAS_RADIO
         radio_.reset();
+#endif
+#if CDP_HAS_USB
+        usb_.reset();   // enregistre la reprise
 #endif
     }
 
@@ -194,12 +225,16 @@ private:
 #if CDP_HAS_RADIO
     std::unique_ptr<radio2d::RadioWebAppliance> radio_;
 #endif
+#if CDP_HAS_USB
+    std::unique_ptr<usb2d::UsbWebAppliance> usb_;
+#endif
     std::vector<cdphost::IApplianceWeb*> all_;
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     std::atomic<size_t> shown_{0};
     std::atomic<bool> running_{false};
     std::atomic<bool> resend_{false};
-    std::atomic<bool> switchRequested_{false};
+    std::mutex switchMutex_;
+    std::string switchTarget_;
 };
 
 } // namespace

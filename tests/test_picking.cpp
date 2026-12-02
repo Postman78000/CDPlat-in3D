@@ -66,6 +66,60 @@ int main() {
     }
     camera.setAngles(0, 0);
 
+    // Curseur de volume : appui sur la rainure (10 au plus), poignée tenue, molette, veille
+    {
+        CHECK(layout.slider.present);
+        Interaction interaction(layout, config);
+        ViewState view;
+        view.volumeEnabled = true;
+        view.volume = 50;
+        const VolumeSliderLayout& s = layout.slider;
+        CHECK(interaction.hitTest(center(s.zone), view, camera) == "volume_slider");
+
+        // Rainure, tout en haut : +10 seulement
+        std::vector<UiInput> out;
+        interaction.pointerDown(camera.project({s.groove.cx(), s.groove.y}, 9.0f), view, camera, out);
+        CHECK(out.size() == 1 && out[0].type == Type::Volume && out[0].index == 60);
+        CHECK(interaction.pointerActive());
+        interaction.pointerUp({0, 0}, view, camera, out);
+        CHECK(!interaction.pointerActive());
+
+        // Poignée tenue : le volume suit le geste, sans dépasser 0 et 100
+        view.volume = 50;
+        out.clear();
+        const float knobY = volumeKnobCenterY(s, 50);
+        const Point grab = camera.project({s.groove.cx(), knobY}, 9.0f);
+        interaction.pointerDown(grab, view, camera, out);
+        CHECK(out.empty() && interaction.sliderHeld());
+        interaction.pointerMove(camera.project({s.groove.cx() + 60, knobY - s.groove.h * 0.2f}, 9.0f),
+                                camera, out);
+        CHECK(out.size() == 1 && out[0].type == Type::Volume && out[0].index == 70);
+        out.clear();
+        interaction.pointerMove(camera.project({s.groove.cx(), knobY - 400}, 9.0f), camera, out);
+        CHECK(out.size() == 1 && out[0].index == 100);
+        out.clear();
+        interaction.pointerMove(camera.project({s.groove.cx(), knobY + 400}, 9.0f), camera, out);
+        CHECK(out.size() == 1 && out[0].index == 0);
+        interaction.pointerCancel(out);
+        CHECK(!interaction.sliderHeld() && !interaction.pointerActive());
+
+        // Molette : vers le haut, le volume monte de 2
+        out.clear();
+        interaction.wheel(center(s.zone), -1, view, camera, out);
+        CHECK(out.size() == 1 && out[0].type == Type::VolumeStep && out[0].index == 2);
+        out.clear();
+        interaction.wheel(center(s.zone), 1, view, camera, out);
+        CHECK(out.size() == 1 && out[0].index == -2);
+
+        // En veille, le curseur ne répond pas
+        view.volumeEnabled = false;
+        out.clear();
+        interaction.pointerDown(grab, view, camera, out);
+        CHECK(out.empty() && !interaction.pointerActive());
+        interaction.wheel(center(s.zone), 1, view, camera, out);
+        CHECK(out.empty());
+    }
+
     // Un bouton : appui et relâchement désignent le même widget
     {
         Interaction touch(layout, config);

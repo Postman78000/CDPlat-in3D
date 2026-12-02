@@ -84,6 +84,10 @@ public:
     std::optional<ResumeState> loadResume(const std::string& keyId);
     bool clearResume(const std::string& keyId);
 
+    // Valeurs diverses (dernier volume utilisé sans clé…)
+    bool setMeta(const std::string& key, const std::string& value);
+    std::string meta(const std::string& key);
+
     // Dernière clé utilisée (EF-SRC-03)
     bool setLastKey(const std::string& keyId);
     std::string lastKey();

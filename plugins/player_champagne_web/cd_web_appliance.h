@@ -4,12 +4,14 @@
 
 #include "layout_model.h"
 #include "ui_controller.h"
+#include "volume_slider.h"
 #include "plugins/common/cover_art_service.h"
 #include "plugins/common/host/appliance_web.h"
 #include "core/plugin_interface.h"
 
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -24,7 +26,7 @@ public:
     ~CdWebAppliance() override { stop(); }
 
     // Mise en page et logique d'écran ; false : `error` précise la cause
-    bool load(const std::filesystem::path& webRoot, std::function<void()> requestSwitch,
+    bool load(const std::filesystem::path& webRoot, std::function<void(const std::string&)> requestSwitch,
               std::string& error);
     // Reçoit les événements du moteur, une fois la fenêtre prête
     void connect();
@@ -50,6 +52,10 @@ private:
     std::string coverJson_{"null"};
     bool coverChanged_{false};
     std::string lastState_;
+    // Curseur de volume : geste calculé ici, sur les valeurs affichées
+    std::unique_ptr<VolumeGesture> slider_;
+    std::atomic<int> volume_{100};
+    std::atomic<bool> volumeEnabled_{false};
     std::chrono::steady_clock::time_point lastSpectrum_{};
     int columns_{16};
     int rows_{12};

@@ -22,7 +22,8 @@ bool environmentFlag(const char* name) {
 } // namespace
 
 bool CdWebAppliance::load(const std::filesystem::path& webRoot,
-                          std::function<void()> requestSwitch, std::string& error) {
+                          std::function<void(const std::string&)> requestSwitch,
+                          std::string& error) {
     const std::string layoutText = readTextFile(webRoot / "assets" / "ressources.json");
     LayoutModel layout;
     const nlohmann::json layoutJson = nlohmann::json::parse(layoutText, nullptr, false);
@@ -48,6 +49,7 @@ bool CdWebAppliance::load(const std::filesystem::path& webRoot,
         runtime_log::errorf("[WebUI] %s", message.c_str());
     };
     hooks.switchSource = std::move(requestSwitch);
+    slider_ = std::make_unique<VolumeGesture>(layout.slider);
     columns_ = layout.equalizerColumns;
     rows_ = layout.equalizerRows;
     stereo_ = layout.equalizerStereo;
@@ -83,6 +85,30 @@ bool CdWebAppliance::bind(WebBridge& bridge) {
         return std::string();
     }) && ok;
 
+    // Curseur de volume : positions de la scène, « down », « move », « up », « cancel »
+    // ou « wheel »
+    ok = bridge.bind("cdp_slider", [this](const std::string& args) {
+        const nlohmann::json event = firstArgument(args);
+        const std::string phase = textField(event, "phase");
+        const float x = static_cast<float>(numberField(event, "x"));
+        const float y = static_cast<float>(numberField(event, "y"));
+        std::vector<UiInput> out;
+        if (phase == "down") {
+            slider_->down(x, y, volume_, volumeEnabled_, out);
+        } else if (phase == "move") {
+            slider_->move(y, out);
+        } else if (phase == "wheel") {
+            slider_->wheel(x, y, static_cast<int>(numberField(event, "direction")), volumeEnabled_,
+                           out);
+        } else {
+            slider_->release();
+        }
+        for (const UiInput& input : out) {
+            controller_->enqueueInput(input);
+        }
+        return std::string();
+    }) && ok;
+
     ok = bridge.bind("cdp_popup", [this](const std::string& args) {
         const nlohmann::json event = firstArgument(args);
         const std::string popup = textField(event, "popup");
@@ -115,6 +141,8 @@ void CdWebAppliance::update(std::chrono::steady_clock::time_point now, WebBridge
         return;
     }
     const nlohmann::json viewModel = controller_->viewModel();
+    volume_ = viewModel["volume"]["value"].get<int>();
+    volumeEnabled_ = viewModel["volume"]["enabled"].get<bool>();
     std::string state = dumpJson(viewModel);
     if (resend || state != lastState_) {
         lastState_ = state;

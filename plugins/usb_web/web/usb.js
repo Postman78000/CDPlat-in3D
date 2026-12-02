@@ -1,0 +1,489 @@
+// Page 2D du lecteur USB : affiche l'état calculé en C++ (modèle de vue et contenu de
+// l'afficheur) et transmet les gestes. Aucune règle ici : positions, molette et touches
+// partent telles quelles
+"use strict";
+
+(() => {
+  const FONT = window.CDP_FONT5X7;
+  const stage = document.getElementById("stage");
+  let layout = null;
+  let state = null;
+  let cover = null;          // { width, height, canvas } ; null : aucune
+  let coverSince = 0;
+  let scale = 1;
+  const views = [];
+  const scrolls = {};
+
+  const SCROLL_PAUSE = 1500, SCROLL_SPEED = 40;     // ms ; unités par seconde
+  const SPECTRUM_FALL = 40;                          // segments par seconde
+  const BLINK_MS = 250;
+  const COVER_FADE = 300;
+  // Valeurs de usbsurf::Bottom
+  const SPECTRUM = 1, SPECTRUM_OFF = 2, PROGRESS = 3, INDETERMINATE = 4, BAR = 5;
+  const LED_BLINK = 1, LED_STEADY = 2, LED_ERROR = 3;
+
+  const log = (message) => { if (window.cdp_log) window.cdp_log(String(message)); };
+  window.addEventListener("error", (e) => log("JS: " + e.message + " (" + e.filename + ":" + e.lineno + ")"));
+  window.addEventListener("unhandledrejection", (e) => log("JS: " + e.reason));
+
+  function el(tag, className, parent) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    (parent || stage).appendChild(node);
+    return node;
+  }
+
+  function place(node, r) {
+    node.style.left = r[0] + "px";
+    node.style.top = r[1] + "px";
+    node.style.width = r[2] + "px";
+    node.style.height = r[3] + "px";
+    return node;
+  }
+
+  function surface(parent, width, height) {
+    const canvas = el("canvas", "", parent);
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    return { canvas, ctx: canvas.getContext("2d"), width, height, scale: 0 };
+  }
+
+  // Efface la surface et la prépare en unités de la scène
+  function begin(s) {
+    if (s.scale !== scale) {
+      s.scale = scale;
+      s.canvas.width = Math.round(s.width * scale);
+      s.canvas.height = Math.round(s.height * scale);
+    }
+    s.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    s.ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
+    s.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    return s.ctx;
+  }
+
+  // Matrice de points 5x7 à pas libre
+  const matrixWidth = (text, pitch) => (text ? (text.length * 6 - 1) * pitch : 0);
+  function matrix(ctx, text, x, y, pitch, color) {
+    ctx.fillStyle = color;
+    for (let i = 0; i < text.length; ++i) {
+      const left = x + i * 6 * pitch;
+      const rows = FONT[text.charCodeAt(i) - 32] || FONT[0];
+      for (let row = 0; row < 7; ++row)
+        for (let col = 0; col < 5; ++col)
+          if (rows[row] & (1 << (4 - col)))
+            ctx.fillRect(left + col * pitch, y + row * pitch, pitch * 0.82, pitch * 0.82);
+    }
+  }
+
+  // Décalage d'un texte trop long : pause, défilement, pause, retour
+  function scrollOffset(id, text, overflow, now) {
+    if (!scrolls[id] || scrolls[id].text !== text) scrolls[id] = { text, since: now };
+    if (overflow <= 0) return 0;
+    const travel = overflow / SCROLL_SPEED * 1000;
+    const phase = (now - scrolls[id].since) % (2 * SCROLL_PAUSE + travel);
+    return phase < SCROLL_PAUSE ? 0 : Math.min(phase - SCROLL_PAUSE, travel) / 1000 * SCROLL_SPEED;
+  }
+
+  function line(ctx, id, text, x, width, centerY, pitch, color, align, now, scrolling, alpha) {
+    if (!text) return;
+    const full = matrixWidth(text, pitch);
+    let left = x, offset = 0;
+    if (full <= width) {
+      if (align === "right") left = x + width - full;
+      else if (align === "center") left = x + (width - full) / 2;
+    } else if (scrolling) {
+      offset = scrollOffset(id, text, full - width, now);
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, centerY - 4 * pitch - 2, width, 8 * pitch + 4);
+    ctx.clip();
+    ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 3;
+    matrix(ctx, text, left - offset, centerY - 3.5 * pitch, pitch, color);
+    ctx.restore();
+  }
+
+  const litInk = () => layout.finish === "noir" ? "#cfe0ff" : layout.lcdColor;
+  const button = (command) => (state && state.buttons[command]) || {};
+
+  // ---------------------------------------------------------- éléments
+  function engraving(e) {
+    const node = place(el("div", "engraving"), e.rect);
+    node.style.fontSize = e.size + "px";
+    node.style.letterSpacing = e.spacing + "px";
+    node.textContent = e.text;
+    return null;
+  }
+
+  function buildPort(e) {
+    const [x, y, w, h] = e.rect;
+    const lip = place(el("div", ""), [x - 3, y - 3, w + 6, h + 6]);
+    lip.style.background = "linear-gradient(#e6e6ea, #8e8e96)";
+    lip.style.borderRadius = "5px";
+    lip.style.boxShadow = "0 2px 5px rgba(0,0,0,.5)";
+    const cavity = place(el("div", ""), [x, y, w, h]);
+    cavity.style.background = "#050507";
+    cavity.style.borderRadius = "3px";
+    cavity.style.boxShadow = "0 0 0 1px #3c3c42, inset 0 3px 6px #000";
+    const tongue = place(el("div", ""), [x + 8, y + h / 2 - 3.5, w - 16, 9.5]);
+    tongue.style.background = "#78787f";
+    const step = (w - 16) / 4;
+    for (let i = 0; i < 4; ++i) {
+      const pin = place(el("div", ""), [x + 8 + step * i + step * 0.18, y + h / 2 - 1.9, step * 0.64, 4.2]);
+      pin.style.background = "#d6b254";
+    }
+    return null;
+  }
+
+  function buildLed(e) {
+    const lamp = place(el("div", "dot"), e.rect);
+    return (s, now) => {
+      let on = false, color = "#33e661";
+      if (s.power) {
+        if (s.led === LED_STEADY) on = true;
+        else if (s.led === LED_BLINK) on = now % (2 * BLINK_MS) < BLINK_MS;
+        else if (s.led === LED_ERROR) { on = true; color = layout.errorColor; }
+      }
+      lamp.style.color = color;
+      lamp.classList.toggle("lit", on);
+    };
+  }
+
+  function buildKeyName(e) {
+    const box = place(el("div", "window"), e.rect);
+    const screen = surface(box, e.rect[2], e.rect[3]);
+    let last = null;
+    return (s) => {
+      let value = s.keyLabel || "";
+      const pitch = 2.1;
+      while (value.length > 4 && matrixWidth(value, pitch) > e.rect[2]) value = value.slice(0, -1);
+      const key = value + "|" + scale;
+      if (key === last) return;
+      last = key;
+      const ctx = begin(screen);
+      matrix(ctx, value, 0, (e.rect[3] - 7 * pitch) / 2, pitch, layout.lcdColor);
+    };
+  }
+
+  function buildKey(e) {
+    const mode = e.kind === "modekey";
+    const node = place(el("div", "key" + (mode ? " mode" : "")), e.rect);
+    const w = e.rect[2], h = e.rect[3];
+    const caption = !!e.text && !mode;
+    const wide = w > h * 1.6 && h < 52;
+    let lamp = null, label = null;
+    if (e.icon) {
+      let cx = w / 2, size = Math.min(h * 0.62, w * 0.62);
+      if (caption && wide) { cx = w * 0.30; size = Math.min(h * 0.70, w * 0.30); }
+      window.CDP_GLYPHS.glyph(node, e.icon, cx, h / 2, size);
+    }
+    if (caption && wide) {
+      label = el("div", "label", node);
+      place(label, [w * 0.48, 0, w * 0.46, h]);
+      label.textContent = e.text;
+    }
+    if (mode) {
+      lamp = el("div", "dot", node);
+      place(lamp, [9, h / 2 - 3, 6, 6]);
+      label = el("div", "label", node);
+      place(label, [20, 0, w - 24, h]);
+      label.textContent = e.text;
+    }
+    return (s) => {
+      const b = button(e.command);
+      node.classList.toggle("pressed", !!b.pressed);
+      node.classList.toggle("disabled", b.enabled === false);
+      const isPower = e.command === "power";
+      const lit = s.power && !isPower && e.command !== "bluetooth";
+      const bluetooth = e.command === "bluetooth" && s.power && s.bluetooth;
+      const color = lit || bluetooth || (isPower && s.power) ? litInk() : "var(--key-ink)";
+      node.style.color = mode ? "var(--key-ink)" : color;
+      if (lamp) {
+        lamp.style.color = litInk();
+        lamp.classList.toggle("lit", s.power && !!b.on);
+      }
+    };
+  }
+
+  function buildSlider() {
+    const sl = layout.slider;
+    if (!sl.present) return null;
+    const zone = place(el("div", "slider"), sl.zone);
+    const [zx, zy] = sl.zone, [gx, gy, gw, gh] = sl.groove;
+    const groove = place(el("div", "groove", zone), [gx - zx, gy - zy, gw, gh]);
+    const fill = el("div", "fill-level", groove);
+    const knob = place(el("div", "knob", zone), [gx + gw / 2 - zx - sl.knob[0] / 2, 0, sl.knob[0], sl.knob[1]]);
+    // Touche muet
+    const mute = place(el("div", "key"), sl.mute);
+    mute.style.borderRadius = "6px";
+    const glyph = window.CDP_GLYPHS.glyph(mute, "speaker", sl.mute[2] / 2, sl.mute[3] / 2, sl.mute[3] * 0.8);
+    return (s) => {
+      const level = Math.min(Math.max(s.volume, 0), 100) / 100;
+      const centre = gy + gh * (1 - level);
+      knob.style.top = (centre - sl.knob[1] / 2 - zy) + "px";
+      knob.classList.toggle("held", !!s.sliderHeld);
+      fill.style.top = (centre - gy) + "px";
+      fill.style.height = (gh - (centre - gy)) + "px";
+      fill.style.background = litInk();
+      fill.style.opacity = !s.power ? 0 : s.muted ? 0.35 : 0.9;
+      mute.classList.toggle("pressed", !!button("mute").pressed);
+      glyph.setGlyph(s.muted && s.power ? "speaker_off" : "speaker");
+      mute.style.color = s.muted && s.power ? litInk() : "var(--key-ink)";
+    };
+  }
+
+  // ---------------------------------------------------------- pochette
+  function buildCover(e) {
+    const box = place(el("div", "window"), e.rect);
+    const w = e.rect[2], h = e.rect[3];
+    const screen = surface(box, w, h);
+    return (s, now) => {
+      const ctx = begin(screen);
+      ctx.fillStyle = s.power ? "#0e0e11" : "#080808";
+      ctx.fillRect(0, 0, w, h);
+      if (!s.power) return;
+      const fade = Math.min(Math.max((now - coverSince) / COVER_FADE, 0), 1);
+      if (cover) {
+        const k = Math.min(w / cover.width, h / cover.height);
+        ctx.globalAlpha = fade;
+        ctx.drawImage(cover.canvas, (w - cover.width * k) / 2, (h - cover.height * k) / 2,
+                      cover.width * k, cover.height * k);
+        ctx.globalAlpha = 1;
+        return;
+      }
+      drawUsbLogo(ctx, w, h);
+      if (s.album && s.hasKey) {
+        ctx.fillStyle = "rgba(210,210,210,.9)";
+        ctx.font = "19px 'DejaVu Sans Mono', Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(s.album, w / 2, h - 35, w - 28);
+      }
+    };
+  }
+
+  // Logo USB gravé, à défaut de pochette
+  function drawUsbLogo(ctx, w, h) {
+    ctx.save();
+    ctx.translate(w / 2, h * 0.46);
+    const u = Math.min(w, h) * 0.30;
+    ctx.strokeStyle = ctx.fillStyle = layout.lcdColor;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = u * 0.07;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, 0.62 * u); ctx.lineTo(0, -0.62 * u); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -0.86 * u); ctx.lineTo(0.17 * u, -0.58 * u); ctx.lineTo(-0.17 * u, -0.58 * u); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0.62 * u, 0.13 * u, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0.2 * u); ctx.lineTo(-0.36 * u, 0); ctx.lineTo(-0.36 * u, -0.26 * u); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-0.36 * u, -0.36 * u, 0.10 * u, 0, 6.2832); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -0.1 * u); ctx.lineTo(0.34 * u, -0.3 * u); ctx.lineTo(0.34 * u, -0.38 * u); ctx.stroke();
+    ctx.fillRect(0.245 * u, -0.535 * u, 0.19 * u, 0.19 * u);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------- afficheur
+  function buildLcd(e) {
+    const box = place(el("div", "window"), e.rect);
+    const w = e.rect[2], h = e.rect[3];
+    const screen = surface(box, w, h);
+    const l = layout.lcd;
+    const levels = [];
+    let levelsAt = 0;
+
+    function drawBottom(ctx, s, f, color, now) {
+      const [zx, zy, zw, zh] = l.bottomZone;
+      if (f.bottom === SPECTRUM) {
+        const dt = Math.min(Math.max(now - levelsAt, 0), 200) / 1000;
+        levelsAt = now;
+        const columns = l.columns, rows = l.rows;
+        const span = s.spectrum.length;
+        const gap = 6;
+        const width = Math.max(1, (zw - gap * (columns - 1)) / columns);
+        const cell = Math.max(1, (zh - 2 * (rows - 1)) / rows);
+        for (let c = 0; c < columns; ++c) {
+          const target = span ? s.spectrum[Math.floor(c * span / columns)] : 0;
+          levels[c] = Math.max(target, (levels[c] || 0) - SPECTRUM_FALL * dt);
+          ctx.fillStyle = color;
+          for (let r = 0; r < rows; ++r) {
+            ctx.globalAlpha = r < Math.round(levels[c]) ? 0.55 + 0.45 * r / rows : 0.06;
+            ctx.fillRect(zx + c * (width + gap), zy + zh - (r + 1) * (cell + 2) + 2, width, cell);
+          }
+        }
+        ctx.globalAlpha = 1;
+      } else if (f.bottom === SPECTRUM_OFF) {
+        levelsAt = now;
+        levels.length = 0;
+      } else if (f.bottom === PROGRESS || f.bottom === BAR || f.bottom === INDETERMINATE) {
+        const ty = zy + zh / 2 - 5;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.16;
+        ctx.fillRect(zx, ty, zw, 10);
+        ctx.globalAlpha = 0.82;
+        if (f.bottom === INDETERMINATE) {
+          const block = zw * 0.22;
+          const phase = (now % 1400) / 1400;
+          ctx.fillRect(zx + (zw - block) * (0.5 - 0.5 * Math.cos(phase * 6.2832)), ty, block, 10);
+        } else {
+          const filled = zw * Math.min(Math.max(f.fraction, 0), 1);
+          if (filled >= 1) ctx.fillRect(zx, ty, filled, 10);
+        }
+        ctx.globalAlpha = 1;
+      }
+      let listY = zy + 12;
+      f.list.forEach((entry, i) => {
+        line(ctx, "liste" + i, entry, l.margin, w - 2 * l.margin, listY, 2.2, color, "left", now, false, 0.55);
+        listY += 22;
+      });
+      const width = w - 2 * l.margin;
+      line(ctx, "bg", f.bottomLeft, l.margin, width * 0.7, l.bottom.y, l.bottom.dot, color, "left", now, false, 0.8);
+      line(ctx, "bd", f.bottomRight, l.margin + width * 0.7, width * 0.3, l.bottom.y, l.bottom.dot, color,
+           "right", now, false, 0.8);
+    }
+
+    return (s, now) => {
+      const ctx = begin(screen);
+      const f = s.lcd;
+      ctx.fillStyle = "#030304";
+      ctx.fillRect(0, 0, w, h);
+      if (!f.lit) { levelsAt = now; levels.length = 0; return; }
+      const color = f.error ? layout.errorColor : layout.lcdColor;
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.028;
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalAlpha = 1;
+      const inner = w - 2 * l.margin;
+      const hideState = f.blinkState && now % 1000 >= 500;
+      const rightWidth = f.stateRight ? inner * 0.38 : 0;
+      line(ctx, "etat", hideState ? "" : f.stateLeft, l.margin, inner - rightWidth, l.state.y,
+           l.state.dot, color, "left", now, false, 0.9);
+      if (rightWidth > 0)
+        line(ctx, "droite", f.stateRight, l.margin + inner - rightWidth, rightWidth, l.state.y,
+             l.state.dot, color, "right", now, false, 0.8);
+      if (f.bottom === BAR && f.text) {
+        line(ctx, "valeur", f.text, l.margin, inner, l.text.y, l.text.dot, color, "left", now, false, 1);
+      } else {
+        if (f.framed) {
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.16;
+          ctx.fillRect(l.margin - 6, l.text.y - 3.5 * l.text.dot - 5, inner + 12, 7 * l.text.dot + 10);
+          ctx.globalAlpha = 1;
+        }
+        line(ctx, "texte", f.text, l.margin, inner, l.text.y, l.text.dot, color, "left", now,
+             f.scrolls, 0.95);
+      }
+      drawBottom(ctx, s, f, color, now);
+    };
+  }
+
+  function buildElement(e) {
+    switch (e.kind) {
+      case "plate": place(el("div", "plaque"), e.rect); return null;
+      case "screw": place(el("div", "screw"), e.rect); return null;
+      case "engraving": return engraving(e);
+      case "port": return buildPort(e);
+      case "led": return buildLed(e);
+      case "keyname": return buildKeyName(e);
+      case "key":
+      case "modekey": return buildKey(e);
+      case "cover": return buildCover(e);
+      case "lcd": return buildLcd(e);
+      default: return null;
+    }
+  }
+
+  // ---------------------------------------------------------- page
+  function build() {
+    stage.textContent = "";
+    views.length = 0;
+    stage.className = layout.finish;
+    const plate = el("div", "plate-bg");
+    plate.style.backgroundImage = "url('" + layout.texture + "')";
+    const order = { plate: 0, screw: 1, port: 2, engraving: 2, keyname: 2, led: 2, cover: 2, lcd: 2 };
+    const sorted = layout.elements.slice().sort((a, b) =>
+      (order[a.kind] === undefined ? 4 : order[a.kind]) - (order[b.kind] === undefined ? 4 : order[b.kind]));
+    for (const element of sorted) {
+      const update = buildElement(element);
+      if (update) views.push(update);
+    }
+    const slider = buildSlider();
+    if (slider) views.push(slider);
+  }
+
+  function resize() {
+    const fit = Math.min(window.innerWidth / 1024, window.innerHeight / 600);
+    stage.style.transform = "translate(" + (window.innerWidth - 1024 * fit) / 2 + "px," +
+      (window.innerHeight - 600 * fit) / 2 + "px) scale(" + fit + ")";
+    scale = Math.max(1, fit * (window.devicePixelRatio || 1));
+  }
+
+  function scenePoint(event) {
+    const box = stage.getBoundingClientRect();
+    return { x: (event.clientX - box.left) * 1024 / box.width,
+             y: (event.clientY - box.top) * 600 / box.height };
+  }
+
+  function bindInput() {
+    let active = null;
+    const send = (phase, event) => {
+      const p = scenePoint(event);
+      window.cdp_usb_pointer({ phase, x: p.x, y: p.y });
+    };
+    window.addEventListener("pointerdown", (e) => {
+      if (active !== null || e.button !== 0) return;
+      active = e.pointerId;
+      if (e.target.setPointerCapture) e.target.setPointerCapture(e.pointerId);
+      send("down", e);
+    });
+    window.addEventListener("pointermove", (e) => { if (e.pointerId === active) send("move", e); });
+    for (const [type, phase] of [["pointerup", "up"], ["pointercancel", "cancel"]])
+      window.addEventListener(type, (e) => {
+        if (e.pointerId !== active) return;
+        active = null;
+        send(phase, e);
+      });
+    window.addEventListener("wheel", (e) => {
+      if (!e.deltaY) return;
+      const p = scenePoint(e);
+      window.cdp_usb_wheel({ x: p.x, y: p.y, direction: e.deltaY > 0 ? 1 : -1 });
+      e.preventDefault();
+    }, { passive: false });
+    window.addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      window.cdp_key({ key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey });
+      e.preventDefault();
+    });
+    window.addEventListener("contextmenu", (e) => e.preventDefault());
+    window.addEventListener("resize", resize);
+  }
+
+  function frame(now) {
+    if (layout && state) for (const update of views) update(state, now);
+    window.requestAnimationFrame(frame);
+  }
+
+  window.cdp = {
+    onState(value) { state = value; },
+    onSpectrum() {},
+    onCover(value) {
+      coverSince = performance.now();
+      if (!value) { cover = null; return; }
+      const canvas = document.createElement("canvas");
+      canvas.width = value.width;
+      canvas.height = value.height;
+      const bytes = Uint8ClampedArray.from(atob(value.rgba), (c) => c.charCodeAt(0));
+      canvas.getContext("2d").putImageData(new ImageData(bytes, value.width, value.height), 0, 0);
+      cover = { width: value.width, height: value.height, canvas };
+    }
+  };
+
+  window.addEventListener("load", async () => {
+    layout = await window.cdp_usb_getLayout();
+    build();
+    resize();
+    bindInput();
+    window.requestAnimationFrame(frame);
+    await window.cdp_ready();
+  });
+})();

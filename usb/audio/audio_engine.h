@@ -7,6 +7,7 @@
 #include "pcm_ring.h"
 #include "replay_gain.h"
 #include "resampler.h"
+#include "spectrum.h"
 #include "track_source.h"
 
 #include "core/pcm_output.h"
@@ -80,6 +81,13 @@ public:
     // Avance (+1) ou retour (-1) rapide à ×8, son coupé ; 0 : fin (EF-PLY-04)
     void scrub(int direction);
     void activate();      // ouvre la sortie (mise en marche)
+    // Répétition sans coupure : 0 arrêtée, 1 la piste, 2 la file (EF-PLY-05)
+    void setRepeat(int mode);
+    // Lecture en aléatoire par pistes : le ReplayGain automatique suit
+    void setShuffledTracks(bool shuffled);
+    // Remplace la suite de la file après la piste d'indice `keepThrough` sans couper la
+    // piste en cours : changement de mode en cours de lecture (EF-PLY-16)
+    void replaceTail(size_t keepThrough, std::vector<std::filesystem::path> tail);
     // Règles de lecture des fichiers des pistes ouvertes ensuite (clé locale ou réseau)
     void setIoPolicy(const IoPolicy& policy);
     // Retrait de clé, fermeture : interrompt tout de suite les lectures en attente, depuis
@@ -98,6 +106,10 @@ public:
     bool release(int timeoutMs);
     // Attend que les commandes déjà données soient exécutées
     bool sync(int timeoutMs);
+
+    // Spectre du son entendu (avant volume) : `bands` niveaux de 0 à `rows` ; des zéros si rien
+    // ne se joue. Appelable depuis tout fil, sans verrou
+    std::vector<int> spectrum(int bands, int rows) const;
 
     EngineStatus status() const;
     std::vector<EngineEvent> takeEvents();
@@ -148,6 +160,7 @@ private:
     void updatePosition();
     void emit(EngineEvent event);
     void handleNetworkLoss();
+    size_t followingIndex() const;
 
     std::unique_ptr<cdp::IPcmOutput> output_;
     std::unique_ptr<cdpaac::AacDecoderChain> aac_;
@@ -161,6 +174,8 @@ private:
     SourceIo sourceIo_;
     std::shared_ptr<IoCancel> ioCancel_{std::make_shared<IoCancel>()};
     bool networkLost_{false};
+    int repeat_{0};
+    static constexpr size_t kNone = static_cast<size_t>(-1);
     Opened nextSource_;
     size_t preopenFailed_{0};      // 0 : aucun échec (la piste 0 n'est pas préouverte)
     size_t decodingIndex_{0};
@@ -187,6 +202,8 @@ private:
     std::atomic<bool> muted_{false};
     std::atomic<unsigned> renderRate_{cdp::kDefaultPcmRate};
     std::atomic<unsigned> underruns_{0};
+    SpectrumTap tap_;
+    std::atomic<int64_t> lastRenderNs_{0};
     std::atomic<uint64_t> scrubFrames_{0};
     std::atomic<int> scrubbing_{0};
     float currentGain_{-1.0f};             // fil audio seul

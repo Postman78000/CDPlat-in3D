@@ -11,6 +11,7 @@ add_library(cdp_usb_audio STATIC
     ${_usb}/audio/audio_engine.cpp
     ${_usb}/audio/replay_gain.cpp
     ${_usb}/audio/resampler.cpp
+    ${_usb}/audio/spectrum.cpp
     ${_usb}/audio/track_source.cpp)
 target_include_directories(cdp_usb_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_usb_audio PUBLIC
@@ -89,6 +90,42 @@ target_link_libraries(cdp_usb_sources PUBLIC cdp_usb_library nlohmann_json::nloh
 set_target_properties(cdp_usb_sources PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_sources PRIVATE ${CDP_WARNING_FLAGS})
 
+# ---------------------------------------------------------------- logique d'écran
+# Écran du lecteur USB : états, navigation, reprise, volume. Sans fenêtre
+add_library(cdp_usb_ui STATIC
+    ${_usb}/ui/local_cover.cpp
+    ${_usb}/ui/usb_controller.cpp
+    ${_usb}/ui/usb_setup.cpp
+    ${_usb}/ui/usb_view.cpp)
+target_include_directories(cdp_usb_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+target_link_libraries(cdp_usb_ui PUBLIC cdp_usb_audio cdp_usb_library cdp_usb_sources
+    nlohmann_json::nlohmann_json)
+set_target_properties(cdp_usb_ui PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})
+
+# ---------------------------------------------------------------- surface
+# Mise en page de la façade, contenu de l'afficheur et contacts, sans GPU : les mêmes
+# règles servent la 3D et la page 2D. La 3D partage ses types géométriques (en-têtes seuls)
+set(_usb_generated "${CMAKE_CURRENT_BINARY_DIR}/usb_generated")
+add_custom_command(
+    OUTPUT "${_usb_generated}/usb_embedded.h"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_usb_generated}"
+    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_usb}/ressources/usb.json"
+        "-DOUTPUT=${_usb_generated}/usb_embedded.h" -P "${_usb}/surface/embed_layout.cmake"
+    DEPENDS "${_usb}/ressources/usb.json" "${_usb}/surface/embed_layout.cmake"
+    COMMENT "Intégration de la mise en page du lecteur USB"
+    VERBATIM)
+add_library(cdp_usb_surface STATIC
+    ${_usb}/surface/usb_interaction.cpp
+    ${_usb}/surface/usb_layout.cpp
+    ${_usb}/surface/usb_lcd.cpp
+    "${_usb_generated}/usb_embedded.h")
+target_include_directories(cdp_usb_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
+target_include_directories(cdp_usb_surface PRIVATE "${_usb_generated}")
+target_link_libraries(cdp_usb_surface PUBLIC cdp_usb_ui cdp_text)
+set_target_properties(cdp_usb_surface PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_surface PRIVATE ${CDP_WARNING_FLAGS})
+
 # ---------------------------------------------------------------- outil
 # Joint aux paquets à partir de la version candidate (jalon J6)
 add_executable(usb_probe ${CMAKE_CURRENT_SOURCE_DIR}/tools/usb_probe.cpp)
@@ -108,6 +145,17 @@ if(CDP_BUILD_TESTS)
             CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
     endforeach()
     set_tests_properties(test_usb_io test_usb_network test_usb_sources PROPERTIES TIMEOUT 120)
+    cdp_add_test(test_usb_surface cdp_usb_surface)
+    cdp_add_test(test_usb_controller cdp_usb_ui)
+    target_include_directories(test_usb_controller PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+    cdp_add_test(test_usb_cover cdp_usb_ui)
+    target_include_directories(test_usb_cover PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+    target_compile_definitions(test_usb_cover PRIVATE
+        CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
+    cdp_add_test(test_usb_spectrum cdp_usb_audio)
+    target_compile_definitions(test_usb_controller PRIVATE
+        CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
+    set_tests_properties(test_usb_controller PROPERTIES TIMEOUT 300)
     cdp_add_test(test_usb_text cdp_usb_library)
     cdp_add_test(test_usb_metadata cdp_usb_library)
     cdp_add_test(test_usb_queue cdp_usb_library)
@@ -129,4 +177,29 @@ if(CDP_BUILD_TESTS)
     # Les pistes AAC ont leur propre test : sans décodeur, il est « ignoré »
     add_test(NAME test_usb_aac COMMAND test_usb_audio --aac)
     set_tests_properties(test_usb_aac PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()
+
+# ---------------------------------------------------------------- page 2D
+# Description de la façade et gestes de la page 2D : sans WebView, donc testables
+add_library(cdp_usb_web_model STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/usb_web_model.cpp)
+target_include_directories(cdp_usb_web_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web)
+target_link_libraries(cdp_usb_web_model PUBLIC cdp_usb_surface)
+set_target_properties(cdp_usb_web_model PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_web_model PRIVATE ${CDP_WARNING_FLAGS})
+list(APPEND CDP_TARGETS cdp_usb_web_model)
+
+# Le lecteur USB dans l'hôte 2D
+if(TARGET player_champagne_web)
+    add_library(cdp_usb_web_appliance STATIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/usb_web_appliance.cpp)
+    set_target_properties(cdp_usb_web_appliance PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(cdp_usb_web_appliance PUBLIC cdp_usb_web_model cdp_web_core cdp_host)
+    target_compile_options(cdp_usb_web_appliance PRIVATE ${CDP_WARNING_FLAGS})
+    list(APPEND CDP_TARGETS cdp_usb_web_appliance)
+    target_link_libraries(player_champagne_web PRIVATE cdp_usb_web_appliance)
+    target_compile_definitions(player_champagne_web PRIVATE CDP_HAS_USB=1)
+endif()
+if(CDP_BUILD_TESTS)
+    cdp_add_test(test_usb_web cdp_usb_web_model)
 endif()

@@ -85,6 +85,9 @@ float triangle(Vec p, Vec a, Vec b, Vec c) {
     return (inside ? -distance : distance) - 0.03f;
 }
 
+float usbGlyph(Vec p);
+float speaker(Vec p);
+
 float iconDistance(int index, Vec p) {
     switch (index) {
         case 0:   // play
@@ -114,6 +117,8 @@ float iconDistance(int index, Vec p) {
                              segment(p, {0.0f, 0.74f}, {0.40f, 0.36f}, t),
                              segment(p, {0.40f, 0.36f}, {-0.40f, -0.36f}, t)});
         }
+        case 8:   // usb : symbole de la liaison
+            return usbGlyph(p);
         case 7: { // tuner : antenne et deux paires d'ondes
             float d = std::min({segment(p, {0.0f, -0.1f}, {-0.30f, 0.70f}, 0.07f),
                                 segment(p, {0.0f, -0.1f}, {0.30f, 0.70f}, 0.07f),
@@ -126,6 +131,19 @@ float iconDistance(int index, Vec p) {
             }
             return d;
         }
+        case 9: { // son : haut-parleur et deux ondes
+            float d = speaker(p);
+            const float x = p.x + 0.05f;
+            if (std::atan2(std::abs(p.y), x) < 0.85f) {
+                const float radius = std::sqrt(x * x + p.y * p.y);
+                d = std::min({d, std::abs(radius - 0.40f) - 0.07f,
+                              std::abs(radius - 0.74f) - 0.07f});
+            }
+            return d;
+        }
+        case 10:  // muet : haut-parleur et croix
+            return std::min({speaker(p), segment(p, {0.28f, -0.26f}, {0.78f, 0.26f}, 0.08f),
+                             segment(p, {0.28f, 0.26f}, {0.78f, -0.26f}, 0.08f)});
         default:
             return 1.0f;
     }
@@ -134,6 +152,22 @@ float iconDistance(int index, Vec p) {
 } // namespace
 
 namespace {
+
+// Symbole USB : tige, tête en triangle, rond au pied, branches terminées par un rond et un carré
+float usbGlyph(Vec p) {
+    const float t = 0.065f;
+    const float stem = segment(p, {0.0f, 0.62f}, {0.0f, -0.62f}, t);
+    const float head = triangle(p, {0.0f, -0.86f}, {0.17f, -0.58f}, {-0.17f, -0.58f});
+    const float foot = std::sqrt(p.x * p.x + (p.y - 0.62f) * (p.y - 0.62f)) - 0.13f;
+    const float left = std::min({segment(p, {0.0f, 0.20f}, {-0.36f, 0.0f}, t),
+                                 segment(p, {-0.36f, 0.0f}, {-0.36f, -0.26f}, t),
+                                 std::abs(std::sqrt((p.x + 0.36f) * (p.x + 0.36f) + (p.y + 0.36f) * (p.y + 0.36f)) -
+                                          0.10f) - 0.05f});
+    const float right = std::min({segment(p, {0.0f, -0.10f}, {0.34f, -0.30f}, t),
+                                  segment(p, {0.34f, -0.30f}, {0.34f, -0.38f}, t),
+                                  box(p, 0.34f, -0.44f, 0.095f, 0.095f, 0.0f)});
+    return std::min({stem, head, foot, left, right});
+}
 
 float disk(Vec p, float cx, float cy, float radius) {
     return std::sqrt((p.x - cx) * (p.x - cx) + (p.y - cy) * (p.y - cy)) - radius;
@@ -170,27 +204,17 @@ float radioDistance(int index, Vec p) {
                              box(p, 0.70f, 0, 0.10f, 0.57f, 0.03f)});
         case 5: return iconDistance(0, p);
         case 6: return iconDistance(1, p);
-        case 7: {   // son : haut-parleur et deux ondes
-            float d = speaker(p);
-            const float x = p.x + 0.05f;
-            if (std::atan2(std::abs(p.y), x) < 0.85f) {
-                const float radius = std::sqrt(x * x + p.y * p.y);
-                d = std::min({d, std::abs(radius - 0.40f) - 0.07f,
-                              std::abs(radius - 0.74f) - 0.07f});
-            }
-            return d;
-        }
-        case 8:   // muet : haut-parleur et croix
-            return std::min({speaker(p), segment(p, {0.28f, -0.26f}, {0.78f, 0.26f}, 0.08f),
-                             segment(p, {0.28f, 0.26f}, {0.78f, -0.26f}, 0.08f)});
+        case 7: return iconDistance(9, p);   // son
+        case 8: return iconDistance(10, p);  // muet
         case 9: return iconDistance(5, p);
+        case 10: return usbGlyph(p);
         default: return 1.0f;
     }
 }
 
 const char* const kRadioIcons[] = {"globe", "disc",    "previous",    "next", "playpause",
                                    "play",  "stop",    "speaker",     "speaker_off",
-                                   "power"};
+                                   "power", "usb"};
 
 // Atlas de gravures à partir de distances signées. R : masque, G et B : normale,
 // A : halo
@@ -256,6 +280,54 @@ int radioIconIndex(const std::string& name) {
 
 ImageData radioIconAtlas(int cellSize) {
     return engravedAtlas(cellSize, kRadioIconColumns, kRadioIconRows, radioDistance);
+}
+
+namespace {
+
+const char* const kUsbIcons[] = {"previous", "next", "playpause", "stop",    "source",   "power",
+                                 "bluetooth", "tuner", "disc",     "speaker", "speaker_off"};
+
+// Dossier (contour et languette) surmonté d'un connecteur USB
+float sourceIcon(Vec p) {
+    const float folder = std::min(std::abs(box(p, -0.12f, 0.22f, 0.62f, 0.40f, 0.07f)) - 0.075f,
+                                  std::abs(box(p, -0.52f, -0.24f, 0.22f, 0.12f, 0.04f)) - 0.075f);
+    // Connecteur : boîtier plein et deux broches
+    const float plug = std::min({box(p, 0.46f, -0.38f, 0.22f, 0.28f, 0.03f),
+                                 box(p, 0.40f, -0.78f, 0.05f, 0.14f, 0.0f),
+                                 box(p, 0.52f, -0.78f, 0.05f, 0.14f, 0.0f)});
+    return std::min(folder, plug);
+}
+
+float usbDistance(int index, Vec p) {
+    switch (index) {
+        case 0: return iconDistance(2, p);
+        case 1: return iconDistance(3, p);
+        case 2: return radioDistance(4, p);
+        case 3: return iconDistance(1, p);
+        case 4: return sourceIcon(p);
+        case 5: return iconDistance(5, p);
+        case 6: return iconDistance(6, p);
+        case 7: return iconDistance(7, p);
+        case 8: return radioDistance(1, p);
+        case 9: return radioDistance(7, p);
+        case 10: return radioDistance(8, p);
+        default: return 1.0f;
+    }
+}
+
+} // namespace
+
+int usbIconIndex(const std::string& name) {
+    for (int i = 0; i < static_cast<int>(sizeof(kUsbIcons) / sizeof(kUsbIcons[0])); ++i) {
+        if (name == kUsbIcons[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+ImageData usbIconAtlas(int cellSize) {
+    return engravedAtlas(cellSize, kUsbIconColumns, kUsbIconRows, usbDistance);
 }
 
 ImageData brushedMetal(int size, bool concentric, uint32_t seed) {
@@ -367,7 +439,8 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
 
 int iconIndex(const std::string& name) {
     const char* const names[kIconColumns * kIconRows] = {"play",  "stop",  "previous",  "next",
-                                                         "eject", "power", "bluetooth", "tuner"};
+                                                         "eject", "power", "bluetooth", "tuner",
+                                                         "usb",   "speaker", "speaker_off", "-"};
     for (int i = 0; i < kIconColumns * kIconRows; ++i) {
         if (name == names[i]) {
             return i;

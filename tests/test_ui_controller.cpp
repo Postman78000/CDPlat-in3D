@@ -3,6 +3,7 @@
 #include "../core/media_watch.h"
 #include "../plugins/player_champagne_web/layout_model.h"
 #include "../plugins/player_champagne_web/ui_controller.h"
+#include "../plugins/player_champagne_web/volume_slider.h"
 #include "test_check.h"
 
 #include <fstream>
@@ -37,6 +38,12 @@ public:
     void commitIrLearning() override { ++irCommitted; }
     void selectBluetoothDevice(int index) override { selections.push_back(index); }
     unsigned capabilities() const override { return caps; }
+    int vol{100};
+    bool muted{false};
+    void setVolume(int v) override { vol = v; }
+    void setMuted(bool m) override { muted = m; }
+    int volume() const override { return vol; }
+    bool isMuted() const override { return muted; }
 
     std::string take() {
         std::string out;
@@ -562,6 +569,109 @@ void testIrEntry(const LayoutModel& layout) {
 
 } // namespace
 
+// Volume et muet du lecteur : curseur, molette, touche, clavier, télécommande
+void testVolume(const LayoutModel& layout) {
+    CHECK(layout.button("mute") && !layout.button("mute")->momentary);
+    Fixture f(layout);
+    CHECK(f.vm()["volume"]["value"] == 100 && !f.vm()["volume"]["muted"]);
+    CHECK(!f.vm()["volume"]["enabled"]);
+    f.input(Type::Volume, "", 40);
+    CHECK(f.engine.vol == 100);                      // en veille, sans effet
+
+    f.powerOn();
+    CHECK(f.vm()["volume"]["enabled"] && f.enabled("mute"));
+    f.input(Type::Volume, "", 40);
+    CHECK(f.engine.vol == 40 && f.vm()["volume"]["value"] == 40);
+    CHECK(f.vm()["lcd"]["message"] && f.vm()["lcd"]["bottom"] == "VOLUME 40");
+    f.input(Type::VolumeStep, "", 2);
+    CHECK(f.engine.vol == 42);
+    f.input(Type::VolumeStep, "", -200);
+    CHECK(f.engine.vol == 0);                        // borné
+    f.input(Type::Volume, "", 250);
+    CHECK(f.engine.vol == 100);
+
+    // Muet : touche, puis un nouveau réglage le lève
+    f.click("mute");
+    CHECK(f.engine.muted && f.vm()["volume"]["muted"] && f.on("mute"));
+    CHECK(f.vm()["lcd"]["bottom"] == "MUET");
+    CHECK(f.engine.vol == 100);                      // le volume est conservé
+    f.input(Type::Volume, "", 70);
+    CHECK(!f.engine.muted && !f.on("mute"));
+    f.click("mute");
+    f.click("mute");
+    CHECK(!f.engine.muted);
+
+    // Clavier
+    f.input(Type::Key, "-");
+    CHECK(f.engine.vol == 65);
+    f.input(Type::Key, "+");
+    f.input(Type::Key, "+");
+    CHECK(f.engine.vol == 75);
+    f.input(Type::Key, "m");
+    CHECK(f.engine.muted);
+    f.input(Type::Key, "m");
+    CHECK(!f.engine.muted);
+
+    // Télécommande : le moteur prévient l'interface
+    f.event(make(PlayerEvent::VOLUME_CHANGED, 30, true));
+    CHECK(f.vm()["volume"]["value"] == 30 && f.vm()["volume"]["muted"] && f.on("mute"));
+    f.event(make(PlayerEvent::VOLUME_CHANGED, 55, false));
+    CHECK(f.vm()["volume"]["value"] == 55 && !f.on("mute"));
+
+    // Extinction : le curseur se fige, le réglage reste
+    f.click("power");
+    f.advance(100);
+    CHECK(!f.vm()["volume"]["enabled"] && f.vm()["volume"]["value"] == 55);
+    f.input(Type::Volume, "", 5);
+    CHECK(f.engine.vol != 5);
+}
+
+// Geste du curseur de volume de la page 2D : mêmes règles qu'en 3D
+void testSliderGesture(const LayoutModel& layout) {
+    const SliderGeometry& g = layout.slider;
+    CHECK(g.present && g.zoneX == 926 && g.grooveH == 76 && g.muteY == 144);
+    VolumeGesture gesture(g);
+    std::vector<UiInput> out;
+
+    // Appui tout en haut de la rainure : 10 au plus
+    gesture.down(g.grooveCenterX(), g.grooveY, 50, true, out);
+    CHECK(out.size() == 1 && out[0].type == Type::Volume && out[0].index == 60 && gesture.held());
+    gesture.release();
+    CHECK(!gesture.held());
+
+    // Poignée saisie : rien à l'appui, puis le volume suit le geste, borné
+    out.clear();
+    const float knob = g.knobCenterY(50);
+    gesture.down(g.grooveCenterX(), knob, 50, true, out);
+    CHECK(out.empty() && gesture.held());
+    gesture.move(knob - g.grooveH * 0.2f, out);
+    CHECK(out.size() == 1 && out[0].index == 70);
+    gesture.move(knob - g.grooveH * 0.2f, out);
+    CHECK(out.size() == 1);                              // pas de répétition
+    gesture.move(knob - 500, out);
+    CHECK(out.back().index == 100);
+    gesture.move(knob + 500, out);
+    CHECK(out.back().index == 0);
+    gesture.release();
+    gesture.move(knob, out);
+    CHECK(out.back().index == 0);                        // relâché : plus de suivi
+
+    // Molette : vers le haut, le volume monte de 2 ; sur la touche muet aussi
+    out.clear();
+    gesture.wheel(g.zoneX + 5, g.zoneY + 5, -1, true, out);
+    gesture.wheel(g.muteX + 5, g.muteY + 5, 1, true, out);
+    CHECK(out.size() == 2 && out[0].type == Type::VolumeStep && out[0].index == 2 &&
+          out[1].index == -2);
+
+    // Veille et hors zone : sans effet
+    out.clear();
+    gesture.down(g.grooveCenterX(), knob, 50, false, out);
+    gesture.wheel(g.zoneX + 5, g.zoneY + 5, 1, false, out);
+    gesture.down(10, 10, 50, true, out);
+    gesture.wheel(10, 10, 1, true, out);
+    CHECK(out.empty() && !gesture.held());
+}
+
 int main() {
     std::ifstream in(CDP_TEST_LAYOUT, std::ios::binary);
     std::ostringstream content;
@@ -585,5 +695,7 @@ int main() {
     testRemoteAndKeys(layout);
     testIr(layout);
     testIrEntry(layout);
+    testVolume(layout);
+    testSliderGesture(layout);
     return TEST_RESULT();
 }

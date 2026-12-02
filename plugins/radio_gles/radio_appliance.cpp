@@ -9,7 +9,7 @@
 namespace radio3d {
 
 RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
-                               std::function<void()> requestSwitch) {
+                               std::function<void(const std::string&)> requestSwitch) {
     const std::string& source =
         setup.layoutJson.empty() ? builtInLayoutJson() : setup.layoutJson;
     if (!parseFacadeLayout(source, setup.choices.facade, layout_, layoutError_) &&

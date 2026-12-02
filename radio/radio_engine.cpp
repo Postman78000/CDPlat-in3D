@@ -59,7 +59,7 @@ RadioEngine::RadioEngine(Options options)
     callbacks.decoderMissing = [this] {
         RadioEvent event;
         event.type = RadioEvent::Type::DecoderMissing;
-        event.lines = decoderHelp(detectSystem(), options_.decoderMessages);
+        event.lines = cdpaac::decoderHelp(cdpaac::detectSystem(), options_.decoderMessages);
         for (const AacDecoderChain::Report& report : aac_->report()) {
             runtime_log::warningf("tuner : décodeur AAC %s indisponible (%s)",
                                   report.name.c_str(), report.probe.detail.c_str());

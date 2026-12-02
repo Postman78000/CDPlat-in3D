@@ -8,8 +8,9 @@ Mise en œuvre du
 | --- | --- |
 | J1 – Socle audio | **Validé** par l'auteur (1ᵉʳ décembre 2026) |
 | J2 – Bibliothèque | **Réalisé, à valider** (2 décembre 2026) |
-| J3 – Sources | **Réalisé, à valider** (2 décembre 2026) |
-| J4 à J6 | Non commencés |
+| J3 – Sources | **Validé** par l'auteur (2 décembre 2026) |
+| J4 – Façade et bascule | **En cours** : façade 3D, logique d'écran et hôte 3D faits, mise en page à valider ; reste ci-dessous |
+| J5 à J6 | Non commencés |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
 moteurs utilisés par l'outil en ligne de commande `usb_probe`. J3 y ajoute
@@ -434,6 +435,85 @@ usb_probe --cles --choisir                        sélecteur de dossier du syst�
 
 Reporté à J4 : choix du fil qui appelle `abortIo()` (rappel d'éjection), affichage des
 messages, insertion automatique à partir de `startupKey`, enregistrement toutes les 5 s.
+
+## J4 – Façade et bascule (en cours)
+
+### Fait (étape 1 : façade 3D du lecteur USB)
+
+| Élément | Fichiers |
+| --- | --- |
+| Mise en page (`usb.json` embarqué), contenu de l'afficheur, contacts | `usb/ressources/usb.json`, `usb/surface/` |
+| Logique d'écran : veille, clé, scan, lecture, modes, navigation, source, reprise, volume, erreurs | `usb/ui/usb_controller.*`, `usb_view.*`, `usb_setup.*` |
+| Façade 3D (plaque, port, voyant, afficheur, pochette, 7 touches, 3 touches de mode, 2 touches de bascule, curseur de volume) | `plugins/usb_gles/` |
+| Hôte 3D : troisième appareil, bascule vers un appareil précis, `--source usb`, pile CD – tuner – USB | `plugins/host_gles/gles_host.cpp`, `plugins/common/host/source_switcher.*`, `main.cpp` |
+| Moteur audio : répétition sans coupure, remplacement de la suite de la file (changement de mode en cours de lecture) | `usb/audio/audio_engine.*` |
+| Tests : surface, logique d'écran (15 scénarios), rendu des écrans | `tests/test_usb_{surface,controller,render}.cpp` |
+
+Les captures de chaque écran sont produites par `test_usb_render --output dossier`.
+
+### Reste à faire dans J4
+
+- Fait : touches de bascule USB et tuner sur les façades du lecteur de CD et du tuner
+  (EF-NAV-01), même dessin que la façade USB.
+- Fait : volume du lecteur de CD (EF-VOL-06 à 09). Gain appliqué à une copie des
+  échantillons dans le fil audio (`AudioPlayer::setVolume/setMuted`), passage direct bit à bit
+  à 100, rampe d'un secteur (13 ms), spectre pris avant gain ; réglage conservé dans
+  `cd_volume.json` du cache ; touches `+`, `-`, `m` de la télécommande ; curseur et touche
+  muet sur la façade 3D (en haut à droite, mêmes cotes que l'USB), molette ±2, appui sur la
+  rainure ≤ 10. Test : `test_cd_volume`. Correction de `cdp::volumeGain(100)`, qui valait
+  1,000000x au lieu de 1.
+- Images de référence du lecteur de CD, du tuner et de la mini-chaîne : à régénérer après
+  validation de l'auteur. Sous Linux (rendu logiciel), `test_gles_render` dépasse la
+  tolérance (écart moyen jusqu'à 3,4 pour 2,5) à cause du curseur et de la touche muet
+  nouveaux ; sous Windows il passe.
+- Fait : pages 2D. Lecteur de CD : touches USB et TUNER et touche muet dessinées par
+  pictogrammes (`glyphs.js`, commun aux pages), curseur de volume avec son geste calculé en
+  C++ (`volume_slider.h`, test `testSliderGesture`) ; les images provisoires `usb_*.png`,
+  `mute_*.png` et les anciennes `tuner_*.png` sont supprimées. Lecteur USB : page
+  `plugins/usb_web/` (modèle C++ `UsbWebModel`, mêmes contacts et même afficheur que la 3D,
+  JavaScript de rendu seulement), `UsbWebAppliance` dans l'hôte 2D, test `test_usb_web`.
+  Vérifié par captures de la page dans Edge (pont simulé) et par un lancement de
+  `cdplayer --ui 2d --source usb` de 15 s sans erreur JavaScript ; pas de clé réelle.
+- Fait : spectre du son réellement joué. Le fil audio dépose ses échantillons, avant volume,
+  dans un anneau sans verrou (`SpectrumTap`) ; `AudioEngine::spectrum()` en tire 14 bandes
+  logarithmiques (50 Hz à 16 kHz, pente de 3 dB par octave, de −72 à −12 dBFS) par une FFT de
+  1024 points sans dépendance. Zéros en pause, à l'arrêt ou si le rendu a cessé depuis plus
+  de 150 ms. Test : `test_usb_spectrum` (FFT, anneau, bandes) et `testCoverAndSpectrum`.
+- Fait : pochettes locales (EF-COV-01, étapes 1 et 2), `usb/ui/local_cover.*`. Image intégrée
+  (couverture de face, sinon la première ; ID3v2, FLAC, MP4, Ogg par `complexProperties`), puis
+  image du dossier (cover, folder, front, album, AlbumArt*, sans égard à la casse ; à défaut la
+  plus grande image à peu près carrée ; un dossier « CD 1 » remonte d'un niveau). Décodage PNG
+  et JPEG borné avant lecture (8 Mo, 8192 pixels de côté, 40 Mpixels), réduit à 512 pixels. Le
+  chargement se fait hors du fil de l'interface (`CoverLoader`, dernière demande seulement, fil
+  détaché à la destruction pour qu'une clé réseau morte ne retarde pas l'arrêt) ; une demande
+  par album. Réglage `pochettes_locales`. Test : `test_usb_cover`. Un défaut trouvé en
+  Linux par ce test (référence vers une copie temporaire de TagLib 2.0) est corrigé. Les images
+  WebP du dossier sont ignorées ; la recherche en ligne reste pour J6.
+- Fait : sous-menu d'une clé virtuelle (P16). Dans la liste des sources, un appui de 600 ms sur
+  Lecture, ou sur le nom dans l'afficheur (écran tactile), ouvre RENOMMER / RETIRER pour une clé
+  virtuelle (dossier ou réseau) ; une clé physique n'a pas de sous-menu, l'appui long valide
+  comme un appui court. Préc. et Suiv. déplacent, Lecture valide, Stop ou Échap annule, 8 s sans
+  action referment la liste. RENOMMER ouvre la saisie au clavier (30 caractères au plus, Retour
+  arrière, Entrée valide, Échap annule, nom vide ignoré, casse et accents conservés,
+  l'afficheur montrant la fin du texte) ; l'entrée est absente sans clavier
+  (`UsbServices::keyboard`). RETIRER éjecte la clé si elle est insérée, puis la retire de la
+  liste ; ses fichiers restent intacts. Le menu n'existe que dans la liste des sources : « clé
+  virtuelle sélectionnée » est lu comme « sélectionnée dans la liste » (interprétation à
+  confirmer). Une relecture de la liste (renommage) garde désormais la sélection sur la même clé.
+- Fait : popup du décodeur AAC (EF-FMT-12), écran `DecoderHelp` : titre en rouge, consignes
+  selon le système, « OK » ; Lecture, Stop, Entrée ou Échap le ferment ; une fois par mise en
+  marche (les pistes AAC restent sautées). Les textes viennent de `messages_decodeurs.json`,
+  partagé avec le tuner : `decoder_help` est déplacé dans la bibliothèque AAC commune
+  (`plugins/common/aac/`, espace de noms `cdpaac`), le lecteur USB ne dépend toujours pas du
+  tuner. Le fichier est copié dans les ressources même sans tuner.
+- Tests : `testKeyMenu`, `testAacMissing` (popup), `testLcdPress`, `testLcdKeyMenuAndHelp`.
+  `test_gles_plugin` ne teste plus la bascule vers le tuner quand le tuner n'est pas construit.
+- Fait : images de référence `tests/references/usb` (18, dont sous-menu, saisie et popup AAC),
+  `tests/references/3d` du lecteur de CD régénérées (curseur de volume, bouton muet), et
+  `tests/references/chaine3` : mini-chaîne CD – tuner – USB (`test_stack3_render`, compilé
+  quand les rendus du tuner et du CD le sont).
+- Fait : passes ASan/UBSan et TSan sur les tests USB et le volume du CD ; une course sur la fin
+  du sélecteur de dossier (J3) est corrigée (`Pending::done` atomique).
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 

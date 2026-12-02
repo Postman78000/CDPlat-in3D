@@ -40,6 +40,34 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
         button.enabled = spec.name == "power";
         buttons_.push_back(button);
     }
+    volume_ = std::clamp(engine_.volume(), 0, 100);
+    muted_ = engine_.isMuted();
+}
+
+void UiController::showVolume() {
+    showMessage(muted_ ? "MUET" : "VOLUME " + std::to_string(volume_));
+}
+
+void UiController::changeVolume(int volume) {
+    if (!isPowerOn()) {
+        return;                              // le curseur ne répond pas en veille
+    }
+    volume_ = std::clamp(volume, 0, 100);
+    engine_.setVolume(volume_);
+    if (muted_ && volume_ > 0) {
+        muted_ = false;                      // régler le volume lève le muet
+        engine_.setMuted(false);
+    }
+    showVolume();
+}
+
+void UiController::toggleMute() {
+    if (!isPowerOn()) {
+        return;
+    }
+    muted_ = !muted_;
+    engine_.setMuted(muted_);
+    showVolume();
 }
 
 void UiController::enqueueEvent(const PlayerEvent& event) {
@@ -200,6 +228,12 @@ void UiController::handleInput(const UiInput& input) {
         case UiInput::Type::Key:
             handleKey(input.text, input.ctrl);
             break;
+        case UiInput::Type::Volume:
+            changeVolume(input.index);
+            break;
+        case UiInput::Type::VolumeStep:
+            changeVolume(volume_ + input.index);
+            break;
     }
 }
 
@@ -275,12 +309,16 @@ void UiController::switchOff() {
 }
 
 void UiController::toggleButton(Button& button) {
+    if (button.spec.name == "mute") {
+        toggleMute();                        // l'état vient du moteur, pas de bascule locale
+        return;
+    }
     if (button.spec.momentary) {
         // La bascule revient à l'hôte, pas au moteur : le bouton ne reste pas
         // allumé
-        if (button.spec.name == "tuner") {
+        if (button.spec.name == "tuner" || button.spec.name == "usb") {
             if (isPowerOn() && hooks_.switchSource) {
-                hooks_.switchSource();
+                hooks_.switchSource(button.spec.name == "tuner" ? "radio" : "usb");
             }
             return;
         }
@@ -355,7 +393,7 @@ void UiController::handleKey(const std::string& key, bool ctrl) {
         if (lower == "q") {
             quit_ = true;
         } else if (key == "Tab" && isPowerOn() && hooks_.switchSource) {
-            hooks_.switchSource();
+            hooks_.switchSource("radio");        // CD -> tuner -> USB -> CD
         }
         return;
     }
@@ -393,6 +431,12 @@ void UiController::handleKey(const std::string& key, bool ctrl) {
         command = 's';
     } else if (lower == "e") {
         command = 'e';
+    } else if (key == "+" || key == "=" || key == "AudioVolumeUp") {
+        changeVolume(volume_ + 5);
+    } else if (key == "-" || key == "AudioVolumeDown") {
+        changeVolume(volume_ - 5);
+    } else if (lower == "m" || key == "AudioVolumeMute") {
+        toggleMute();
     }
     if (command != '\0') {
         send(command);
@@ -591,6 +635,14 @@ void UiController::handlePinKey(const std::string& key) {
 // ============================================================================
 void UiController::handleEvent(const PlayerEvent& event) {
     switch (event.type) {
+        case PlayerEvent::VOLUME_CHANGED:
+            volume_ = std::clamp(event.intValue, 0, 100);
+            muted_ = event.boolValue;
+            if (isPowerOn()) {
+                showVolume();
+            }
+            break;
+
         case PlayerEvent::TRACK_CHANGED:
             if (event.trackCount > 0) {
                 trackCount_ = event.trackCount;
@@ -814,7 +866,7 @@ json UiController::viewModel() const {
     json buttons = json::object();
     for (const Button& button : buttons_) {
         buttons[button.spec.name] = {
-            {"on", button.on},
+            {"on", button.spec.name == "mute" ? (muted_ && power) : button.on},
             {"enabled", button.enabled},
             {"blinking", button.spec.name == "bluetooth" && btListening_}};
     }
@@ -852,6 +904,7 @@ json UiController::viewModel() const {
         // arrondi à la seconde : évite une mise à jour à chaque image
         {"powerOffCountdownMs", countdown > 0 ? ((countdown + 999) / 1000) * 1000 : 0},
         {"buttons", buttons},
+        {"volume", {{"value", volume_}, {"muted", muted_}, {"enabled", power}}},
         {"lcd",
          {{"top", toLcdAscii(lcdTop_)},
           {"bottom", message_.empty() ? toLcdAscii(lcdBottom_) : message_},

@@ -33,11 +33,13 @@ public:
     // Élément enfoncé, pour le retour visuel local : nom de bouton ou id de touche
     const std::string& pressed() const { return pressed_; }
     bool pointerActive() const { return active_; }
+    // Le curseur de volume est tenu : la poignée suit le geste
+    bool sliderHeld() const { return active_ && kind_ == Kind::Slider; }
 
     const PopupLayouts& popups() const { return popups_; }
 
 private:
-    enum class Kind { None, Widget, PopupKey, BtList };
+    enum class Kind { None, Widget, PopupKey, BtList, Slider };
 
     SceneLayout layout_;
     ButtonShape shape_;
@@ -49,6 +51,9 @@ private:
     std::string pressed_;
     float dragY_{0};
     float dragRemainder_{0};
+    float sliderStartY_{0};
+    int sliderStartVolume_{0};
+    int sliderLast_{0};
     bool dragMoved_{false};
 };
 

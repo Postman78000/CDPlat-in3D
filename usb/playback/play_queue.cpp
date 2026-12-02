@@ -205,6 +205,15 @@ bool PlayQueue::next(Advance reason) {
     return false;
 }
 
+bool PlayQueue::setPosition(size_t position) {
+    if (position >= order_.size()) {
+        return false;
+    }
+    pos_ = position;
+    visit(order_[pos_]);
+    return true;
+}
+
 bool PlayQueue::previous() {
     if (items_.empty() || pos_ == 0) {
         return false;

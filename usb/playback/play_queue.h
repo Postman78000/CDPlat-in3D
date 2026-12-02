@@ -62,6 +62,9 @@ public:
         Manual,       // touche Suivant
         TrackEnded    // la piste s'est terminée : la répétition d'une piste la rejoue
     };
+    // Le moteur audio avance seul dans l'ordre ; ceci aligne la file sur la position qu'il
+    // a atteinte (indice dans l'ordre de lecture). false : hors de la file
+    bool setPosition(size_t position);
     // Passe à la piste suivante. false : fin de la portée sans répétition ; la file
     // revient alors au début de la portée, sans la jouer (EF-PLY-15)
     bool next(Advance reason);

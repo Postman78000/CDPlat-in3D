@@ -110,6 +110,13 @@ void readLayout(const json& root, SceneLayout& layout) {
             layout.equalizerStereo = node.value("stereo", layout.equalizerStereo);
         } else if (name == "cover_art") {
             layout.coverFrame = widgetRect(node, layout.coverFrame);
+        } else if (name == "volume_slider") {
+            layout.slider.present = true;
+            layout.slider.zone = widgetRect(node, layout.slider.zone);
+            layout.slider.groove = readRect(node, "groove_top_left", "groove_width",
+                                            "groove_height", layout.slider.groove);
+            layout.slider.knobWidth = node.value("knob_width", layout.slider.knobWidth);
+            layout.slider.knobHeight = node.value("knob_height", layout.slider.knobHeight);
         }
     }
     for (const json& node : list(root, "popups")) {

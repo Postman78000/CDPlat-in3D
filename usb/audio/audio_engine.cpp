@@ -58,6 +58,11 @@ void AudioEngine::render(float* frames, size_t frameCount) noexcept {
         scrubFrames_.fetch_add(frameCount, std::memory_order_relaxed);
     }
     std::fill(frames + filled * 2, frames + frameCount * 2, 0.0f);
+    // Spectre : le son tel qu'il est décodé, avant le volume
+    tap_.push(frames, frameCount);
+    lastRenderNs_.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count(),
+                        std::memory_order_relaxed);
 
     // Volume avec une courte rampe, pour éviter les clics
     const float target = cdp::volumeGain(volume_.load(std::memory_order_relaxed),
@@ -147,14 +152,18 @@ void AudioEngine::next() {
     post([this] {
         const Marker* marker = audible();
         const size_t from = marker ? marker->index : currentIndex_;
-        if (from + 1 >= queue_.size()) {
-            return;
+        size_t target = from + 1;
+        if (target >= queue_.size()) {
+            if (repeat_ != 2 || queue_.empty()) {
+                return;
+            }
+            target = 0;                  // répétition de la portée : on reprend au début
         }
         if (state_ == EngineState::Stopped) {
-            currentIndex_ = from + 1;
+            currentIndex_ = target;
             stoppedAt_ = 0;
         } else {
-            jumpTo(from + 1, 0, 1);
+            jumpTo(target, 0, 1);
         }
     });
 }
@@ -211,6 +220,38 @@ void AudioEngine::scrub(int direction) {
         scrubbing_ = wanted;
         if (wanted == 0) {
             jumpTo(audible()->index, position, 1);
+        }
+    });
+}
+
+void AudioEngine::setRepeat(int mode) {
+    post([this, mode] {
+        repeat_ = std::clamp(mode, 0, 2);
+        nextSource_ = {};          // la piste préouverte peut ne plus être la bonne
+        preopenFailed_ = 0;
+    });
+}
+
+void AudioEngine::setShuffledTracks(bool shuffled) {
+    post([this, shuffled] { options_.shuffledTracks = shuffled; });
+}
+
+void AudioEngine::replaceTail(size_t keepThrough, std::vector<std::filesystem::path> tail) {
+    post([this, keepThrough, tail = std::move(tail)]() mutable {
+        if (queue_.empty()) {
+            return;
+        }
+        // La piste entendue est conservée avec ce qui la précède ; la suite est remplacée
+        // sans la couper (EF-PLY-16)
+        queue_.resize(std::min(keepThrough + 1, queue_.size()));
+        queue_.insert(queue_.end(), std::make_move_iterator(tail.begin()),
+                      std::make_move_iterator(tail.end()));
+        nextSource_ = {};
+        preopenFailed_ = 0;
+        if (decodingIndex_ > keepThrough && state_ != EngineState::Stopped) {
+            // La piste suivante était déjà décodée dans la file de son : on revient
+            // à la piste entendue, à la position entendue
+            jumpTo(keepThrough, audiblePosition(), 1);
         }
     });
 }
@@ -423,10 +464,24 @@ void AudioEngine::jumpTo(size_t index, double seconds, int step) {
     }
 }
 
+// Piste qui suit celle qu'on décode, selon la répétition ; kNone : fin de la file
+size_t AudioEngine::followingIndex() const {
+    if (queue_.empty()) {
+        return kNone;
+    }
+    if (repeat_ == 1) {
+        return decodingIndex_;
+    }
+    if (decodingIndex_ + 1 < queue_.size()) {
+        return decodingIndex_ + 1;
+    }
+    return repeat_ == 2 ? 0 : kNone;
+}
+
 void AudioEngine::preopenNext() {
     const double duration = source_->info().duration;
-    if (nextSource_.source || decodingIndex_ + 1 >= queue_.size() ||
-        preopenFailed_ == decodingIndex_ + 1 ||
+    const size_t following = followingIndex();
+    if (nextSource_.source || following == kNone || preopenFailed_ == following + 1 ||
         (duration > 0 && duration - decodedSeconds_ > options_.preopenSeconds)) {
         return;
     }
@@ -434,10 +489,10 @@ void AudioEngine::preopenNext() {
     // frontière, sans interrompre la piste en cours
     auto source = std::make_unique<TrackSource>();
     std::string error;
-    if (source->open(queue_[decodingIndex_ + 1], *aac_, error, &sourceIo_) == OpenResult::Ok) {
-        nextSource_ = {std::move(source), decodingIndex_ + 1};
+    if (source->open(queue_[following], *aac_, error, &sourceIo_) == OpenResult::Ok) {
+        nextSource_ = {std::move(source), following};
     } else {
-        preopenFailed_ = decodingIndex_ + 1;
+        preopenFailed_ = following + 1;
     }
 }
 
@@ -500,7 +555,8 @@ bool AudioEngine::fill() {
         emit({EngineEvent::Type::TrackSkipped, decodingIndex_, OpenResult::Unreadable,
               "erreur en cours de lecture"});
     }
-    if (decodingIndex_ + 1 >= queue_.size() || !loadTrack(decodingIndex_ + 1, 0, 1)) {
+    const size_t following = followingIndex();
+    if (following == kNone || !loadTrack(following, 0, 1)) {
         if (networkLost_) {
             // La piste suivante est sur un partage perdu : pause avant elle
             stoppedAt_ = 0;
@@ -625,6 +681,19 @@ void AudioEngine::publish() {
         runtime_log::warningf("[USB] tampon audio vide (%u)", status.underruns);
     }
     status_ = std::move(status);
+}
+
+std::vector<int> AudioEngine::spectrum(int bands, int rows) const {
+    const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count();
+    // Sortie fermée ou arrêtée : plus de rendu, donc plus de son
+    if (!audible_.load(std::memory_order_acquire) ||
+        now - lastRenderNs_.load(std::memory_order_relaxed) > 150000000) {
+        return std::vector<int>(static_cast<size_t>(std::max(bands, 0)), 0);
+    }
+    float samples[kSpectrumPoints];
+    tap_.latest(samples, kSpectrumPoints);
+    return analyzeSpectrum(samples, renderRate_.load(std::memory_order_relaxed), bands, rows);
 }
 
 EngineStatus AudioEngine::status() const {

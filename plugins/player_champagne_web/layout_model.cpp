@@ -75,6 +75,12 @@ bool LayoutModel::parse(const std::string& jsonText, LayoutModel& out) {
                 model.bluetooth.scanInput =
                     commandChar(node, "long_press_command", model.bluetooth.scanInput);
             }
+            if (button.name == "mute") {
+                model.slider.muteX = node.at("top_left").at(0).get<float>();
+                model.slider.muteY = node.at("top_left").at(1).get<float>();
+                model.slider.muteW = node.value("display_width", model.slider.muteW);
+                model.slider.muteH = node.value("display_height", model.slider.muteH);
+            }
             applyDefaultCommand(button);
             model.widgetNames.push_back(button.name);
             model.buttons.push_back(button);
@@ -85,6 +91,24 @@ bool LayoutModel::parse(const std::string& jsonText, LayoutModel& out) {
                 const std::string name = node.value("name", std::string());
                 if (!node.value("disabled", false)) {
                     model.widgetNames.push_back(name);
+                }
+                if (name == "volume_slider") {
+                    SliderGeometry& s = model.slider;
+                    s.present = true;
+                    const auto at = [&node](const char* key, float& x, float& y) {
+                        if (node.contains(key)) {
+                            x = node.at(key).at(0).get<float>();
+                            y = node.at(key).at(1).get<float>();
+                        }
+                    };
+                    at("top_left", s.zoneX, s.zoneY);
+                    s.zoneW = node.value("display_width", s.zoneW);
+                    s.zoneH = node.value("display_height", s.zoneH);
+                    at("groove_top_left", s.grooveX, s.grooveY);
+                    s.grooveW = node.value("groove_width", s.grooveW);
+                    s.grooveH = node.value("groove_height", s.grooveH);
+                    s.knobW = node.value("knob_width", s.knobW);
+                    s.knobH = node.value("knob_height", s.knobH);
                 }
                 if (name == "lcd_bottom") {
                     model.equalizerColumns = node.value("columns", model.equalizerColumns);

@@ -35,6 +35,14 @@ public:
     // Spectrum analyzer (optional, for LCD equalizer display)
     void setSpectrumAdapter(SpectrumLCDAdapter* adapter) { spectrum_adapter_ = adapter; }
 
+    // Volume (0 a 100) et muet. A 100 sans muet, les echantillons passent
+    // inchanges ; sinon le gain est applique a une copie, avec une rampe d'un
+    // secteur (13 ms) pour eviter les claquements. Le spectre reste avant gain.
+    void setVolume(int volume);
+    void setMuted(bool muted);
+    int volume() const { return volume_; }
+    bool muted() const { return muted_; }
+
 private:
     bool changeTrack(int track);
     bool startAudioThread();
@@ -53,6 +61,9 @@ private:
     std::atomic<int> current_track_;
     std::atomic<cdp_lsn_t> resume_lsn_;
     std::atomic<int> resume_skip_frames_;
+    std::atomic<int> volume_{100};
+    std::atomic<bool> muted_{false};
+    std::atomic<float> target_gain_{1.0f};
     
     std::thread audio_thread_;
     bool verbose_;
