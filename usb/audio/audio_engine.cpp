@@ -83,7 +83,42 @@ void AudioEngine::render(float* frames, size_t frameCount) noexcept {
     if (filled == 0) {
         currentGain_ = target;
     }
+    mixClick(frames, frameCount, filled == 0, target);
 }
+
+// Salve brève d'une sinusoïde à décroissance rapide, comme un clic de connecteur
+void AudioEngine::mixClick(float* frames, size_t frameCount, bool silent, float gain) noexcept {
+    if (clickRequested_.exchange(false, std::memory_order_acq_rel) && silent) {
+        clicking_ = true;
+        clickFrame_ = 0;
+    }
+    if (!clicking_) {
+        return;
+    }
+    if (!silent) {
+        clicking_ = false;    // un son démarre : le clic est abandonné
+        return;
+    }
+    constexpr double kFrequencyHz = 2400.0;
+    constexpr double kDecayPerSecond = 160.0;
+    constexpr double kLengthSeconds = 0.035;
+    constexpr float kLevel = 0.28f;
+    const double rate = renderRate_.load(std::memory_order_relaxed);
+    const size_t length = static_cast<size_t>(kLengthSeconds * rate);
+    for (size_t i = 0; i < frameCount && clickFrame_ < length; ++i, ++clickFrame_) {
+        const double t = static_cast<double>(clickFrame_) / rate;
+        const float sample = static_cast<float>(std::sin(6.283185307179586 * kFrequencyHz * t) *
+                                                std::exp(-kDecayPerSecond * t)) *
+                             kLevel * gain;
+        frames[i * 2] += sample;
+        frames[i * 2 + 1] += sample;
+    }
+    if (clickFrame_ >= length) {
+        clicking_ = false;
+    }
+}
+
+void AudioEngine::playClick() { clickRequested_.store(true, std::memory_order_release); }
 
 // ------------------------------------------------------------------ commandes
 void AudioEngine::post(std::function<void()> command) {

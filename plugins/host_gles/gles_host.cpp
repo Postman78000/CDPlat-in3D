@@ -208,6 +208,7 @@ private:
             cd_->config().finish, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch,
             [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"));
         usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
+        usb->setReduceMotion(environmentFlag("CDPLAT_IN3D_REDUCE_MOTION"));
         std::string error;
         if (!usb->valid(error) || !usb->createGraphics(cd_->quality(), error)) {
             report("lecteur USB indisponible : " + error);
@@ -239,20 +240,39 @@ private:
         if (all_.size() < 2) {
             return false;
         }
+        // La séquence propre d'un appareil qui reste affiché (insertion de la clé) pivote sur lui
+        const float from = shown.ownSequenceInPlace() && shown.ownSequence(now, recoil, returning)
+                               ? stackOffset(shown)
+                               : departureY_;
         const float travel = cdp3d::stackTravel(returning, recoil);
-        pivotY = departureY_ + (stackOffset(shown) - departureY_) * travel;
+        pivotY = from + (stackOffset(shown) - from) * travel;
         return true;
     }
 
-    void renderStack(const cdp3d::Camera& camera, float recoil, float pivotY, double now) {
+    // Réglages de la pile : ceux du lecteur de CD, avec les angles propres de l'appareil
+    cdp3d::SequenceConfig stackConfig(const cdphost::IAppliance3d& shown) const {
+        cdp3d::SequenceConfig config = cd_->config().sequence;
+        float yaw = 0, pitch = 0;
+        if (shown.ownAngles(yaw, pitch)) {
+            config.yawDeg = yaw;
+            config.pitchDeg = pitch;
+        }
+        return config;
+    }
+
+    void renderStack(const cdphost::IAppliance3d& shown, const cdp3d::Camera& camera, float recoil,
+                     float pivotY, double now) {
         std::vector<cdp3d::StackBox> boxes;
         for (cdphost::IAppliance3d* appliance : all_) {
+            // Séquence sur place : seul l'appareil affiché est cadré
+            const bool framed = !(shown.ownSequenceInPlace() && appliance != &shown);
             boxes.push_back({stackOffset(*appliance), appliance->boundingPoints(),
                              [appliance, &camera, now](const cdp3d::StackFrame& frame) {
                                  appliance->drawInScene(frame, camera, now);
-                             }});
+                             },
+                             framed});
         }
-        cdp3d::renderStack(cd_->config().sequence, recoil, pivotY, boxes, camera,
+        cdp3d::renderStack(stackConfig(shown), recoil, pivotY, boxes, camera,
                            viewport());
     }
 
@@ -628,7 +648,7 @@ private:
                 lastScrollStep = scrollStep;
                 const double start = nowMs();
                 if (stacked) {
-                    renderStack(camera, recoil, pivotY, now);
+                    renderStack(*shown, camera, recoil, pivotY, now);
                 } else {
                     shown->render(camera, viewport(), now);
                 }

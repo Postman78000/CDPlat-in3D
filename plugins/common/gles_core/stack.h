@@ -71,6 +71,9 @@ struct StackBox {
     float offsetY{0};
     std::vector<glm::vec3> points;     // dans le repère du boîtier
     std::function<void(const StackFrame&)> draw;
+    // false : le boîtier est dessiné mais ne compte pas dans le cadrage (insertion de la clé :
+    // seul le lecteur affiché est cadré, la pile déborde)
+    bool framed{true};
 };
 
 // Image complète de la pile : efface la fenêtre puis dessine chaque boîtier

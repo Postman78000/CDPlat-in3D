@@ -96,6 +96,10 @@ public:
     void abortIo();
     void setReplayGain(const ReplayGainSettings& settings);
 
+    // « Clic » d'interface synthétisé (insertion de la clé, EF-ANI-03), mélangé à la sortie
+    // ouverte. Ignoré si un son est en cours de lecture. Appelable depuis tout fil
+    void playClick();
+
     // Volume 0 à 100, appliqué à la sortie : effet immédiat
     void setVolume(int volume);
     void setMuted(bool muted) { muted_ = muted; }
@@ -137,6 +141,7 @@ private:
     };
 
     void render(float* frames, size_t frameCount) noexcept override;
+    void mixClick(float* frames, size_t frameCount, bool silent, float gain) noexcept;
 
     void post(std::function<void()> command);
     void run();
@@ -207,6 +212,9 @@ private:
     std::atomic<uint64_t> scrubFrames_{0};
     std::atomic<int> scrubbing_{0};
     float currentGain_{-1.0f};             // fil audio seul
+    std::atomic<bool> clickRequested_{false};
+    size_t clickFrame_{0};                 // fil audio seul
+    bool clicking_{false};                 // fil audio seul
 
     // Partagé avec l'appelant
     mutable std::mutex statusMutex_;

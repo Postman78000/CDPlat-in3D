@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace usb3d {
 
@@ -38,6 +39,13 @@ public:
     // Boîtier derrière la façade, dans la même scène
     void drawBody(const glm::mat4& viewProjection, const glm::vec3& eye, const glm::mat4& rotation,
                   float depth, cdp3d::Rgb color, float roughness);
+
+    // Clé à dessiner dans le port (EF-ANI-01) : position, fondu et nom gravé. À fournir avant
+    // chaque image ; une clé invisible ne dessine rien
+    void setKey(const usbsurf::KeyPose& pose, const std::string& name);
+    // Points à garder à l'écran pendant la séquence : la clé à la fin de son approche, dans le repère du boîtier
+    // (EF-ANI-03 : cadrage automatique)
+    std::vector<glm::vec3> keyPoints() const;
 
     // true : une animation, un clignotement ou un défilement impose une nouvelle image
     bool needsFrame(const cdpusb::UsbView& view, double nowMs) const;

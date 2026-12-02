@@ -58,6 +58,15 @@ struct Opening {
     bool outsideShadeOnly{false};   // ombre autour du bord, rien à l'intérieur
 };
 
+// Même solide, percé d'une ouverture rectangulaire à bords arrondis. `hole` : centre relatif au
+// centre du solide, largeur, hauteur, rayon (les autres champs sont ignorés). Les parois de
+// l'ouverture ne sont pas générées : voir openingWalls
+MeshData extrudedPlateWithOpening(float width, float height, float radius, float bevel, float top,
+                                  float bottom, const Opening& hole, int segments);
+
+// Parois d'une ouverture, de z = `top` à z = `bottom`, tournées vers l'intérieur
+MeshData openingWalls(const Opening& hole, float top, float bottom, int segments);
+
 // Tête de vis à six pans, centrée en `at` (monde), face en z = 2,5
 MeshData screwHead(glm::vec2 at, float radius = 11.0f);
 

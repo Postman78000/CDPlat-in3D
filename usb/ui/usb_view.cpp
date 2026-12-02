@@ -23,6 +23,7 @@ nlohmann::json UsbView::toJson() const {
     out["screen"] = static_cast<int>(screen);
     out["led"] = static_cast<int>(led);
     out["hasKey"] = hasKey;
+    out["keyId"] = keyId;
     out["keyName"] = keyName;
     out["keyKind"] = static_cast<int>(keyKind);
     out["keyOnline"] = keyOnline;

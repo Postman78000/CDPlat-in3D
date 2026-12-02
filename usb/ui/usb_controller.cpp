@@ -1414,6 +1414,7 @@ void UsbController::buildView() {
     v.replayGain = replayGainWord(replayGain_);
     v.hasKey = key_.has_value();
     if (key_) {
+        v.keyId = key_->id;
         v.keyName = key_->label;
         v.keyKind = key_->kind;
         v.keyOnline = key_->online;

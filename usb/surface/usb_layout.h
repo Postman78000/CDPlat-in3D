@@ -5,6 +5,7 @@
 // en haut à gauche. Commune à la 3D et à la page 2D
 
 #include "gles_core/types.h"
+#include "key_sequence.h"
 
 #include <string>
 #include <vector>
@@ -74,6 +75,7 @@ struct FacadeLayout {
     std::vector<Element> elements;
     LcdLayout lcd;
     SliderLayout slider;
+    KeySequenceConfig sequence;   // animation d'insertion et de retrait (§10)
 
     const Element* find(const std::string& id) const;
     const Element* first(Kind kind) const;

@@ -281,6 +281,44 @@ void testRapidCommands() {
 
 } // namespace
 
+// « Clic » d'insertion de la clé : bref, sans bruit ensuite, et abandonné sous un son en cours
+void testClick() {
+    Rig rig;
+    rig.engine->activate();
+    rig.sync();
+    rig.sound.clear();
+    rig.state->pull(kRate / 10, rig.sound);
+    float quiet = 0;
+    for (const float sample : rig.sound) {
+        quiet = std::max(quiet, std::fabs(sample));
+    }
+    CHECK(quiet == 0.0f);                              // sans demande, silence
+    rig.sound.clear();
+    rig.engine->playClick();
+    rig.state->pull(kRate / 10, rig.sound);
+    float peak = 0;
+    float tail = 0;
+    for (size_t i = 0; i < rig.frames(); ++i) {
+        peak = std::max(peak, std::fabs(rig.left(i)));
+        if (i > kRate / 20) {
+            tail = std::max(tail, std::fabs(rig.left(i)));
+        }
+        CHECK(rig.left(i) == rig.sound[i * 2 + 1]);    // même signal à gauche et à droite
+    }
+    CHECK(peak > 0.05f && peak < 0.5f);
+    CHECK(tail == 0.0f);                               // bref : moins de 50 ms
+    // Muet : aucun son
+    rig.engine->setMuted(true);
+    rig.sound.clear();
+    rig.engine->playClick();
+    rig.state->pull(kRate / 10, rig.sound);
+    float muted = 0;
+    for (const float sample : rig.sound) {
+        muted = std::max(muted, std::fabs(sample));
+    }
+    CHECK(muted == 0.0f);
+}
+
 int main() {
     testPositionAndPrevious();
     testLatency();
@@ -292,5 +330,6 @@ int main() {
     testNoAacDecoder();
     testOutput();
     testRapidCommands();
+    testClick();
     return TEST_RESULT();
 }

@@ -206,6 +206,40 @@ MeshData extrudedPlate(float width, float height, float radius, float bevel, flo
     return mesh;
 }
 
+MeshData extrudedPlateWithOpening(float width, float height, float radius, float bevel, float top,
+                                  float bottom, const Opening& hole, int segments) {
+    MeshData mesh;
+    bevel = std::max(0.0f, std::min({bevel, std::min(width, height) / 4, top - bottom}));
+    const Outline outer = roundedRect(width, height, radius, segments);
+    const Outline front = roundedRect(width - 2 * bevel, height - 2 * bevel,
+                                      std::max(0.5f, radius - bevel), segments);
+    Outline opening = translated(roundedRect(hole.width, hole.height, hole.radius, segments),
+                                 hole.center);
+    std::reverse(opening.begin(), opening.end());
+    addFlat(mesh, front, {opening}, top);
+    for (Vertex& v : mesh.vertices) {
+        v.uv = {v.position.x / width + 0.5f, 0.5f - v.position.y / height};
+    }
+    const size_t frontCount = mesh.vertices.size();
+    if (bevel > 0) {
+        addBand(mesh, outer, top - bevel, front, top, true);
+    }
+    addBand(mesh, outer, bottom, outer, top - bevel, true);
+    for (size_t i = frontCount; i < mesh.vertices.size(); ++i) {
+        Vertex& v = mesh.vertices[i];
+        v.uv = {v.position.x / width + 0.5f, 0.5f - v.position.y / height};
+    }
+    return mesh;
+}
+
+MeshData openingWalls(const Opening& hole, float top, float bottom, int segments) {
+    MeshData mesh;
+    const Outline inner =
+        translated(roundedRect(hole.width, hole.height, hole.radius, segments), hole.center);
+    addBand(mesh, inner, top, inner, bottom, false);
+    return mesh;
+}
+
 MeshData quad(float width, float height) {
     MeshData mesh;
     const float x = width / 2;

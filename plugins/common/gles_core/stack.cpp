@@ -72,6 +72,9 @@ void renderStack(const SequenceConfig& config, float recoil, float pivotY,
 
     std::vector<glm::vec3> points;
     for (const StackBox& box : boxes) {
+        if (!box.framed) {
+            continue;
+        }
         const std::vector<glm::vec3> placed = stackPoints(box.points, box.offsetY);
         points.insert(points.end(), placed.begin(), placed.end());
     }

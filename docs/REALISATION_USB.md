@@ -9,8 +9,9 @@ Mise en œuvre du
 | J1 – Socle audio | **Validé** par l'auteur (1ᵉʳ décembre 2026) |
 | J2 – Bibliothèque | **Réalisé, à valider** (2 décembre 2026) |
 | J3 – Sources | **Validé** par l'auteur (2 décembre 2026) |
-| J4 – Façade et bascule | **En cours** : façade 3D, logique d'écran et hôte 3D faits, mise en page à valider ; reste ci-dessous |
-| J5 à J6 | Non commencés |
+| J4 – Façade et bascule | **Validé** par l'auteur (2 décembre 2026) |
+| J5 – Animation | **Validé** par l'auteur (2 décembre 2026) |
+| J6 | Non commencé |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
 moteurs utilisés par l'outil en ligne de commande `usb_probe`. J3 y ajoute
@@ -514,6 +515,74 @@ Les captures de chaque écran sont produites par `test_usb_render --output dossi
   quand les rendus du tuner et du CD le sont).
 - Fait : passes ASan/UBSan et TSan sur les tests USB et le volume du CD ; une course sur la fin
   du sélecteur de dossier (J3) est corrigée (`Pending::done` atomique).
+
+## J5 – Animation
+
+Insertion et retrait de la clé en 3D (§10, EF-ANI-01 à 08).
+
+### Fichiers
+
+| Élément | Fichiers |
+| --- | --- |
+| Constantes (sections `sequence` et `cle` de `usb.json`, EF-ANI-05), `KeySequenceConfig`, `kUnitsPerMm` | `usb/ressources/usb.json`, `usb/surface/key_sequence.h`, `usb_layout.*` |
+| Machine à états de l'insertion et du retrait (phases, recul, position de la clé, instant du clic) | `usb/surface/key_sequence.*` (`KeySequence`) |
+| Suivi de la clé de la vue : insertion, retrait, remplacement, file d'événements, saut par un contact | `usb/surface/key_sequence.*` (`KeyShow`) |
+| Cavité du port, modèle de la clé, dessin | `plugins/usb_gles/render/usb_scene.*`, `plugins/common/gles_core/geometry.*` (`extrudedPlateWithOpening`, `openingWalls`) |
+| Intégration à l'appareil et à l'hôte : séquence sur place, angles propres, cadrage | `plugins/usb_gles/usb_appliance.*`, `plugins/common/host/appliance3d.h`, `plugins/host_gles/gles_host.cpp`, `plugins/common/gles_core/stack.*` |
+| Clic d'insertion synthétisé | `usb/audio/audio_engine.*` (`playClick`) |
+| Identité de la clé dans la vue (`keyId`) | `usb/ui/usb_view.*`, `usb_controller.cpp` |
+| Tests et images de référence des phases | `tests/test_usb_key_sequence.cpp`, `test_usb_engine.cpp` (`testClick`), `test_stack3_render.cpp`, `tests/references/chaine3/cle_*.png` |
+
+### Choix et interprétations à confirmer
+
+- **`sequence` dans `usb.json`.** Le cahier place les constantes « dans la section `sequence` de
+  `usb.json` ». J'ai pris la mise en page embarquée (`usb/ressources/usb.json`), comme le tiroir CD
+  dans `ressources.json`, et non le fichier de réglages de l'utilisateur. Les dimensions de la clé
+  et du port sont dans la section voisine `cle`. Le chargement refuse un connecteur qui ne tient
+  pas dans le port.
+- **Cavité réelle, sans `discard`.** Le cahier propose un `discard` des fragments situés derrière
+  la façade. La plaque et la plaque en relief sont réellement percées et la cavité (12,5 × 5,1 mm,
+  14 mm de fond) a ses parois, son fond et sa languette : le test de profondeur masque donc la
+  partie entrée de la clé sans shader particulier.
+- **Pivot sur place et cadrage.** L'insertion tourne autour du lecteur USB affiché, sans déplacer
+  le pivot d'un boîtier à l'autre. Seul ce lecteur (et la clé à 5 mm de l'entrée) est cadré ; les
+  deux autres boîtiers débordent en bas. Cadrer les trois boîtiers rétrécissait tout l'ensemble.
+  Les angles (−25° et +10°, P17) passent par `IAppliance3d::ownAngles`.
+- **Clé au repos.** Elle reste en saillie de 40 mm tant qu'une clé est insérée, y compris en veille
+  (LED éteinte). De face, avec la façade de 150 mm de large, elle masque le port, l'inscription
+  « USB · DIGITAL AUDIO » et une partie de la LED d'activité : c'est la conséquence des cotes du
+  cahier, à juger sur image.
+- **Quand l'animation est jouée.** Seulement si le lecteur est affiché, en marche, que le réglage
+  `animations` de `usb.json` n'est pas à non et que `CDPLAT_IN3D_REDUCE_MOTION` n'est pas défini.
+  Sinon l'état suit la vue sans séquence (au démarrage, à l'arrivée par bascule, en veille).
+- **Remplacement.** Une clé remplacée par une autre joue le retrait, puis l'insertion de la nouvelle
+  quand le retrait est fini ; un changement arrivé pendant une séquence attend sa fin et seul le
+  dernier état compte.
+- **Contacts.** Un clic, une touche ou la molette pendant l'animation la terminent et sont
+  consommés ; le déplacement et le relâchement du pointeur sont ignorés.
+- **Clic.** Sinusoïde de 2,4 kHz à décroissance rapide, 35 ms, mélangée à la sortie ouverte quand
+  aucun son ne joue ; elle suit le volume et le muet. Joué si `sons_interface` est vrai.
+- **Mini-chaîne.** Les références `vers_usb_*` ont été régénérées : la façade du lecteur USB a
+  maintenant un port percé.
+
+### Vérifications
+
+- Windows : 61 tests sur 61 ; Linux : 61 sur 61, sans avertissement.
+- `test_usb_key_sequence` : durées (2,4 s l'insertion, 2,1 s le retrait), phases, positions (5 mm à
+  l'entrée, 16,5 mm d'insertion, jeu de 0,5 mm, dépassement de 0,5 mm), saut, file, remplacement.
+- `test_stack3_render` : images des phases d'insertion (6) et de retrait (5).
+- Démarrage du programme sur le lecteur USB vérifié par une capture.
+
+### Non vérifié
+
+- Insertion et retrait d'une vraie clé pendant que le programme tourne, et le son du clic sur une
+  vraie carte son. Aucune des séquences n'a été vue en mouvement : seules les images fixes des
+  phases ont été examinées.
+- Cadence des séquences sur une petite carte (qualité basse).
+
+### Exigences
+
+EF-ANI-01 à EF-ANI-08 (le son est joué sous la seule condition `sons_interface`).
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 

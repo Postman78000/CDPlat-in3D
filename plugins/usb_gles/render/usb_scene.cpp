@@ -156,6 +156,10 @@ struct UsbRenderer::Impl {
     bool ready{false};
 
     Mesh face, lips, screws, spectrumBars, body;
+    Mesh topPlate, portWalls, keyBody, keyConnector;   // plaque en relief percée, cavité, clé
+    std::string portPlateId;
+    usbsurf::KeyPose keyPose;
+    std::string keyName;
     float bodyDepth{0};
     std::map<std::string, std::unique_ptr<Label>> labels;
     std::map<std::string, cdp3d::Tween> presses;
@@ -215,6 +219,81 @@ struct UsbRenderer::Impl {
         painter.image(r, z, out.texture, opacity, false);
     }
 
+    // ---------------------------------------------------------- clé (EF-ANI-01)
+    // Repère de la clé : origine à l'extrémité du connecteur, z vers l'utilisateur (la clé
+    // s'enfonce dans -z), y vers le haut. Le connecteur occupe z de 0 à sa longueur, le corps
+    // le prolonge
+    float keyUnit(float mm) const { return mm * usbsurf::kUnitsPerMm; }
+
+    void buildKey(int segments) {
+        const usbsurf::KeySequenceConfig& k = layout.sequence;
+        const float cl = keyUnit(k.connectorLengthMm);
+        const float bw = keyUnit(k.bodyWidthMm);
+        const float bt = keyUnit(k.bodyThicknessMm);
+        keyConnector.upload(cdp3d::extrudedPlate(keyUnit(k.connectorWidthMm), keyUnit(k.connectorThicknessMm),
+                                                 3.0f, 1.5f, cl, 0, segments));
+        keyBody.upload(cdp3d::extrudedPlate(bw, bt, std::min(bw, bt) * 0.28f, 5.0f,
+                                            cl + keyUnit(k.bodyLengthMm), cl, segments));
+    }
+
+    glm::mat4 keyModel() const {
+        const Element& port = *layout.first(Kind::Port);
+        return glm::translate(glm::mat4(1),
+                              {port.rect.cx(), kSceneHeight - port.rect.cy() + keyUnit(keyPose.arcMm),
+                               keyUnit(keyPose.distanceMm)});
+    }
+
+    void drawInsertedKey() {
+        if (!keyPose.visible || keyPose.alpha <= 0 || keyBody.vertexCount() == 0) {
+            return;
+        }
+        const usbsurf::KeySequenceConfig& k = layout.sequence;
+        const glm::mat4 model = keyModel();
+        const float cl = keyUnit(k.connectorLengthMm);
+        const float bl = keyUnit(k.bodyLengthMm);
+        const float ct = keyUnit(k.connectorThicknessMm);
+        const float cw = keyUnit(k.connectorWidthMm);
+        const float bt = keyUnit(k.bodyThicknessMm);
+        const float alpha = std::clamp(keyPose.alpha, 0.0f, 1.0f);
+        const glm::mat4 flat = glm::rotate(glm::mat4(1), -1.5707963f, {1, 0, 0});   // face vers +y
+        // Corps : plastique noir satiné ; connecteur : métal clair
+        painter.matte(keyBody, model, {0.055f, 0.055f, 0.062f}, alpha);
+        painter.metal(keyConnector, model, {0.80f, 0.81f, 0.84f}, false, 0.22f, 0.25f, 0.0f, 0.7f,
+                      false, alpha);
+        // Les deux fenêtres du connecteur, sur sa face supérieure
+        for (const float side : {-1.0f, 1.0f}) {
+            painter.quadMesh(glm::scale(glm::translate(model, {side * cw * 0.22f, ct / 2 + 0.3f, cl * 0.45f}) * flat,
+                                        {cw * 0.28f, cl * 0.42f, 1.0f}),
+                             {0.03f, 0.03f, 0.035f, 1}, alpha);
+        }
+        // Nom de la clé gravé en clair sur le dessus du corps, lu dans le sens de la longueur
+        if (!keyName.empty()) {
+            const float w = bl - 60;
+            const float h = std::min(bt * 0.5f, 34.0f);
+            Label& out = label("cle-3d");
+            const Rgba ink = rgba({0.80f, 0.80f, 0.83f});
+            if (out.begin(keyName, w, h, painter.pixelScale())) {
+                cdp3d::TrueTypeFont& font = painter.font();
+                float fit = h * 0.62f;
+                const float width = font.textWidth(keyName, fit, 1.0f);
+                if (width > w) {
+                    fit = std::max(5.0f, fit * w / width);
+                }
+                const float used = std::min(width, w);
+                font.draw(out.surface, keyName, (w - used) / 2, h / 2, fit, ink, 1.0f);
+                out.commit();
+            }
+            const glm::mat4 base =
+                glm::translate(model, {0.0f, bt / 2 + 0.4f, cl + bl / 2 + 10.0f}) * flat *
+                glm::rotate(glm::mat4(1), 1.5707963f, {0, 0, 1});
+            painter.image({-w / 2, kSceneHeight - h / 2, w, h}, 0.0f, out.texture, alpha, false, base);
+        }
+        // LED de 2 mm à l'arrière du corps
+        const glm::mat4 ledBase = glm::translate(model, {0.0f, bt / 2 + 0.2f, cl + bl - 34.0f}) * flat;
+        painter.led({0.0f, kSceneHeight}, 0.0f, keyUnit(k.ledDiameterMm) / 2, {0.20f, 0.90f, 0.38f},
+                    keyPose.ledOn ? 1.0f : 0.0f, ledBase);
+    }
+
     // ---------------------------------------------------------- création
     bool create(cdp3d::Quality quality, std::string& error) {
         const int segments = quality == cdp3d::Quality::Low ? 4 : 8;
@@ -225,20 +304,52 @@ struct UsbRenderer::Impl {
                             lcd->rect.h, 6, kLcdDepth, 0});
         openings.push_back({{cover->rect.cx(), kSceneHeight - cover->rect.cy()}, cover->rect.w,
                             cover->rect.h, 6, kCoverDepth, 0});
+        // Port : l'ombre portée autour de l'ouverture est calculée avec une profondeur modeste, la
+        // cavité réelle (14 mm) étant dessinée à part
+        const Element* port = layout.first(Kind::Port);
+        const float portDepth = layout.sequence.portDepthMm * usbsurf::kUnitsPerMm;
+        const cdp3d::Opening portOpening{{port->rect.cx(), kSceneHeight - port->rect.cy()}, port->rect.w,
+                                         port->rect.h, 2.5f, 10, 0};
+        std::vector<cdp3d::Opening> shaded = openings;
+        shaded.push_back(portOpening);
         cdp3d::PainterStyle painted;
         painted.finish = style.finish;
         painted.textureDir = style.textureDir;
         const int occlusionSize = quality == cdp3d::Quality::Low ? 512 : 1024;
         if (!painter.create(quality, painted, cdp3d::usbIconAtlas(128), cdp3d::kUsbIconColumns,
                             cdp3d::kUsbIconRows,
-                            cdp3d::facadeOcclusion(occlusionSize, occlusionSize / 2, openings), "",
+                            cdp3d::facadeOcclusion(occlusionSize, occlusionSize / 2, shaded), "",
                             error)) {
             return false;
         }
-        const cdp3d::PlateMeshes plate =
-            cdp3d::piercedPlate(openings, kCorner, 3, kThickness, 5, segments);
-        face.upload(plate.face);
-        lips.upload(plate.lips);
+        // Le port traverse la plaque en relief et la façade ; la façade est percée sans parois, la
+        // cavité entière étant une surface sombre à part
+        {
+            cdp3d::Opening hole = portOpening;
+            hole.depth = 0.01f;
+            cdp3d::PlateMeshes withPort = cdp3d::piercedPlate(
+                {openings[0], openings[1], hole}, kCorner, 3, kThickness, 5, segments);
+            face.upload(withPort.face);
+            lips.upload(withPort.lips);
+            const Element* plateElement = nullptr;
+            for (const Element& e : layout.elements) {
+                if (e.kind == Kind::Plate && e.rect.x <= port->rect.x && e.rect.y <= port->rect.y &&
+                    e.rect.x + e.rect.w >= port->rect.x + port->rect.w &&
+                    e.rect.y + e.rect.h >= port->rect.y + port->rect.h) {
+                    plateElement = &e;
+                }
+            }
+            if (plateElement) {
+                cdp3d::Opening local = portOpening;
+                local.center = {port->rect.cx() - plateElement->rect.cx(),
+                                plateElement->rect.cy() - port->rect.cy()};
+                topPlate.upload(cdp3d::extrudedPlateWithOpening(plateElement->rect.w, plateElement->rect.h,
+                                                                8, 4, kPlateHeight, -1, local, segments));
+                portPlateId = plateElement->id;
+            }
+            portWalls.upload(cdp3d::openingWalls(portOpening, kPlateHeight, -portDepth, segments));
+        }
+        buildKey(segments);
         cdp3d::MeshData heads;
         for (const Element& e : layout.elements) {
             if (e.kind == Kind::Screw) {
@@ -261,6 +372,10 @@ struct UsbRenderer::Impl {
         screws.destroy();
         spectrumBars.destroy();
         body.destroy();
+        topPlate.destroy();
+        portWalls.destroy();
+        keyBody.destroy();
+        keyConnector.destroy();
         bodyDepth = 0;
         labels.clear();
         coverTexture.destroy();
@@ -296,7 +411,8 @@ struct UsbRenderer::Impl {
                 continue;
             }
             painter.shadow(e.rect.inset(-9), 0.15f, 0.34f);
-            painter.metal(painter.plate(e.rect.w, e.rect.h, 8, 4, kPlateHeight, -1),
+            const bool pierced = e.id == portPlateId && topPlate.vertexCount() > 0;
+            painter.metal(pierced ? topPlate : painter.plate(e.rect.w, e.rect.h, 8, 4, kPlateHeight, -1),
                           glm::translate(glm::mat4(1), worldPoint({e.rect.cx(), e.rect.cy()}, 0)),
                           painter.surfaceColor(0.97f), true, 0.35f, 0.6f, 0, 0.9f);
         }
@@ -308,25 +424,30 @@ struct UsbRenderer::Impl {
                                                     : accent * 0.72f;
     }
 
-    // Port USB-A en creux (85 x 35 unités : 12,5 x 5,1 mm à l'échelle de 150 mm), avec
-    // sa languette portant quatre contacts
+    // Port USB-A : vraie cavité de 12,5 x 5,1 mm et 14 mm de profondeur (EF-ANI-02), la plaque
+    // étant percée. Parois sombres, fond et languette portant quatre contacts dorés au fond
     void drawPort(const Element& e) {
         const float z = kPlateHeight + 0.15f;
         const Rect r = e.rect;
+        const float depth = keyUnit(layout.sequence.portDepthMm);
         painter.shadow(r.inset(-8), z - 0.05f, 0.30f);
-        painter.solid(r.inset(-3), z, color4(196, 196, 202), 0.55f);       // lèvre métallique
-        painter.solid(r.inset(-1), z + 0.05f, color4(60, 60, 66));
-        painter.solid(r, z + 0.1f, color4(5, 5, 7));                        // cavité
+        const glm::vec4 lip = color4(196, 196, 202);
+        painter.solid({r.x - 3, r.y - 3, r.w + 6, 3}, z, lip, 0.55f);           // lèvre métallique
+        painter.solid({r.x - 3, r.y + r.h, r.w + 6, 3}, z, lip, 0.55f);
+        painter.solid({r.x - 3, r.y, 3, r.h}, z, lip, 0.55f);
+        painter.solid({r.x + r.w, r.y, 3, r.h}, z, lip, 0.55f);
+        painter.matte(portWalls, glm::mat4(1), {0.085f, 0.085f, 0.095f});
+        const float floor = -depth + 0.3f;
+        painter.solid(r, floor, color4(5, 5, 7));
         const Rect inner = r.inset(3.0f);
-        painter.solid({inner.x, inner.y, inner.w, inner.h * 0.30f}, z + 0.15f, color4(16, 16, 20));
         // Languette, plus claire que le fond, portant quatre contacts dorés
         const Rect tongue{inner.x + 5, inner.cy() - 3.5f, inner.w - 10, 9.5f};
-        painter.solid(tongue, z + 0.2f, color4(120, 120, 128));
-        painter.solid({tongue.x, tongue.y + tongue.h - 1.4f, tongue.w, 1.4f}, z + 0.25f, color4(40, 40, 46));
+        painter.solid(tongue, floor + 0.2f, color4(120, 120, 128));
+        painter.solid({tongue.x, tongue.y + tongue.h - 1.4f, tongue.w, 1.4f}, floor + 0.25f, color4(40, 40, 46));
         const float step = tongue.w / 4;
         for (int i = 0; i < 4; ++i) {
             painter.solid({tongue.x + step * i + step * 0.18f, tongue.y + 1.6f, step * 0.64f, 4.2f},
-                          z + 0.3f, color4(214, 178, 84));
+                          floor + 0.3f, color4(214, 178, 84));
         }
     }
 
@@ -709,6 +830,7 @@ struct UsbRenderer::Impl {
         painter.glass(layout.first(Kind::Cover)->rect, 0.4f, eye);
         drawMarkings(view);
         drawControls(view);
+        drawInsertedKey();
     }
 };
 
@@ -724,6 +846,30 @@ bool UsbRenderer::create(cdp3d::Quality quality, std::string& error) {
 void UsbRenderer::destroy() { impl_->destroy(); }
 
 const usbsurf::FacadeLayout& UsbRenderer::layout() const { return impl_->layout; }
+
+void UsbRenderer::setKey(const usbsurf::KeyPose& pose, const std::string& name) {
+    impl_->keyPose = pose;
+    impl_->keyName = name;
+}
+
+std::vector<glm::vec3> UsbRenderer::keyPoints() const {
+    const usbsurf::KeySequenceConfig& k = impl_->layout.sequence;
+    const usbsurf::Element& port = *impl_->layout.first(usbsurf::Kind::Port);
+    const float halfWidth = impl_->keyUnit(k.bodyWidthMm) / 2;
+    const float halfThickness = impl_->keyUnit(k.bodyThicknessMm) / 2;
+    // L'approche à 5 mm du port ; la clé qui apparaît plus loin, en fondu, peut déborder du cadre
+    const float near = impl_->keyUnit(k.approachDistanceMm);
+    const float far = near + impl_->keyUnit(k.connectorLengthMm + k.bodyLengthMm);
+    std::vector<glm::vec3> points;
+    for (const float x : {-halfWidth, halfWidth}) {
+        for (const float y : {-halfThickness, halfThickness}) {
+            for (const float z : {near, far}) {
+                points.push_back({port.rect.cx() + x, kSceneHeight - port.rect.cy() + y, z});
+            }
+        }
+    }
+    return points;
+}
 
 bool UsbRenderer::finishMapped() const { return impl_->painter.mapped(); }
 

@@ -22,6 +22,8 @@ public:
     SourceManager& sources() { return *sources_; }
     AudioEngine& engine() { return *engine_; }
     Store& store() { return *store_; }
+    // Réglages lus au démarrage (animations, sons d'interface)
+    const UsbSettings& settings() const { return services_.settings; }
     // Avertissements de lecture des réglages
     const std::vector<std::string>& warnings() const { return warnings_; }
 
