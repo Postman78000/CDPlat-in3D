@@ -1,0 +1,42 @@
+{
+ "count": 2,
+ "offset": 0,
+ "releases": [
+  {
+   "id": "rel-kob-0009",
+   "score": 100,
+   "title": "Kind of Blue",
+   "track-count": 9,
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "rg-kob-0002"
+   }
+  },
+  {
+   "id": "rel-kob-0001",
+   "score": 100,
+   "title": "Kind of Blue",
+   "track-count": 5,
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ],
+   "release-group": {
+    "id": "rg-kob-0002"
+   }
+  }
+ ]
+}

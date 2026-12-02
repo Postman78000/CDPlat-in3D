@@ -1,0 +1,71 @@
+{
+ "created": "2026-12-02T10:00:00Z",
+ "count": 4,
+ "offset": 0,
+ "release-groups": [
+  {
+   "id": "rg-homonym-0001",
+   "score": 100,
+   "title": "Kind of Blue",
+   "primary-type": "Album",
+   "first-release-date": "2005",
+   "artist-credit": [
+    {
+     "name": "Kind of Blue Tribute Band",
+     "artist": {
+      "id": "x",
+      "name": "Kind of Blue Tribute Band"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rg-kob-0002",
+   "score": 98,
+   "title": "Kind of Blue",
+   "primary-type": "Album",
+   "first-release-date": "1959-08-17",
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rg-single-0003",
+   "score": 90,
+   "title": "Kind of Blue",
+   "primary-type": "Single",
+   "first-release-date": "1959",
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rg-legacy-0004",
+   "score": 70,
+   "title": "Kind of Blue (Legacy Edition)",
+   "primary-type": "Album",
+   "first-release-date": "1959",
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ]
+  }
+ ]
+}

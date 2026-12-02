@@ -120,6 +120,9 @@ const char* const kOrderDefinition =
 const char* const kMetaDefinition =
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)";
 
+const char* const kCoverMissDefinition =
+    "CREATE TABLE IF NOT EXISTS cover_miss (key TEXT PRIMARY KEY, until INTEGER NOT NULL)";
+
 void bindText(Statement& st, const TextField& field) {
     st.bindText(field.value);
     st.bindInt(static_cast<int>(field.source));
@@ -309,8 +312,8 @@ bool Store::openFile(const fs::path& file, std::string& error, bool& corrupt) {
 bool Store::createSchema(std::string& error) {
     const std::string tracks = trackDefinition();
     const std::string version = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
-    if (!exec("BEGIN") || !exec(kMetaDefinition) || !exec(tracks.c_str()) ||
-        !exec(kResumeDefinition) || !exec(kOrderDefinition) ||
+    if (!exec("BEGIN") || !exec(kMetaDefinition) || !exec(kCoverMissDefinition) ||
+        !exec(tracks.c_str()) || !exec(kResumeDefinition) || !exec(kOrderDefinition) ||
         !exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)") ||
         !exec(version.c_str()) || !exec("COMMIT")) {
         error = std::string("schema impossible a creer : ") + sqlite3_errmsg(db_);
@@ -321,7 +324,17 @@ bool Store::createSchema(std::string& error) {
 }
 
 bool Store::migrate(int fromVersion, std::string& error) {
-    (void)fromVersion;
+    // Version 1 -> 2 : seul le cache négatif des pochettes s'ajoute ; l'index et les reprises
+    // restent tels quels (pas de nouveau scan)
+    if (fromVersion == 1) {
+        const std::string upgraded = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
+        if (exec("BEGIN") && exec(kCoverMissDefinition) && exec(upgraded.c_str()) && exec("COMMIT")) {
+            return true;
+        }
+        error = std::string("conversion de la base impossible : ") + sqlite3_errmsg(db_);
+        exec("ROLLBACK");
+        return false;
+    }
     // L'index se reconstruit en relisant la clé ; les reprises se conservent
     // pour les colonnes que l'ancienne table connaissait
     const auto columnsOf = [this](const char* table) {
@@ -360,7 +373,7 @@ bool Store::migrate(int fromVersion, std::string& error) {
     const std::string tracks = trackDefinition();
     const std::string version = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
     bool ok = exec("BEGIN") && exec("DROP TABLE IF EXISTS tracks") && exec(tracks.c_str()) &&
-              exec(kMetaDefinition) && keep("resume", kResumeDefinition) &&
+              exec(kMetaDefinition) && exec(kCoverMissDefinition) && keep("resume", kResumeDefinition) &&
               keep("resume_order", kOrderDefinition) &&
               exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)") &&
               exec(version.c_str());
@@ -624,6 +637,41 @@ bool Store::clearResume(const std::string& keyId) {
         }
     }
     return true;
+}
+
+bool Store::setCoverMiss(const std::string& key, int64_t untilEpochSeconds) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "INSERT OR REPLACE INTO cover_miss (key, until) VALUES (?, ?)");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindText(key);
+    st.bindInt(untilEpochSeconds);
+    return st.step() == SQLITE_DONE;
+}
+
+bool Store::coverMissActive(const std::string& key, int64_t nowEpochSeconds) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "SELECT until FROM cover_miss WHERE key = ?");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindText(key);
+    if (st.step() != SQLITE_ROW) {
+        return false;
+    }
+    st.startRow();
+    return st.integer() > nowEpochSeconds;
+}
+
+bool Store::clearCoverMiss(const std::string& key) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "DELETE FROM cover_miss WHERE key = ?");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindText(key);
+    return st.step() == SQLITE_DONE;
 }
 
 bool Store::setMeta(const std::string& key, const std::string& value) {

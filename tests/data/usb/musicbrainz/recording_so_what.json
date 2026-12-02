@@ -1,0 +1,59 @@
+{
+ "count": 2,
+ "offset": 0,
+ "recordings": [
+  {
+   "id": "rec-1",
+   "score": 100,
+   "title": "So What",
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "rel-comp-0099",
+     "title": "Greatest Jazz",
+     "release-group": {
+      "id": "rg-comp-0099"
+     }
+    },
+    {
+     "id": "rel-kob-0001",
+     "title": "Kind of Blue",
+     "release-group": {
+      "id": "rg-kob-0002"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rec-2",
+   "score": 100,
+   "title": "So What",
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ],
+   "releases": [
+    {
+     "id": "rel-kob-0001",
+     "title": "Kind of Blue",
+     "release-group": {
+      "id": "rg-kob-0002"
+     }
+    }
+   ]
+  }
+ ]
+}

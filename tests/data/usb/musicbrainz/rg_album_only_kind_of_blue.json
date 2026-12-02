@@ -1,0 +1,36 @@
+{
+ "count": 2,
+ "offset": 0,
+ "release-groups": [
+  {
+   "id": "rg-other-0005",
+   "score": 100,
+   "title": "Kind of Blue",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Someone Else",
+     "artist": {
+      "id": "x",
+      "name": "Someone Else"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rg-kob-0002",
+   "score": 100,
+   "title": "Kind of Blue",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Miles Davis",
+     "artist": {
+      "id": "x",
+      "name": "Miles Davis"
+     }
+    }
+   ]
+  }
+ ]
+}

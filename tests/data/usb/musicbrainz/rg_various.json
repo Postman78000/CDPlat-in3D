@@ -1,0 +1,39 @@
+{
+ "count": 2,
+ "offset": 0,
+ "release-groups": [
+  {
+   "id": "rg-var-0001",
+   "score": 100,
+   "title": "Now Jazz",
+   "primary-type": "Album",
+   "secondary-types": [
+    "Compilation"
+   ],
+   "artist-credit": [
+    {
+     "name": "Various Artists",
+     "artist": {
+      "id": "x",
+      "name": "Various Artists"
+     }
+    }
+   ]
+  },
+  {
+   "id": "rg-var-0002",
+   "score": 100,
+   "title": "Now Jazz",
+   "primary-type": "Album",
+   "artist-credit": [
+    {
+     "name": "Some Band",
+     "artist": {
+      "id": "x",
+      "name": "Some Band"
+     }
+    }
+   ]
+  }
+ ]
+}
