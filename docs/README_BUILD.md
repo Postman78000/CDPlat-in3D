@@ -48,9 +48,16 @@ Description : [CDC_tuner_webradio_3D.md](CDC_tuner_webradio_3D.md).
 ## Lecteur USB (en cours de développement)
 
 Construit par défaut (`-DCDP_BUILD_USB=OFF` pour s'en passer). Il demande les
-mêmes bibliothèques FFmpeg que le tuner. Au jalon J1, il n'existe que le moteur
-audio et l'outil `usb_probe`, qui n'est pas joint aux paquets. Suivi :
+mêmes bibliothèques FFmpeg que le tuner, plus TagLib 2.x et SQLite. Aux jalons J1
+et J2, il n'existe que le moteur audio, la bibliothèque (scan, métadonnées, base,
+file de lecture) et l'outil `usb_probe`, qui n'est pas joint aux paquets. Suivi :
 [REALISATION_USB.md](REALISATION_USB.md).
+
+- Debian : `sudo apt-get install libtag1-dev libsqlite3-dev`. Sans droits
+  d'administrateur, extraire `libtag-dev` avec `apt-get download` et `dpkg -x`,
+  puis `-DCDP_TAGLIB_ROOT=<dossier>` (comme `CDP_FFMPEG_ROOT`).
+- Windows : `taglib` et `sqlite3` viennent de vcpkg.
+- Essai : `usb_probe --scan <dossier> [--detail] [--base index.db]`.
 
 ## Interface 3D (OpenGL ES)
 

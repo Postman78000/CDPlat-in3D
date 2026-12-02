@@ -24,6 +24,8 @@
       "platform": "windows"
     },
     "miniaudio",
+    "taglib",
+    "sqlite3",
     "sdl3",
     "glm",
     {

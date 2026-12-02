@@ -1,0 +1,107 @@
+#pragma once
+
+// Store (§3.1, EF-SRC-11, EF-PLY-11) : base SQLite du lecteur USB. Elle contient
+// l'index de chaque clé (reconstructible) et la reprise de lecture (à conserver).
+// Les méthodes bloquent sur des entrées/sorties : jamais depuis le fil de rendu
+// ni depuis le fil audio. Elles sont utilisables depuis plusieurs fils
+
+#include "usb/library/metadata.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+struct sqlite3;
+
+namespace cdpusb {
+
+enum class TrackStatus : int {
+    Ok = 0,
+    Unreadable = 1     // « ILLISIBLE » (EF-FMT-01) ; le décodeur AAC absent n'est pas mémorisé
+};
+
+// Une ligne de l'index : l'état du fichier au dernier scan, ses étiquettes brutes
+// et leur résolution
+struct IndexedTrack {
+    std::string relPath;
+    int64_t size{0};
+    int64_t mtime{0};          // heure de modification, en unités du système de fichiers
+    TrackStatus status{TrackStatus::Ok};
+    RawTags raw;
+    ResolvedTrack meta;
+};
+
+enum class ScopeKind : int { Key = 0, Artist = 1, Album = 2, Folder = 3 };
+
+// Reprise de lecture d'une clé (EF-PLY-11)
+struct ResumeState {
+    std::string trackPath;     // chemin relatif de la piste en cours
+    double position{0};        // secondes
+    ScopeKind scopeKind{ScopeKind::Key};
+    std::string scopeValue;    // artiste, clé d'album ou dossier relatif ; vide pour la clé
+    int shuffle{0};            // ShuffleMode
+    int repeat{0};             // RepeatMode
+    int replayGain{0};         // ReplayGainMode
+    uint64_t seed{0};
+    int volume{80};
+    uint32_t orderPos{0};      // position de la piste en cours dans `order`
+    uint32_t scopeSize{0};
+    std::vector<uint32_t> order;   // ordre en cours : indices dans la portée
+};
+
+class Store {
+public:
+    // Ouvre ou crée la base. Une base illisible est mise de côté (suffixe
+    // « .corrompue ») et recréée ; un schéma ancien est converti en gardant les
+    // reprises. nullptr : impossible, `error` explique pourquoi
+    static std::unique_ptr<Store> open(const std::filesystem::path& file, std::string& error);
+    ~Store();
+    Store(const Store&) = delete;
+    Store& operator=(const Store&) = delete;
+
+    // La base a été recréée à l'ouverture (illisible ou schéma incompatible)
+    bool recreated() const { return recreated_; }
+    // Le schéma a été converti à l'ouverture
+    bool migrated() const { return migrated_; }
+
+    // ------------------------------------------------ index
+    std::vector<IndexedTrack> loadKey(const std::string& keyId);
+    // Écrit ou remplace ces lignes en une transaction
+    bool upsertTracks(const std::string& keyId, const std::vector<IndexedTrack>& tracks);
+    bool removeTracks(const std::string& keyId, const std::vector<std::string>& relPaths);
+    bool setStatus(const std::string& keyId, const std::string& relPath, TrackStatus status);
+    // Index et reprise de la clé (EF-SRC-15)
+    bool removeKey(const std::string& keyId);
+
+    // ------------------------------------------------ reprise
+    // `withOrder` faux : l'ordre déjà écrit est conservé (il est lourd et ne change
+    // qu'à la construction de la file)
+    bool saveResume(const std::string& keyId, const ResumeState& state, bool withOrder = true);
+    std::optional<ResumeState> loadResume(const std::string& keyId);
+    bool clearResume(const std::string& keyId);
+
+    // Dernière clé utilisée (EF-SRC-03)
+    bool setLastKey(const std::string& keyId);
+    std::string lastKey();
+
+    static constexpr int kSchemaVersion = 1;
+
+private:
+    Store() = default;
+    bool openFile(const std::filesystem::path& file, std::string& error, bool& corrupt);
+    bool createSchema(std::string& error);
+    bool migrate(int fromVersion, std::string& error);
+    bool exec(const char* sql);
+    void close();
+
+    std::mutex mutex_;
+    sqlite3* db_{nullptr};
+    bool recreated_{false};
+    bool migrated_{false};
+};
+
+} // namespace cdpusb

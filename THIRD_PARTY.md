@@ -46,6 +46,18 @@ communautaire, pour un usage privé ; ses données ne sont pas redistribuées. L
 requêtes portent le nom générique `CDPlat-in3D-WebRadio/<version>` et aucune
 donnée personnelle.
 
+## Lecteur USB
+
+| Composant | Version | Licence | Provenance |
+|---|---|---|---|
+| TagLib | 2.x (vcpkg, Windows) ; `libtag1-dev` sous Linux (2.0.2 sous Debian 13) | LGPL 2.1 ou MPL 1.1 ; liaison dynamique | https://taglib.org |
+| SQLite | vcpkg (Windows) ; `libsqlite3-dev` sous Linux | domaine public | https://sqlite.org |
+
+Le lecteur USB utilise aussi FFmpeg (voir le tuner : mêmes bibliothèques, mêmes
+restrictions, avec en plus les décodeurs ALAC, WavPack et Monkey's Audio et les
+formats AIFF et PCM). TagLib ne lit que les étiquettes : ni les images intégrées
+ni le son.
+
 ## Pilotes graphiques
 
 Mesa (MIT) sous Linux. Sur l'Orange Pi 4 Pro uniquement, le pilote GPU

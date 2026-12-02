@@ -7,10 +7,11 @@ Mise en œuvre du
 | Jalon | État |
 | --- | --- |
 | J1 – Socle audio | **Validé** par l'auteur (1ᵉʳ décembre 2026) |
-| J2 à J6 | Non commencés |
+| J2 – Bibliothèque | **Réalisé, à valider** (2 décembre 2026) |
+| J3 à J6 | Non commencés |
 
-Le lecteur USB n'apparaît pas encore dans le programme : J1 est un moteur en
-ligne de commande.
+Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
+moteurs utilisés par l'outil en ligne de commande `usb_probe`.
 
 ## J1 – Socle audio
 
@@ -150,6 +151,138 @@ même fichier lu sans gain.
 Reporté à J3 : le thread d'entrées/sorties abandonnable (§3.4) et le
 pré-chargement réseau (EF-SRC-08). En J1, le fil de décodage lit lui-même les
 fichiers.
+
+## J2 – Bibliothèque
+
+### Fichiers
+
+| Nouveaux | Rôle |
+| --- | --- |
+| `usb/library/text.*` | UTF-8 : réparation des étiquettes, clés sans casse ni accents, tri naturel, articles |
+| `usb/library/metadata.h`, `metadata_resolver.*` | `MetadataResolver` : fonction pure, étiquettes et chemins → champs résolus avec source et confiance |
+| `usb/library/tag_reader.*` | Lecture des étiquettes par TagLib (aucune image intégrée lue) |
+| `usb/library/formats.*` | Extensions retenues par le scan |
+| `usb/library/scanner.*` | `LibraryScanner` : parcours progressif, fils de lecture, scan incrémental, annulation |
+| `usb/library/library_index.*` | Index en mémoire : artistes, albums, pistes, dossiers, portées ; instantanés immuables |
+| `usb/store/store.*` | `Store` SQLite : index par clé, reprise de lecture, dernière clé |
+| `usb/playback/play_queue.*` | File de lecture : aléatoire, répétition, précédent, mise à jour, ordre restituable |
+| `tests/test_usb_{text,metadata,queue,store,scanner}.cpp`, `tests/usb_library_support.h` | Tests |
+
+| Modifiés | Changement |
+| --- | --- |
+| `cmake/usb.cmake`, `vcpkg.json` | Bibliothèque `cdp_usb_library` ; dépendances `taglib` et `sqlite3` |
+| `tools/usb_probe.cpp` | Commande `--scan` |
+| `install_dependencies.sh`, `THIRD_PARTY.md`, `docs/README_BUILD.md` | `libtag1-dev`, `libsqlite3-dev`, licences |
+
+Nouvelles dépendances : **TagLib** 2.x (LGPL/MPL) et **SQLite** (domaine public).
+
+### Commandes
+
+```text
+usb_probe --scan dossier                       artistes, albums, pistes
+usb_probe --scan dossier --detail              champs, sources et confiances
+usb_probe --scan dossier --base index.db       index en cache (un second scan ne relit que les changements)
+usb_probe --scan dossier --aleatoire pistes|albums --graine 3    ordre de lecture
+```
+
+### Vérifications
+
+| Vérification | Résultat |
+| --- | --- |
+| `ctest` Windows x64 | 49/49 |
+| `ctest` Linux x86-64 (Debian 13, TagLib 2.0.2, SQLite 3.46) | 49/49, compilation sans avertissement |
+| Sans le tuner ; sans le lecteur USB | 22/22 ; 23/23 |
+| AddressSanitizer et UBSan, les 5 nouveaux tests | aucun rapport |
+| ThreadSanitizer, les 5 nouveaux tests (scanner à 3 fils, accès concurrents au Store) | aucun rapport |
+| Résolution des métadonnées | 59 cas (au moins 40 exigés) |
+| Arrêt brutal (processus enfant qui s'arrête sans rien fermer) | reprise et index retrouvés, position exacte |
+| Chemin de plus de 260 caractères (Windows) | lu |
+
+### Mesures (Windows, SSD, 10 000 pistes MP3 courtes, 1 000 albums)
+
+| Mesure | Résultat | Seuil |
+| --- | --- | --- |
+| Scan complet sans cache (ENF-03) | **1,7 s** | < 30 s |
+| Second scan, index en cache | 0,8 s, aucune étiquette relue | < 1 s pour la première piste (ENF-02) |
+| Mémoire, pic du processus entier | 35 Mo | < 300 Mo (ENF-07) |
+
+Un premier scan, juste après la création des fichiers, a pris 22 s : le système
+(sans doute l'antivirus) analysait les fichiers neufs. Le scan suivant, sur les
+mêmes fichiers, a pris 1,7 s. Une clé USB lente et un partage réseau ne sont pas
+mesurés (ENF-03 « à titre indicatif », ENF-04).
+
+### Interprétations et choix à confirmer
+
+Le cahier laisse ces points ouverts ; la proposition **P6** (motif « DNN ») est
+appliquée comme décrite, la demande de poursuivre valant accord.
+
+1. **Sigles.** Un nom sans espace n'a pas ses points remplacés s'il ne contient
+   que des lettres isolées (`R.E.M.`) : sans cela le dossier d'artiste `R.E.M.`
+   devenait « R E M » (EF-ID-05).
+2. **« NN - Titre - Suite ».** Le motif `NN - Artiste - Titre` du cahier prend
+   « Titre » pour l'artiste : « 04 - Blue - Live » donne l'artiste « Blue ». Gardé
+   tel quel ; il ne joue qu'en l'absence d'étiquettes.
+3. **Un nombre à deux chiffres suivi d'une espace** (« 99 Luftballons ») est un
+   numéro de piste, comme le prévoit le motif `NN Titre`.
+4. **Année d'album.** Les pistes d'un album sans année prennent celle de la
+   majorité des autres pistes (source « album », confiance 80), pour que l'album
+   ne se disperse pas dans le tri par année (EF-ID-08).
+5. **Artiste de l'album sans ALBUMARTIST.** Un seul artiste parmi les pistes :
+   c'est lui ; plusieurs : « Artistes divers » ; si une piste de l'album a
+   ALBUMARTIST, les autres le reprennent (EF-ID-06).
+6. **Aléatoire par albums, départ au milieu d'un album.** L'album en cours finit,
+   les autres albums suivent dans le désordre, puis les pistes de l'album d'avant
+   la piste de départ ferment le cycle : chaque piste passe une fois.
+7. **Changement de mode en cours de lecture** (EF-PLY-16) : la piste en cours ne
+   change pas ; les pistes déjà jouées dans le cycle ne reviennent qu'au cycle
+   suivant ; Précédent retrouve les pistes jouées.
+8. **Reprise de l'ordre aléatoire** : l'ordre est enregistré (tableau d'indices,
+   écrit à la construction de la file seulement), pas seulement une graine : il
+   reste valable si la bibliothèque change légèrement.
+9. **Tri.** Comparaison naturelle (2 avant 10) sur les textes sans casse ni
+   accents ni article initial ; à valeur numérique égale, « a2 » avant « a02 ».
+10. **Fichier illisible.** Le scan garde un fichier dont TagLib ne lit rien
+    (titre tiré du nom). L'état « ILLISIBLE » (EF-FMT-01) est posé à la lecture
+    (`Store::setStatus`) et ces pistes sortent des instantanés.
+
+### Défauts trouvés et corrigés pendant les essais
+
+- **Chemins longs sous Windows** : le préfixe `\\?\` exige des `\` et la
+  comparaison à la racine doit l'ignorer ; sans cela un dossier de plus de
+  260 caractères restait vide.
+- **Reprise après migration** : les colonnes de la table de reprise reçoivent des
+  valeurs par défaut, pour conserver les reprises d'un ancien schéma.
+
+### Non vérifié
+
+- **UTF-8 déclaré mais invalide dans un tag ID3v2** (seconde règle d'EF-ID-01) :
+  TagLib rend alors un texte vide, le champ est résolu par le dossier ou le nom du
+  fichier. La première règle (UTF-8 déclaré Latin-1) est faite et testée. Lire les
+  octets bruts de la trame demanderait un lecteur ID3 propre.
+- Étiquettes APEv2, atomes MP4, WAV/AIFF : lues par TagLib, testées seulement en
+  FLAC, MP3, Ogg et Opus.
+- Clé USB réelle (FAT32/exFAT), partage réseau, dates de modification à 2 s près
+  de FAT, liens symboliques sous Windows (privilège requis, essai ignoré) ;
+  jonctions.
+- Annulation d'un scan bloqué sur une lecture réseau (thread d'E/S abandonnable :
+  J3).
+- Aucun thread ne touche le Store depuis le rendu : c'est à respecter en J4.
+
+### Exigences
+
+| Exigences | État en J2 |
+| --- | --- |
+| EF-ID-01 | Faite (première règle de réparation) ; seconde règle : limite de TagLib, voir ci-dessus |
+| EF-ID-02 à 08, EF-FMT-01 (index) | Faites et testées (59 cas) |
+| EF-SRC-09, 10, 11 | Faites et testées : premier lot avant la fin, dossier de départ, fichiers cachés, liens, profondeur 8, scan incrémental |
+| EF-PLY-01, 14 | Index et portées prêts ; l'afficheur viendra en J4 |
+| EF-PLY-04 (Préc. et 3 s) | `previousAction` testée ; branchement en J4 |
+| EF-PLY-11 | Store : reprise (piste, position, portée, modes, ordre, volume) ; l'enregistrement toutes les 5 s sera fait par le contrôleur en J4 |
+| EF-PLY-15, 16, §8.2 | File de lecture testée (aléatoire, répétition, changements de mode) |
+| ENF-03, 07, 08, 11, 15, 16 | Mesurés ou testés comme ci-dessus |
+| ENF-12 (base) | `usb.db` : base illisible mise de côté, schéma converti sans perdre les reprises. L'emplacement (`CDPLAT_IN3D_STATE_DIR`) et `usb.json` viendront avec le contrôleur |
+
+Reporté : réglages `usb.json` (J4), emplacement de `usb.db` (J3/J4).
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 
