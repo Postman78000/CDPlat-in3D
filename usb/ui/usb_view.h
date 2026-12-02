@@ -60,6 +60,7 @@ struct UsbView {
 
     // Clé insérée
     bool hasKey{false};
+    std::string keyId;              // identité de la clé : un renommage ne la change pas
     std::string keyName;
     UsbKey::Kind keyKind{UsbKey::Kind::Physical};
     bool keyOnline{true};

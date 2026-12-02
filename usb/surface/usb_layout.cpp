@@ -154,6 +154,41 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
         out.slider.knobHeight = std::clamp((*knob)[1].get<float>(), 4.0f, 60.0f);
     }
 
+    const json sequence = root.value("sequence", json::object());
+    KeySequenceConfig& s = out.sequence;
+    s.recoilMs = number(sequence, "recul_ms", s.recoilMs, 0, 5000);
+    s.appearMs = number(sequence, "apparition_ms", s.appearMs, 0, 5000);
+    s.approachMs = number(sequence, "approche_ms", s.approachMs, 0, 5000);
+    s.insertMs = number(sequence, "insertion_ms", s.insertMs, 0, 5000);
+    s.returnMs = number(sequence, "retour_ms", s.returnMs, 0, 5000);
+    s.extractMs = number(sequence, "extraction_ms", s.extractMs, 0, 5000);
+    s.awayMs = number(sequence, "eloignement_ms", s.awayMs, 0, 5000);
+    s.yawDeg = number(sequence, "rotation_y_deg", s.yawDeg, -80, 80);
+    s.pitchDeg = number(sequence, "rotation_x_deg", s.pitchDeg, -80, 80);
+    s.startDistanceMm = number(sequence, "distance_depart_mm", s.startDistanceMm, 20, 400);
+    s.approachDistanceMm = number(sequence, "distance_approche_mm", s.approachDistanceMm, 0, 50);
+    s.insertDepthMm = number(sequence, "enfoncement_mm", s.insertDepthMm, 1, 13);
+    s.overshootMm = number(sequence, "depassement_mm", s.overshootMm, 0, 2);
+    s.arcMm = number(sequence, "arc_mm", s.arcMm, 0, 40);
+    s.clickAt = number(sequence, "clic", s.clickAt, 0.1f, 0.9f);
+    const json key = root.value("cle", json::object());
+    s.bodyLengthMm = number(key, "longueur_mm", s.bodyLengthMm, 10, 100);
+    s.bodyWidthMm = number(key, "largeur_mm", s.bodyWidthMm, 5, 40);
+    s.bodyThicknessMm = number(key, "epaisseur_mm", s.bodyThicknessMm, 3, 20);
+    s.connectorLengthMm = number(key, "connecteur_longueur_mm", s.connectorLengthMm, 5, 20);
+    s.connectorWidthMm = number(key, "connecteur_largeur_mm", s.connectorWidthMm, 5, 20);
+    s.connectorThicknessMm = number(key, "connecteur_epaisseur_mm", s.connectorThicknessMm, 2, 8);
+    s.ledDiameterMm = number(key, "led_mm", s.ledDiameterMm, 0.5f, 6);
+    s.portWidthMm = number(key, "port_largeur_mm", s.portWidthMm, 6, 25);
+    s.portHeightMm = number(key, "port_hauteur_mm", s.portHeightMm, 3, 10);
+    s.portDepthMm = number(key, "port_profondeur_mm", s.portDepthMm, 5, 20);
+    // Le connecteur doit entrer dans le port, et son enfoncement y tenir
+    if (s.connectorWidthMm > s.portWidthMm || s.connectorThicknessMm > s.portHeightMm ||
+        s.insertDepthMm + s.overshootMm > s.portDepthMm) {
+        error = "usb.json : le connecteur ne tient pas dans le port";
+        return false;
+    }
+
     for (const json& item : root["elements"]) {
         Element e;
         if (!item.is_object() || !kindOf(text(item, "type"), e.kind) ||

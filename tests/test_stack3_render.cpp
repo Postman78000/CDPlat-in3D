@@ -9,6 +9,7 @@
 #include "radio/surface/radio_layout.h"
 #include "render/radio_scene.h"
 #include "render/usb_scene.h"
+#include "usb/surface/key_sequence.h"
 #include "usb/surface/usb_layout.h"
 #include "gles_core/gl_window.h"
 #include "gles_core/stack.h"
@@ -88,11 +89,17 @@ int main(int argc, char* argv[]) {
         Animator resting(config, true, false);
         resting.update(off, "", 0);
 
+        // Pile complète. `animated` : la vue du lecteur USB et les points de la clé qui arrive
+        const cdpusb::UsbView* usbView = &standby;
+        std::vector<glm::vec3> usbPoints = points;
+        const SequenceConfig* sequence = &config.sequence;
+        bool inPlace = false;          // insertion de la clé : seul le lecteur USB est cadré
         const auto stack = [&](float recoil, float pivotY, double now) {
             std::vector<StackBox> boxes;
             boxes.push_back({0.0f, cd.boundingPoints(), [&](const StackFrame& frame) {
                                  cd.renderInScene(off, resting, camera, frame, now);
-                             }});
+                             },
+                             !inPlace});
             boxes.push_back({kStackStep, points, [&](const StackFrame& frame) {
                                  tuner.drawBody(frame.viewProjection, frame.eye, frame.rotation,
                                                 playerDepth(config.sequence),
@@ -100,16 +107,17 @@ int main(int argc, char* argv[]) {
                                                 config.sequence.bodyRoughness);
                                  tuner.draw(dark, frame.viewProjection, frame.eye,
                                             frame.rotation, frame.pixelScale, now);
-                             }});
-            boxes.push_back({2 * kStackStep, points, [&](const StackFrame& frame) {
+                             },
+                             !inPlace});
+            boxes.push_back({2 * kStackStep, usbPoints, [&](const StackFrame& frame) {
                                  usb.drawBody(frame.viewProjection, frame.eye, frame.rotation,
                                               playerDepth(config.sequence),
                                               config.sequence.bodyColor,
                                               config.sequence.bodyRoughness);
-                                 usb.draw(standby, frame.viewProjection, frame.eye,
+                                 usb.draw(*usbView, frame.viewProjection, frame.eye,
                                           frame.rotation, frame.pixelScale, now);
                              }});
-            renderStack(config.sequence, recoil, pivotY, boxes, camera, viewport);
+            renderStack(*sequence, recoil, pivotY, boxes, camera, viewport);
             return grab(window);
         };
 
@@ -138,6 +146,48 @@ int main(int argc, char* argv[]) {
         }
         const double atRest = difference(stack(0.0f, 2 * kStackStep, 3000), usbRest);
         CHECK(atRest <= run.maxDifference);
+
+        // Insertion et retrait de la clé, le lecteur USB étant affiché : le pivot reste sur lui,
+        // avec les angles de la séquence de la clé (−25° et +10°)
+        SequenceConfig keyAngles = config.sequence;
+        keyAngles.yawDeg = usbFacade.sequence.yawDeg;
+        keyAngles.pitchDeg = usbFacade.sequence.pitchDeg;
+        sequence = &keyAngles;
+        inPlace = true;
+        cdpusb::UsbView lit;
+        lit.power = true;
+        lit.hasKey = true;
+        lit.keyName = "MUSIQUE-NAS";
+        lit.screen = cdpusb::Screen::Scanning;
+        lit.scanning = true;
+        lit.led = cdpusb::LedState::Steady;
+        lit.trackCount = 412;
+        lit.albumCount = 31;
+        usbView = &lit;
+        const std::vector<glm::vec3> keyPoints = usb.keyPoints();
+        usbPoints = points;
+        usbPoints.insert(usbPoints.end(), keyPoints.begin(), keyPoints.end());
+        for (const bool inserting : {true, false}) {
+            usbsurf::KeySequence motion;
+            motion.configure(usbFacade.sequence);
+            motion.start(inserting ? usbsurf::KeyMotion::Insert : usbsurf::KeyMotion::Remove, 0);
+            const std::vector<std::pair<const char*, double>> phases =
+                inserting ? std::vector<std::pair<const char*, double>>{{"cle_insertion_1_recul", 300},
+                                                                      {"cle_insertion_2_apparition", 700},
+                                                                      {"cle_insertion_3_approche", 1050},
+                                                                      {"cle_insertion_4_clic", 1560},
+                                                                      {"cle_insertion_5_retour", 2000},
+                                                                      {"cle_insertion_6_fin", 2500}}
+                          : std::vector<std::pair<const char*, double>>{{"cle_retrait_1_recul", 300},
+                                                                      {"cle_retrait_2_extraction", 750},
+                                                                      {"cle_retrait_3_eloignement", 1100},
+                                                                      {"cle_retrait_4_retour", 1600},
+                                                                      {"cle_retrait_5_fin", 2200}};
+            for (const auto& [name, time] : phases) {
+                usb.setKey(motion.pose(time), lit.keyName);
+                check(run, name, stack(motion.recoil(time), 2 * kStackStep, time));
+            }
+        }
     }
     window.destroy();
     GlWindow::quit();

@@ -7,6 +7,7 @@
 #include "render_compare.h"
 
 #include "render/usb_scene.h"
+#include "usb/surface/key_sequence.h"
 #include "usb/surface/usb_layout.h"
 
 #include <cmath>
@@ -228,6 +229,8 @@ int main(int argc, char* argv[]) {
         scenes.push_back({"touche_enfoncee", v});
     }
 
+    usbsurf::KeySequence sequence;
+    sequence.configure(layout.sequence);
     for (int finish = 0; finish < 3; ++finish) {
         usb3d::UsbStyle style;
         CHECK(parseFinish(kFinishes[finish], style.finish));
@@ -242,6 +245,8 @@ int main(int argc, char* argv[]) {
             if (finish > 0 && scene.name != "lecture") {
                 continue;
             }
+            // Clé en place, en saillie du port, quand l'écran en suppose une
+            renderer.setKey(sequence.restPose(scene.view.hasKey), scene.view.keyName);
             // Deux images : les animations atteignent leur état final
             renderer.render(scene.view, camera, viewport, 100000);
             renderer.render(scene.view, camera, viewport, 101000);

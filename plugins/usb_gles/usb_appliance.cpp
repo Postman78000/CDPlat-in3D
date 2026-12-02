@@ -17,6 +17,7 @@ UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
     style.finish = finish;
     style.textureDir = textureDir;
     renderer_ = std::make_unique<UsbRenderer>(layout_, style);
+    keyShow_.configure(layout_.sequence);
     interaction_ = std::make_unique<usbsurf::UsbInteraction>(layout_);
     runtime_ = cdpusb::UsbRuntime::create(runtimeError_, decoderMessages);
     if (!runtime_) {
@@ -44,10 +45,14 @@ bool UsbAppliance::valid(std::string& error) const {
 bool UsbAppliance::isOn() const { return runtime_ && runtime_->controller().isOn(); }
 
 void UsbAppliance::activate() {
+    keyShow_.settle();
     runtime_->controller().powerOn(true);
+    displayed_ = true;
 }
 
 void UsbAppliance::deactivate() {
+    displayed_ = false;
+    keyShow_.settle();
     usbsurf::Inputs dropped;   // l'extinction annule de toute façon l'appui en cours
     interaction_->pointerCancel(dropped);
     // Lecture arrêtée, reprise enregistrée et sortie audio libérée avant que l'autre
@@ -72,18 +77,27 @@ void UsbAppliance::send(const usbsurf::Inputs& inputs) {
 }
 
 void UsbAppliance::pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) {
+    if (keyShow_.skip(now_)) {
+        return;
+    }
     usbsurf::Inputs out;
     interaction_->pointerDown(at, view_, CameraProjection(camera), out);
     send(out);
 }
 
 void UsbAppliance::pointerMove(cdp3d::Point at, const cdp3d::Camera& camera) {
+    if (keyShow_.running(now_)) {
+        return;
+    }
     usbsurf::Inputs out;
     interaction_->pointerMove(at, view_, CameraProjection(camera), out);
     send(out);
 }
 
 void UsbAppliance::pointerUp(cdp3d::Point at, const cdp3d::Camera& camera) {
+    if (keyShow_.running(now_)) {
+        return;
+    }
     usbsurf::Inputs out;
     interaction_->pointerUp(at, view_, CameraProjection(camera), out);
     send(out);
@@ -96,20 +110,28 @@ void UsbAppliance::pointerCancel() {
 }
 
 void UsbAppliance::wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) {
+    if (keyShow_.skip(now_)) {
+        return;
+    }
     usbsurf::Inputs out;
     interaction_->wheel(at, direction, view_, CameraProjection(camera), out);
     send(out);
 }
 
 void UsbAppliance::key(const std::string& name, bool ctrl, bool shift) {
+    if (keyShow_.skip(now_)) {
+        return;
+    }
     runtime_->controller().enqueueInput({cdpusb::UsbInput::Type::Key, name, 0, ctrl, shift});
 }
 
 bool UsbAppliance::pointerActive() const { return interaction_->pointerActive(); }
 
-bool UsbAppliance::update(double) {
+bool UsbAppliance::update(double nowMs) {
+    now_ = nowMs;
     runtime_->controller().tick(std::chrono::steady_clock::now());
     view_ = runtime_->controller().view();
+    followKey(nowMs);
     // Les valeurs animées en continu (spectre, temps) relèvent de needsFrame() : elles ne
     // comptent pas comme un changement d'écran
     cdpusb::UsbView still = view_;
@@ -123,7 +145,37 @@ bool UsbAppliance::update(double) {
     return changed;
 }
 
-bool UsbAppliance::animating(double) const { return false; }
+void UsbAppliance::followKey(double nowMs) {
+    const bool animate = displayed_ && view_.power && runtime_->settings().animations && !reduceMotion_;
+    if (keyShow_.update(nowMs, view_.hasKey, view_.keyId, view_.keyName, animate) &&
+        runtime_->settings().uiSounds && view_.power) {
+        runtime_->engine().playClick();   // le moteur ignore le clic sous une lecture
+    }
+}
+
+usbsurf::KeyPose UsbAppliance::keyPose(double nowMs) const {
+    usbsurf::KeyPose pose = keyShow_.pose(nowMs);
+    // En veille, la clé reste branchée mais sa LED est éteinte
+    pose.ledOn = pose.ledOn && (keyShow_.running(nowMs) || view_.power);
+    return pose;
+}
+
+bool UsbAppliance::ownSequence(double nowMs, float& recoil, bool& returning) const {
+    if (!keyShow_.running(nowMs)) {
+        return false;
+    }
+    recoil = keyShow_.recoil(nowMs);
+    returning = keyShow_.returning(nowMs);
+    return true;
+}
+
+bool UsbAppliance::ownAngles(float& yawDeg, float& pitchDeg) const {
+    yawDeg = layout_.sequence.yawDeg;
+    pitchDeg = layout_.sequence.pitchDeg;
+    return true;
+}
+
+bool UsbAppliance::animating(double nowMs) const { return keyShow_.running(nowMs); }
 
 bool UsbAppliance::needsFrame(double nowMs) const {
     return renderer_->needsFrame(view_, nowMs) ||
@@ -132,14 +184,22 @@ bool UsbAppliance::needsFrame(double nowMs) const {
 
 void UsbAppliance::render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
                           double nowMs) {
+    renderer_->setKey(keyPose(nowMs), keyShow_.name());
     renderer_->render(view_, camera, viewport, nowMs);
 }
 
 std::vector<glm::vec3> UsbAppliance::boundingPoints() const {
-    return cdp3d::playerBoundingPoints(body_, frontHeight_, {});
+    std::vector<glm::vec3> points = cdp3d::playerBoundingPoints(body_, frontHeight_, {});
+    if (keyShow_.running(now_)) {
+        // La clé arrive de loin : elle doit rester à l'écran
+        const std::vector<glm::vec3> key = renderer_->keyPoints();
+        points.insert(points.end(), key.begin(), key.end());
+    }
+    return points;
 }
 
 void UsbAppliance::drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Camera&, double nowMs) {
+    renderer_->setKey(keyPose(nowMs), keyShow_.name());
     renderer_->drawBody(frame.viewProjection, frame.eye, frame.rotation, cdp3d::playerDepth(body_),
                         body_.bodyColor, body_.bodyRoughness);
     renderer_->draw(view_, frame.viewProjection, frame.eye, frame.rotation, frame.pixelScale, nowMs);

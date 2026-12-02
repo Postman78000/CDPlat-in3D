@@ -116,6 +116,7 @@ add_custom_command(
     COMMENT "Intégration de la mise en page du lecteur USB"
     VERBATIM)
 add_library(cdp_usb_surface STATIC
+    ${_usb}/surface/key_sequence.cpp
     ${_usb}/surface/usb_interaction.cpp
     ${_usb}/surface/usb_layout.cpp
     ${_usb}/surface/usb_lcd.cpp
@@ -146,6 +147,7 @@ if(CDP_BUILD_TESTS)
     endforeach()
     set_tests_properties(test_usb_io test_usb_network test_usb_sources PROPERTIES TIMEOUT 120)
     cdp_add_test(test_usb_surface cdp_usb_surface)
+    cdp_add_test(test_usb_key_sequence cdp_usb_surface)
     cdp_add_test(test_usb_controller cdp_usb_ui)
     target_include_directories(test_usb_controller PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     cdp_add_test(test_usb_cover cdp_usb_ui)

@@ -4,6 +4,7 @@
 
 #include "plugins/common/host/appliance3d.h"
 #include "render/usb_scene.h"
+#include "usb/surface/key_sequence.h"
 #include "usb/surface/usb_interaction.h"
 #include "usb/ui/usb_setup.h"
 
@@ -38,6 +39,9 @@ public:
     void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) override;
     void key(const std::string& name, bool ctrl, bool shift) override;
     bool pointerActive() const override;
+    bool ownSequence(double nowMs, float& recoil, bool& returning) const override;
+    bool ownSequenceInPlace() const override { return true; }
+    bool ownAngles(float& yawDeg, float& pitchDeg) const override;
     bool update(double nowMs) override;
     bool animating(double nowMs) const override;
     bool needsFrame(double nowMs) const override;
@@ -50,6 +54,8 @@ public:
         body_ = body;
         frontHeight_ = frontHeight;
     }
+    // Mouvements réduits (--reduce-motion) : la clé apparaît et disparaît sans animation
+    void setReduceMotion(bool reduce) { reduceMotion_ = reduce; }
     std::string statistics() const override;
     bool quitRequested() const override;
 
@@ -58,6 +64,9 @@ public:
 
 private:
     void send(const usbsurf::Inputs& inputs);
+    // Insertion et retrait de la clé : suit la vue (EF-ANI-03 à 07)
+    void followKey(double nowMs);
+    usbsurf::KeyPose keyPose(double nowMs) const;
 
     usbsurf::FacadeLayout layout_;
     std::string layoutError_;
@@ -69,6 +78,11 @@ private:
     cdp3d::SequenceConfig body_;
     float frontHeight_{14};
     std::string runtimeError_;
+
+    usbsurf::KeyShow keyShow_;
+    bool displayed_{false};        // affiché et mis en marche par la bascule
+    bool reduceMotion_{false};
+    double now_{0};
 };
 
 } // namespace usb3d

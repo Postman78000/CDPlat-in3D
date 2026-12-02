@@ -51,6 +51,15 @@ public:
         (void)returning;
         return false;
     }
+    // true : la séquence propre se joue sur place, le pivot restant sur l'appareil (insertion de
+    // la clé) au lieu d'aller de l'appareil quitté à celui-ci
+    virtual bool ownSequenceInPlace() const { return false; }
+    // Angles du recul de la séquence propre, s'ils diffèrent de ceux du tiroir CD
+    virtual bool ownAngles(float& yawDeg, float& pitchDeg) const {
+        (void)yawDeg;
+        (void)pitchDeg;
+        return false;
+    }
     // Texte de diagnostic affiché sur l'image ; vide : aucun
     virtual void setOverlay(const std::string& text) { (void)text; }
     virtual std::string statistics() const = 0;
