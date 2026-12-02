@@ -483,6 +483,51 @@ void testSourceList() {
     CHECK(f.view().screen == Screen::Error && f.view().errorTitle == "AUCUN SELECTEUR DE DOSSIER");
 }
 
+// Clic sur l'afficheur : la ligne sélectionnée est validée, une ligne suivante est sélectionnée
+void testLcdClick() {
+    Fixture f;
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().trackCount == 5 && !f.view().scanning; }));
+    const auto click = [&](int row) {
+        f.input(UsbInput::Type::PointerDown, "lcd");
+        f.tick();
+        f.input(UsbInput::Type::PointerUp, "lcd", row);
+        f.tick();
+    };
+    f.press("source");
+    CHECK(f.view().screen == Screen::SourceSelect && f.view().sourceSelected == 0);
+    click(-1);                                                       // hors des lignes : rien
+    CHECK(f.view().sourceSelected == 0);
+    click(1);                                                        // la ligne « + AJOUTER UN DOSSIER... »
+    CHECK(f.view().sourceSelected == 1 && f.view().sources[1].add);
+    // Sans sélecteur : le message prouve que la ligne a été validée
+    f.picker.enabled = false;
+    click(0);
+    CHECK(f.view().screen == Screen::Error && f.view().errorTitle == "AUCUN SELECTEUR DE DOSSIER");
+    // Avec le sélecteur : le dossier choisi devient une clé
+    f.tick(5000);
+    TempDir music("ctl-click");
+    CHECK(makeTrack(music.path(), "Zoe/Nouveau/01.flac", "sinus3.flac", Tags{"Nouvelle piste", "Zoe", "Nouveau", "", "", 1, 0, 2020}));
+    f.picker.enabled = true;
+    f.picker.result = music.path();
+    std::error_code canonicalError;
+    for (const fs::path& form : {music.path(), fs::weakly_canonical(music.path(), canonicalError)}) {
+        f.probe->set(cdp::pathToUtf8(form), true);
+    }
+    f.press("source");
+    click(1);
+    click(0);
+    CHECK(f.until([&] { return f.view().keyName == music.path().filename().string() && f.view().trackCount == 1; }));
+    // Navigation : un clic sur la ligne sélectionnée y entre, sur une suivante la sélectionne
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "ARTISTES");
+    click(1);
+    CHECK(f.view().navSelected == 1 || f.view().navPosition == 2);
+    click(0);
+    CHECK(f.view().navLevel == "ALBUMS");
+}
+
 void testSwitchKeys() {
     Fixture f;
     f.controller->powerOn();
@@ -1032,6 +1077,7 @@ int main() {
     testNavigation();
     testNavigationKeysAndTimeout();
     testSourceList();
+    testLcdClick();
     testSwitchKeys();
     testVolume();
     testResume();

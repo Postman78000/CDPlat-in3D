@@ -128,10 +128,11 @@ private:
 
     void handle(const UsbInput& input);
     void pointerDown(const std::string& target);
-    void pointerUp(const std::string& target);
+    void pointerUp(const std::string& target, int row = 0);
     void key(const UsbInput& input);
     void command(const std::string& name);
-    void activate(const std::string& target);
+    void activate(const std::string& target, int row = 0);
+    void lcdClick(int row);
 
     // Sources et clé insérée
     void handleSourceEvent(const SourceEvent& event);
