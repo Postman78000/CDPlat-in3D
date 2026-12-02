@@ -12,7 +12,7 @@ endif()
 set(_cd "^(cdp_cd_|cdp_ui_core$|player_engine$)")
 set(_radio "^cdp_radio_")
 set(_usb "^cdp_usb_")
-set(_common "^(cdp_platform|cdp_audio|cdp_aac|cdp_text|cdp_ui_services|cdp_gles_core|cdp_web_core|cdp_host|cdp_ffmpeg)$")
+set(_common "^(cdp_platform|cdp_audio|cdp_aac|cdp_text|cdp_ui_services|cdp_online|cdp_gles_core|cdp_web_core|cdp_host|cdp_ffmpeg)$")
 set(_errors "")
 set(_checked 0)
 

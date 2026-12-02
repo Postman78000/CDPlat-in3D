@@ -27,3 +27,15 @@ Choices: champagne, argent, noir
 Default: champagne
 Description: Finition de la façade du tuner (métal brossé) :
  Champagne (par défaut), argenté ou noir.
+
+Template: cdplat-in3d/usb-contact
+Type: string
+Default:
+Description: Adresse e-mail pour les pochettes en ligne (facultative) :
+ Le lecteur USB cherche les pochettes des albums sur MusicBrainz et Cover Art
+ Archive. Ces services demandent une adresse de contact, envoyée avec chaque
+ requête : saisissez la vôtre, sous la forme nom@domaine.fr. Sans adresse,
+ seules les pochettes locales sont utilisées.
+ .
+ L'adresse est enregistrée dans /etc/cdplat-in3d/usb.conf. Pour la modifier :
+ sudo dpkg-reconfigure cdplat-in3d

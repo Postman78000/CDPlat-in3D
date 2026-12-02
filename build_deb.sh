@@ -56,7 +56,11 @@ fi
 # FFmpeg de la distribution : les versions majeures sont celles que lie le tuner.
 # Le paquet n'embarque aucune bibliothèque FFmpeg, donc aucun décodeur AAC
 RECOMMENDS="bluez"
-if cached CDP_BUILD_RADIO; then
+# Lecteur USB : étiquettes (TagLib 2), index (SQLite) et détection des clés (udev)
+if cached CDP_BUILD_USB; then
+    DEPS="$DEPS, libtag2, libsqlite3-0, libudev1"
+fi
+if cached CDP_BUILD_RADIO || cached CDP_BUILD_USB; then
     plugin=$(ls "$BUILD_DIR"/plugins/player_champagne_web.so)
     for soname in $(objdump -p "$plugin" | awk '/NEEDED/ && $2 ~ /^lib(avformat|avcodec|avutil|swresample)\.so\./ {print $2}'); do
         # libavformat.so.61 -> libavformat61

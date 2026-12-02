@@ -151,6 +151,7 @@ target_compile_options(usb_probe PRIVATE ${CDP_WARNING_FLAGS})
 if(WIN32)
     target_link_options(usb_probe PRIVATE /ENTRY:wmainCRTStartup)
 endif()
+install(TARGETS usb_probe RUNTIME DESTINATION ${CDP_PROBE_INSTALL_DIR})
 
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)

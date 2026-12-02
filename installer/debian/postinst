@@ -30,4 +30,21 @@ if [ "$1" = "configure" ]; then
         if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
     } > "$conf_dir/webradio.conf"
     chmod 644 "$conf_dir/webradio.conf"
+
+    # Adresse de contact du lecteur USB (EF-INST-01) : nom@domaine, sans espace ni caractère de
+    # contrôle, une seule arobase ; sinon aucune. Le fichier existe toujours une fois demandée.
+    db_get cdplat-in3d/usb-contact || RET=""
+    contact="$RET"
+    case "$contact" in
+        *[[:space:][:cntrl:]]*|*@*@*) contact="" ;;
+        ?*@?*.?*) ;;
+        *) contact="" ;;
+    esac
+    case "${contact#*@}" in .*|*.) contact="" ;; esac
+    {
+        printf '# Reglages poses par l'"'"'installation du lecteur USB\n'
+        printf '# contact : adresse e-mail envoyee a MusicBrainz et Cover Art Archive (facultative)\n'
+        printf 'contact=%s\n' "$contact"
+    } > "$conf_dir/usb.conf"
+    chmod 644 "$conf_dir/usb.conf"
 fi

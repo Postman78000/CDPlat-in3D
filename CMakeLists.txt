@@ -767,7 +767,10 @@ if(CDP_OS_WINDOWS)
     endif()
     set(_cdp_probes "")
     if(TARGET webradio_probe)
-        set(_cdp_probes $<TARGET_FILE:webradio_probe>)
+        list(APPEND _cdp_probes $<TARGET_FILE:webradio_probe>)
+    endif()
+    if(TARGET usb_probe)
+        list(APPEND _cdp_probes $<TARGET_FILE:usb_probe>)
     endif()
     install(CODE "
         file(GET_RUNTIME_DEPENDENCIES
