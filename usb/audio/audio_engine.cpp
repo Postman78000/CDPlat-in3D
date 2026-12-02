@@ -83,6 +83,19 @@ void AudioEngine::render(float* frames, size_t frameCount) noexcept {
     if (filled == 0) {
         currentGain_ = target;
     }
+    // Fondu d'entrée de la reprise : 0 puis 1 en 300 ms, sur le son effectivement rendu
+    if (filled > 0) {
+        uint32_t left = fadeLeft_.load(std::memory_order_acquire);
+        const uint32_t total = fadeTotal_.load(std::memory_order_relaxed);
+        if (left > 0 && total > 0) {
+            for (size_t i = 0; i < filled && left > 0; ++i, --left) {
+                const float factor = 1.0f - static_cast<float>(left) / static_cast<float>(total);
+                frames[i * 2] *= factor;
+                frames[i * 2 + 1] *= factor;
+            }
+            fadeLeft_.store(left, std::memory_order_release);
+        }
+    }
     mixClick(frames, frameCount, filled == 0, target);
 }
 
@@ -138,8 +151,8 @@ bool AudioEngine::sync(int timeoutMs) {
 }
 
 void AudioEngine::play(std::vector<std::filesystem::path> queue, size_t index,
-                       double seconds) {
-    post([this, queue = std::move(queue), index, seconds]() mutable {
+                       double seconds, bool fadeIn) {
+    post([this, queue = std::move(queue), index, seconds, fadeIn]() mutable {
         queue_ = std::move(queue);
         nextSource_ = {};
         unreadable_ = 0;
@@ -148,6 +161,12 @@ void AudioEngine::play(std::vector<std::filesystem::path> queue, size_t index,
         }
         state_ = EngineState::Playing;
         jumpTo(std::min(index, queue_.size() - 1), seconds, 1);
+        if (fadeIn) {
+            const uint32_t frames = static_cast<uint32_t>(
+                kFadeInSeconds * renderRate_.load(std::memory_order_relaxed));
+            fadeTotal_.store(frames, std::memory_order_relaxed);
+            fadeLeft_.store(frames, std::memory_order_release);
+        }
     });
 }
 

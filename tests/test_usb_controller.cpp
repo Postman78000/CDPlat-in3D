@@ -584,6 +584,27 @@ void testResume() {
     CHECK(f.until([&] { return f.view().screen == Screen::Resume || f.view().screen == Screen::Stopped; }));
 }
 
+// Reprise d'une piste disparue : au début de la portée (EF-PLY-12)
+void testResumeMissingTrack() {
+    Fixture f(true, false);
+    ResumeState state;
+    state.trackPath = "Alice/Hits/99-disparue.mp3";
+    state.position = 100.0;
+    state.scopeKind = ScopeKind::Key;
+    state.volume = 50;
+    CHECK(f.store->saveResume("KEY1", state));
+    f.make();
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().screen == Screen::Resume; }));
+    CHECK(f.view().resumeTitle == "99-disparue");
+    CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 5; }));
+    f.press("play");
+    CHECK(f.until([&] { return f.view().screen == Screen::Playing; }));
+    CHECK(f.view().number == 1);                                    // début de la portée
+    CHECK(f.view().position < 5.0);                                 // et non à 100 s
+}
+
 void testRemoval() {
     Fixture f;
     f.ready();
@@ -1011,6 +1032,7 @@ int main() {
     testSwitchKeys();
     testVolume();
     testResume();
+    testResumeMissingTrack();
     testRemoval();
     testErrors();
     testAacMissing();

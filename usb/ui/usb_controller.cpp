@@ -635,8 +635,12 @@ void UsbController::insertKey(const UsbKey& key) {
         repeat_ = std::clamp(savedResume_->repeat, 0, 2);
         engine_.setRepeat(repeat_);
         engine_.setShuffledTracks(shuffle_ == 1);
-        if (!savedResume_->trackPath.empty() && trackAt(savedResume_->trackPath)) {
-            firstDir_ = parentDir(savedResume_->trackPath);
+        // Une piste devenue introuvable reste proposée : la lecture reprendra alors au début de la
+        // portée (EF-PLY-12)
+        if (!savedResume_->trackPath.empty()) {
+            if (trackAt(savedResume_->trackPath)) {
+                firstDir_ = parentDir(savedResume_->trackPath);
+            }
             if (power_) {
                 resumeUntil_ = now_ + kResumePrompt;
             }
@@ -1034,6 +1038,11 @@ void UsbController::startPlayback(ScopeKind kind, const std::string& value,
     scopeValue_ = value;
     scopeItems_ = items;
     const size_t start = startPath.empty() ? 0 : LibrarySnapshot::indexOf(items, startPath);
+    // Reprise d'une piste qui n'existe plus : au début de la portée (EF-PLY-12)
+    if (restore && !startPath.empty() && items[start].path != startPath) {
+        seconds = 0;
+        restore = nullptr;
+    }
     queue_ = PlayQueue(restore && restore->seed ? restore->seed : static_cast<uint64_t>(now_.time_since_epoch().count()));
     queue_.setModes(static_cast<ShuffleMode>(shuffle_), RepeatMode::Off);
     queue_.setScope(items, start);
@@ -1064,7 +1073,7 @@ void UsbController::startPlayback(ScopeKind kind, const std::string& value,
     currentIndex_ = engineStart;
     engine_.setRepeat(repeat_);
     engine_.setShuffledTracks(shuffle_ == 1);
-    engine_.play(std::move(paths), engineStart, seconds);
+    engine_.play(std::move(paths), engineStart, seconds, restore != nullptr);   // reprise : fondu d'entrée (EF-PLY-13)
     lastSave_ = now_;
     closeNavigation();
     sourceList_ = false;
@@ -1684,6 +1693,11 @@ void UsbController::buildView() {
     if (resumeUntil_ != TimePoint{} && savedResume_) {
         if (const ResolvedTrack* t = trackAt(savedResume_->trackPath)) {
             v.resumeTitle = t->title.value;
+        } else {
+            // Piste disparue de l'index : son nom de fichier, sans dossier ni extension
+            std::string name = savedResume_->trackPath;
+            name = name.substr(name.rfind('/') == std::string::npos ? 0 : name.rfind('/') + 1);
+            v.resumeTitle = name.substr(0, name.rfind('.'));
         }
         v.resumePosition = savedResume_->position;
     }

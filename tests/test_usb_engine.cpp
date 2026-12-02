@@ -319,6 +319,34 @@ void testClick() {
     CHECK(muted == 0.0f);
 }
 
+// Reprise : fondu d'entrée de 300 ms, absent d'une lecture ordinaire (EF-PLY-13)
+void testFadeIn() {
+    const auto peak = [](Rig& rig, size_t from, size_t count) {
+        float best = 0;
+        for (size_t i = from; i < from + count && i < rig.frames(); ++i) {
+            best = std::max(best, std::fabs(rig.left(i)));
+        }
+        return best;
+    };
+    Rig faded;
+    faded.engine->play(files({"paliers.flac"}), 0, 0.0, true);
+    faded.sync();
+    faded.pump(kRate);
+    Rig plain;
+    plain.engine->play(files({"paliers.flac"}), 0, 0.0, false);
+    plain.sync();
+    plain.pump(kRate);
+    CHECK(faded.frames() >= kRate && plain.frames() >= kRate);
+    const float reference = peak(plain, kRate / 2, kRate / 10);
+    CHECK(reference > 0.05f);
+    // Au début, presque rien ; à mi-chemin, la moitié environ ; après 300 ms, le niveau normal
+    CHECK(peak(faded, 0, 200) < 0.1f * reference);
+    const float middle = peak(faded, static_cast<size_t>(kRate * 0.14), static_cast<size_t>(kRate * 0.02));
+    CHECK(middle > 0.25f * reference && middle < 0.75f * reference);
+    CHECK(std::fabs(peak(faded, kRate / 2, kRate / 10) - reference) < 0.02f * reference);
+    CHECK(peak(plain, 0, 200) > 0.5f * reference);                    // lecture ordinaire : pas de fondu
+}
+
 int main() {
     testPositionAndPrevious();
     testLatency();
@@ -331,5 +359,6 @@ int main() {
     testOutput();
     testRapidCommands();
     testClick();
+    testFadeIn();
     return TEST_RESULT();
 }
