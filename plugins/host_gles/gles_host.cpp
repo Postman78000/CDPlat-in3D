@@ -206,7 +206,7 @@ private:
         const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         auto usb = std::make_unique<usb3d::UsbAppliance>(
             cd_->config().finish, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch,
-            [this] { wake(); });
+            [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"));
         usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         std::string error;
         if (!usb->valid(error) || !usb->createGraphics(cd_->quality(), error)) {

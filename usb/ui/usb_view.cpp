@@ -58,6 +58,11 @@ nlohmann::json UsbView::toJson() const {
                               {"online", s.online}, {"add", s.add}});
     }
     out["sources"] = sourceList;
+    out["menuEntries"] = menuEntries;
+    out["menuSelected"] = menuSelected;
+    out["menuKeyName"] = menuKeyName;
+    out["renameText"] = renameText;
+    out["helpLines"] = helpLines;
     out["errorTitle"] = errorTitle;
     out["errorDetail"] = errorDetail;
     out["volume"] = volume;

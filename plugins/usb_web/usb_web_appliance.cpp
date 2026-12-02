@@ -31,12 +31,12 @@ std::string base64(const std::vector<uint8_t>& data) {
 } // namespace
 
 UsbWebAppliance::UsbWebAppliance(std::function<void(const std::string&)> requestSwitch,
-                                 const std::string& finish) {
+                                 const std::string& finish, const std::string& decoderMessages) {
     if (!usbsurf::parseFacadeLayout(usbsurf::builtInLayoutJson(), layout_, layoutError_)) {
         return;
     }
     model_ = std::make_unique<UsbWebModel>(layout_, finish);
-    runtime_ = cdpusb::UsbRuntime::create(runtimeError_);
+    runtime_ = cdpusb::UsbRuntime::create(runtimeError_, decoderMessages);
     if (!runtime_) {
         return;
     }

@@ -190,7 +190,8 @@ if(CDP_BUILD_TESTS)
         cdp_cd_gles_core cdp_platform SDL3::SDL3 Threads::Threads)
     target_compile_options(test_gles_plugin PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_gles_plugin PRIVATE
-        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+        CDP_TEST_HAS_RADIO=$<BOOL:${CDP_BUILD_RADIO}>)
     add_dependencies(test_gles_plugin player_champagne_gles)
     if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
         add_test(NAME test_gles_plugin

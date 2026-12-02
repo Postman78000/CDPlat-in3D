@@ -171,6 +171,14 @@ struct Fixture {
         input(UsbInput::Type::PointerUp, command);
         tick();
     }
+    // Appui maintenu `ms` millisecondes, puis relâché
+    void hold(const std::string& command, int ms) {
+        input(UsbInput::Type::PointerDown, command);
+        tick();
+        tick(ms);
+        input(UsbInput::Type::PointerUp, command);
+        tick();
+    }
     void key(const std::string& name, bool ctrl = false) {
         input(UsbInput::Type::Key, name, 0, ctrl);
         tick();
@@ -620,8 +628,126 @@ void testAacMissing() {
     CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 2; }));
     f.press("play");
     CHECK(f.until([&] { return f.view().screen == Screen::Error || f.view().number == 2; }));
-    CHECK(f.until([&] { return f.view().errorTitle == "DECODEUR AAC ABSENT"; }, 3000) ||
-          f.view().number == 2);
+    // Popup d'aide (EF-FMT-12) : titre et consignes, une fois par mise en marche ; Lecture ferme
+    CHECK(f.until([&] { return f.view().screen == Screen::DecoderHelp; }, 5000));
+    CHECK(f.view().helpLines.size() >= 4 && f.view().helpLines[0].find("AAC") != std::string::npos);
+    f.press("play");
+    CHECK(f.view().screen != Screen::DecoderHelp);
+}
+
+// Sous-menu d'une clé virtuelle : appui long sur Lecture, RENOMMER, RETIRER (P16)
+void testKeyMenu() {
+    Fixture f;
+    f.ready();
+    TempDir music("ctl-menu");
+    CHECK(makeTrack(music.path(), "Zoe/Nouveau/01.flac", "sinus3.flac", Tags{"Piste", "Zoe", "Nouveau", "", "", 1, 0, 2020}));
+    f.picker.result = music.path();
+    std::error_code canonicalError;
+    for (const fs::path& form : {music.path(), fs::weakly_canonical(music.path(), canonicalError)}) {
+        f.probe->set(cdp::pathToUtf8(form), true);
+    }
+    f.press("source");
+    f.press("next");
+    f.press("play");
+    CHECK(f.until([&] { return f.view().keyKind == UsbKey::Kind::LocalFolder && f.view().trackCount == 1; }));
+    const std::string original = f.view().keyName;
+
+    f.press("source");
+    CHECK(f.view().sourceSelected == 1);
+    f.press("previous");
+    f.hold("play", 700);
+    CHECK(f.view().screen != Screen::SourceMenu);
+    CHECK(f.until([&] { return f.view().keyKind == UsbKey::Kind::Physical && f.view().trackCount == 5; }));
+
+    // Sur la clé virtuelle : l'appui long ouvre le sous-menu, et ne valide pas au relâchement
+    f.press("source");
+    f.press("next");
+    f.hold("play", 700);
+    CHECK(f.view().screen == Screen::SourceMenu);
+    CHECK(f.view().menuEntries == (std::vector<std::string>{"RENOMMER", "RETIRER"}));
+    CHECK(f.view().menuKeyName == original);
+    f.press("next");
+    CHECK(f.view().menuSelected == 1);
+    f.press("next");
+    CHECK(f.view().menuSelected == 1);                              // borné
+    f.press("previous");
+    // Stop ferme le sous-menu, sans quitter la liste
+    f.press("stop");
+    CHECK(f.view().screen == Screen::SourceSelect);
+
+    // Appui court : valide la clé comme avant
+    // Appui long sur le nom dans l'afficheur : même sous-menu
+    f.input(UsbInput::Type::PointerDown, "lcd");
+    f.tick();
+    f.tick(700);
+    f.input(UsbInput::Type::PointerUp, "lcd");
+    f.tick();
+    CHECK(f.view().screen == Screen::SourceMenu);
+    f.key("Escape");
+    CHECK(f.view().screen == Screen::SourceSelect);
+
+    // RENOMMER : saisie au clavier, 30 caractères au plus, Retour arrière, accents conservés
+    f.hold("play", 700);
+    f.press("play");
+    CHECK(f.view().screen == Screen::Rename && f.view().renameText == original);
+    for (size_t i = 0; i < original.size(); ++i) {
+        f.key("Backspace");
+    }
+    CHECK(f.view().renameText.empty());
+    for (const char* c : {"Z", "o", "e", " ", "\xC3\xA9"}) {
+        f.key(c);
+    }
+    f.key("Shift");                                                 // une touche nommée n'est pas du texte
+    f.key("ArrowLeft");
+    CHECK(f.view().renameText == "Zoe \xC3\xA9");
+    for (int i = 0; i < 40; ++i) {
+        f.key("a");
+    }
+    CHECK(f.view().renameText.size() == std::string("Zoe \xC3\xA9").size() + 25);   // 30 caractères
+    // Annuler garde l'ancien nom
+    f.key("Escape");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    CHECK(f.sources->keys()[1].label == original);
+    f.hold("play", 700);
+    f.press("play");
+    for (size_t i = 0; i < original.size(); ++i) {
+        f.key("Backspace");
+    }
+    for (const char* c : {"Z", "o", "e", " ", "\xC3\xA9"}) {
+        f.key(c);
+    }
+    f.key("Enter");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    CHECK(f.sources->keys()[1].label == "Zoe \xC3\xA9");
+    // Un nom vide n'est pas enregistré
+    f.hold("play", 700);
+    f.press("play");
+    for (int i = 0; i < 10; ++i) {
+        f.key("Backspace");
+    }
+    f.key("Enter");
+    CHECK(f.sources->keys()[1].label == "Zoe \xC3\xA9");
+
+    // RETIRER : la clé insérée est éjectée, retirée de la liste, ses fichiers restent
+    f.press("play");
+    CHECK(f.until([&] { return f.view().keyKind == UsbKey::Kind::LocalFolder && f.view().trackCount == 1; }));
+    f.press("source");
+    CHECK(f.view().sourceSelected == 1);
+    f.hold("play", 700);
+    f.press("next");
+    f.press("play");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    CHECK(f.sources->keys().size() == 1);
+    CHECK(!f.view().hasKey);
+    CHECK(f.view().sources.size() == 2 && f.view().sources[1].add);
+    CHECK(fs::exists(music.path() / "Zoe/Nouveau/01.flac"));
+
+    // Sans action pendant 8 s, la liste se ferme (le sous-menu aussi : même minuterie)
+    f.press("source");
+    f.press("source");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    f.tick(8100);
+    CHECK(f.view().screen == Screen::NoKey);
 }
 
 } // namespace
@@ -694,6 +820,7 @@ int main() {
     testRemoval();
     testErrors();
     testAacMissing();
+    testKeyMenu();
     testCoverAndSpectrum();
     return TEST_RESULT();
 }

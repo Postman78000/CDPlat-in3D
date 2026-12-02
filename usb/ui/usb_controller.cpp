@@ -1,6 +1,7 @@
 #include "usb_controller.h"
 
 #include "core/platform_paths.h"
+#include "plugins/common/aac/decoder_help.h"
 #include "usb/audio/track_source.h"
 #include "usb/library/metadata_resolver.h"
 #include "usb/library/text.h"
@@ -111,6 +112,7 @@ void UsbController::powerOn(bool resume) {
         return;
     }
     power_ = true;
+    helpShown_ = false;
     engine_.activate();
     interactionAt_ = now_;
     if (key_) {
@@ -189,6 +191,18 @@ void UsbController::tick(TimePoint now) {
         scanning_ = false;
     }
 
+    if (!sourceList_ || !power_) {
+        keyMenu_ = KeyMenu{};
+        rename_ = Rename{};
+    }
+    // Appui long sur Lecture, ou sur le nom dans l'afficheur, devant une clé virtuelle (P16)
+    if (power_ && sourceList_ && !keyMenu_.open && !rename_.active && !pressed_.empty() &&
+        !longHandled_ && (pressed_ == "play" || pressed_ == "lcd") &&
+        now_ - pressedAt_ >= kLongPress && selectedIsVirtualKey()) {
+        longHandled_ = true;
+        longMenu_ = true;
+        openKeyMenu();
+    }
     // Appui long sur Préc. et Suiv. : avance ou retour rapide (EF-PLY-04)
     if (power_ && !pressed_.empty() && !longHandled_ &&
         (pressed_ == "next" || pressed_ == "previous") && now_ - pressedAt_ >= kLongPress &&
@@ -277,7 +291,8 @@ void UsbController::pointerDown(const std::string& target) {
 }
 
 void UsbController::pointerUp(const std::string& target) {
-    const bool wasLong = longHandled_ && scrubbing_;
+    const bool wasLong = longHandled_ && (scrubbing_ || longMenu_);
+    longMenu_ = false;
     if (scrubbing_) {
         engine_.scrub(0);
         scrubbing_ = false;
@@ -303,6 +318,32 @@ void UsbController::activate(const std::string& target) {
 }
 
 void UsbController::command(const std::string& name) {
+    // Popup du décodeur AAC : Lecture ou Stop la ferme
+    if (helpOpen_) {
+        if (name == "play" || name == "stop") {
+            helpOpen_ = false;
+        }
+        return;
+    }
+    if (rename_.active) {
+        if (name == "play") {
+            finishRename(true);
+        } else if (name == "stop") {
+            finishRename(false);
+        }
+        return;
+    }
+    if (keyMenu_.open) {
+        if (name == "play") {
+            chooseMenuEntry();
+        } else if (name == "stop" || name == "source") {
+            keyMenu_ = KeyMenu{};
+        } else if (name == "next" || name == "previous") {
+            keyMenu_.selected = std::clamp(keyMenu_.selected + (name == "next" ? 1 : -1), 0,
+                                           static_cast<int>(keyMenu_.entries.size()) - 1);
+        }
+        return;
+    }
     if (name == "play") {
         if (sourceList_) {
             chooseSource();
@@ -362,6 +403,29 @@ void UsbController::key(const UsbInput& input) {
         return;
     }
     interactionAt_ = now_;
+    if (helpOpen_) {
+        if (name == "Escape" || name == "Enter" || name == " " || name == "MediaPlayPause" ||
+            name == "MediaStop") {
+            helpOpen_ = false;
+        }
+        return;
+    }
+    if (rename_.active) {
+        renameInput(input.text);        // la casse compte pour un nom
+        return;
+    }
+    if (keyMenu_.open) {
+        if (name == "Escape" || name == "MediaStop") {
+            keyMenu_ = KeyMenu{};
+        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+            chooseMenuEntry();
+        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+            command("previous");
+        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+            command("next");
+        }
+        return;
+    }
     if (sourceList_) {
         if (name == "Escape" || name == "MediaStop") {
             sourceList_ = false;
@@ -490,7 +554,17 @@ void UsbController::handleSourceEvent(const SourceEvent& event) {
         break;                           // traitée de façon synchrone par prepareRemoval
     case SourceEvent::Type::KeysChanged:
         if (sourceList_) {
+            // La liste est relue, la sélection reste sur la même clé
+            std::string selected;
+            if (sourceSelected_ >= 0 && static_cast<size_t>(sourceSelected_) < sourceKeys_.size()) {
+                selected = sourceKeys_[static_cast<size_t>(sourceSelected_)].id;
+            }
             openSourceList();
+            for (size_t i = 0; i < sourceKeys_.size(); ++i) {
+                if (!selected.empty() && sourceKeys_[i].id == selected) {
+                    sourceSelected_ = static_cast<int>(i);
+                }
+            }
         }
         break;
     }
@@ -643,6 +717,116 @@ void UsbController::openSourceList() {
     sourceEntries_.push_back({"+ AJOUTER UN DOSSIER...", UsbKey::Kind::LocalFolder, true, true});
     sourceList_ = true;
     interactionAt_ = now_;
+}
+
+bool UsbController::selectedIsVirtualKey() const {
+    if (sourceSelected_ < 0 || sourceSelected_ >= static_cast<int>(sourceEntries_.size()) ||
+        sourceEntries_[static_cast<size_t>(sourceSelected_)].add ||
+        static_cast<size_t>(sourceSelected_) >= sourceKeys_.size()) {
+        return false;
+    }
+    return sourceKeys_[static_cast<size_t>(sourceSelected_)].kind != UsbKey::Kind::Physical;
+}
+
+void UsbController::openKeyMenu() {
+    const UsbKey& chosen = sourceKeys_[static_cast<size_t>(sourceSelected_)];
+    keyMenu_ = KeyMenu{};
+    keyMenu_.open = true;
+    keyMenu_.keyId = chosen.id;
+    keyMenu_.label = chosen.label;
+    // Sans clavier physique, il n'y a pas de saisie : l'entrée est absente
+    if (services_.keyboard) {
+        keyMenu_.entries.push_back("RENOMMER");
+    }
+    keyMenu_.entries.push_back("RETIRER");
+    interactionAt_ = now_;
+}
+
+void UsbController::chooseMenuEntry() {
+    if (keyMenu_.selected < 0 || keyMenu_.selected >= static_cast<int>(keyMenu_.entries.size())) {
+        keyMenu_ = KeyMenu{};
+        return;
+    }
+    const std::string entry = keyMenu_.entries[static_cast<size_t>(keyMenu_.selected)];
+    const std::string id = keyMenu_.keyId;
+    if (entry == "RENOMMER") {
+        rename_.active = true;
+        rename_.keyId = id;
+        rename_.text = keyMenu_.label;
+        keyMenu_ = KeyMenu{};
+        return;
+    }
+    // RETIRER : la clé insérée est d'abord éjectée ; ses fichiers restent intacts (EF-SRC-15)
+    keyMenu_ = KeyMenu{};
+    if (key_ && key_->id == id) {
+        ejectKey();
+    }
+    if (services_.sources) {
+        services_.sources->removeKey(id);
+    }
+    openSourceList();
+}
+
+namespace {
+
+// Nombre de caractères UTF-8
+size_t charCount(const std::string& text) {
+    size_t n = 0;
+    for (const char c : text) {
+        n += (static_cast<unsigned char>(c) & 0xC0) != 0x80 ? 1 : 0;
+    }
+    return n;
+}
+
+} // namespace
+
+void UsbController::renameInput(const std::string& name) {
+    if (name == "Escape") {
+        finishRename(false);
+    } else if (name == "Enter") {
+        finishRename(true);
+    } else if (name == "Backspace") {
+        // Efface le dernier caractère UTF-8
+        while (!rename_.text.empty() &&
+               (static_cast<unsigned char>(rename_.text.back()) & 0xC0) == 0x80) {
+            rename_.text.pop_back();
+        }
+        if (!rename_.text.empty()) {
+            rename_.text.pop_back();
+        }
+    } else if (!name.empty() && charCount(name) == 1 && static_cast<unsigned char>(name[0]) >= 0x20 &&
+               static_cast<unsigned char>(name[0]) != 0x7F &&
+               charCount(rename_.text) < kMaxNameChars) {
+        rename_.text += name;                     // un caractère imprimable
+    }
+}
+
+void UsbController::finishRename(bool accept) {
+    const Rename done = rename_;
+    rename_ = Rename{};
+    if (accept && services_.sources) {
+        size_t first = done.text.find_first_not_of(' ');
+        const size_t last = done.text.find_last_not_of(' ');
+        const std::string name = first == std::string::npos ? std::string() : done.text.substr(first, last - first + 1);
+        if (!name.empty() && services_.sources->renameKey(done.keyId, name) && key_ && key_->id == done.keyId) {
+            key_->label = name;
+        }
+    }
+    openSourceList();
+    for (size_t i = 0; i < sourceKeys_.size(); ++i) {
+        if (sourceKeys_[i].id == done.keyId) {
+            sourceSelected_ = static_cast<int>(i);
+        }
+    }
+}
+
+void UsbController::showDecoderHelp() {
+    if (helpShown_) {
+        return;                                   // une seule fois par mise en marche
+    }
+    helpShown_ = true;
+    helpLines_ = cdpaac::decoderHelp(cdpaac::detectSystem(), services_.decoderMessages);
+    helpOpen_ = true;
 }
 
 void UsbController::chooseSource() {
@@ -947,8 +1131,7 @@ void UsbController::handleEngineEvent(const EngineEvent& event) {
             services_.store->setStatus(key_->id, engineItems_[event.index].path,
                                        TrackStatus::Unreadable);
         } else if (event.reason == OpenResult::NoAacDecoder) {
-            showError("DECODEUR AAC ABSENT",
-                      event.index < engineItems_.size() ? engineItems_[event.index].path : "");
+            showDecoderHelp();
         }
         break;
     case EngineEvent::Type::Finished:
@@ -1316,6 +1499,17 @@ void UsbController::buildView() {
         v.sourceSelected = sourceSelected_;
     }
 
+    if (keyMenu_.open) {
+        v.menuEntries = keyMenu_.entries;
+        v.menuSelected = keyMenu_.selected;
+        v.menuKeyName = keyMenu_.label;
+    }
+    if (rename_.active) {
+        v.renameText = rename_.text;
+    }
+    if (helpOpen_) {
+        v.helpLines = helpLines_;
+    }
     // Écran
     const bool error = errorUntil_ != TimePoint{} && now_ < errorUntil_;
     if (error) {
@@ -1330,8 +1524,14 @@ void UsbController::buildView() {
     }
     if (!power_) {
         v.screen = Screen::Standby;
+    } else if (helpOpen_) {
+        v.screen = Screen::DecoderHelp;
     } else if (error) {
         v.screen = Screen::Error;
+    } else if (rename_.active) {
+        v.screen = Screen::Rename;
+    } else if (keyMenu_.open) {
+        v.screen = Screen::SourceMenu;
     } else if (sourceList_) {
         v.screen = Screen::SourceSelect;
     } else if (nav_.active) {

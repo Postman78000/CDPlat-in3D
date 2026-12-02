@@ -158,6 +158,47 @@ LcdFrame lcdFrame(const UsbView& v) {
         f.bottomRight = std::to_string(v.sourceSelected + 1) + "/" + std::to_string(v.sources.size());
         break;
     }
+    case Screen::SourceMenu: {
+        f.stateLeft = "CLE";
+        f.stateRight = v.menuKeyName;
+        if (v.menuSelected >= 0 && v.menuSelected < static_cast<int>(v.menuEntries.size())) {
+            f.text = v.menuEntries[static_cast<size_t>(v.menuSelected)];
+            f.framed = true;
+        }
+        for (size_t i = static_cast<size_t>(std::max(0, v.menuSelected + 1)); i < v.menuEntries.size(); ++i) {
+            f.list.push_back(v.menuEntries[i]);
+        }
+        f.bottomRight = std::to_string(v.menuSelected + 1) + "/" + std::to_string(v.menuEntries.size());
+        break;
+    }
+    case Screen::Rename: {
+        f.stateLeft = "RENOMMER LA CLE";
+        // La fin du texte reste visible pendant la saisie : 22 caractères tiennent sur la ligne
+        std::string shown = lcdText(v.renameText);
+        constexpr size_t kVisible = 21;
+        if (shown.size() > kVisible) {
+            shown = shown.substr(shown.size() - kVisible);
+        }
+        f.text = shown + "_";
+        f.bottomLeft = "ENTREE VALIDE  ECHAP ANNULE";
+        f.bottomRight = std::to_string(v.renameText.size()) + "/30";
+        break;
+    }
+    case Screen::DecoderHelp: {
+        // Titre en rouge, puis les lignes du message ; Lecture ferme
+        f.error = true;
+        if (!v.helpLines.empty()) {
+            f.stateLeft = v.helpLines[0];
+        }
+        if (v.helpLines.size() > 1) {
+            f.text = v.helpLines[1];
+        }
+        for (size_t i = 2; i < v.helpLines.size() && f.list.size() < 5; ++i) {
+            f.list.push_back(v.helpLines[i]);
+        }
+        f.bottomRight = "OK";
+        break;
+    }
     case Screen::Error:
         f.error = true;
         f.stateLeft = v.errorTitle;

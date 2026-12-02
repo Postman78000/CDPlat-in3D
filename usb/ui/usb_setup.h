@@ -14,7 +14,8 @@ namespace cdpusb {
 class UsbRuntime {
 public:
     // nullptr : la base est inutilisable ; `error` en donne la cause
-    static std::unique_ptr<UsbRuntime> create(std::string& error);
+    // `decoderMessages` : contenu de messages_decodeurs.json (popup du décodeur AAC)
+    static std::unique_ptr<UsbRuntime> create(std::string& error, const std::string& decoderMessages = {});
     ~UsbRuntime();
 
     UsbController& controller() { return *controller_; }

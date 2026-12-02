@@ -9,7 +9,7 @@ namespace usb3d {
 
 UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
                            std::function<void(const std::string&)> requestSwitch,
-                           std::function<void()> wake) {
+                           std::function<void()> wake, const std::string& decoderMessages) {
     if (!usbsurf::parseFacadeLayout(usbsurf::builtInLayoutJson(), layout_, layoutError_)) {
         return;
     }
@@ -18,7 +18,7 @@ UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
     style.textureDir = textureDir;
     renderer_ = std::make_unique<UsbRenderer>(layout_, style);
     interaction_ = std::make_unique<usbsurf::UsbInteraction>(layout_);
-    runtime_ = cdpusb::UsbRuntime::create(runtimeError_);
+    runtime_ = cdpusb::UsbRuntime::create(runtimeError_, decoderMessages);
     if (!runtime_) {
         return;
     }

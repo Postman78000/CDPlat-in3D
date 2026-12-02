@@ -16,7 +16,7 @@ class UsbWebAppliance : public cdphost::IApplianceWeb {
 public:
     // `requestSwitch` reçoit « cd » ou « radio »
     UsbWebAppliance(std::function<void(const std::string&)> requestSwitch,
-                    const std::string& finish = "champagne");
+                    const std::string& finish = "champagne", const std::string& decoderMessages = {});
     ~UsbWebAppliance() override;
     // false : mise en page illisible ou base inutilisable ; `error` en donne la cause
     bool valid(std::string& error) const;

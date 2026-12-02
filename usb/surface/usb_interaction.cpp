@@ -60,7 +60,11 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
 void UsbInteraction::pointerDown(Point screen, const UsbView& view,
                                  const SurfaceProjection& projection, Inputs& out) {
     const std::string target = hitTest(screen, view, projection);
-    if (target.empty() || target == "lcd") {
+    if (target.empty()) {
+        return;
+    }
+    // Appui long sur le nom d'une clé dans la liste des sources : sous-menu (P16)
+    if (target == "lcd" && view.screen != cdpusb::Screen::SourceSelect) {
         return;
     }
     active_ = true;

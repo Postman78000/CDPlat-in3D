@@ -235,7 +235,7 @@ int main(int argc, char* argv[]) {
             missing.backend.state(webradio::StreamState::NoDecoder);
             missing.backend.event(webradio::RadioEvent::Type::DecoderMissing);
             missing.backend.pending.back().lines =
-                webradio::decoderHelp(webradio::SystemInfo{true, false, "", ""}, "");
+                cdpaac::decoderHelp(cdpaac::SystemInfo{true, false, "", ""}, "");
             missing.step(100);
             capture("decodeur", missing.ui->view());
         }

@@ -237,6 +237,7 @@ int main(int argc, char* argv[]) {
         run(600);
         engine.take();
 
+#if CDP_TEST_HAS_RADIO
         // Bascule vers le tuner : les touches ne vont plus au lecteur de CD
         const auto source = [&] {
             std::ifstream in(state / "source.json");
@@ -270,6 +271,7 @@ int main(int argc, char* argv[]) {
         run(3500);
         CHECK(source().find("radio") != std::string::npos);
         CHECK(engine.releases == 2);
+#endif
 
         key(SDLK_Q, SDL_KMOD_LCTRL);   // quitte
         run(1500);

@@ -5,7 +5,7 @@
 
 #include "audio_sink.h"
 #include "config.h"
-#include "decoder_help.h"
+#include "plugins/common/aac/decoder_help.h"
 #include "radio_backend.h"
 #include "station_directory.h"
 #include "stream_player.h"

@@ -37,7 +37,7 @@ private:
 
 } // namespace
 
-std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error) {
+std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::string& decoderMessages) {
     std::unique_ptr<UsbRuntime> runtime(new UsbRuntime());
     runtime->store_ = Store::open(usbDatabaseFile(), error);
     if (!runtime->store_) {
@@ -62,6 +62,7 @@ std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error) {
     runtime->services_.picker = runtime->picker_.get();
     runtime->services_.settings = loaded.settings;
     runtime->services_.settingsFile = usbSettingsFile();
+    runtime->services_.decoderMessages = decoderMessages;
     return runtime;
 }
 

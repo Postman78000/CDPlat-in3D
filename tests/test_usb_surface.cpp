@@ -366,7 +366,52 @@ void testMuteAndWheel() {
 
 } // namespace
 
+// Appui sur le nom dans la liste des sources (appui long : sous-menu) ; sinon rien
+void testLcdPress() {
+    Pad pad;
+    const Point lcd = pad.layout.first(Kind::Lcd)->center();
+    pad.tap(lcd);
+    CHECK(pad.out.empty());                                  // hors de la liste des sources
+    pad.view.screen = Screen::SourceSelect;
+    pad.tap(lcd);
+    CHECK(pad.out.size() == 2 && pad.out[0].type == UsbInput::Type::PointerDown && pad.out[0].text == "lcd" &&
+          pad.out[1].type == UsbInput::Type::PointerUp && pad.out[1].text == "lcd");
+    // Relâché ailleurs : abandonné
+    pad.out.clear();
+    pad.interaction.pointerDown(lcd, pad.view, pad.flat, pad.out);
+    pad.interaction.pointerUp(pad.center("stop"), pad.view, pad.flat, pad.out);
+    CHECK(pad.out.size() == 2 && pad.out[1].type == UsbInput::Type::PointerCancel);
+}
+
+// Sous-menu, saisie du nom et popup du décodeur AAC
+void testLcdKeyMenuAndHelp() {
+    UsbView v = powered();
+    v.screen = Screen::SourceMenu;
+    v.menuEntries = {"RENOMMER", "RETIRER"};
+    v.menuSelected = 0;
+    v.menuKeyName = "MUSIQUE-NAS";
+    LcdFrame f = lcdFrame(v);
+    CHECK(f.stateLeft == "CLE" && f.stateRight == "MUSIQUE-NAS" && f.text == "RENOMMER" && f.framed);
+    CHECK(f.list.size() == 1 && f.list[0] == "RETIRER" && f.bottomRight == "1/2");
+
+    v.screen = Screen::Rename;
+    v.renameText = "Zoe \xC3\xA9";
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "RENOMMER LA CLE" && f.text == "Zoe e_");
+    v.renameText = std::string(30, 'a');
+    f = lcdFrame(v);
+    CHECK(f.text.size() == 22 && f.text.back() == '_' && f.bottomRight == "30/30");   // la fin reste visible
+
+    v.screen = Screen::DecoderHelp;
+    v.helpLines = {"DECODEUR AAC ABSENT", "Installez FFmpeg :", "sudo apt install ffmpeg", "a", "b", "c", "d", "e"};
+    f = lcdFrame(v);
+    CHECK(f.error && f.stateLeft == "DECODEUR AAC ABSENT" && f.text == "Installez FFmpeg :");
+    CHECK(f.list.size() == 5 && f.list[0] == "sudo apt install ffmpeg" && f.bottomRight == "OK");
+}
+
 int main() {
+    testLcdPress();
+    testLcdKeyMenuAndHelp();
     testLayout();
     testLayoutErrors();
     testLcd();

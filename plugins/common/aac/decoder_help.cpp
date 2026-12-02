@@ -1,7 +1,5 @@
 #include "decoder_help.h"
 
-#include "files.h"
-#include "text.h"
 #include "core/platform.h"
 
 #if CDP_OS_WINDOWS
@@ -10,9 +8,28 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 
-namespace webradio {
+namespace cdpaac {
+
+namespace {
+
+std::string trim(const std::string& text) {
+    const auto space = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
+    size_t first = 0, last = text.size();
+    while (first < last && space(static_cast<unsigned char>(text[first]))) {
+        ++first;
+    }
+    while (last > first && space(static_cast<unsigned char>(text[last - 1]))) {
+        --last;
+    }
+    return text.substr(first, last - first);
+}
+
+} // namespace
 
 SystemInfo parseOsRelease(const std::string& content) {
     SystemInfo info;
@@ -52,7 +69,8 @@ SystemInfo detectSystem() {
     return info;
 #else
     std::string content;
-    readFile("/etc/os-release", content);
+    std::ifstream in("/etc/os-release");
+    content.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     return parseOsRelease(content);
 #endif
 }
@@ -135,4 +153,4 @@ std::vector<std::string> decoderHelp(const SystemInfo& system, const std::string
     return out;
 }
 
-} // namespace webradio
+} // namespace cdpaac

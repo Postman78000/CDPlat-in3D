@@ -442,6 +442,10 @@ if(CDP_BUILD_RADIO)
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_web/web/*")
     list(APPEND _web_files ${_radio_web_files})
 endif()
+if(CDP_BUILD_USB AND NOT CDP_BUILD_RADIO)
+    # Textes du popup du décodeur AAC, communs aux deux appareils
+    list(APPEND _web_assets "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources/messages_decodeurs.json")
+endif()
 if(CDP_BUILD_USB)
     file(GLOB _usb_web_files CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/web/*")

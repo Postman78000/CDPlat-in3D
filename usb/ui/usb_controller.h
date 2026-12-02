@@ -47,6 +47,8 @@ struct UsbServices {
     IFolderPicker* picker{nullptr};            // peut être nul
     UsbSettings settings;
     std::filesystem::path settingsFile;        // vide : réglages non enregistrés
+    std::string decoderMessages;               // messages_decodeurs.json ; vide : textes intégrés
+    bool keyboard{true};                       // saisie du nom d'une clé possible (P16)
 };
 
 class UsbController {
@@ -227,6 +229,33 @@ private:
     uint64_t coverRevision_{0};
     std::string coverAlbum_;               // album de la dernière demande ; vide : aucune
     void updateCover(bool active, size_t index);
+
+    // Sous-menu d'une clé virtuelle (appui long sur Lecture), saisie du nom, popup AAC
+    struct KeyMenu {
+        bool open{false};
+        std::vector<std::string> entries;
+        int selected{0};
+        std::string keyId;
+        std::string label;
+    };
+    KeyMenu keyMenu_;
+    struct Rename {
+        bool active{false};
+        std::string keyId;
+        std::string text;
+    };
+    Rename rename_;
+    bool longMenu_{false};
+    bool helpOpen_{false};
+    bool helpShown_{false};                // une fois par mise en marche
+    std::vector<std::string> helpLines_;
+    static constexpr size_t kMaxNameChars = 30;
+    bool selectedIsVirtualKey() const;
+    void openKeyMenu();
+    void chooseMenuEntry();
+    void finishRename(bool accept);
+    void renameInput(const std::string& name);
+    void showDecoderHelp();
 
     // Écrans
     Navigation nav_;

@@ -24,7 +24,10 @@ enum class Screen {
     Playing,        // lecture ou pause
     Navigation,     // Artistes / Albums / Pistes / Dossiers
     SourceSelect,   // choix de la clé
-    Error           // message court et détail
+    Error,          // message court et détail
+    SourceMenu,     // RENOMMER / RETIRER, sur une clé virtuelle (P16)
+    Rename,         // saisie du nouveau nom au clavier
+    DecoderHelp     // popup : aucun décodeur AAC (EF-FMT-12)
 };
 
 // Voyant d'activité du panneau (EF-UI-01)
@@ -97,6 +100,14 @@ struct UsbView {
     // Choix de la source (EF-UI-05)
     std::vector<SourceEntryView> sources;
     int sourceSelected{0};
+
+    // Sous-menu d'une clé virtuelle et saisie de son nom
+    std::vector<std::string> menuEntries;
+    int menuSelected{0};
+    std::string menuKeyName;
+    std::string renameText;
+    // Popup du décodeur AAC : titre puis lignes
+    std::vector<std::string> helpLines;
 
     // Erreur (§9.3)
     std::string errorTitle;
