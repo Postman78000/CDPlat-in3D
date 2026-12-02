@@ -58,6 +58,8 @@ public:
                const SurfaceProjection& projection, Inputs& out) const;
 
     // Commande visée (« next », « mute »…), « slider », « lcd » ; vide : rien
+    // Ligne de l'afficheur touchée (0 : la sélectionnée, n : la n-ième suivante, -1 : aucune)
+    int lcdRow(Point plane) const;
     std::string hitTest(Point screen, const cdpusb::UsbView& view,
                         const SurfaceProjection& projection) const;
 

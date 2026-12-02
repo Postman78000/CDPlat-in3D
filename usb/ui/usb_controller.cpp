@@ -274,7 +274,7 @@ void UsbController::handle(const UsbInput& input) {
         pointerDown(input.text);
         break;
     case UsbInput::Type::PointerUp:
-        pointerUp(input.text);
+        pointerUp(input.text, input.index);
         break;
     case UsbInput::Type::PointerCancel:
         if (scrubbing_) {
@@ -319,7 +319,7 @@ void UsbController::pointerDown(const std::string& target) {
     longHandled_ = false;
 }
 
-void UsbController::pointerUp(const std::string& target) {
+void UsbController::pointerUp(const std::string& target, int row) {
     const bool wasLong = longHandled_ && (scrubbing_ || longMenu_);
     longMenu_ = false;
     if (scrubbing_) {
@@ -331,10 +331,37 @@ void UsbController::pointerUp(const std::string& target) {
     if (wasLong) {
         return;                      // le geste long a déjà agi
     }
-    activate(target);
+    activate(target, row);
 }
 
-void UsbController::activate(const std::string& target) {
+// Clic court sur l'afficheur : la ligne touchée de la liste des sources ou de la navigation
+void UsbController::lcdClick(int row) {
+    if (row < 0 || helpOpen_ || rename_.active || keyMenu_.open) {
+        return;
+    }
+    if (sourceList_) {
+        if (row == 0) {
+            chooseSource();               // la ligne sélectionnée : validée, comme Lecture
+        } else {
+            sourceSelected_ = std::clamp(sourceSelected_ + row, 0, static_cast<int>(sourceEntries_.size()) - 1);
+        }
+    } else if (nav_.active) {
+        if (row == 0) {
+            navEnter();
+        } else {
+            navMove(row);
+        }
+    }
+}
+
+void UsbController::activate(const std::string& target, int row) {
+    if (target == "lcd") {
+        if (power_) {
+            interactionAt_ = now_;
+            lcdClick(row);
+        }
+        return;
+    }
     if (target == "power") {
         power_ ? powerOff() : powerOn(true);
         return;

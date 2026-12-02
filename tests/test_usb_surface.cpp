@@ -376,6 +376,21 @@ void testLcdPress() {
     pad.tap(lcd);
     CHECK(pad.out.size() == 2 && pad.out[0].type == UsbInput::Type::PointerDown && pad.out[0].text == "lcd" &&
           pad.out[1].type == UsbInput::Type::PointerUp && pad.out[1].text == "lcd");
+    // La ligne touchée : la sélectionnée (0), puis les suivantes, comme le rendu les pose
+    const Element& screen = *pad.layout.first(Kind::Lcd);
+    const auto rowAt = [&](float y) {
+        pad.out.clear();
+        pad.tap({screen.rect.cx(), y});
+        return pad.out.size() == 2 ? pad.out[1].index : -99;
+    };
+    CHECK(rowAt(screen.rect.y + pad.layout.lcd.text.y) == 0);
+    const float first = screen.rect.y + pad.layout.lcd.bottomZone.y + 12.0f;
+    CHECK(rowAt(first) == 1 && rowAt(first + 22) == 2 && rowAt(first + 44) == 3);
+    CHECK(rowAt(screen.rect.y + 4) == -1);                         // la ligne du titre : aucune
+    // Navigation : les clics sont pris aussi
+    pad.view.screen = Screen::Navigation;
+    CHECK(rowAt(first) == 1);
+    pad.view.screen = Screen::SourceSelect;
     // Relâché ailleurs : abandonné
     pad.out.clear();
     pad.interaction.pointerDown(lcd, pad.view, pad.flat, pad.out);

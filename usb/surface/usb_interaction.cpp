@@ -64,7 +64,9 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
         return;
     }
     // Appui long sur le nom d'une clé dans la liste des sources : sous-menu (P16)
-    if (target == "lcd" && view.screen != cdpusb::Screen::SourceSelect) {
+    // et clic sur une ligne de la liste des sources ou de la navigation (une ligne : validée)
+    if (target == "lcd" && view.screen != cdpusb::Screen::SourceSelect &&
+        view.screen != cdpusb::Screen::Navigation) {
         return;
     }
     active_ = true;
@@ -126,9 +128,30 @@ void UsbInteraction::pointerUp(Point screen, const UsbView& view,
     pressed_.clear();
     active_ = false;
     if (!pressed.empty()) {
-        out.push_back({target == pressed ? UsbInput::Type::PointerUp : UsbInput::Type::PointerCancel,
-                       pressed, 0});
+        const bool same = target == pressed;
+        // Sur l'afficheur, l'index dit quelle ligne est touchée : 0 la sélectionnée, n la n-ième
+        // suivante, -1 ailleurs
+        const int row = same && pressed == "lcd" ? lcdRow(projection.toPlane(screen, 0.0f)) : 0;
+        out.push_back({same ? UsbInput::Type::PointerUp : UsbInput::Type::PointerCancel, pressed, row});
     }
+}
+
+int UsbInteraction::lcdRow(Point plane) const {
+    const Element* lcd = layout_.first(Kind::Lcd);
+    if (!lcd) {
+        return -1;
+    }
+    const float selected = lcd->rect.y + layout_.lcd.text.y;
+    if (std::abs(plane.y - selected) <= 3.5f * layout_.lcd.text.dot + 8.0f) {
+        return 0;
+    }
+    // Les lignes suivantes, comme le rendu les pose : 22 unités d'écart sous le haut de la zone du bas
+    const float first = lcd->rect.y + layout_.lcd.bottomZone.y + 12.0f;
+    const float index = std::round((plane.y - first) / 22.0f);
+    if (index >= 0 && index < 8 && std::abs(plane.y - (first + 22.0f * index)) <= 11.0f) {
+        return static_cast<int>(index) + 1;
+    }
+    return -1;
 }
 
 void UsbInteraction::pointerCancel(Inputs& out) {
