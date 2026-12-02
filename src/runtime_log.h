@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <ctime>
 #include <mutex>
 #include <string>
@@ -22,8 +23,41 @@ inline bool isVerboseEnabled() {
     return value && value[0] != '\0' && std::strcmp(value, "0") != 0;
 }
 
+// Journal tournant : 5 fichiers de 2 Mo au plus (runtime.log, puis .1 à .4), le plus ancien étant
+// supprimé (ENF-13). Jamais journalisés : adresse de contact, en-tête User-Agent complet,
+// identifiants d'un chemin réseau
+constexpr int kLogFiles = 5;
+inline std::uintmax_t& maxLogBytes() {
+    static std::uintmax_t bytes = 2u * 1024 * 1024;
+    return bytes;
+}
+// Remplace le fichier du journal (tests)
+inline std::filesystem::path& logFileOverride() {
+    static std::filesystem::path path;
+    return path;
+}
+
 inline std::filesystem::path logFilePath() {
-    return cdp::cacheDir() / "runtime.log";
+    return logFileOverride().empty() ? cdp::cacheDir() / "runtime.log" : logFileOverride();
+}
+
+// Décale les fichiers quand le journal a atteint sa taille maximale
+inline void rotateLogIfNeeded(const std::filesystem::path& file) {
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(file, error);
+    if (error || size < maxLogBytes()) {
+        return;
+    }
+    const auto numbered = [&file](int index) {
+        std::filesystem::path path = file;
+        path += "." + std::to_string(index);
+        return path;
+    };
+    std::filesystem::remove(numbered(kLogFiles - 1), error);
+    for (int index = kLogFiles - 2; index >= 1; --index) {
+        std::filesystem::rename(numbered(index), numbered(index + 1), error);
+    }
+    std::filesystem::rename(file, numbered(1), error);
 }
 
 inline std::mutex& logMutex() {
@@ -36,6 +70,7 @@ inline void writeFileLog(const char* level, const char* message) {
         return;
     }
 
+    rotateLogIfNeeded(logFilePath());
 #if defined(_WIN32)
     FILE* file = _wfopen(logFilePath().c_str(), L"a");
 #else

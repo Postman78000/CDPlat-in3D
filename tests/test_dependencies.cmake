@@ -1,5 +1,5 @@
 # Séparation des sources des appareils (règle 7 du cahier des charges du tuner,
-# H1 de celui du lecteur USB) : aucune bibliothèque d'un appareil ne dépend d'un
+# H1 de celui du lecteur USB ; ENF-10) : aucune bibliothèque d'un appareil ne dépend d'un
 # autre, le socle commun ne dépend d'aucun, et aucune source n'inclut un fichier
 # d'un autre appareil.
 # Seuls les plugins d'interface (l'hôte) les réunissent.

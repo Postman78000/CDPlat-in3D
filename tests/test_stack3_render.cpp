@@ -2,6 +2,7 @@
 // références. La première image doit être celle de l'appareil quitté, vu de face.
 //   test_stack3_render [--output dossier] [--update]
 // Code 77 : aucun contexte OpenGL ES 2.0 (test ignoré)
+// Exigences couvertes : EF-ANI-02 à 04, EF-NAV-04
 #include "test_check.h"
 #include "radio_scenario.h"
 #include "render_compare.h"

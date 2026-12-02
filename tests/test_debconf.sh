@@ -1,6 +1,7 @@
 #!/bin/sh
 # Scripts debconf du paquet avec un faux debconf : valeurs par défaut, choix,
 # valeurs invalides, réinstallation et réglages ajoutés à la main
+# Exigences couvertes : EF-INST-01 (question usb-contact, usb.conf, réinstallation, purge)
 # Usage : sh tests/test_debconf.sh <dépôt>
 set -eu
 

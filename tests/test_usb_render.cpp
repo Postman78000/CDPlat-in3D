@@ -2,7 +2,7 @@
 // référence.
 //   test_usb_render [--output dossier] [--update]
 // Une image sans référence est signalée sans échec. Code 77 : aucun contexte OpenGL ES 2.0
-// (test ignoré). Exigences couvertes : EF-UI-01 à 04, EF-VOL-01, EF-VOL-05
+// (test ignoré). Exigences couvertes : EF-UI-01 à 04, EF-ANI-01, 02, EF-VOL-01, EF-VOL-05
 #include "test_check.h"
 #include "render_compare.h"
 

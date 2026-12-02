@@ -564,6 +564,13 @@ if(CDP_BUILD_TESTS)
     # Logique d'interface, sans WebView
     cdp_add_test(test_text_utils cdp_ui_core)
     cdp_add_test(test_online_common cdp_online)
+    cdp_add_test(test_runtime_log cdp_platform)
+    # Matrice de traçabilité du lecteur USB à jour (exige Python 3)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/traceability.md")
+        add_test(NAME test_traceability
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_traceability.py --check)
+    endif()
     cdp_add_test(test_ui_controller cdp_ui_core)
     cdp_add_test(test_cover_convert cdp_ui_services ${CDP_WEBP_LIBRARY})
     target_include_directories(test_cover_convert SYSTEM PRIVATE

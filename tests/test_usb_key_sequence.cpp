@@ -1,5 +1,5 @@
 // Séquences d'insertion et de retrait de la clé : durées, phases, positions, saut à
-// l'état final. Exigences couvertes : EF-ANI-03 à EF-ANI-06
+// l'état final. Exigences couvertes : EF-ANI-03 à 07
 #include "test_check.h"
 
 #include "usb/surface/key_sequence.h"

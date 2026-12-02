@@ -2,7 +2,7 @@
 // choix de la source, reprise, volume, erreurs, retrait de clé. Moteur audio sans
 // périphérique, vraie bibliothèque de fichiers, sources simulées.
 // Exigences couvertes : EF-UI-01 à 06, EF-PLY-01 à 04, EF-PLY-11 à 18, EF-SRC-03, 04, 13,
-// EF-VOL-01 à 05, 08
+// EF-VOL-01 à 05, 08, EF-PLY-12 et 13 (reprise, fondu), EF-COV-01, 07, 08, 10 (pochettes en ligne)
 
 #include "usb/ui/usb_controller.h"
 #include "usb_library_support.h"
