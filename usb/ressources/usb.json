@@ -28,9 +28,9 @@
     { "id": "vis-bg", "type": "vis", "rect": [14, 568, 18, 18], "rayon": 9 },
     { "id": "vis-bd", "type": "vis", "rect": [992, 568, 18, 18], "rayon": 9 },
 
-    { "id": "nom-cle", "type": "nom_cle", "rect": [156, 90, 320, 20] },
-    { "id": "port", "type": "port", "rect": [506, 86, 30, 12] },
-    { "id": "voyant", "type": "voyant", "rect": [556, 88, 8, 8], "rayon": 4, "role": "activite" },
+    { "id": "nom-cle", "type": "nom_cle", "rect": [156, 90, 296, 20] },
+    { "id": "port", "type": "port", "rect": [479, 74, 85, 35] },
+    { "id": "voyant", "type": "voyant", "rect": [586, 88, 8, 8], "rayon": 4, "role": "activite" },
     { "id": "inscription", "type": "gravure", "rect": [421, 112, 200, 16], "texte": "USB · DIGITAL AUDIO", "taille": 11, "espacement": 2.4 },
 
     { "id": "alea", "type": "touche_mode", "rect": [640, 80, 74, 40], "commande": "shuffle", "texte": "ALÉA" },

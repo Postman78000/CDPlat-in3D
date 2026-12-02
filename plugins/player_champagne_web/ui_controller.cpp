@@ -278,9 +278,9 @@ void UiController::toggleButton(Button& button) {
     if (button.spec.momentary) {
         // La bascule revient à l'hôte, pas au moteur : le bouton ne reste pas
         // allumé
-        if (button.spec.name == "tuner") {
+        if (button.spec.name == "tuner" || button.spec.name == "usb") {
             if (isPowerOn() && hooks_.switchSource) {
-                hooks_.switchSource();
+                hooks_.switchSource(button.spec.name == "tuner" ? "radio" : "usb");
             }
             return;
         }
@@ -355,7 +355,7 @@ void UiController::handleKey(const std::string& key, bool ctrl) {
         if (lower == "q") {
             quit_ = true;
         } else if (key == "Tab" && isPowerOn() && hooks_.switchSource) {
-            hooks_.switchSource();
+            hooks_.switchSource("radio");        // CD -> tuner -> USB -> CD
         }
         return;
     }

@@ -67,10 +67,26 @@
   },
   "buttons": [
     {
+      "name": "usb",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [26, 62],
+      "image_on": "usb_on.png",
+      "image_off": "usb_off.png",
+      "display_width": 106,
+      "display_height": 32,
+      "icon_scale": 1.0,
+      "key_event": "",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false
+    },
+    {
       "name": "tuner",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [26, 86],
+      "top_left": [26, 110],
       "image_on": "tuner_on.png",
       "image_off": "tuner_off.png",
       "display_width": 106,

@@ -30,7 +30,7 @@ public:
     // Ressources et réglages ; false : `error` précise la cause
     bool load(std::string& error);
     // Branche la logique d'écran sur le moteur, une fois l'interface prête
-    void connect(std::function<void()> requestSwitch, bool reduceMotion);
+    void connect(std::function<void(const std::string&)> requestSwitch, bool reduceMotion);
     void disconnect();
 
     const Scene3dConfig& config() const { return config_; }

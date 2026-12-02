@@ -17,7 +17,7 @@ namespace radio3d {
 class RadioAppliance : public cdphost::IAppliance3d {
 public:
     RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
-                   std::function<void()> requestSwitch);
+                   std::function<void(const std::string&)> requestSwitch);
     ~RadioAppliance() override;
     // false : mise en page illisible
     bool valid(std::string& error) const;

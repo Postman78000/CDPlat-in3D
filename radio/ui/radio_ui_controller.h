@@ -44,7 +44,7 @@ struct RadioSettings {
 };
 
 struct RadioHooks {
-    std::function<void()> switchSource;   // touche CD (§3.12)
+    std::function<void(const std::string&)> switchSource;   // touches CD et USB (§3.12)
     std::function<void()> quit;           // Ctrl+Q
     std::function<void(bool)> powerChanged;
     std::function<void(const std::string&)> log;

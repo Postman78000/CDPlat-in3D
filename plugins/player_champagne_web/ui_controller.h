@@ -45,9 +45,9 @@ struct UiHooks {
                        const std::string& album)> requestCover;
     std::function<void()> clearCover;
     std::function<void(const std::string& message)> log;
-    // Bouton « tuner » et Ctrl+Tab : bascule vers l'autre appareil, décidée par
-    // l'hôte
-    std::function<void()> switchSource;
+    // Boutons « tuner » et « usb », Ctrl+Tab : bascule vers l'appareil désigné
+    // (« radio » ou « usb »), faite par l'hôte
+    std::function<void(const std::string&)> switchSource;
 };
 
 class UiController {

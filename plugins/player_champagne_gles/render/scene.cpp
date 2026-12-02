@@ -116,6 +116,7 @@ struct SceneRenderer::Impl {
     bool coverPresent[2]{false, false};
 
     Label lineOne, lineTwo, drawerLabel, overlay, pinText;
+    std::map<std::string, std::unique_ptr<Label>> captions;   // libellés des touches de bascule
     std::vector<std::unique_ptr<Label>> btLines;
     Label irRows[3];
     std::map<std::string, std::unique_ptr<Label>> keyLabels;
@@ -486,6 +487,44 @@ struct SceneRenderer::Impl {
         }
     }
 
+    // Touches de bascule vers les autres appareils : icône à gauche et libellé, comme sur le
+    // lecteur USB et le tuner (EF-NAV-02)
+    static const char* captionOf(const std::string& name) {
+        return name == "tuner" ? "TUNER" : name == "usb" ? "USB" : nullptr;
+    }
+
+    void drawButtonCaptions(const Animator& animator, double nowMs) {
+        const ButtonShape& shape = config.buttonShape;
+        for (const ButtonLayout& item : layout.buttons) {
+            const char* caption = captionOf(item.name);
+            if (!caption) {
+                continue;
+            }
+            const ButtonStyle style = config.style(item.name);
+            const ButtonVisual visual = animator.button(item.name, nowMs);
+            const Rect body = item.rect.inset(shape.margin);
+            const float sink = visual.press * shape.travel * visual.travel;
+            std::unique_ptr<Label>& slot = captions[item.name];
+            if (!slot) {
+                slot = std::make_unique<Label>();
+            }
+            const Rect area{body.x + body.w * 0.48f, body.y, body.w * 0.46f, body.h};
+            const glm::vec3 off = config.finish == Finish::Champagne ? vec(style.ledOff)
+                                                                      : vec(finishColors.ledOff);
+            const glm::vec3 tint = glm::mix(off, vec(style.ledOn), std::clamp(visual.led, 0.0f, 1.0f));
+            const auto byte = [](float v) { return static_cast<uint8_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+            const Rgba ink{byte(tint.x), byte(tint.y), byte(tint.z), 255};
+            if (slot->begin(std::string(caption) + std::to_string(ink.r) + std::to_string(ink.g) +
+                                std::to_string(ink.b),
+                            area.w, area.h, pixelScale)) {
+                font.draw(slot->surface, caption, 0, area.h / 2, 12.5f, ink, 2.0f);
+                slot->commit();
+            }
+            label(glm::mat4(1), area, shape.height - sink + 0.4f, *slot, visual.enabled > 0 ? 1.0f : 0.8f,
+                  dim);
+        }
+    }
+
     void drawButtons(const ViewState&, const Animator& animator, double nowMs) {
         const ButtonShape& shape = config.buttonShape;
         const MaterialConfig& m = config.button;
@@ -510,13 +549,16 @@ struct SceneRenderer::Impl {
             const Mesh& mesh = plate(body.w, body.h, shape.cornerRadius, shape.bevel,
                                      shape.height, -shape.wellDepth);
             const int icon = iconIndex(style.icon);
-            const float cell = std::min(body.h * 0.82f, body.w * 0.82f);
+            const bool captioned = captionOf(item.name) != nullptr;
+            const float cell = captioned ? std::min(body.h * 0.70f, body.w * 0.30f)
+                                         : std::min(body.h * 0.82f, body.w * 0.82f);
             button.set("uSize", glm::vec2(body.w, body.h));
             button.set("uIconRect",
                        glm::vec4(static_cast<float>(std::max(icon, 0) % kIconColumns) / kIconColumns,
                                  static_cast<float>(std::max(icon, 0) / kIconColumns) / kIconRows,
                                  1.0f / kIconColumns, 1.0f / kIconRows));
-            button.set("uIconBox", glm::vec4(0.5f, 0.5f, icon < 0 ? 0.0001f : cell / 2 / body.w,
+            button.set("uIconBox", glm::vec4(captioned ? 0.30f : 0.5f, 0.5f,
+                                             icon < 0 ? 0.0001f : cell / 2 / body.w,
                                              icon < 0 ? 0.0001f : cell / 2 / body.h));
             button.set("uLedOn", vec(style.ledOn));
             button.set("uLedOff", vec(config.finish == Finish::Champagne
@@ -530,6 +572,7 @@ struct SceneRenderer::Impl {
             button.set("uModel", glm::translate(glm::mat4(1), worldCenter(item.rect, -sink)));
             mesh.draw(frame);
         }
+        drawButtonCaptions(animator, nowMs);
     }
 
     // Ombre portée sur la façade, resserrée quand le bouton s'enfonce

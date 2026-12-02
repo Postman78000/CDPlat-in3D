@@ -40,7 +40,7 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
 // Atlas des icônes : kIconColumns x kIconRows cases carrées.
 // R : masque de la gravure, G et B : normale (x, y) de la gravure, A : halo
 constexpr int kIconColumns = 4;
-constexpr int kIconRows = 2;
+constexpr int kIconRows = 3;
 ImageData iconAtlas(int cellSize);
 // Case de l'icône ; -1 si le nom est inconnu
 int iconIndex(const std::string& name);

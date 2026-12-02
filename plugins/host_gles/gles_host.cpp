@@ -155,11 +155,11 @@ private:
         const bool reduceMotion = environmentFlag("CDPLAT_IN3D_REDUCE_MOTION");
         // Chaque touche de bascule demande un appareil précis (EF-NAV-03)
         const auto requestSwitch = [this](const std::string& target) { switchTarget_ = target; };
-        cd_->connect([this] { switchTarget_ = "radio"; }, reduceMotion);
+        cd_->connect(requestSwitch, reduceMotion);
         std::vector<cdphost::IAppliance*> appliances{cd_.get()};
         all_ = {cd_.get()};
 #if CDP_HAS_RADIO
-        createRadio([this] { switchTarget_ = "cd"; });
+        createRadio(requestSwitch);
         if (radio_) {
             appliances.push_back(radio_.get());
             all_.push_back(radio_.get());
@@ -182,7 +182,7 @@ private:
 
 #if CDP_HAS_RADIO
     // Un tuner impossible à créer laisse le lecteur de CD utilisable
-    void createRadio(const std::function<void()>& requestSwitch) {
+    void createRadio(const std::function<void(const std::string&)>& requestSwitch) {
         const fs::path root =
             cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         const webradio::RadioSetup setup = webradio::loadRadioSetup(

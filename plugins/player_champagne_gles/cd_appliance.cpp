@@ -123,7 +123,8 @@ bool CdAppliance::createGraphics(Quality quality, std::string& error) {
 
 void CdAppliance::destroyGraphics() { renderer_.reset(); }
 
-void CdAppliance::connect(std::function<void()> requestSwitch, bool reduceMotion) {
+void CdAppliance::connect(std::function<void(const std::string&)> requestSwitch,
+                          bool reduceMotion) {
     reduceMotion_ = reduceMotion;
     animator_ = std::make_unique<Animator>(config_, reduceMotion,
                                            renderer_->quality() != Quality::Low);

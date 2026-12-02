@@ -358,9 +358,9 @@ La façade reprend la disposition du lecteur de CD : plaque supérieure, vignett
 | Touche TUNER | `[26, 62, 106, 32]` | nouvelle |
 | Touche CD | `[26, 110, 106, 32]` | nouvelle |
 | Plaque du port | `[142, 48, 758, 104]` | plaque du lecteur de CD (relever ses cotes exactes dans le code) |
-| Nom de la clé | `[156, 90, 320, 20]` | nouveau |
-| Port USB (cavité, 12,5 × 5,1 mm) | `[506, 86, 30, 12]` | nouveau |
-| LED d'activité | cercle de centre (560, 92), rayon 4 | nouveau |
+| Nom de la clé | `[156, 90, 296, 20]` | nouveau |
+| Port USB (cavité, 12,5 × 5,1 mm à l'échelle de 150 mm) | `[479, 74, 85, 35]` | nouveau |
+| LED d'activité | cercle de centre (590, 92), rayon 4 | nouveau |
 | Inscription « USB · DIGITAL AUDIO » | `[421, 112, 200, 16]` | nouveau |
 | ALÉA, RÉPÉT., NAVIG. | `[640, 80, 74, 40]`, `[724, 80, 74, 40]`, `[808, 80, 74, 40]` | nouveau |
 | Curseur de volume | `[926, 48, 56, 114]` | nouveau (§9.7) |
@@ -477,7 +477,7 @@ En Bluetooth, ce volume s'ajoute à celui de l'enceinte ou du casque.
 
 L'insertion dure 2,4 s par défaut. Elle réutilise le système d'animation du tiroir CD : machine à états, temps réel indépendant de la cadence, adoucissement (`easeCubicInOut`), cadrage automatique (`framedCenter`). Le scan démarre dès la première phase, donc l'animation ne fait jamais attendre la musique.
 
-**Échelle.** La mise en page du projet fait 1024 unités de large. La façade est censée mesurer 430 mm : les cotes en millimètres ci-dessous sont converties par la constante `unitsPerMm = 1024 / 430` (≈ 2,38).
+**Échelle.** La mise en page du projet fait 1024 unités de large. La façade mesure environ 150 mm (décision de l'auteur du 2 décembre 2026, qui remplace les 430 mm de la version 2.1) : les cotes en millimètres ci-dessous sont converties par la constante `unitsPerMm = 1024 / 150` (≈ 6,83). Le port USB-A (12,5 × 5,1 mm) mesure donc environ 85 × 35 unités, et la clé (40 × 16 mm) environ 273 × 109 unités.
 
 **EF-ANI-01. Modèle 3D de la clé.** Un modèle unique sert pour toutes les clés, physiques et virtuelles. Il est procédural, sans fichier externe. Dimensions : longueur (axe d'insertion) × largeur × épaisseur.
 

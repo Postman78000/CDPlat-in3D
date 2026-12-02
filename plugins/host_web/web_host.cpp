@@ -50,7 +50,10 @@ public:
             std::fprintf(stderr, "[WebUI] dossier web introuvable (--webroot <dir>)\n");
             return false;
         }
-        const auto requestSwitch = [this] { switchRequested_ = true; };
+        const auto requestSwitch = [this](const std::string& target) {
+            std::lock_guard<std::mutex> lock(switchMutex_);
+            switchTarget_ = target;
+        };
         cd_ = std::make_unique<cdpui::CdWebAppliance>(*engine);
         std::string error;
         if (!cd_->load(webRoot_, requestSwitch, error)) {
@@ -109,7 +112,12 @@ public:
             requestStop();
             return;
         }
-        if (switchRequested_.exchange(false) && switcher_->requestSwitch()) {
+        std::string target;
+        {
+            std::lock_guard<std::mutex> lock(switchMutex_);
+            target.swap(switchTarget_);
+        }
+        if (!target.empty() && switcher_->requestSwitch(target)) {
             // En 2D, la nouvelle façade s'affiche aussitôt, sans animation
             switcher_->finishSwitch();
             shown_ = index(switcher_->active());
@@ -199,7 +207,8 @@ private:
     std::atomic<size_t> shown_{0};
     std::atomic<bool> running_{false};
     std::atomic<bool> resend_{false};
-    std::atomic<bool> switchRequested_{false};
+    std::mutex switchMutex_;
+    std::string switchTarget_;
 };
 
 } // namespace

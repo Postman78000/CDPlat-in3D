@@ -24,7 +24,7 @@ public:
     ~CdWebAppliance() override { stop(); }
 
     // Mise en page et logique d'écran ; false : `error` précise la cause
-    bool load(const std::filesystem::path& webRoot, std::function<void()> requestSwitch,
+    bool load(const std::filesystem::path& webRoot, std::function<void(const std::string&)> requestSwitch,
               std::string& error);
     // Reçoit les événements du moteur, une fois la fenêtre prête
     void connect();

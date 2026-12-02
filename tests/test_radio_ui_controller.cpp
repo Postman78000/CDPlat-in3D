@@ -17,13 +17,17 @@ namespace {
 struct Tuner {
     MockRadioBackend backend;
     int switches{0};
+    std::string lastTarget;
     std::unique_ptr<RadioUiController> ui;
     RadioUiController::TimePoint now{RadioUiController::TimePoint{} + std::chrono::hours(1)};
 
     explicit Tuner(const RadioState& stored = {}) {
         backend.stored = stored;
         RadioHooks hooks;
-        hooks.switchSource = [this] { ++switches; };
+        hooks.switchSource = [this](const std::string& target) {
+            ++switches;
+            lastTarget = target;
+        };
         ui = std::make_unique<RadioUiController>(backend, RadioSettings{"BE"}, hooks);
     }
     void step(int ms = 0) {

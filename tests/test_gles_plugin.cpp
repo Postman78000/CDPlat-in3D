@@ -248,7 +248,7 @@ int main(int argc, char* argv[]) {
         tap(button("tuner"));
         run(800);
         // Pendant l'animation de mini-chaîne, les contacts sont ignorés
-        tap({82, 62});
+        tap({82, 78});                // (la touche CD de la façade 1 du tuner)
         run(3000);
         CHECK(source().find("radio") != std::string::npos);
         CHECK(engine.standbys == standbys + 1 && engine.releases == 1);
@@ -259,7 +259,7 @@ int main(int argc, char* argv[]) {
         CHECK(engine.take().empty());
 
         // Retour par la touche CD de la façade 1 : mise sous tension du lecteur
-        tap({82, 62});
+        tap({82, 78});
         run(1000);
         CHECK(source().find("\"cd\"") != std::string::npos);
         expect("d", "retour au lecteur de CD : detection du disque");

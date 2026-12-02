@@ -22,7 +22,8 @@ bool environmentFlag(const char* name) {
 } // namespace
 
 bool CdWebAppliance::load(const std::filesystem::path& webRoot,
-                          std::function<void()> requestSwitch, std::string& error) {
+                          std::function<void(const std::string&)> requestSwitch,
+                          std::string& error) {
     const std::string layoutText = readTextFile(webRoot / "assets" / "ressources.json");
     LayoutModel layout;
     const nlohmann::json layoutJson = nlohmann::json::parse(layoutText, nullptr, false);

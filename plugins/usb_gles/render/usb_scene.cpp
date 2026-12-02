@@ -308,19 +308,26 @@ struct UsbRenderer::Impl {
                                                     : accent * 0.72f;
     }
 
-    // Port USB-A en creux, avec sa languette intérieure
+    // Port USB-A en creux (85 x 35 unités : 12,5 x 5,1 mm à l'échelle de 150 mm), avec
+    // sa languette portant quatre contacts
     void drawPort(const Element& e) {
         const float z = kPlateHeight + 0.15f;
         const Rect r = e.rect;
-        painter.solid(r.inset(-2), z, color4(190, 190, 195), 0.35f);       // lèvre
-        painter.solid(r, z + 0.1f, color4(6, 6, 8));
-        const Rect inner = r.inset(1.5f);
-        painter.solid({inner.x, inner.y, inner.w, inner.h * 0.40f}, z + 0.2f, color4(20, 20, 24));
-        // Languette
-        painter.solid({inner.x + 3, inner.cy() - 1.2f, inner.w - 6, 3.4f}, z + 0.3f,
-                      color4(150, 150, 158));
-        painter.solid({inner.x + 3, inner.cy() + 1.8f, inner.w - 6, 0.9f}, z + 0.35f,
-                      color4(40, 40, 44));
+        painter.shadow(r.inset(-8), z - 0.05f, 0.30f);
+        painter.solid(r.inset(-3), z, color4(196, 196, 202), 0.55f);       // lèvre métallique
+        painter.solid(r.inset(-1), z + 0.05f, color4(60, 60, 66));
+        painter.solid(r, z + 0.1f, color4(5, 5, 7));                        // cavité
+        const Rect inner = r.inset(3.0f);
+        painter.solid({inner.x, inner.y, inner.w, inner.h * 0.30f}, z + 0.15f, color4(16, 16, 20));
+        // Languette, plus claire que le fond, portant quatre contacts dorés
+        const Rect tongue{inner.x + 5, inner.cy() - 3.5f, inner.w - 10, 9.5f};
+        painter.solid(tongue, z + 0.2f, color4(120, 120, 128));
+        painter.solid({tongue.x, tongue.y + tongue.h - 1.4f, tongue.w, 1.4f}, z + 0.25f, color4(40, 40, 46));
+        const float step = tongue.w / 4;
+        for (int i = 0; i < 4; ++i) {
+            painter.solid({tongue.x + step * i + step * 0.18f, tongue.y + 1.6f, step * 0.64f, 4.2f},
+                          z + 0.3f, color4(214, 178, 84));
+        }
     }
 
     void drawActivityLed(const Element& e, const UsbView& view) {

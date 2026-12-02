@@ -16,8 +16,8 @@ const char* const kLeftArrow = " \xE2\x86\x90 ";   // ←
 
 constexpr RadioUiController::TimePoint kNever{};
 
-const char* const kCommands[] = {"power", "cd",   "country", "previous",
-                                 "next",  "play", "stop",    "mute"};
+const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous",
+                                 "next",  "play", "stop", "mute"};
 
 int presetIndex(const std::string& target) {
     return target.size() == 7 && target.compare(0, 6, "preset") == 0 && target[6] >= '1' &&
@@ -362,10 +362,10 @@ void RadioUiController::activate(const std::string& target) {
         }
         return;
     }
-    if (target == "cd") {
+    if (target == "cd" || target == "usb") {
         popup_.visible = false;
         if (hooks_.switchSource) {
-            hooks_.switchSource();
+            hooks_.switchSource(target);
         }
         return;
     }
@@ -412,7 +412,7 @@ void RadioUiController::key(const RadioInput& input) {
                 hooks_.quit();
             }
         } else if (name == "Tab" && power_) {
-            activate("cd");
+            activate("usb");             // CD -> tuner -> USB -> CD
         }
         return;
     }
