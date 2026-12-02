@@ -11,7 +11,7 @@ Mise en œuvre du
 | J3 – Sources | **Validé** par l'auteur (2 décembre 2026) |
 | J4 – Façade et bascule | **Validé** par l'auteur (2 décembre 2026) |
 | J5 – Animation | **Validé** par l'auteur (2 décembre 2026) |
-| J6 – Pochettes et finitions | **Réalisé, à valider** (2 décembre 2026) |
+| J6 – Pochettes et finitions | **Validé** par l'auteur (2 décembre 2026) |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
 moteurs utilisés par l'outil en ligne de commande `usb_probe`. J3 y ajoute
