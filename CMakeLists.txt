@@ -597,6 +597,9 @@ endif()
 # ============================================================================
 if(CDP_BUILD_USB)
     include(cmake/usb.cmake)
+    if(CDP_BUILD_GLES_PLUGIN)
+        include(cmake/usb_gles.cmake)
+    endif()
 endif()
 
 # ============================================================================

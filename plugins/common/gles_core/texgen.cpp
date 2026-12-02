@@ -258,6 +258,54 @@ ImageData radioIconAtlas(int cellSize) {
     return engravedAtlas(cellSize, kRadioIconColumns, kRadioIconRows, radioDistance);
 }
 
+namespace {
+
+const char* const kUsbIcons[] = {"previous", "next", "playpause", "stop",    "source",   "power",
+                                 "bluetooth", "tuner", "disc",     "speaker", "speaker_off"};
+
+// Dossier (contour et languette) surmonté d'un connecteur USB
+float sourceIcon(Vec p) {
+    const float folder = std::min(std::abs(box(p, -0.12f, 0.22f, 0.62f, 0.40f, 0.07f)) - 0.075f,
+                                  std::abs(box(p, -0.52f, -0.24f, 0.22f, 0.12f, 0.04f)) - 0.075f);
+    // Connecteur : boîtier plein et deux broches
+    const float plug = std::min({box(p, 0.46f, -0.38f, 0.22f, 0.28f, 0.03f),
+                                 box(p, 0.40f, -0.78f, 0.05f, 0.14f, 0.0f),
+                                 box(p, 0.52f, -0.78f, 0.05f, 0.14f, 0.0f)});
+    return std::min(folder, plug);
+}
+
+float usbDistance(int index, Vec p) {
+    switch (index) {
+        case 0: return iconDistance(2, p);
+        case 1: return iconDistance(3, p);
+        case 2: return radioDistance(4, p);
+        case 3: return iconDistance(1, p);
+        case 4: return sourceIcon(p);
+        case 5: return iconDistance(5, p);
+        case 6: return iconDistance(6, p);
+        case 7: return iconDistance(7, p);
+        case 8: return radioDistance(1, p);
+        case 9: return radioDistance(7, p);
+        case 10: return radioDistance(8, p);
+        default: return 1.0f;
+    }
+}
+
+} // namespace
+
+int usbIconIndex(const std::string& name) {
+    for (int i = 0; i < static_cast<int>(sizeof(kUsbIcons) / sizeof(kUsbIcons[0])); ++i) {
+        if (name == kUsbIcons[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+ImageData usbIconAtlas(int cellSize) {
+    return engravedAtlas(cellSize, kUsbIconColumns, kUsbIconRows, usbDistance);
+}
+
 ImageData brushedMetal(int size, bool concentric, uint32_t seed) {
     ImageData image;
     image.resize(size, size);

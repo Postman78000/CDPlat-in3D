@@ -83,6 +83,8 @@ public:
 
     // Contrôle immédiat des clés virtuelles (tests) ; rend quand il est fait
     void checkNow();
+    // Idem sans attendre la réponse (fil de rendu)
+    void requestCheck();
 
     static constexpr const char* kTooManyMessage = "8 CLÉS AU MAXIMUM";
 

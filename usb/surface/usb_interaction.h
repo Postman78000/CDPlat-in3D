@@ -1,0 +1,84 @@
+#pragma once
+
+// Contacts et gestes de la façade USB -> entrées de la logique d'écran (§9.7,
+// EF-VOL-02 à 04). Sans GPU ni SDL. Les positions sont en coordonnées de scène
+
+#include "usb/ui/usb_input.h"
+#include "usb/ui/usb_view.h"
+#include "usb_layout.h"
+
+#include <string>
+#include <vector>
+
+namespace usbsurf {
+
+using Inputs = std::vector<cdpusb::UsbInput>;
+
+// Hauteurs au-dessus de la façade des pièces touchables : les contacts sont testés
+// à la hauteur de leur dessus (parallaxe)
+namespace height {
+constexpr float kKey = 12.0f;
+constexpr float kModeKey = 5.0f;
+constexpr float kSlider = 9.0f;
+constexpr float kMute = 5.0f;
+} // namespace height
+
+// Passage de l'écran au plan de la façade : par la caméra en 3D, direct en 2D
+class SurfaceProjection {
+public:
+    virtual ~SurfaceProjection() = default;
+    virtual Point toPlane(Point screen, float z) const = 0;
+    virtual bool contains(const Rect& rect, float z, Point screen) const = 0;
+};
+
+class FlatProjection : public SurfaceProjection {
+public:
+    Point toPlane(Point screen, float) const override { return screen; }
+    bool contains(const Rect& rect, float, Point screen) const override {
+        return rect.contains(screen);
+    }
+};
+
+class UsbInteraction {
+public:
+    static constexpr int kGrooveStep = 10;     // appui sur la rainure : 10 au plus (P20)
+    static constexpr int kWheelStep = 2;       // molette et flèches : pas de 2
+
+    explicit UsbInteraction(const FacadeLayout& layout) : layout_(layout) {}
+
+    void pointerDown(Point screen, const cdpusb::UsbView& view, const SurfaceProjection& projection,
+                     Inputs& out);
+    void pointerMove(Point screen, const cdpusb::UsbView& view, const SurfaceProjection& projection,
+                     Inputs& out);
+    void pointerUp(Point screen, const cdpusb::UsbView& view, const SurfaceProjection& projection,
+                   Inputs& out);
+    void pointerCancel(Inputs& out);
+    // direction > 0 : molette vers le bas
+    void wheel(Point screen, int direction, const cdpusb::UsbView& view,
+               const SurfaceProjection& projection, Inputs& out) const;
+
+    // Commande visée (« next », « mute »…), « slider », « lcd » ; vide : rien
+    std::string hitTest(Point screen, const cdpusb::UsbView& view,
+                        const SurfaceProjection& projection) const;
+
+    bool pointerActive() const { return active_; }
+    // Le curseur est tenu : le volume suit le geste
+    bool sliderHeld() const { return sliderHeld_; }
+
+private:
+    bool commandEnabled(const std::string& command, const cdpusb::UsbView& view) const;
+
+    const FacadeLayout& layout_;
+    bool active_{false};
+    std::string pressed_;       // commande enfoncée
+    bool sliderHeld_{false};
+    float dragStartY_{0};
+    int dragStartVolume_{0};
+};
+
+// Position verticale du centre de la poignée pour un volume (100 en haut)
+float sliderKnobCenterY(const SliderLayout& slider, int volume);
+// Volume correspondant à un déplacement vertical de la poignée
+int volumeFromTravel(const SliderLayout& slider, int startVolume, float deltaY);
+
+} // namespace usbsurf

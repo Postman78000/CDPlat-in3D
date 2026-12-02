@@ -1,0 +1,378 @@
+// Surface du lecteur USB : mise en page, contenu de l'afficheur et contacts (touches,
+// curseur de volume, molette), sans GPU. Exigences couvertes : EF-UI-01 à 04, EF-UI-06,
+// EF-VOL-01 à 05, EF-NAV-01, EF-NAV-02
+
+#include "test_check.h"
+#include "usb/surface/usb_interaction.h"
+#include "usb/surface/usb_layout.h"
+#include "usb/surface/usb_lcd.h"
+
+#include <cstdio>
+#include <string>
+
+using namespace usbsurf;
+using cdpusb::Screen;
+using cdpusb::UsbInput;
+using cdpusb::UsbView;
+
+namespace {
+
+FacadeLayout builtIn() {
+    FacadeLayout layout;
+    std::string error;
+    CHECK(parseFacadeLayout(builtInLayoutJson(), layout, error));
+    return layout;
+}
+
+UsbView powered() {
+    UsbView v;
+    v.power = true;
+    v.hasKey = true;
+    v.keyName = "MA CLE";
+    v.volume = 50;
+    for (const char* name : {"previous", "play", "next", "stop", "source", "power", "shuffle", "repeat",
+                             "navigate", "switch:radio", "switch:cd", "mute"}) {
+        v.buttons[name].enabled = true;
+    }
+    v.screen = Screen::Stopped;
+    return v;
+}
+
+void testLayout() {
+    const FacadeLayout layout = builtIn();
+    // Les sept touches de la rangée, aux positions du cahier (§9.1)
+    const char* const row[] = {"bluetooth", "precedent", "lecture", "suivant", "stop", "source", "marche"};
+    const float xs[] = {26, 165, 304, 445, 584, 724, 865};
+    for (size_t i = 0; i < 7; ++i) {
+        const Element* e = layout.find(row[i]);
+        CHECK(e != nullptr);
+        if (e) {
+            CHECK(e->kind == Kind::Key);
+            CHECK(e->rect.x == xs[i] && e->rect.y == 470 && e->rect.w == 129 && e->rect.h == 80);
+        }
+    }
+    // Touches de bascule : TUNER puis CD (EF-NAV-01), touches de mode
+    const Element* tuner = layout.find("bascule-tuner");
+    const Element* cd = layout.find("bascule-cd");
+    CHECK(tuner && cd && tuner->command == "switch:radio" && cd->command == "switch:cd");
+    CHECK(tuner && cd && tuner->rect.y < cd->rect.y);
+    CHECK(layout.byCommand("shuffle") && layout.byCommand("repeat") && layout.byCommand("navigate"));
+    CHECK(layout.controls().size() == 12);                 // 7 + 2 + 3
+    // Plaque, pochette, afficheur, port, voyant
+    CHECK(layout.first(Kind::Plate) && layout.first(Kind::Cover) && layout.first(Kind::Lcd));
+    CHECK(layout.first(Kind::Port) && layout.first(Kind::Led));
+    // Curseur de volume : zone, rainure, muet (§9.7)
+    CHECK(layout.slider.present());
+    CHECK(layout.slider.zone.x == 926 && layout.slider.zone.w == 56);
+    CHECK(layout.slider.groove.h == 76 && layout.slider.mute.y == 144);
+    // Rien ne dépasse de la scène, rien ne recouvre la plaque ou la vis du coin
+    for (const Element& e : layout.elements) {
+        CHECK(e.rect.x >= 0 && e.rect.y >= 0 && e.rect.x + e.rect.w <= 1024 && e.rect.y + e.rect.h <= 600);
+    }
+    const Rect all = layout.slider.zone;
+    const Rect screw = layout.find("vis-hd")->rect;
+    CHECK(all.x + all.w <= screw.x || all.y >= screw.y + screw.h);   // ne recouvre pas la vis
+    const Rect plate = layout.first(Kind::Plate)->rect;
+    CHECK(plate.x + plate.w <= layout.slider.zone.x);                // ni la plaque
+}
+
+void testLayoutErrors() {
+    FacadeLayout out;
+    std::string error;
+    CHECK(!parseFacadeLayout("", out, error) && !error.empty());
+    CHECK(!parseFacadeLayout("[]", out, error));
+    CHECK(!parseFacadeLayout("{\"elements\": 3}", out, error));
+    // Élément hors de la scène
+    CHECK(!parseFacadeLayout(
+        "{\"elements\": [{\"id\":\"a\",\"type\":\"plaque\",\"rect\":[1000,0,100,10]}]}", out, error));
+    // Type inconnu, identifiant en double, éléments obligatoires absents
+    CHECK(!parseFacadeLayout("{\"elements\": [{\"id\":\"a\",\"type\":\"cube\",\"rect\":[0,0,10,10]}]}", out, error));
+    CHECK(!parseFacadeLayout(
+        "{\"elements\": [{\"id\":\"a\",\"type\":\"plaque\",\"rect\":[0,0,10,10]},"
+        "{\"id\":\"a\",\"type\":\"plaque\",\"rect\":[0,0,10,10]}]}",
+        out, error));
+    CHECK(!parseFacadeLayout("{\"elements\": [{\"id\":\"a\",\"type\":\"plaque\",\"rect\":[0,0,10,10]}]}", out, error));
+}
+
+void testLcd() {
+    // Veille : tout est éteint
+    UsbView standby;
+    CHECK(!lcdFrame(standby).lit);
+
+    UsbView v = powered();
+    v.screen = Screen::NoKey;
+    v.hasKey = false;
+    LcdFrame f = lcdFrame(v);
+    CHECK(f.lit && f.stateLeft == "INSERER UNE CLE" && f.bottom == Bottom::SpectrumOff);
+
+    v = powered();
+    v.screen = Screen::Scanning;
+    v.trackCount = 412;
+    v.albumCount = 31;
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "LECTURE CLE...");
+    CHECK(f.text == "412 PISTES - 31 ALBUMS");
+    CHECK(f.bottom == Bottom::ProgressIndeterminate);
+
+    v = powered();
+    v.screen = Screen::Resume;
+    v.resumeTitle = "Blue in Green";
+    v.resumePosition = 154;
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "REPRENDRE :" && f.text == "Blue in Green - 2:34");
+    CHECK(f.bottomLeft == "LECTURE : OUI - STOP : NON");
+
+    v = powered();
+    v.screen = Screen::Stopped;
+    v.trackCount = 1284;
+    v.totalSeconds = 21 * 3600 + 14 * 60;
+    v.scopeArtist = "Miles Davis";
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "1284 PISTES - 21:14:00" && f.text == "Miles Davis");
+    v.trackCount = 1;
+    v.totalSeconds = 185;
+    CHECK(lcdFrame(v).stateLeft == "1 PISTE - 3:05");
+
+    v = powered();
+    v.screen = Screen::Playing;
+    v.number = 3;
+    v.total = 12;
+    v.position = 154;
+    v.artist = "Miles Davis";
+    v.title = "Freddie Freeloader";
+    v.format = "FLAC 24/96";
+    v.shuffle = 1;
+    v.repeat = 2;
+    v.replayGain = "ALBUM";
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "03/12 - 2:34" && f.stateRight == "FLAC 24/96");
+    CHECK(f.text == "Miles Davis - Freddie Freeloader" && f.scrolls);
+    CHECK(f.bottom == Bottom::Spectrum);
+    CHECK(f.bottomLeft == "ALEA  REP  RG ALBUM");
+    CHECK(!f.blinkState);
+    v.paused = true;
+    CHECK(lcdFrame(v).blinkState);                          // temps clignotant en pause
+    v.replayGain = "OFF";
+    v.shuffle = 0;
+    v.repeat = 0;
+    CHECK(lcdFrame(v).bottomLeft.empty());
+
+    // Le volume passe devant tout écran (EF-VOL-01)
+    v.volumeShown = true;
+    v.volume = 42;
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "VOLUME" && f.text == "42" && f.bottom == Bottom::Bar && f.fraction == 0.42f);
+    v.muted = true;
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "MUET" && f.fraction == 0.0f);
+
+    v = powered();
+    v.screen = Screen::Navigation;
+    v.navLevel = "ALBUMS";
+    v.navEntries = {"Kind of Blue (1959)", "Sketches of Spain", "Bitches Brew"};
+    v.navSelected = 0;
+    v.navPosition = 5;
+    v.navCount = 12;
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "ALBUMS" && f.text == "Kind of Blue (1959)" && f.framed);
+    CHECK(f.bottomLeft == "5/12" && f.list.size() == 2 && f.list[0] == "Sketches of Spain");
+
+    v = powered();
+    v.screen = Screen::SourceSelect;
+    v.sources = {{"CLE", cdpusb::UsbKey::Kind::Physical, true, false},
+                 {"NAS", cdpusb::UsbKey::Kind::Network, false, false},
+                 {"", cdpusb::UsbKey::Kind::LocalFolder, true, true}};
+    v.sourceSelected = 1;
+    f = lcdFrame(v);
+    CHECK(f.stateLeft == "SOURCE" && f.text == "NAS" && f.stateRight == "RESEAU");
+    CHECK(f.bottomLeft == "HORS LIGNE" && f.bottomRight == "2/3");
+    v.sourceSelected = 2;
+    CHECK(lcdFrame(v).text == "+ AJOUTER UN DOSSIER...");
+
+    v = powered();
+    v.screen = Screen::Error;
+    v.errorTitle = "RESEAU INDISPONIBLE";
+    v.errorDetail = "LECTURE POUR REPRENDRE";
+    f = lcdFrame(v);
+    CHECK(f.error && f.stateLeft == "RESEAU INDISPONIBLE");
+
+    // Texte de la matrice de points : ASCII seulement (EF-UI-08)
+    CHECK(lcdText("Édith Piaf — Hymne à l'amour…") == "Edith Piaf - Hymne a l'amour...");
+    {
+        const std::string unknown = lcdText("日本");
+        CHECK(unknown.find_first_not_of(" ?") == std::string::npos);      // jamais de texte hors ASCII
+    }
+}
+
+// --------------------------------------------------------------------- contacts
+
+struct Pad {
+    FacadeLayout layout = builtIn();
+    UsbInteraction interaction{layout};
+    FlatProjection flat;
+    UsbView view = powered();
+    Inputs out;
+
+    Point center(const std::string& id) const { return layout.find(id)->center(); }
+    void tap(Point at) {
+        interaction.pointerDown(at, view, flat, out);
+        interaction.pointerUp(at, view, flat, out);
+    }
+};
+
+void testKeys() {
+    Pad pad;
+    pad.tap(pad.center("lecture"));
+    CHECK(pad.out.size() == 2);
+    CHECK(pad.out[0].type == UsbInput::Type::PointerDown && pad.out[0].text == "play");
+    CHECK(pad.out[1].type == UsbInput::Type::PointerUp && pad.out[1].text == "play");
+
+    // Relâché ailleurs : l'appui est abandonné
+    pad.out.clear();
+    pad.interaction.pointerDown(pad.center("stop"), pad.view, pad.flat, pad.out);
+    CHECK(pad.interaction.pointerActive());
+    pad.interaction.pointerUp(pad.center("suivant"), pad.view, pad.flat, pad.out);
+    CHECK(!pad.interaction.pointerActive());
+    CHECK(pad.out.size() == 2 && pad.out[1].type == UsbInput::Type::PointerCancel && pad.out[1].text == "stop");
+
+    // Touches de bascule, touches de mode
+    pad.out.clear();
+    pad.tap(pad.center("bascule-tuner"));
+    CHECK(pad.out[0].text == "switch:radio");
+    pad.out.clear();
+    pad.tap(pad.center("bascule-cd"));
+    CHECK(pad.out[0].text == "switch:cd");
+    pad.out.clear();
+    pad.tap(pad.center("alea"));
+    CHECK(pad.out[0].text == "shuffle");
+
+    // La touche Bluetooth n'est qu'un témoin : aucun effet (EF-UI-04)
+    pad.out.clear();
+    pad.tap(pad.center("bluetooth"));
+    CHECK(pad.out.empty());
+    // Hors de toute touche
+    pad.tap({5, 590});
+    CHECK(pad.out.empty());
+
+    // Annulation (perte de focus, bascule)
+    pad.interaction.pointerDown(pad.center("lecture"), pad.view, pad.flat, pad.out);
+    pad.out.clear();
+    pad.interaction.pointerCancel(pad.out);
+    CHECK(pad.out.size() == 1 && pad.out[0].type == UsbInput::Type::PointerCancel);
+    CHECK(!pad.interaction.pointerActive());
+}
+
+void testStandby() {
+    Pad pad;
+    pad.view = UsbView();                                    // veille : seule Marche répond
+    pad.view.buttons["power"].enabled = true;
+    pad.tap(pad.center("lecture"));
+    pad.tap(pad.center("bascule-cd"));
+    pad.tap(pad.center("alea"));
+    CHECK(pad.out.empty());
+    pad.tap(pad.center("marche"));
+    CHECK(pad.out.size() == 2 && pad.out[0].text == "power");
+    // Le curseur et le muet ne réagissent pas en veille (EF-VOL-08)
+    pad.out.clear();
+    const SliderLayout& s = pad.layout.slider;
+    pad.tap({s.groove.cx(), s.groove.y + 10});
+    pad.tap(s.mute.cx() > 0 ? Point{s.mute.cx(), s.mute.cy()} : Point{0, 0});
+    pad.interaction.wheel({s.groove.cx(), s.groove.y + 10}, 1, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.empty());
+    // Une touche désactivée n'est pas touchable
+    Pad other;
+    other.view.buttons["play"].enabled = false;
+    other.tap(other.center("lecture"));
+    CHECK(other.out.empty());
+}
+
+void testSlider() {
+    Pad pad;
+    const SliderLayout& s = pad.layout.slider;
+    // Position de la poignée : 100 en haut, 0 en bas
+    CHECK(sliderKnobCenterY(s, 100) == s.groove.y);
+    CHECK(sliderKnobCenterY(s, 0) == s.groove.y + s.groove.h);
+    CHECK(sliderKnobCenterY(s, 50) == s.groove.y + s.groove.h / 2);
+    CHECK(volumeFromTravel(s, 50, 0) == 50);
+    CHECK(volumeFromTravel(s, 50, -s.groove.h) == 100);      // un tour de rainure vers le haut
+    CHECK(volumeFromTravel(s, 50, 1000) == 0);                // au-delà de la course : 0
+    CHECK(volumeFromTravel(s, 50, -1000) == 100);
+
+    // Glisser la poignée : le volume suit en continu (EF-VOL-02)
+    pad.view.volume = 50;
+    const float knobY = sliderKnobCenterY(s, 50);
+    pad.interaction.pointerDown({s.groove.cx(), knobY}, pad.view, pad.flat, pad.out);
+    CHECK(pad.interaction.pointerActive() && pad.interaction.sliderHeld());
+    CHECK(pad.out.empty());                                    // saisie de la poignée : rien ne saute
+    pad.interaction.pointerMove({s.groove.cx(), knobY - s.groove.h * 0.2f}, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.size() == 1 && pad.out[0].type == UsbInput::Type::Volume && pad.out[0].index == 70);
+    pad.out.clear();
+    // Le doigt sort de la zone : le contact reste saisi, valeur bornée
+    pad.interaction.pointerMove({s.groove.cx() + 300, knobY - 500}, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.size() == 1 && pad.out[0].index == 100);
+    pad.out.clear();
+    pad.interaction.pointerMove({s.groove.cx() - 300, knobY + 900}, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.size() == 1 && pad.out[0].index == 0);
+    pad.interaction.pointerUp({0, 0}, pad.view, pad.flat, pad.out);
+    CHECK(!pad.interaction.pointerActive() && !pad.interaction.sliderHeld());
+
+    // Appui sur la rainure : 10 au plus vers le point touché (EF-VOL-03, P20)
+    Pad groove;
+    groove.view.volume = 50;
+    groove.interaction.pointerDown({s.groove.cx(), s.groove.y + 3}, groove.view, groove.flat, groove.out);
+    CHECK(groove.out.size() == 1 && groove.out[0].index == 60);   // point à 97 : +10 seulement
+    groove.out.clear();
+    // Le glissement part de la nouvelle valeur, du déplacement du doigt
+    groove.view.volume = 60;
+    groove.interaction.pointerMove({s.groove.cx(), s.groove.y + 3 - s.groove.h * 0.1f}, groove.view,
+                                   groove.flat, groove.out);
+    CHECK(groove.out.size() == 1 && groove.out[0].index == 70);
+    groove.interaction.pointerCancel(groove.out);
+    CHECK(!groove.interaction.sliderHeld());
+    // Vers le bas
+    Pad down;
+    down.view.volume = 80;
+    down.interaction.pointerDown({s.groove.cx(), s.groove.y + s.groove.h - 2}, down.view, down.flat, down.out);
+    CHECK(down.out.size() == 1 && down.out[0].index == 70);       // vers le point touché, 10 de moins au plus
+    // Un point déjà atteint ne change rien de plus
+    Pad same;
+    same.view.volume = 100;
+    same.interaction.pointerDown({s.groove.cx(), s.groove.y}, same.view, same.flat, same.out);
+    CHECK(same.out.empty() || same.out[0].index == 100);
+}
+
+void testMuteAndWheel() {
+    Pad pad;
+    const SliderLayout& s = pad.layout.slider;
+    pad.tap({s.mute.cx(), s.mute.cy()});
+    CHECK(pad.out.size() == 2 && pad.out[0].text == "mute" && pad.out[1].text == "mute");
+    // Molette sur le curseur : pas de 2, vers le haut = plus fort (EF-VOL-04)
+    pad.out.clear();
+    pad.interaction.wheel({s.groove.cx(), s.groove.cy()}, -1, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.size() == 1 && pad.out[0].type == UsbInput::Type::Wheel && pad.out[0].text == "slider" &&
+          pad.out[0].index == -2);
+    pad.out.clear();
+    pad.interaction.wheel({s.groove.cx(), s.groove.cy()}, 1, pad.view, pad.flat, pad.out);
+    CHECK(pad.out[0].index == 2);
+    // Molette sur l'afficheur : transmise à la logique, qui choisit liste ou volume
+    pad.out.clear();
+    pad.interaction.wheel(pad.layout.first(Kind::Lcd)->center(), 1, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.size() == 1 && pad.out[0].text == "lcd" && pad.out[0].index == 1);
+    // Ailleurs : rien
+    pad.out.clear();
+    pad.interaction.wheel({5, 590}, 1, pad.view, pad.flat, pad.out);
+    CHECK(pad.out.empty());
+}
+
+} // namespace
+
+int main() {
+    testLayout();
+    testLayoutErrors();
+    testLcd();
+    testKeys();
+    testStandby();
+    testSlider();
+    testMuteAndWheel();
+    return TEST_RESULT();
+}

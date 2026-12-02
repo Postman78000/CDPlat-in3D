@@ -263,8 +263,8 @@ int main(int argc, char* argv[]) {
         }
         return false;
     };
-    if (sourceOption && !oneOf(sourceOption, {"cd", "radio"})) {
-        std::cerr << "--source : cd ou radio attendu (recu : " << sourceOption << ")\n";
+    if (sourceOption && !oneOf(sourceOption, {"cd", "radio", "usb"})) {
+        std::cerr << "--source : cd, radio ou usb attendu (recu : " << sourceOption << ")\n";
         return 2;
     }
     if (radioFacadeOption && !oneOf(radioFacadeOption, {"1", "2", "3"})) {
@@ -306,7 +306,7 @@ int main(int argc, char* argv[]) {
                   << "  --ui <auto|3d|2d>       3D interface, 2D (WebView), or 3D with 2D fallback\n"
                   << "  --quality <level>       3D quality: auto, low, medium, high\n"
                   << "  --finish <name>         CD front panel: champagne, argent, noir\n"
-                  << "  --source <cd|radio>     Appliance shown at startup\n"
+                  << "  --source <cd|radio|usb> Appliance shown at startup\n"
                   << "  --radio-facade <1|2|3>  Tuner front panel\n"
                   << "  --radio-finish <name>   Tuner finish: champagne, argent, noir\n"
                   << "  --reduce-motion         3D: only keep the button press animation\n"

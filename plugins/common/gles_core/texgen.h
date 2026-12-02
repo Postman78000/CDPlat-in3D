@@ -45,6 +45,12 @@ ImageData iconAtlas(int cellSize);
 // Case de l'icône ; -1 si le nom est inconnu
 int iconIndex(const std::string& name);
 
+// Atlas des icônes du lecteur USB, au même format
+constexpr int kUsbIconColumns = 4;
+constexpr int kUsbIconRows = 3;
+ImageData usbIconAtlas(int cellSize);
+int usbIconIndex(const std::string& name);
+
 // Atlas des icônes du tuner, au même format
 constexpr int kRadioIconColumns = 4;
 constexpr int kRadioIconRows = 3;

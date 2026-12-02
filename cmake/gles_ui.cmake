@@ -136,6 +136,13 @@ if(CDP_BUILD_RADIO)
 else()
     target_compile_definitions(player_champagne_gles PRIVATE CDP_HAS_RADIO=0)
 endif()
+if(CDP_BUILD_USB)
+    # Cibles définies par cmake/usb_gles.cmake
+    target_link_libraries(player_champagne_gles PRIVATE cdp_usb_appliance)
+    target_compile_definitions(player_champagne_gles PRIVATE CDP_HAS_USB=1)
+else()
+    target_compile_definitions(player_champagne_gles PRIVATE CDP_HAS_USB=0)
+endif()
 set_target_properties(player_champagne_gles PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
     PREFIX "")

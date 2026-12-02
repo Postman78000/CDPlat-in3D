@@ -1,0 +1,128 @@
+#pragma once
+
+// Modèle de vue du lecteur USB : tout ce que les façades (3D et 2D) affichent. Il ne
+// dépend pas de la façade : chacune y prend ce qu'elle montre
+
+#include "usb/sources/usb_key.h"
+
+#include <nlohmann/json.hpp>
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cdpusb {
+
+enum class Screen {
+    Standby,        // veille : tout est éteint
+    NoKey,          // « INSÉRER UNE CLÉ »
+    Scanning,       // « LECTURE CLÉ… »
+    Resume,         // « REPRENDRE : titre · 2:34 »
+    Stopped,        // à l'arrêt, avec la clé prête
+    Playing,        // lecture ou pause
+    Navigation,     // Artistes / Albums / Pistes / Dossiers
+    SourceSelect,   // choix de la clé
+    Error           // message court et détail
+};
+
+// Voyant d'activité du panneau (EF-UI-01)
+enum class LedState { Off, Blink, Steady, Error };
+
+struct ButtonView {
+    bool pressed{false};
+    bool on{false};         // témoin allumé (modes, Bluetooth)
+    bool enabled{true};
+};
+
+struct SourceEntryView {
+    std::string label;
+    UsbKey::Kind kind{UsbKey::Kind::Physical};
+    bool online{true};
+    bool add{false};        // « + AJOUTER UN DOSSIER… »
+};
+
+// Image de pochette décodée (RGBA, alpha non prémultiplié)
+struct CoverImage {
+    int width{0};
+    int height{0};
+    std::vector<uint8_t> rgba;
+};
+
+struct UsbView {
+    bool power{false};
+    Screen screen{Screen::Standby};
+    LedState led{LedState::Off};
+
+    // Clé insérée
+    bool hasKey{false};
+    std::string keyName;
+    UsbKey::Kind keyKind{UsbKey::Kind::Physical};
+    bool keyOnline{true};
+
+    // Scan et bibliothèque
+    bool scanning{false};
+    size_t trackCount{0};
+    size_t albumCount{0};
+    double totalSeconds{0};         // durée de la portée
+    std::string scopeArtist;        // artiste de l'album, à l'arrêt
+
+    // Lecture
+    bool paused{false};
+    int number{0};                  // numéro de la piste dans la portée
+    int total{0};
+    double position{0};
+    double duration{0};
+    std::string artist;
+    std::string title;
+    std::string album;
+    std::string format;             // « FLAC 24/96 »
+    int shuffle{0};                 // 0 arrêté, 1 pistes, 2 albums
+    int repeat{0};                  // 0 arrêtée, 1 piste, 2 portée
+    std::string replayGain;         // « AUTO », « PISTE », « ALBUM », « OFF »
+
+    // Reprise proposée (EF-PLY-12)
+    std::string resumeTitle;
+    double resumePosition{0};
+
+    // Navigation (EF-PLY-01 à 03)
+    std::string navLevel;           // ARTISTES, ALBUMS, PISTES, DOSSIERS
+    std::vector<std::string> navEntries;   // fenêtre autour de la sélection
+    int navSelected{0};             // indice dans navEntries
+    int navPosition{0};             // « 12/48 »
+    int navCount{0};
+    std::string navTyped;           // lettres tapées (saisie rapide)
+
+    // Choix de la source (EF-UI-05)
+    std::vector<SourceEntryView> sources;
+    int sourceSelected{0};
+
+    // Erreur (§9.3)
+    std::string errorTitle;
+    std::string errorDetail;
+
+    // Volume (§9.7)
+    int volume{80};
+    bool muted{false};
+    bool volumeShown{false};        // « VOLUME 42 » pendant le réglage puis 2 s
+
+    std::map<std::string, ButtonView> buttons;
+    std::vector<int> spectrum;
+    bool bluetooth{false};          // le son sort en Bluetooth
+
+    // Pochette de l'album en cours ; `coverRevision` change avec l'image
+    std::shared_ptr<const CoverImage> cover;
+    uint64_t coverRevision{0};
+
+    const ButtonView button(const std::string& name) const {
+        const auto it = buttons.find(name);
+        return it == buttons.end() ? ButtonView{} : it->second;
+    }
+    nlohmann::json toJson() const;
+};
+
+// « 2:34 », « 1:02:03 »
+std::string formatClock(double seconds);
+
+} // namespace cdpusb

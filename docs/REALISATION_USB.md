@@ -8,8 +8,9 @@ Mise en œuvre du
 | --- | --- |
 | J1 – Socle audio | **Validé** par l'auteur (1ᵉʳ décembre 2026) |
 | J2 – Bibliothèque | **Réalisé, à valider** (2 décembre 2026) |
-| J3 – Sources | **Réalisé, à valider** (2 décembre 2026) |
-| J4 à J6 | Non commencés |
+| J3 – Sources | **Validé** par l'auteur (2 décembre 2026) |
+| J4 – Façade et bascule | **En cours** : façade 3D, logique d'écran et hôte 3D faits, mise en page à valider ; reste ci-dessous |
+| J5 à J6 | Non commencés |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
 moteurs utilisés par l'outil en ligne de commande `usb_probe`. J3 y ajoute
@@ -434,6 +435,31 @@ usb_probe --cles --choisir                        sélecteur de dossier du syst�
 
 Reporté à J4 : choix du fil qui appelle `abortIo()` (rappel d'éjection), affichage des
 messages, insertion automatique à partir de `startupKey`, enregistrement toutes les 5 s.
+
+## J4 – Façade et bascule (en cours)
+
+### Fait (étape 1 : façade 3D du lecteur USB)
+
+| Élément | Fichiers |
+| --- | --- |
+| Mise en page (`usb.json` embarqué), contenu de l'afficheur, contacts | `usb/ressources/usb.json`, `usb/surface/` |
+| Logique d'écran : veille, clé, scan, lecture, modes, navigation, source, reprise, volume, erreurs | `usb/ui/usb_controller.*`, `usb_view.*`, `usb_setup.*` |
+| Façade 3D (plaque, port, voyant, afficheur, pochette, 7 touches, 3 touches de mode, 2 touches de bascule, curseur de volume) | `plugins/usb_gles/` |
+| Hôte 3D : troisième appareil, bascule vers un appareil précis, `--source usb`, pile CD – tuner – USB | `plugins/host_gles/gles_host.cpp`, `plugins/common/host/source_switcher.*`, `main.cpp` |
+| Moteur audio : répétition sans coupure, remplacement de la suite de la file (changement de mode en cours de lecture) | `usb/audio/audio_engine.*` |
+| Tests : surface, logique d'écran (15 scénarios), rendu des écrans | `tests/test_usb_{surface,controller,render}.cpp` |
+
+Les captures de chaque écran sont produites par `test_usb_render --output dossier`.
+
+### Reste à faire dans J4
+
+- Touches de bascule ajoutées aux façades du lecteur de CD et du tuner (EF-NAV-01), avec
+  les images de référence à régénérer après validation.
+- Curseur de volume du lecteur de CD (et gain de volume du lecteur de CD, EF-VOL-06 à 09).
+- Page 2D du lecteur USB (`IApplianceWeb`) et son hôte.
+- Spectre alimenté par le son joué, pochettes locales (image intégrée, image du dossier),
+  appui long sur Lecture (RENOMMER / RETIRER), suppression d'une clé, popup décodeur AAC.
+- Images de référence des écrans USB et de la mini-chaîne à trois boîtiers.
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 

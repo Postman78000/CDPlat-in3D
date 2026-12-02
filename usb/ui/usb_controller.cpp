@@ -1,0 +1,1322 @@
+#include "usb_controller.h"
+
+#include "core/platform_paths.h"
+#include "usb/audio/track_source.h"
+#include "usb/library/metadata_resolver.h"
+#include "usb/library/text.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+
+namespace cdpusb {
+
+namespace fs = std::filesystem;
+namespace {
+
+constexpr const char* kAllKey = "TOUTE LA CLE";
+constexpr const char* kAllArtist = "TOUT L'ARTISTE";
+constexpr const char* kAllFolder = "TOUT LE DOSSIER";
+
+std::string upper(std::string text) {
+    for (char& c : text) {
+        c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return text;
+}
+
+std::string joinPath(const std::string& folder, const std::string& name) {
+    return folder.empty() ? name : folder + "/" + name;
+}
+
+std::string parentOf(const std::string& folder) {
+    const size_t slash = folder.rfind('/');
+    return slash == std::string::npos ? std::string() : folder.substr(0, slash);
+}
+
+} // namespace
+
+UsbController::UsbController(UsbServices services, UsbHooks hooks)
+    : services_(std::move(services)), hooks_(std::move(hooks)), engine_(*services_.engine) {
+    parseReplayGainMode(services_.settings.replayGain, replayGain_);
+    if (services_.store) {
+        const std::string saved = services_.store->meta("volume");
+        if (!saved.empty()) {
+            volume_ = std::clamp(std::atoi(saved.c_str()), 0, 100);
+        }
+    }
+    engine_.setVolume(volume_);
+    scanner_ = std::make_unique<LibraryScanner>(services_.store);
+    ReplayGainSettings gain;
+    gain.mode = replayGain_;
+    gain.preampDb = services_.settings.preampDb;
+    gain.untaggedDb = services_.settings.untaggedDb;
+    engine_.setReplayGain(gain);
+    // Les clés présentes au démarrage : seule la dernière utilisée est insérée (EF-SRC-03)
+    if (services_.sources && services_.store) {
+        if (const auto startup = services_.sources->startupKey(services_.store->lastKey())) {
+            key_ = *startup;
+        }
+    }
+    buildView();
+}
+
+UsbController::~UsbController() {
+    if (pickerThread_.joinable()) {
+        pickerThread_.join();
+    }
+    flush();
+    if (scanner_) {
+        scanner_->stop();
+    }
+}
+
+void UsbController::enqueueInput(const UsbInput& input) {
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        inputs_.push_back(input);
+    }
+    if (hooks_.wake) {
+        hooks_.wake();
+    }
+}
+
+fs::path UsbController::absolute(const std::string& relPath) const {
+    return key_ ? key_->root / cdp::pathFromUtf8(relPath) : cdp::pathFromUtf8(relPath);
+}
+
+const ResolvedTrack* UsbController::trackAt(const std::string& relPath) const {
+    const auto found = byPath_.find(relPath);
+    return found == byPath_.end() ? nullptr : found->second;
+}
+
+ReplayGainMode UsbController::replayGainMode() const {
+    return replayGain_;
+}
+
+const char* UsbController::replayGainWord(ReplayGainMode mode) {
+    switch (mode) {
+        case ReplayGainMode::Auto: return "AUTO";
+        case ReplayGainMode::Track: return "PISTE";
+        case ReplayGainMode::Album: return "ALBUM";
+        case ReplayGainMode::Off: return "OFF";
+    }
+    return "";
+}
+
+// ---------------------------------------------------------------- marche et veille
+
+void UsbController::powerOn(bool resume) {
+    if (power_) {
+        return;
+    }
+    power_ = true;
+    engine_.activate();
+    interactionAt_ = now_;
+    if (key_) {
+        insertKey(*key_);                  // relit l'index et propose la reprise
+        if (!resume) {
+            resumeUntil_ = TimePoint{};
+        }
+    }
+    if (hooks_.powerChanged) {
+        hooks_.powerChanged(true);
+    }
+    buildView();
+}
+
+void UsbController::powerOff() {
+    if (!power_) {
+        return;
+    }
+    // Lecture arrêtée, reprise enregistrée, scan suspendu, sortie libérée (§9.3)
+    saveResume();
+    engine_.abortIo();
+    engine_.stop();
+    scanner_->stop();
+    scanning_ = false;
+    closeNavigation();
+    sourceList_ = false;
+    pressed_.clear();
+    errorUntil_ = TimePoint{};
+    resumeUntil_ = TimePoint{};
+    power_ = false;
+    engine_.release(3000);
+    if (hooks_.powerChanged) {
+        hooks_.powerChanged(false);
+    }
+    buildView();
+}
+
+void UsbController::flush() {
+    saveResume();
+}
+
+void UsbController::prepareRemoval(const UsbKey& removed) {
+    if (!key_ || key_->id != removed.id) {
+        return;
+    }
+    // Ni attente de lecture réseau, ni fichier ouvert : le système peut éjecter
+    engine_.abortIo();
+    engine_.stop();
+    scanner_->cancel();
+    engine_.sync(1500);
+    scanner_->stop();
+}
+
+// ---------------------------------------------------------------- entrées
+
+void UsbController::tick(TimePoint now) {
+    now_ = now;
+    std::deque<UsbInput> inputs;
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        inputs.swap(inputs_);
+    }
+    for (const UsbInput& input : inputs) {
+        handle(input);
+    }
+    if (services_.sources) {
+        for (const SourceEvent& event : services_.sources->takeEvents()) {
+            handleSourceEvent(event);
+        }
+    }
+    for (const EngineEvent& event : engine_.takeEvents()) {
+        handleEngineEvent(event);
+    }
+    finishPicker();
+    if (scanning_ && scanner_ && !scanner_->running()) {
+        scanning_ = false;
+    }
+
+    // Appui long sur Préc. et Suiv. : avance ou retour rapide (EF-PLY-04)
+    if (power_ && !pressed_.empty() && !longHandled_ &&
+        (pressed_ == "next" || pressed_ == "previous") && now_ - pressedAt_ >= kLongPress &&
+        !nav_.active && !sourceList_ && !engineItems_.empty()) {
+        longHandled_ = true;
+        scrubbing_ = true;
+        engine_.scrub(pressed_ == "next" ? 1 : -1);
+    }
+    if (power_) {
+        if (resumeUntil_ != TimePoint{} && now_ >= resumeUntil_) {
+            resumeUntil_ = TimePoint{};         // sans réponse : ignorée (P13)
+            savedResume_.reset();
+        }
+        if ((nav_.active || sourceList_) && now_ - interactionAt_ >= kIdleReturn) {
+            closeNavigation();
+            sourceList_ = false;
+        }
+        if (!nav_.typed.empty() && now_ - nav_.typedAt >= kTypedKeep) {
+            nav_.typed.clear();
+        }
+        if (errorUntil_ != TimePoint{} && now_ >= errorUntil_) {
+            errorUntil_ = TimePoint{};
+        }
+        if (indexDirty_ && (now_ - lastRefresh_ >= kIndexRefresh || !snapshot_)) {
+            refreshSnapshot(false);
+        }
+        if (nav_.active && indexDirty_.load() == false && nav_.entries.empty()) {
+            navRebuild();
+        }
+        if (engineItems_.size() > 0 && now_ - lastSave_ >= kResumeSave) {
+            saveResume();
+        }
+    }
+    buildView();
+}
+
+void UsbController::handle(const UsbInput& input) {
+    switch (input.type) {
+    case UsbInput::Type::PointerDown:
+        pointerDown(input.text);
+        break;
+    case UsbInput::Type::PointerUp:
+        pointerUp(input.text);
+        break;
+    case UsbInput::Type::PointerCancel:
+        if (scrubbing_) {
+            engine_.scrub(0);
+            scrubbing_ = false;
+        }
+        pressed_.clear();
+        break;
+    case UsbInput::Type::Volume:
+        if (power_) {
+            setVolume(input.index);
+        }
+        break;
+    case UsbInput::Type::Wheel:
+        if (!power_) {
+            break;
+        }
+        interactionAt_ = now_;
+        if (input.text == "lcd" && (nav_.active || sourceList_)) {
+            if (sourceList_) {
+                sourceSelected_ = std::clamp(sourceSelected_ + (input.index > 0 ? 1 : -1), 0,
+                                             static_cast<int>(sourceEntries_.size()) - 1);
+            } else {
+                navMove(input.index > 0 ? 1 : -1);
+            }
+        } else {
+            setVolume(volume_ - input.index);       // vers le haut : le volume monte
+        }
+        break;
+    case UsbInput::Type::Key:
+        key(input);
+        break;
+    }
+}
+
+void UsbController::pointerDown(const std::string& target) {
+    if (!power_ && target != "power") {
+        return;
+    }
+    pressed_ = target;
+    pressedAt_ = now_;
+    longHandled_ = false;
+}
+
+void UsbController::pointerUp(const std::string& target) {
+    const bool wasLong = longHandled_ && scrubbing_;
+    if (scrubbing_) {
+        engine_.scrub(0);
+        scrubbing_ = false;
+    }
+    pressed_.clear();
+    longHandled_ = false;
+    if (wasLong) {
+        return;                      // le geste long a déjà agi
+    }
+    activate(target);
+}
+
+void UsbController::activate(const std::string& target) {
+    if (target == "power") {
+        power_ ? powerOff() : powerOn(true);
+        return;
+    }
+    if (!power_) {
+        return;
+    }
+    interactionAt_ = now_;
+    command(target);
+}
+
+void UsbController::command(const std::string& name) {
+    if (name == "play") {
+        if (sourceList_) {
+            chooseSource();
+        } else if (nav_.active) {
+            navEnter();
+        } else if (resumeUntil_ != TimePoint{} && savedResume_) {
+            acceptResume();
+        } else {
+            playPause();
+        }
+    } else if (name == "stop") {
+        stopPlayback();
+    } else if (name == "next" || name == "previous") {
+        const int delta = name == "next" ? 1 : -1;
+        if (sourceList_) {
+            sourceSelected_ = std::clamp(sourceSelected_ + delta, 0,
+                                         static_cast<int>(sourceEntries_.size()) - 1);
+        } else if (nav_.active) {
+            navMove(delta);
+        } else if (!engineItems_.empty()) {
+            delta > 0 ? engine_.next() : engine_.previous();
+        }
+    } else if (name == "source") {
+        sourceList_ ? (void)(sourceList_ = false) : openSourceList();
+    } else if (name == "shuffle") {
+        cycleShuffle();
+    } else if (name == "repeat") {
+        cycleRepeat();
+    } else if (name == "navigate") {
+        cycleNavigation();
+    } else if (name == "mute") {
+        toggleMute();
+    } else if (name == "switch:radio" || name == "switch:cd") {
+        if (hooks_.switchTo) {
+            hooks_.switchTo(name.substr(7));
+        }
+    }
+}
+
+void UsbController::key(const UsbInput& input) {
+    std::string name = input.text;
+    if (name.size() == 1) {
+        name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
+    }
+    if (input.ctrl) {
+        if (name == "q") {
+            quit_ = true;
+            if (hooks_.quit) {
+                hooks_.quit();
+            }
+        } else if (name == "Tab" && power_ && hooks_.switchTo) {
+            hooks_.switchTo("cd");            // CD -> tuner -> USB -> CD
+        }
+        return;
+    }
+    if (!power_) {
+        return;
+    }
+    interactionAt_ = now_;
+    if (sourceList_) {
+        if (name == "Escape" || name == "MediaStop") {
+            sourceList_ = false;
+        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+            chooseSource();
+        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+            command("previous");
+        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+            command("next");
+        }
+        return;
+    }
+    if (nav_.active) {
+        // Les lettres et l'espace servent à la saisie : pas de raccourcis (EF-PLY-02)
+        if (name == "Escape") {
+            closeNavigation();
+        } else if (name == "Backspace" || name == "MediaStop") {
+            navUp();
+        } else if (name == "Enter" || name == "MediaPlayPause") {
+            navEnter();
+        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+            navMove(-1);
+        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+            navMove(1);
+        } else if (name == " ") {
+            navType(' ');
+        } else if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0]))) {
+            navType(name[0]);
+        }
+        return;
+    }
+    if (errorUntil_ != TimePoint{} && (name == "Escape" || name == "Enter")) {
+        errorUntil_ = TimePoint{};
+        return;
+    }
+    if (name == " " || name == "MediaPlayPause") {
+        command("play");
+    } else if (name == "MediaStop") {
+        command("stop");
+    } else if (name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        command("previous");
+    } else if (name == "ArrowRight" || name == "MediaTrackNext") {
+        command("next");
+    } else if (name == "ArrowUp") {
+        setVolume(volume_ + kVolumeStep);
+    } else if (name == "ArrowDown") {
+        setVolume(volume_ - kVolumeStep);
+    } else if (name == "+" || name == "=") {
+        setVolume(volume_ + kVolumeStep);
+    } else if (name == "-") {
+        setVolume(volume_ - kVolumeStep);
+    } else if (name == "m") {
+        toggleMute();
+    } else if (name == "s") {
+        command("source");
+    } else if (name == "n") {
+        command("navigate");
+    } else if (name == "a") {
+        cycleShuffle();
+    } else if (name == "r") {
+        cycleRepeat();
+    } else if (name == "g") {
+        cycleReplayGain();
+    } else if (name == "Escape") {
+        resumeUntil_ = TimePoint{};
+    }
+}
+
+// ---------------------------------------------------------------- volume
+
+void UsbController::setVolume(int volume, bool show) {
+    volume_ = std::clamp(volume, 0, 100);
+    muted_ = false;
+    engine_.setVolume(volume_);
+    engine_.setMuted(false);
+    if (show) {
+        volumeUntil_ = now_ + kVolumeShown;
+    }
+}
+
+void UsbController::toggleMute() {
+    muted_ = !muted_;
+    engine_.setMuted(muted_);
+    volumeUntil_ = now_ + kVolumeShown;
+}
+
+// ---------------------------------------------------------------- sources
+
+void UsbController::handleSourceEvent(const SourceEvent& event) {
+    switch (event.type) {
+    case SourceEvent::Type::KeyArrived:
+        // Une clé branchée sans clé insérée est prise en compte, sans bascule (EF-SRC-13) ;
+        // si une clé est déjà là, la nouvelle n'est qu'ajoutée à la liste (P5)
+        if (!key_) {
+            insertKey(event.key);
+        }
+        break;
+    case SourceEvent::Type::KeyRemoved:
+        if (key_ && key_->id == event.key.id) {
+            ejectKey();
+        }
+        break;
+    case SourceEvent::Type::KeyOnline:
+        if (key_ && key_->id == event.key.id) {
+            key_->online = true;
+            key_->kind = event.key.kind;
+            if (power_ && !scanning_) {
+                startScan();
+            }
+        } else if (!key_ && services_.store &&
+                   event.key.id == services_.store->lastKey() && event.key.isVirtual()) {
+            insertKey(event.key);        // la dernière clé utilisée, en ligne au démarrage
+        }
+        break;
+    case SourceEvent::Type::KeyOffline:
+        if (key_ && key_->id == event.key.id) {
+            key_->online = false;
+        }
+        break;
+    case SourceEvent::Type::KeyNotMounted:
+        if (power_) {
+            showError("CLE NON MONTEE", event.key.label);
+        }
+        break;
+    case SourceEvent::Type::RemovalRequested:
+        break;                           // traitée de façon synchrone par prepareRemoval
+    case SourceEvent::Type::KeysChanged:
+        if (sourceList_) {
+            openSourceList();
+        }
+        break;
+    }
+}
+
+void UsbController::insertKey(const UsbKey& key) {
+    if (scanner_) {
+        scanner_->stop();
+    }
+    scanning_ = false;
+    engineItems_.clear();
+    scopeItems_.clear();
+    playing_ = false;
+    key_ = key;
+    index_.clear();
+    snapshot_.reset();
+    byPath_.clear();
+    totalSeconds_ = 0;
+    scopeKind_ = ScopeKind::Key;
+    scopeValue_.clear();
+    savedResume_.reset();
+    resumeUntil_ = TimePoint{};
+    firstDir_.clear();
+    closeNavigation();
+    sourceList_ = false;
+    if (!services_.store) {
+        return;
+    }
+    // Index en cache : la première piste est jouable tout de suite (ENF-02)
+    index_.apply(services_.store->loadKey(key.id));
+    indexDirty_ = true;
+    refreshSnapshot(true);
+    savedResume_ = services_.store->loadResume(key.id);
+    if (savedResume_) {
+        volume_ = std::clamp(savedResume_->volume, 0, 100);
+        engine_.setVolume(volume_);
+        shuffle_ = std::clamp(savedResume_->shuffle, 0, 2);
+        repeat_ = std::clamp(savedResume_->repeat, 0, 2);
+        engine_.setRepeat(repeat_);
+        engine_.setShuffledTracks(shuffle_ == 1);
+        if (!savedResume_->trackPath.empty() && trackAt(savedResume_->trackPath)) {
+            firstDir_ = parentDir(savedResume_->trackPath);
+            if (power_) {
+                resumeUntil_ = now_ + kResumePrompt;
+            }
+        } else {
+            savedResume_.reset();
+        }
+    }
+    services_.store->setLastKey(key.id);
+    engine_.setIoPolicy(key.kind == UsbKey::Kind::Network ? IoPolicy::network() : IoPolicy::local());
+    if (power_ && key.online) {
+        startScan();
+    }
+}
+
+void UsbController::ejectKey() {
+    saveResume();
+    engine_.abortIo();
+    engine_.stop();
+    if (scanner_) {
+        scanner_->stop();
+    }
+    scanning_ = false;
+    closeNavigation();
+    sourceList_ = false;
+    key_.reset();
+    index_.clear();
+    snapshot_.reset();
+    byPath_.clear();
+    engineItems_.clear();
+    scopeItems_.clear();
+    playing_ = false;
+    savedResume_.reset();
+    resumeUntil_ = TimePoint{};
+}
+
+void UsbController::startScan() {
+    if (!key_ || !scanner_) {
+        return;
+    }
+    ScanOptions options;
+    options.keyId = key_->id;
+    options.keyLabel = key_->label;
+    options.root = key_->root;
+    options.firstDir = firstDir_;
+    ScanCallbacks callbacks;
+    callbacks.onTracks = [this](const std::vector<IndexedTrack>& tracks) {
+        index_.apply(tracks);
+        indexDirty_ = true;
+        if (hooks_.wake) {
+            hooks_.wake();
+        }
+    };
+    callbacks.onRemoved = [this](const std::vector<std::string>& paths) {
+        index_.remove(paths);
+        indexDirty_ = true;
+    };
+    callbacks.onProgress = [this](size_t files) {
+        scanFiles_ = files;
+        if (hooks_.wake) {
+            hooks_.wake();
+        }
+    };
+    callbacks.onFinished = [this](const ScanStats&) {
+        scanning_ = false;
+        indexDirty_ = true;
+        if (hooks_.wake) {
+            hooks_.wake();
+        }
+    };
+    scanning_ = true;
+    scanFiles_ = 0;
+    scanner_->start(std::move(options), std::move(callbacks));
+}
+
+void UsbController::refreshSnapshot(bool force) {
+    if (!force && !indexDirty_) {
+        return;
+    }
+    indexDirty_ = false;
+    lastRefresh_ = now_;
+    snapshot_ = index_.snapshot();
+    byPath_.clear();
+    totalSeconds_ = 0;
+    for (const ResolvedTrack& track : snapshot_->tracks) {
+        byPath_[track.relPath] = &track;
+        totalSeconds_ += track.duration;
+    }
+    if (nav_.active) {
+        navRebuild();
+    }
+}
+
+void UsbController::openSourceList() {
+    if (!services_.sources) {
+        return;
+    }
+    closeNavigation();
+    sourceKeys_ = services_.sources->keys();
+    sourceEntries_.clear();
+    sourceSelected_ = 0;
+    for (size_t i = 0; i < sourceKeys_.size(); ++i) {
+        const UsbKey& k = sourceKeys_[i];
+        sourceEntries_.push_back({k.label, k.kind, k.online, false});
+        if (key_ && k.id == key_->id) {
+            sourceSelected_ = static_cast<int>(i);
+        }
+    }
+    sourceEntries_.push_back({"+ AJOUTER UN DOSSIER...", UsbKey::Kind::LocalFolder, true, true});
+    sourceList_ = true;
+    interactionAt_ = now_;
+}
+
+void UsbController::chooseSource() {
+    if (sourceSelected_ < 0 || sourceSelected_ >= static_cast<int>(sourceEntries_.size())) {
+        sourceList_ = false;
+        return;
+    }
+    if (sourceEntries_[static_cast<size_t>(sourceSelected_)].add) {
+        addFolderFromPicker();
+        return;
+    }
+    const UsbKey chosen = sourceKeys_[static_cast<size_t>(sourceSelected_)];
+    if (!chosen.online) {
+        if (services_.sources) {
+            services_.sources->requestCheck();   // relance le test, sans changer de source
+        }
+        return;
+    }
+    sourceList_ = false;
+    if (key_ && key_->id == chosen.id) {
+        return;                                   // la clé déjà insérée : la liste se ferme
+    }
+    if (key_) {
+        ejectKey();
+    }
+    insertKey(chosen);
+}
+
+void UsbController::addFolderFromPicker() {
+    if (!services_.picker || !services_.picker->available() || !services_.sources) {
+        sourceList_ = false;
+        showError("AUCUN SELECTEUR DE DOSSIER", "");
+        return;
+    }
+    if (pending_ && pending_->running) {
+        return;
+    }
+    if (pickerThread_.joinable()) {
+        pickerThread_.join();
+    }
+    pending_ = std::make_shared<Pending>();
+    pending_->running = true;
+    auto pending = pending_;
+    IFolderPicker* picker = services_.picker;
+    SourceManager* sources = services_.sources;
+    std::function<void()> wake = hooks_.wake;
+    pickerThread_ = std::thread([pending, picker, sources, wake] {
+        const auto folder = picker->pick("Choisir un dossier de musique");
+        if (folder) {
+            pending->folder = folder;
+            pending->result = sources->addFolder(*folder, "", &pending->key);
+        }
+        pending->done = true;
+        if (wake) {
+            wake();
+        }
+    });
+}
+
+void UsbController::finishPicker() {
+    if (!pending_ || !pending_->done) {
+        return;
+    }
+    if (pickerThread_.joinable()) {
+        pickerThread_.join();
+    }
+    const std::shared_ptr<Pending> done = std::move(pending_);
+    pending_.reset();
+    done->running = false;
+    if (!done->folder) {
+        return;                                   // annulé
+    }
+    switch (done->result) {
+    case SourceManager::AddResult::Added:
+        sourceList_ = false;
+        if (key_) {
+            ejectKey();
+        }
+        insertKey(done->key);
+        break;
+    case SourceManager::AddResult::TooMany:
+        showError("8 CLES AU MAXIMUM", "");
+        break;
+    case SourceManager::AddResult::NotFound:
+        showError("DOSSIER INTROUVABLE", cdp::pathToUtf8(*done->folder));
+        break;
+    case SourceManager::AddResult::Duplicate:
+        if (services_.sources) {
+            if (const auto existing = services_.sources->find(keyIdForFolder(*done->folder))) {
+                sourceList_ = false;
+                if (!key_ || key_->id != existing->id) {
+                    if (key_) {
+                        ejectKey();
+                    }
+                    insertKey(*existing);
+                }
+            }
+        }
+        break;
+    }
+}
+
+// ---------------------------------------------------------------- lecture
+
+void UsbController::showError(const std::string& title, const std::string& detail) {
+    errorTitle_ = title;
+    errorDetail_ = detail;
+    errorUntil_ = now_ + kErrorShown;
+}
+
+void UsbController::playPause() {
+    if (!key_) {
+        openSourceList();                         // sans clé, Lecture ouvre le choix de la clé
+        return;
+    }
+    const EngineStatus status = engine_.status();
+    if (status.state == EngineState::Playing) {
+        engine_.pause();
+        return;
+    }
+    if (!engineItems_.empty() && status.state != EngineState::Playing) {
+        engine_.resume();                         // pause, arrêt ou reprise après coupure
+        return;
+    }
+    refreshSnapshot(false);
+    if (!snapshot_ || snapshot_->trackCount() == 0) {
+        if (!scanning_) {
+            showError("AUCUN FICHIER AUDIO", "");
+        }
+        return;
+    }
+    startPlayback(scopeKind_, scopeValue_, "", 0);
+}
+
+void UsbController::stopPlayback() {
+    if (sourceList_) {
+        sourceList_ = false;
+        return;
+    }
+    if (nav_.active) {
+        navUp();
+        return;
+    }
+    if (resumeUntil_ != TimePoint{}) {
+        resumeUntil_ = TimePoint{};               // « STOP : NON »
+        savedResume_.reset();
+        return;
+    }
+    const EngineStatus status = engine_.status();
+    if (status.state == EngineState::Stopped && playing_) {
+        // Second appui : retour au début de la portée (EF-PLY-15)
+        engineItems_.clear();
+        playing_ = false;
+        return;
+    }
+    if (!engineItems_.empty()) {
+        saveResume();
+        engine_.stop();
+    }
+}
+
+void UsbController::startPlayback(ScopeKind kind, const std::string& value,
+                                  const std::string& startPath, double seconds,
+                                  const ResumeState* restore) {
+    refreshSnapshot(false);
+    if (!snapshot_ || !key_) {
+        return;
+    }
+    std::vector<QueueItem> items = snapshot_->scope(kind, value);
+    if (items.empty()) {
+        showError("AUCUN FICHIER AUDIO", "");
+        return;
+    }
+    scopeKind_ = kind;
+    scopeValue_ = value;
+    scopeItems_ = items;
+    const size_t start = startPath.empty() ? 0 : LibrarySnapshot::indexOf(items, startPath);
+    queue_ = PlayQueue(restore && restore->seed ? restore->seed : static_cast<uint64_t>(now_.time_since_epoch().count()));
+    queue_.setModes(static_cast<ShuffleMode>(shuffle_), RepeatMode::Off);
+    queue_.setScope(items, start);
+    if (restore && shuffle_ != 0 && !restore->order.empty()) {
+        queue_.restore(restore->seed, restore->order, restore->orderPos);
+    }
+    // File du moteur : l'ordre de lecture complet, la piste choisie en premier
+    // aléatoire, ou dans l'ordre à partir d'elle
+    std::vector<fs::path> paths;
+    engineItems_.clear();
+    size_t engineStart = 0;
+    if (shuffle_ == 0) {
+        engineItems_ = items;
+        engineStart = start;
+    } else {
+        const std::vector<uint32_t> order = queue_.order();
+        for (const uint32_t i : order) {
+            engineItems_.push_back(items[i]);
+        }
+        engineStart = queue_.position();
+    }
+    for (const QueueItem& item : engineItems_) {
+        paths.push_back(absolute(item.path));
+    }
+    queueOffset_ = 0;
+    orderDirty_ = true;
+    playing_ = true;
+    currentIndex_ = engineStart;
+    engine_.setRepeat(repeat_);
+    engine_.setShuffledTracks(shuffle_ == 1);
+    engine_.play(std::move(paths), engineStart, seconds);
+    lastSave_ = now_;
+    closeNavigation();
+    sourceList_ = false;
+}
+
+void UsbController::acceptResume() {
+    if (!savedResume_) {
+        return;
+    }
+    const ResumeState resume = *savedResume_;
+    savedResume_.reset();
+    resumeUntil_ = TimePoint{};
+    // Reprise 2 s avant la position enregistrée (EF-PLY-13)
+    startPlayback(resume.scopeKind, resume.scopeValue, resume.trackPath,
+                  std::max(0.0, resume.position - kResumeRewind), &resume);
+}
+
+void UsbController::applyModes() {
+    engine_.setRepeat(repeat_);
+    engine_.setShuffledTracks(shuffle_ == 1);
+    orderDirty_ = true;
+    if (engineItems_.empty() || scopeItems_.empty()) {
+        return;
+    }
+    const EngineStatus status = engine_.status();
+    if (status.state == EngineState::Stopped) {
+        return;
+    }
+    // La piste entendue continue ; seule la suite change (EF-PLY-16)
+    const size_t keep = std::min(status.index, engineItems_.size() - 1);
+    const std::string current = engineItems_[keep].path;
+    queue_.setPosition(static_cast<size_t>(std::max<std::ptrdiff_t>(
+        0, static_cast<std::ptrdiff_t>(keep) - queueOffset_)));
+    queue_.setModes(static_cast<ShuffleMode>(shuffle_), RepeatMode::Off);
+    if (!queue_.current() || queue_.current()->path != current) {
+        return;                                   // file désynchronisée : rien ne change
+    }
+    const std::vector<const QueueItem*> upcoming = queue_.upcoming(scopeItems_.size());
+    std::vector<fs::path> tail;
+    engineItems_.resize(keep + 1);
+    for (const QueueItem* item : upcoming) {
+        engineItems_.push_back(*item);
+        tail.push_back(absolute(item->path));
+    }
+    queueOffset_ = static_cast<std::ptrdiff_t>(keep) -
+                   static_cast<std::ptrdiff_t>(shuffle_ == 0 ? queue_.currentIndex() : queue_.position());
+    engine_.replaceTail(keep, std::move(tail));
+}
+
+void UsbController::cycleShuffle() {
+    shuffle_ = (shuffle_ + 1) % 3;
+    applyModes();
+}
+
+void UsbController::cycleRepeat() {
+    repeat_ = (repeat_ + 1) % 3;
+    applyModes();
+}
+
+void UsbController::cycleReplayGain() {
+    switch (replayGain_) {
+        case ReplayGainMode::Auto: replayGain_ = ReplayGainMode::Track; break;
+        case ReplayGainMode::Track: replayGain_ = ReplayGainMode::Album; break;
+        case ReplayGainMode::Album: replayGain_ = ReplayGainMode::Off; break;
+        case ReplayGainMode::Off: replayGain_ = ReplayGainMode::Auto; break;
+    }
+    ReplayGainSettings gain;
+    gain.mode = replayGain_;
+    gain.preampDb = services_.settings.preampDb;
+    gain.untaggedDb = services_.settings.untaggedDb;
+    engine_.setReplayGain(gain);
+    static const char* const kNames[] = {"auto", "piste", "album", "arret"};
+    services_.settings.replayGain = kNames[static_cast<int>(replayGain_)];
+    if (!services_.settingsFile.empty()) {
+        saveSettings(services_.settingsFile, services_.settings);
+    }
+}
+
+void UsbController::handleEngineEvent(const EngineEvent& event) {
+    switch (event.type) {
+    case EngineEvent::Type::TrackStarted:
+        currentIndex_ = event.index;
+        if (event.index < engineItems_.size()) {
+            const std::ptrdiff_t position = static_cast<std::ptrdiff_t>(event.index) - queueOffset_;
+            if (position >= 0) {
+                queue_.setPosition(static_cast<size_t>(position));
+            }
+        }
+        saveResume();
+        break;
+    case EngineEvent::Type::TrackSkipped:
+        if (event.reason == OpenResult::Unreadable && key_ && event.index < engineItems_.size() &&
+            services_.store) {
+            services_.store->setStatus(key_->id, engineItems_[event.index].path,
+                                       TrackStatus::Unreadable);
+        } else if (event.reason == OpenResult::NoAacDecoder) {
+            showError("DECODEUR AAC ABSENT",
+                      event.index < engineItems_.size() ? engineItems_[event.index].path : "");
+        }
+        break;
+    case EngineEvent::Type::Finished:
+        playing_ = false;
+        engineItems_.clear();
+        if (key_ && services_.store) {
+            services_.store->clearResume(key_->id);
+        }
+        break;
+    case EngineEvent::Type::Failed: {
+        const size_t colon = event.message.find(" : ");
+        showError(colon == std::string::npos ? event.message : event.message.substr(0, colon),
+                  colon == std::string::npos ? std::string() : event.message.substr(colon + 3));
+        break;
+    }
+    case EngineEvent::Type::NetworkLost:
+        showError("RESEAU INDISPONIBLE", "LECTURE POUR REPRENDRE");
+        break;
+    }
+}
+
+void UsbController::saveResume(bool withPosition) {
+    if (!key_ || !services_.store || engineItems_.empty()) {
+        return;
+    }
+    const EngineStatus status = engine_.status();
+    const size_t index = std::min(status.index, engineItems_.size() - 1);
+    ResumeState state;
+    state.trackPath = engineItems_[index].path;
+    state.position = withPosition ? std::floor(status.position) : 0;
+    state.scopeKind = scopeKind_;
+    state.scopeValue = scopeValue_;
+    state.shuffle = shuffle_;
+    state.repeat = repeat_;
+    state.replayGain = static_cast<int>(replayGain_);
+    state.seed = queue_.seed();
+    state.volume = volume_;
+    state.scopeSize = static_cast<uint32_t>(scopeItems_.size());
+    state.orderPos = static_cast<uint32_t>(queue_.position());
+    if (orderDirty_) {
+        state.order = queue_.order();
+    }
+    services_.store->saveResume(key_->id, state, orderDirty_);
+    services_.store->setMeta("volume", std::to_string(volume_));
+    orderDirty_ = false;
+    lastSave_ = now_;
+}
+
+// ---------------------------------------------------------------- navigation
+
+void UsbController::openNavigation() {
+    sourceList_ = false;
+    nav_ = Navigation();
+    nav_.active = true;
+    nav_.mode = NavMode::Artists;
+    nav_.level = 0;
+    interactionAt_ = now_;
+    refreshSnapshot(false);
+    navRebuild();
+}
+
+void UsbController::closeNavigation() {
+    nav_ = Navigation();
+}
+
+void UsbController::cycleNavigation() {
+    if (!key_) {
+        return;
+    }
+    if (!nav_.active) {
+        openNavigation();
+    } else if (nav_.mode == NavMode::Artists) {
+        // Artistes -> Dossiers
+        nav_ = Navigation();
+        nav_.active = true;
+        nav_.mode = NavMode::Folders;
+        interactionAt_ = now_;
+        navRebuild();
+    } else {
+        closeNavigation();                        // Dossiers -> écran de lecture
+    }
+}
+
+void UsbController::navRebuild() {
+    nav_.entries.clear();
+    if (!snapshot_) {
+        return;
+    }
+    const LibrarySnapshot& snap = *snapshot_;
+    if (nav_.mode == NavMode::Artists) {
+        if (nav_.level == 0) {
+            nav_.entries.push_back({NavEntry::Kind::All, kAllKey, ""});
+            for (const ArtistEntry& artist : snap.artists) {
+                nav_.entries.push_back({NavEntry::Kind::Artist, artist.name, artist.name});
+            }
+        } else if (nav_.level == 1) {
+            nav_.entries.push_back({NavEntry::Kind::All, kAllArtist, nav_.artist});
+            for (const ArtistEntry& artist : snap.artists) {
+                if (foldKey(artist.name) != foldKey(nav_.artist)) {
+                    continue;
+                }
+                for (const uint32_t a : artist.albums) {
+                    const AlbumEntry& album = snap.albums[a];
+                    nav_.entries.push_back(
+                        {NavEntry::Kind::Album,
+                         album.title + (album.year > 0 ? " (" + std::to_string(album.year) + ")" : ""),
+                         album.key});
+                }
+            }
+        } else {
+            for (const AlbumEntry& album : snap.albums) {
+                if (album.key != nav_.albumKey) {
+                    continue;
+                }
+                for (const uint32_t t : album.tracks) {
+                    const ResolvedTrack& track = snap.tracks[t];
+                    char number[16] = "  ";
+                    if (track.track.value > 0) {
+                        std::snprintf(number, sizeof(number), "%02d", track.track.value);
+                    }
+                    nav_.entries.push_back({NavEntry::Kind::Track,
+                                            std::string(number) + " " + track.title.value,
+                                            track.relPath});
+                }
+            }
+        }
+    } else {
+        nav_.entries.push_back({NavEntry::Kind::All, kAllFolder, nav_.folder});
+        const FolderListing listing = snap.folder(nav_.folder);
+        for (const std::string& name : listing.folders) {
+            nav_.entries.push_back({NavEntry::Kind::Folder, name + "/", joinPath(nav_.folder, name)});
+        }
+        for (const uint32_t t : listing.tracks) {
+            const ResolvedTrack& track = snap.tracks[t];
+            nav_.entries.push_back({NavEntry::Kind::File, track.title.value, track.relPath});
+        }
+    }
+    const int count = static_cast<int>(nav_.entries.size());
+    nav_.selected = count == 0 ? 0 : std::clamp(nav_.selected, 0, count - 1);
+}
+
+void UsbController::navMove(int delta) {
+    const int count = static_cast<int>(nav_.entries.size());
+    if (count == 0) {
+        return;
+    }
+    nav_.selected = std::clamp(nav_.selected + delta, 0, count - 1);
+    nav_.typed.clear();
+}
+
+void UsbController::navEnter() {
+    if (nav_.entries.empty() || nav_.selected >= static_cast<int>(nav_.entries.size())) {
+        return;
+    }
+    const NavEntry entry = nav_.entries[static_cast<size_t>(nav_.selected)];
+    const auto descend = [&] {
+        nav_.history.push_back(nav_.selected);
+        nav_.selected = 0;
+        nav_.typed.clear();
+        navRebuild();
+    };
+    switch (entry.kind) {
+    case NavEntry::Kind::All:
+        if (nav_.mode == NavMode::Folders) {
+            startPlayback(ScopeKind::Folder, entry.value, "", 0);
+        } else if (nav_.level == 0) {
+            startPlayback(ScopeKind::Key, "", "", 0);
+        } else {
+            startPlayback(ScopeKind::Artist, entry.value, "", 0);
+        }
+        break;
+    case NavEntry::Kind::Artist:
+        nav_.artist = entry.value;
+        nav_.level = 1;
+        descend();
+        break;
+    case NavEntry::Kind::Album:
+        nav_.albumKey = entry.value;
+        nav_.level = 2;
+        descend();
+        break;
+    case NavEntry::Kind::Track:
+        startPlayback(ScopeKind::Album, nav_.albumKey, entry.value, 0);
+        break;
+    case NavEntry::Kind::Folder:
+        nav_.folder = entry.value;
+        descend();
+        break;
+    case NavEntry::Kind::File:
+        startPlayback(ScopeKind::Folder, nav_.folder, entry.value, 0);
+        break;
+    }
+}
+
+void UsbController::navUp() {
+    const bool atRoot = nav_.mode == NavMode::Artists ? nav_.level == 0 : nav_.folder.empty();
+    if (atRoot) {
+        closeNavigation();                        // quitte la navigation depuis le premier niveau
+        return;
+    }
+    if (nav_.mode == NavMode::Artists) {
+        --nav_.level;
+    } else {
+        nav_.folder = parentOf(nav_.folder);
+    }
+    nav_.selected = nav_.history.empty() ? 0 : nav_.history.back();
+    if (!nav_.history.empty()) {
+        nav_.history.pop_back();
+    }
+    nav_.typed.clear();
+    navRebuild();
+}
+
+void UsbController::navType(char letter) {
+    if (nav_.entries.empty()) {
+        return;
+    }
+    if (now_ - nav_.typedAt >= kTypedKeep) {
+        nav_.typed.clear();
+    }
+    nav_.typed += letter;
+    nav_.typedAt = now_;
+    const std::string wanted = foldKey(nav_.typed);
+    for (size_t i = 0; i < nav_.entries.size(); ++i) {
+        if (nav_.entries[i].kind == NavEntry::Kind::All) {
+            continue;
+        }
+        const std::string name = foldKey(nav_.entries[i].text);
+        // Les numéros de piste de tête ne comptent pas dans la saisie
+        std::string text = name;
+        if (nav_.entries[i].kind == NavEntry::Kind::Track && text.size() > 3) {
+            text = text.substr(3);
+        }
+        if (text.compare(0, wanted.size(), wanted) == 0) {
+            nav_.selected = static_cast<int>(i);
+            return;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- vue
+
+void UsbController::buildView() {
+    UsbView v;
+    v.power = power_;
+    v.volume = volume_;
+    v.muted = muted_;
+    v.volumeShown = power_ && now_ < volumeUntil_;
+    v.shuffle = shuffle_;
+    v.repeat = repeat_;
+    v.replayGain = replayGainWord(replayGain_);
+    v.hasKey = key_.has_value();
+    if (key_) {
+        v.keyName = key_->label;
+        v.keyKind = key_->kind;
+        v.keyOnline = key_->online;
+    }
+    v.scanning = scanning_;
+    if (snapshot_) {
+        v.trackCount = snapshot_->trackCount();
+        v.albumCount = snapshot_->albums.size();
+    }
+    v.totalSeconds = totalSeconds_;
+    if (scanning_) {
+        v.trackCount = std::max<size_t>(v.trackCount, scanFiles_);
+    }
+
+    const EngineStatus status = engine_.status();
+    const bool active = status.state != EngineState::Stopped && !engineItems_.empty();
+    if (active && status.index < engineItems_.size()) {
+        const ResolvedTrack* track = trackAt(engineItems_[status.index].path);
+        v.number = static_cast<int>(status.index) + 1;
+        v.total = static_cast<int>(engineItems_.size());
+        v.position = status.position;
+        v.duration = status.info.duration;
+        v.paused = status.state == EngineState::Paused;
+        v.format = formatLabel(status.info);
+        if (track) {
+            v.artist = track->artist.value;
+            v.title = track->title.value;
+            v.album = track->album.value;
+        } else {
+            v.title = fileName(engineItems_[status.index].path);
+        }
+    }
+    if (key_ && v.scopeArtist.empty()) {
+        v.scopeArtist = scopeKind_ == ScopeKind::Artist ? scopeValue_ : key_->label;
+    }
+
+    // Boutons
+    for (const char* name : {"previous", "play", "next", "stop", "source", "power", "shuffle",
+                             "repeat", "navigate", "switch:radio", "switch:cd", "bluetooth",
+                             "mute"}) {
+        ButtonView b;
+        b.pressed = pressed_ == name;
+        b.enabled = power_ || std::string(name) == "power";
+        v.buttons[name] = b;
+    }
+    v.buttons["bluetooth"].enabled = false;
+    v.buttons["shuffle"].on = power_ && shuffle_ != 0;
+    v.buttons["repeat"].on = power_ && repeat_ != 0;
+    v.buttons["navigate"].on = power_ && nav_.active;
+    v.buttons["play"].on = power_ && status.state == EngineState::Playing;
+    v.buttons["power"].on = power_;
+    v.buttons["mute"].on = power_ && muted_;
+
+    // Navigation
+    if (nav_.active) {
+        static const char* const kLevels[] = {"ARTISTES", "ALBUMS", "PISTES"};
+        v.navLevel = nav_.mode == NavMode::Folders ? "DOSSIERS" : kLevels[nav_.level];
+        v.navCount = static_cast<int>(nav_.entries.size());
+        v.navPosition = nav_.entries.empty() ? 0 : nav_.selected + 1;
+        // La fenêtre commence à l'élément sélectionné : la suite est affichée dessous
+        const int first = nav_.selected;
+        for (int i = first; i < std::min(v.navCount, first + kNavWindow); ++i) {
+            v.navEntries.push_back(nav_.entries[static_cast<size_t>(i)].text);
+        }
+        v.navSelected = 0;
+        v.navTyped = upper(nav_.typed);
+    }
+    if (sourceList_) {
+        v.sources = sourceEntries_;
+        v.sourceSelected = sourceSelected_;
+    }
+
+    // Écran
+    const bool error = errorUntil_ != TimePoint{} && now_ < errorUntil_;
+    if (error) {
+        v.errorTitle = errorTitle_;
+        v.errorDetail = errorDetail_;
+    }
+    if (resumeUntil_ != TimePoint{} && savedResume_) {
+        if (const ResolvedTrack* t = trackAt(savedResume_->trackPath)) {
+            v.resumeTitle = t->title.value;
+        }
+        v.resumePosition = savedResume_->position;
+    }
+    if (!power_) {
+        v.screen = Screen::Standby;
+    } else if (error) {
+        v.screen = Screen::Error;
+    } else if (sourceList_) {
+        v.screen = Screen::SourceSelect;
+    } else if (nav_.active) {
+        v.screen = Screen::Navigation;
+    } else if (resumeUntil_ != TimePoint{} && savedResume_ && !v.resumeTitle.empty()) {
+        v.screen = Screen::Resume;
+    } else if (!key_) {
+        v.screen = Screen::NoKey;
+    } else if (active) {
+        v.screen = Screen::Playing;
+    } else if (scanning_ && v.trackCount == 0) {
+        v.screen = Screen::Scanning;
+    } else {
+        v.screen = Screen::Stopped;
+    }
+    // Voyant d'activité (EF-UI-01)
+    if (!power_ || !key_) {
+        v.led = LedState::Off;
+    } else if (error) {
+        v.led = LedState::Error;
+    } else if (scanning_) {
+        v.led = LedState::Blink;
+    } else {
+        v.led = LedState::Steady;
+    }
+    v.bluetooth = false;
+    view_ = std::move(v);
+}
+
+} // namespace cdpusb

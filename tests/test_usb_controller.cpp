@@ -1,0 +1,630 @@
+// Logique d'écran du lecteur USB : veille, clé, scan, lecture, modes, navigation,
+// choix de la source, reprise, volume, erreurs, retrait de clé. Moteur audio sans
+// périphérique, vraie bibliothèque de fichiers, sources simulées.
+// Exigences couvertes : EF-UI-01 à 06, EF-PLY-01 à 04, EF-PLY-11 à 18, EF-SRC-03, 04, 13,
+// EF-VOL-01 à 05, 08
+
+#include "usb/ui/usb_controller.h"
+#include "usb_library_support.h"
+#include "usb_io_support.h"
+#include "usb_sources_support.h"
+#include "usb_test_support.h"
+
+using namespace cdpusb;
+using namespace usbtest;
+using Clock = UsbController::Clock;
+
+namespace {
+
+class FakePicker : public IFolderPicker {
+public:
+    std::optional<fs::path> pick(const std::string&) override { return result; }
+    bool available() const override { return enabled; }
+    std::optional<fs::path> result;
+    bool enabled{true};
+};
+
+struct Fixture {
+    TempDir library{"ctl-lib"};
+    TempDir state{"ctl-state"};
+    std::unique_ptr<Store> store;
+    Rig rig;
+    FakeWatcher* watcher{nullptr};
+    FakeProbe* probe{nullptr};
+    std::unique_ptr<SourceManager> sources;
+    FakePicker picker;
+    std::unique_ptr<UsbController> controller;
+    Clock::time_point now{Clock::now()};
+    UsbKey keyInfo;
+
+    Fixture(bool populate = true, bool withController = true) : rig(44100, Rig::defaults(), systemAacOrNone()) {
+        std::string error;
+        store = Store::open(state / "usb.db", error);
+        CHECK(store != nullptr);
+        if (populate) {
+            fill();
+        }
+        keyInfo = physicalKey("KEY1", "MA CLE", library.path().string());
+        auto w = std::make_unique<FakeWatcher>();
+        auto p = std::make_unique<FakeProbe>();
+        watcher = w.get();
+        probe = p.get();
+        watcher->present = {keyInfo};
+        sources = std::make_unique<SourceManager>(std::move(w), std::move(p), store.get(),
+                                                  state / "usb.json", fastSourceOptions());
+        sources->start();
+        if (withController) {
+            make();
+        }
+    }
+    ~Fixture() {
+        controller.reset();
+        sources->stop();
+    }
+
+    static std::unique_ptr<cdpaac::AacDecoderChain> systemAacOrNone() { return noAac(); }
+
+    void fill() {
+        Tags t;
+        t.artist = "Miles Davis";
+        t.album = "Kind of Blue";
+        t.year = 1959;
+        const char* const files[] = {"sinus1.flac", "sinus2.flac", "sinus3.flac"};
+        for (int i = 0; i < 3; ++i) {
+            t.title = "Piste " + std::to_string(i + 1);
+            t.track = i + 1;
+            CHECK(makeTrack(library.path(), "Miles Davis/Kind of Blue/0" + std::to_string(i + 1) + ".flac", files[i], t));
+        }
+        Tags a;
+        a.artist = "Alice";
+        a.album = "Hits";
+        a.year = 2001;
+        a.title = "Tube";
+        a.track = 1;
+        CHECK(makeTrack(library.path(), "Alice/Hits/01.mp3", "sinus1.mp3", a));
+        a.title = "Reprise";
+        a.track = 2;
+        CHECK(makeTrack(library.path(), "Alice/Hits/02.mp3", "sinus2.mp3", a));
+    }
+
+    void make() {
+        UsbServices services;
+        services.engine = rig.engine.get();
+        services.sources = sources.get();
+        services.store = store.get();
+        services.picker = &picker;
+        services.settingsFile = state / "reglages.json";
+        UsbHooks hooks;
+        hooks.switchTo = [this](const std::string& target) { switched.push_back(target); };
+        controller = std::make_unique<UsbController>(services, hooks);
+        sources->setPrepareRemoval([this](const UsbKey& k) { controller->prepareRemoval(k); });
+    }
+
+    std::vector<std::string> switched;
+
+    const UsbView& view() const { return controller->view(); }
+
+    void tick(int ms = 16) {
+        now += std::chrono::milliseconds(ms);
+        controller->tick(now);
+    }
+
+    // Demande du son comme un périphérique, fait avancer la logique, jusqu'à `condition`
+    template <typename Condition>
+    bool until(Condition condition, int timeoutMs = 10000) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+        while (std::chrono::steady_clock::now() < end) {
+            // Du son demandé comme par un périphérique, 8 fois plus vite que le temps réel :
+            // une lecture ne se termine pas pendant que le test attend
+            rig.state->pull(0, rig.sound);
+            const size_t budget = rig.state->rate * 128 / 1000;
+            size_t pulled = 0;
+            while (pulled < budget) {
+                const size_t available = rig.engine->renderableFrames(std::min<size_t>(1024, budget - pulled));
+                if (available == 0) {
+                    break;
+                }
+                rig.state->pull(available, rig.sound);
+                pulled += available;
+            }
+            tick(16);
+            if (condition()) {
+                return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        if (condition()) {
+            return true;
+        }
+        const UsbView& v = view();
+        std::fprintf(stderr,
+                     "  attente vaine : ecran %d, piste %d/%d, « %s » « %s », erreur « %s », volume %d, "
+                     "moteur %d, position %.2f\n",
+                     static_cast<int>(v.screen), v.number, v.total, v.artist.c_str(), v.title.c_str(),
+                     v.errorTitle.c_str(), v.volume, static_cast<int>(rig.engine->status().state),
+                     v.position);
+        return false;
+    }
+
+    void input(UsbInput::Type type, const std::string& text = "", int index = 0, bool ctrl = false) {
+        controller->enqueueInput({type, text, index, ctrl, false});
+    }
+    void press(const std::string& command) {
+        input(UsbInput::Type::PointerDown, command);
+        tick();
+        input(UsbInput::Type::PointerUp, command);
+        tick();
+    }
+    void key(const std::string& name, bool ctrl = false) {
+        input(UsbInput::Type::Key, name, 0, ctrl);
+        tick();
+    }
+    // Clé branchée et lue : écran « arrêt »
+    void ready() {
+        controller->powerOn();
+        watcher->emit(DeviceEvent::Type::Arrived, keyInfo);
+        CHECK(until([&] { return view().hasKey && !view().scanning && view().trackCount == 5; }));
+    }
+    void play() {
+        press("play");
+        CHECK(until([&] { return view().screen == Screen::Playing; }));
+    }
+};
+
+void testPowerAndNoKey() {
+    Fixture f;
+    CHECK(!f.view().power && f.view().screen == Screen::Standby && f.view().led == LedState::Off);
+    // En veille, seule la touche Marche répond
+    f.press("play");
+    f.press("shuffle");
+    CHECK(f.view().screen == Screen::Standby && f.view().shuffle == 0);
+    f.press("power");
+    CHECK(f.view().power && f.view().screen == Screen::NoKey && f.view().led == LedState::Off);
+    CHECK(f.view().buttons.at("power").on);
+    // Sans clé, Lecture ouvre le choix de la source
+    f.press("play");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    f.press("stop");
+    CHECK(f.view().screen == Screen::NoKey);
+    f.press("power");
+    CHECK(!f.view().power && f.view().screen == Screen::Standby);
+}
+
+void testInsertAndScan() {
+    Fixture f;
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);                 // EF-SRC-13 : sans bascule
+    CHECK(f.until([&] { return f.view().hasKey; }));
+    CHECK(f.view().keyName == "MA CLE" && f.view().keyKind == UsbKey::Kind::Physical);
+    // Le scan va à son terme : toutes les pistes, tous les albums
+    CHECK(f.until([&] { return !f.view().scanning && f.view().trackCount == 5; }));
+    CHECK(f.view().albumCount == 2);
+    CHECK(f.view().screen == Screen::Stopped && f.view().led == LedState::Steady);
+    CHECK(f.view().totalSeconds > 1.0);
+    // L'insertion ne lance pas la lecture (EF-PLY-18)
+    CHECK(f.rig.engine->status().state == EngineState::Stopped);
+    // Une seconde clé branchée : seulement ajoutée à la liste (P5)
+    f.watcher->emit(DeviceEvent::Type::Arrived, physicalKey("KEY2", "AUTRE", f.library.path().string()));
+    f.tick();
+    CHECK(f.view().keyName == "MA CLE");
+}
+
+void testInsertWhileStandby() {
+    // Une clé branchée quand le lecteur est en veille est là au réveil (EF-SRC-13)
+    Fixture f;
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    f.tick();
+    CHECK(!f.view().power && f.view().hasKey);
+    f.controller->powerOn();
+    CHECK(f.until([&] { return f.view().trackCount == 5 && !f.view().scanning; }));
+    CHECK(f.view().screen == Screen::Stopped);
+}
+
+void testPlayback() {
+    Fixture f;
+    f.ready();
+    f.play();
+    CHECK(f.view().number == 1 && f.view().total == 5);
+    CHECK(!f.view().title.empty() && !f.view().artist.empty());
+    CHECK(f.view().format.find("MP3") == 0);                       // le premier artiste est Alice (MP3)
+    CHECK(f.view().buttons.at("play").on);
+    // Les artistes sont dans l'ordre d'affichage : Alice avant Miles Davis
+    CHECK(f.view().artist == "Alice" && f.view().title == "Tube");
+    // Pause, reprise
+    f.press("play");
+    CHECK(f.until([&] { return f.view().paused; }));
+    f.press("play");
+    CHECK(f.until([&] { return !f.view().paused; }));
+    // Suivant, précédent (avant 3 s : piste précédente)
+    f.press("next");
+    CHECK(f.until([&] { return f.view().number == 2; }));
+    CHECK(f.view().title == "Reprise");
+    f.press("previous");
+    CHECK(f.until([&] { return f.view().number == 1; }));
+    // Stop : arrêt au début de la piste, puis au début de la portée
+    f.press("next");
+    CHECK(f.until([&] { return f.view().number == 2; }));
+    f.press("stop");
+    CHECK(f.until([&] { return f.view().screen == Screen::Stopped; }));
+    f.press("stop");
+    f.press("play");
+    CHECK(f.until([&] { return f.view().screen == Screen::Playing; }));
+    CHECK(f.view().number == 1);                                    // début de la portée (EF-PLY-15)
+    // La liste est jouée jusqu'au bout, puis l'arrêt
+    CHECK(f.until([&] { return f.view().screen == Screen::Stopped; }, 30000));
+}
+
+void testModes() {
+    Fixture f;
+    f.ready();
+    // Les touches de mode font défiler les valeurs et allument leur témoin
+    f.press("shuffle");
+    CHECK(f.view().shuffle == 1 && f.view().buttons.at("shuffle").on);
+    f.press("shuffle");
+    CHECK(f.view().shuffle == 2);
+    f.press("shuffle");
+    CHECK(f.view().shuffle == 0 && !f.view().buttons.at("shuffle").on);
+    f.press("repeat");
+    CHECK(f.view().repeat == 1 && f.view().buttons.at("repeat").on);
+    f.press("repeat");
+    CHECK(f.view().repeat == 2);
+    f.press("repeat");
+    CHECK(f.view().repeat == 0);
+    // Changer de mode en cours de lecture ne coupe pas la piste (EF-PLY-16)
+    f.play();
+    const std::string title = f.view().title;
+    f.press("shuffle");
+    f.tick(100);
+    CHECK(f.view().screen == Screen::Playing && f.view().title == title);
+    CHECK(f.view().shuffle == 1);
+    f.press("repeat");
+    f.press("repeat");                                              // portée
+    CHECK(f.view().screen == Screen::Playing && f.view().title == title);
+    // Aléatoire : chaque piste est jouée une fois avant la fin
+    std::set<std::string> played{f.view().title};
+    f.press("repeat");                                              // retour à « arrêtée »
+    for (int i = 0; i < 4; ++i) {
+        f.press("next");
+        const int before = f.view().number;
+        CHECK(f.until([&] { return f.view().number != before || f.view().screen != Screen::Playing; }));
+        if (f.view().screen == Screen::Playing) {
+            played.insert(f.view().artist + f.view().title);
+        }
+    }
+    CHECK(played.size() >= 4);
+}
+
+void testRepeatOne() {
+    Fixture f;
+    f.ready();
+    f.press("repeat");                                              // piste
+    f.play();
+    // La piste se termine et recommence, sans coupure ni passage à la suivante
+    const int number = f.view().number;
+    f.rig.sound.clear();
+    CHECK(f.until([&] { return f.rig.frames() > 44100u * 8; }, 30000));
+    CHECK(f.view().screen == Screen::Playing && f.view().number == number);
+}
+
+void testNavigation() {
+    Fixture f;
+    f.ready();
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "ARTISTES");
+    CHECK(f.view().navCount == 3);                                  // TOUTE LA CLE, Alice, Miles Davis
+    CHECK(f.view().navEntries[0] == "TOUTE LA CLE");
+    f.press("next");
+    CHECK(f.view().navEntries[0] == "Alice" && f.view().navPosition == 2);
+    f.press("next");
+    f.press("next");                                                // bornée
+    CHECK(f.view().navEntries[0] == "Miles Davis" && f.view().navPosition == 3);
+    // Lecture entre dans le niveau : albums
+    f.press("play");
+    CHECK(f.view().navLevel == "ALBUMS" && f.view().navEntries[0] == "TOUT L'ARTISTE");
+    f.press("next");
+    CHECK(f.view().navEntries[0] == "Kind of Blue (1959)");
+    f.press("play");
+    CHECK(f.view().navLevel == "PISTES" && f.view().navCount == 3);
+    f.press("next");
+    // Lancer une piste : la lecture démarre sur l'album, à partir d'elle (EF-PLY-14)
+    f.press("play");
+    CHECK(f.until([&] { return f.view().screen == Screen::Playing; }));
+    CHECK(f.view().artist == "Miles Davis" && f.view().title == "Piste 2");
+    CHECK(f.view().total == 3);                                     // la portée est l'album
+
+    // Stop remonte d'un niveau, puis quitte
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "ARTISTES");
+    f.press("next");                                                // Alice
+    f.press("play");
+    CHECK(f.view().navLevel == "ALBUMS");
+    f.press("stop");
+    CHECK(f.view().navLevel == "ARTISTES" && f.view().navEntries[0] == "Alice");   // sélection retrouvée
+    f.press("stop");
+    CHECK(f.view().screen == Screen::Playing);
+
+    // Vue Dossiers : NAVIG. fait défiler Artistes -> Dossiers -> retour (EF-PLY-01)
+    f.press("navigate");
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
+    CHECK(f.view().navEntries[0] == "TOUT LE DOSSIER");
+    f.press("next");
+    CHECK(f.view().navEntries[0] == "Alice/");
+    f.press("play");
+    CHECK(f.view().navEntries[0] == "TOUT LE DOSSIER");
+    f.press("next");
+    CHECK(f.view().navEntries[0] == "Hits/");
+    f.press("stop");                                                // remonte
+    CHECK(f.view().navEntries[0] == "Alice/");
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Playing);
+}
+
+void testNavigationKeysAndTimeout() {
+    Fixture f;
+    f.ready();
+    f.key("n");
+    CHECK(f.view().screen == Screen::Navigation);
+    // En navigation, les lettres servent à la saisie : « M » ne coupe pas le son (EF-PLY-02)
+    f.key("m");
+    CHECK(f.view().screen == Screen::Navigation && !f.view().muted);
+    CHECK(f.view().navEntries[0] == "Miles Davis" && f.view().navTyped == "M");
+    f.key("ArrowUp");
+    CHECK(f.view().navEntries[0] == "Alice");
+    f.key("ArrowDown");
+    CHECK(f.view().navEntries[0] == "Miles Davis");
+    f.key("Enter");
+    CHECK(f.view().navLevel == "ALBUMS");
+    f.key("Backspace");
+    CHECK(f.view().navLevel == "ARTISTES");
+    f.key("Escape");
+    CHECK(f.view().screen == Screen::Stopped);
+    // Sans action pendant 8 s, retour à l'écran de lecture (EF-PLY-03)
+    f.key("n");
+    CHECK(f.view().screen == Screen::Navigation);
+    f.tick(7000);
+    CHECK(f.view().screen == Screen::Navigation);
+    f.tick(1100);
+    CHECK(f.view().screen == Screen::Stopped);
+    // La molette de l'afficheur déplace la sélection
+    f.key("n");
+    f.input(UsbInput::Type::Wheel, "lcd", 1);
+    f.tick();
+    CHECK(f.view().navEntries[0] == "Alice");
+}
+
+void testSourceList() {
+    Fixture f;
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().trackCount == 5 && !f.view().scanning; }));
+    f.press("source");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    CHECK(f.view().sources.size() == 2);                            // la clé, puis « + AJOUTER UN DOSSIER... »
+    CHECK(f.view().sources[1].add && f.view().sourceSelected == 0);
+    // Valider la clé déjà insérée ferme la liste
+    f.press("play");
+    CHECK(f.view().screen == Screen::Stopped);
+    // Stop annule ; sans action pendant 8 s, annulation
+    f.press("source");
+    f.press("stop");
+    CHECK(f.view().screen == Screen::Stopped);
+    f.press("source");
+    f.tick(8100);
+    CHECK(f.view().screen == Screen::Stopped);
+
+    // Ajouter un dossier par le sélecteur natif
+    TempDir music("ctl-music");
+    CHECK(makeTrack(music.path(), "Zoe/Nouveau/01.flac", "sinus3.flac", Tags{"Nouvelle piste", "Zoe", "Nouveau", "", "", 1, 0, 2020}));
+    f.picker.result = music.path();
+    std::error_code canonicalError;
+    for (const fs::path& form : {music.path(), fs::weakly_canonical(music.path(), canonicalError)}) {
+        f.probe->set(cdp::pathToUtf8(form), true);                   // le dossier répond au contrôle
+    }
+    f.press("source");
+    f.press("next");
+    CHECK(f.view().sourceSelected == 1);
+    f.press("play");
+    CHECK(f.until([&] { return f.view().keyName == music.path().filename().string() && f.view().trackCount == 1; }));
+    CHECK(f.view().keyKind == UsbKey::Kind::LocalFolder);
+    CHECK(f.sources->keys().size() == 2);
+    // Et la clé précédente reste dans la liste
+    f.press("source");
+    CHECK(f.view().sources.size() == 3);
+    CHECK(f.view().sourceSelected == 1);                            // la clé en place
+    // Sans sélecteur de dossier : message
+    f.picker.enabled = false;
+    f.press("next");
+    f.press("play");
+    CHECK(f.view().screen == Screen::Error && f.view().errorTitle == "AUCUN SELECTEUR DE DOSSIER");
+}
+
+void testSwitchKeys() {
+    Fixture f;
+    f.controller->powerOn();
+    f.press("switch:radio");
+    f.press("switch:cd");
+    CHECK(f.switched == (std::vector<std::string>{"radio", "cd"}));
+    f.key("Tab", true);                                              // Ctrl+Tab : appareil suivant
+    CHECK(f.switched.back() == "cd");
+    CHECK(!f.controller->quitRequested());
+    f.key("q", true);
+    CHECK(f.controller->quitRequested());
+}
+
+void testVolume() {
+    Fixture f;
+    f.ready();
+    CHECK(f.view().volume == 80 && !f.view().volumeShown);
+    f.input(UsbInput::Type::Volume, "", 42);
+    f.tick();
+    CHECK(f.view().volume == 42 && f.view().volumeShown);
+    CHECK(f.rig.engine->volume() == 42);
+    f.tick(1900);
+    CHECK(f.view().volumeShown);
+    f.tick(200);
+    CHECK(!f.view().volumeShown);                                    // 2 s après le réglage
+    // Flèches : pas de 2 ; molette : vers le haut plus fort
+    f.key("ArrowUp");
+    CHECK(f.view().volume == 44);
+    f.key("ArrowDown");
+    f.key("ArrowDown");
+    CHECK(f.view().volume == 40);
+    f.input(UsbInput::Type::Wheel, "slider", -2);
+    f.tick();
+    CHECK(f.view().volume == 42);
+    f.input(UsbInput::Type::Wheel, "slider", 2);
+    f.input(UsbInput::Type::Wheel, "slider", 2);
+    f.tick();
+    CHECK(f.view().volume == 38);
+    f.input(UsbInput::Type::Volume, "", 400);
+    f.tick();
+    CHECK(f.view().volume == 100);
+    // Muet : le curseur garde sa position, tout changement de volume rétablit le son (EF-VOL-05)
+    f.key("m");
+    CHECK(f.view().muted && f.view().volumeShown && f.view().volume == 100);
+    f.press("mute");
+    CHECK(!f.view().muted);
+    f.press("mute");
+    CHECK(f.view().muted);
+    f.input(UsbInput::Type::Volume, "", 60);
+    f.tick();
+    CHECK(!f.view().muted && f.view().volume == 60);
+    // En veille, le curseur ne réagit pas
+    f.press("power");
+    f.input(UsbInput::Type::Volume, "", 10);
+    f.tick();
+    CHECK(f.view().volume == 60);
+}
+
+void testResume() {
+    Fixture f;
+    f.ready();
+    f.input(UsbInput::Type::Volume, "", 33);
+    f.tick();
+    f.press("shuffle");
+    f.play();
+    f.press("next");
+    CHECK(f.until([&] { return f.view().number == 2 && f.view().position > 0.3; }));
+    const std::string title = f.view().title;
+    const std::string artist = f.view().artist;
+    f.controller->powerOff();
+    CHECK(f.view().screen == Screen::Standby);
+    // Réveil : la lecture n'est pas relancée, la reprise est proposée 5 s (EF-PLY-12, 18)
+    f.controller->powerOn();
+    CHECK(f.until([&] { return f.view().screen == Screen::Resume; }));
+    CHECK(f.view().resumeTitle == title);
+    CHECK(f.view().volume == 33 && f.view().shuffle == 1);          // volume et modes mémorisés (EF-PLY-17)
+    CHECK(f.rig.engine->status().state == EngineState::Stopped);
+    // Lecture accepte
+    f.press("play");
+    CHECK(f.until([&] { return f.view().screen == Screen::Playing; }));
+    CHECK(f.view().title == title && f.view().artist == artist);
+    // Stop ignore, 5 s sans réponse ignorent aussi
+    f.controller->powerOff();
+    f.controller->powerOn();
+    CHECK(f.until([&] { return f.view().screen == Screen::Resume; }));
+    f.press("stop");
+    CHECK(f.view().screen == Screen::Stopped);
+    f.controller->powerOff();
+    f.controller->powerOn();
+    CHECK(f.until([&] { return f.view().screen == Screen::Resume; }));
+    f.tick(5100);
+    CHECK(f.view().screen == Screen::Stopped);
+
+    // Nouveau lancement du programme : même base, même reprise
+    f.controller->powerOff();
+    f.controller.reset();
+    f.make();
+    f.controller->powerOn();
+    CHECK(f.until([&] { return f.view().screen == Screen::Resume || f.view().screen == Screen::Stopped; }));
+}
+
+void testRemoval() {
+    Fixture f;
+    f.ready();
+    f.play();
+    const auto begin = std::chrono::steady_clock::now();
+    // L'éjection demandée par le système arrête tout, de façon synchrone (EF-SRC-12)
+    f.watcher->emit(DeviceEvent::Type::RemovalRequested, f.keyInfo);
+    CHECK(secondsSince(begin) < 2.0);
+    CHECK(f.rig.engine->status().state == EngineState::Stopped);
+    // Puis la clé disparaît
+    f.watcher->emit(DeviceEvent::Type::Removed, f.keyInfo);
+    f.tick();
+    CHECK(!f.view().hasKey && f.view().screen == Screen::NoKey && f.view().led == LedState::Off);
+    CHECK(f.sources->keys().empty());
+    // Arrachée en pleine lecture
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().hasKey && f.view().trackCount == 5; }));
+    f.play();
+    f.watcher->emit(DeviceEvent::Type::Removed, f.keyInfo);
+    CHECK(f.until([&] { return f.view().screen == Screen::NoKey; }));
+    f.rig.sync();
+    CHECK(f.rig.engine->status().state == EngineState::Stopped);
+    // Rebranchée : la clé est là, la reprise est proposée
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().screen == Screen::Resume; }));
+}
+
+void testErrors() {
+    Fixture f;
+    f.ready();
+    // Clé sans fichier audio
+    TempDir empty("ctl-empty");
+    UsbKey other = physicalKey("KEY2", "VIDE", empty.path().string());
+    f.watcher->emit(DeviceEvent::Type::Arrived, other);
+    f.press("source");
+    f.press("next");
+    f.press("play");
+    CHECK(f.until([&] { return f.view().keyName == "VIDE" && !f.view().scanning; }));
+    f.press("play");
+    CHECK(f.view().screen == Screen::Error && f.view().errorTitle == "AUCUN FICHIER AUDIO");
+    CHECK(f.view().led == LedState::Error);
+    // Le message s'efface seul après 4 s
+    f.tick(4100);
+    CHECK(f.view().screen == Screen::Stopped);
+    // Echap le ferme aussi
+    f.press("play");
+    CHECK(f.view().screen == Screen::Error);
+    f.key("Escape");
+    CHECK(f.view().screen == Screen::Stopped);
+}
+
+void testAacMissing() {
+    // Machine sans décodeur AAC : la piste est sautée et signalée (EF-FMT-12)
+    TempDir library("ctl-aac");
+    CHECK(copyTrack(library.path(), "Artiste/Album/01.m4a", "sinus1.aac.m4a"));
+    CHECK(copyTrack(library.path(), "Artiste/Album/02.flac", "sinus2.flac"));
+    Fixture f(false);
+    f.library.path();                                               // (clé vide du Fixture, non utilisée)
+    UsbKey key = physicalKey("AAC", "AAC", library.path().string());
+    f.watcher->emit(DeviceEvent::Type::Arrived, key);
+    f.controller->powerOn();
+    CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 2; }));
+    f.press("play");
+    CHECK(f.until([&] { return f.view().screen == Screen::Error || f.view().number == 2; }));
+    CHECK(f.until([&] { return f.view().errorTitle == "DECODEUR AAC ABSENT"; }, 3000) ||
+          f.view().number == 2);
+}
+
+} // namespace
+
+int main() {
+    testPowerAndNoKey();
+    testInsertAndScan();
+    testInsertWhileStandby();
+    testPlayback();
+    testModes();
+    testRepeatOne();
+    testNavigation();
+    testNavigationKeysAndTimeout();
+    testSourceList();
+    testSwitchKeys();
+    testVolume();
+    testResume();
+    testRemoval();
+    testErrors();
+    testAacMissing();
+    return TEST_RESULT();
+}

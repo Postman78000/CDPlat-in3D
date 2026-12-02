@@ -626,6 +626,31 @@ bool Store::clearResume(const std::string& keyId) {
     return true;
 }
 
+bool Store::setMeta(const std::string& key, const std::string& value) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindText(key);
+    st.bindText(value);
+    return st.step() == SQLITE_DONE;
+}
+
+std::string Store::meta(const std::string& key) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "SELECT value FROM meta WHERE key=?");
+    if (!st.ok()) {
+        return std::string();
+    }
+    st.bindText(key);
+    if (st.step() != SQLITE_ROW) {
+        return std::string();
+    }
+    st.startRow();
+    return st.text();
+}
+
 bool Store::setLastKey(const std::string& keyId) {
     std::lock_guard<std::mutex> lock(mutex_);
     Statement st(db_, "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_key', ?)");

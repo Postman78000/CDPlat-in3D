@@ -1,0 +1,173 @@
+#include "usb_lcd.h"
+
+#include "plugins/common/text_utils.h"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace usbsurf {
+
+using cdpusb::Screen;
+using cdpusb::UsbView;
+
+std::string lcdText(const std::string& utf8) {
+    std::string text = utf8;
+    const auto replace = [&text](const std::string& from, const char* to) {
+        for (size_t at = text.find(from); at != std::string::npos; at = text.find(from, at + 1)) {
+            text.replace(at, from.size(), to);
+        }
+    };
+    replace("\xC2\xB7", "-");           // ·
+    replace("\xE2\x80\x94", "-");       // —
+    replace("\xE2\x80\xA6", "...");     // …
+    replace("\xE2\x80\x93", "-");       // –
+    return cdpui::toLcdAscii(text);
+}
+
+namespace {
+
+std::string two(int value) {
+    char text[16];
+    std::snprintf(text, sizeof(text), "%02d", value);
+    return text;
+}
+
+const char* shuffleWord(int mode) {
+    return mode == 1 ? "ALEA" : mode == 2 ? "ALEA ALB" : "";
+}
+
+const char* repeatWord(int mode) {
+    return mode == 1 ? "REP 1" : mode == 2 ? "REP" : "";
+}
+
+// « 3 pistes - 12:34 » : nombre de pistes et durée totale de la portée
+std::string scopeSummary(const UsbView& v) {
+    std::string out = std::to_string(v.trackCount) + (v.trackCount > 1 ? " PISTES" : " PISTE");
+    if (v.totalSeconds > 0) {
+        const long total = static_cast<long>(v.totalSeconds);
+        char time[32];
+        if (total >= 3600) {
+            std::snprintf(time, sizeof(time), "%ld:%02ld:%02ld", total / 3600, (total / 60) % 60,
+                          total % 60);
+        } else {
+            std::snprintf(time, sizeof(time), "%ld:%02ld", total / 60, total % 60);
+        }
+        out += " - ";
+        out += time;
+    }
+    return out;
+}
+
+} // namespace
+
+LcdFrame lcdFrame(const UsbView& v) {
+    LcdFrame f;
+    if (!v.power || v.screen == Screen::Standby) {
+        return f;                                   // veille : tout est éteint
+    }
+    f.lit = true;
+    // Le réglage du volume passe devant, quel que soit l'écran (EF-VOL-01, 05)
+    if (v.volumeShown && v.screen != Screen::Error) {
+        f.stateLeft = v.muted ? "MUET" : "VOLUME";
+        f.text = v.muted ? "" : std::to_string(v.volume);
+        f.bottom = Bottom::Bar;
+        f.fraction = v.muted ? 0.0f : v.volume / 100.0f;
+        return f;
+    }
+    switch (v.screen) {
+    case Screen::NoKey:
+        f.stateLeft = "INSERER UNE CLE";
+        f.bottom = Bottom::SpectrumOff;
+        break;
+    case Screen::Scanning:
+        f.stateLeft = "LECTURE CLE...";
+        f.text = std::to_string(v.trackCount) + " PISTES - " + std::to_string(v.albumCount) +
+                 " ALBUMS";
+        f.scrolls = true;
+        f.bottom = Bottom::ProgressIndeterminate;
+        break;
+    case Screen::Resume:
+        f.stateLeft = "REPRENDRE :";
+        f.text = v.resumeTitle + " - " + cdpusb::formatClock(v.resumePosition);
+        f.scrolls = true;
+        f.bottomLeft = "LECTURE : OUI - STOP : NON";
+        f.bottom = Bottom::None;
+        break;
+    case Screen::Stopped:
+        f.stateLeft = scopeSummary(v);
+        f.text = v.scopeArtist;
+        f.scrolls = true;
+        f.bottom = Bottom::SpectrumOff;
+        if (v.muted) {
+            f.bottomRight = "MUET";
+        }
+        break;
+    case Screen::Playing: {
+        f.stateLeft = two(v.number) + "/" + two(v.total) + " - " +
+                      cdpusb::formatClock(v.position);
+        f.blinkState = v.paused;
+        f.stateRight = v.format;
+        f.text = v.artist.empty() ? v.title : v.artist + " - " + v.title;
+        f.scrolls = true;
+        f.bottom = Bottom::Spectrum;
+        std::string tags;
+        const auto add = [&tags](const std::string& word) {
+            if (!word.empty()) {
+                tags += (tags.empty() ? "" : "  ") + word;
+            }
+        };
+        add(shuffleWord(v.shuffle));
+        add(repeatWord(v.repeat));
+        if (!v.replayGain.empty() && v.replayGain != "OFF") {
+            add("RG " + v.replayGain);
+        }
+        f.bottomLeft = tags;
+        f.bottomRight = v.muted ? "MUET" : "";
+        break;
+    }
+    case Screen::Navigation:
+        f.stateLeft = v.navLevel;
+        if (v.navCount > 0 && v.navSelected >= 0 &&
+            v.navSelected < static_cast<int>(v.navEntries.size())) {
+            f.text = v.navEntries[static_cast<size_t>(v.navSelected)];
+        }
+        f.framed = true;
+        f.scrolls = true;
+        f.bottomLeft = std::to_string(v.navPosition) + "/" + std::to_string(v.navCount);
+        f.bottomRight = v.navTyped;
+        // La suite de la liste, sous l'élément sélectionné
+        for (size_t i = static_cast<size_t>(std::max(0, v.navSelected + 1)); i < v.navEntries.size(); ++i) {
+            f.list.push_back(v.navEntries[i]);
+        }
+        break;
+    case Screen::SourceSelect: {
+        f.stateLeft = "SOURCE";
+        if (v.sourceSelected >= 0 && v.sourceSelected < static_cast<int>(v.sources.size())) {
+            const cdpusb::SourceEntryView& e = v.sources[static_cast<size_t>(v.sourceSelected)];
+            f.text = e.add ? "+ AJOUTER UN DOSSIER..." : e.label;
+            f.framed = true;
+            f.scrolls = true;
+            f.stateRight = e.add ? "" : e.kind == cdpusb::UsbKey::Kind::Physical ? "USB"
+                                        : e.kind == cdpusb::UsbKey::Kind::Network ? "RESEAU"
+                                                                                  : "DOSSIER";
+            f.bottomLeft = e.online || e.add ? "" : "HORS LIGNE";
+        }
+        for (size_t i = static_cast<size_t>(std::max(0, v.sourceSelected + 1)); i < v.sources.size(); ++i) {
+            f.list.push_back(v.sources[i].add ? "+ AJOUTER UN DOSSIER..." : v.sources[i].label);
+        }
+        f.bottomRight = std::to_string(v.sourceSelected + 1) + "/" + std::to_string(v.sources.size());
+        break;
+    }
+    case Screen::Error:
+        f.error = true;
+        f.stateLeft = v.errorTitle;
+        f.text = v.errorDetail;
+        f.scrolls = true;
+        break;
+    case Screen::Standby:
+        break;
+    }
+    return f;
+}
+
+} // namespace usbsurf
