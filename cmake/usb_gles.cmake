@@ -35,3 +35,23 @@ if(CDP_BUILD_TESTS)
         set_tests_properties(test_usb_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
 endif()
+
+# Mini-chaîne à trois boîtiers : demande aussi le rendu du tuner et celui du lecteur de CD
+if(CDP_BUILD_TESTS AND TARGET cdp_radio_gles_render AND TARGET cdp_cd_gles_render)
+    add_executable(test_stack3_render tests/test_stack3_render.cpp)
+    target_link_libraries(test_stack3_render PRIVATE
+        cdp_usb_gles_render cdp_radio_gles_render cdp_cd_gles_render cdp_ui_core cdp_platform)
+    target_compile_options(test_stack3_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_stack3_render PRIVATE
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/chaine3"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_stack3_render player_champagne_gles)
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_stack3_render COMMAND test_stack3_render
+                 --output "${CMAKE_BINARY_DIR}/stack3_captures")
+        set_tests_properties(test_stack3_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
+endif()

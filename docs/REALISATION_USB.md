@@ -508,7 +508,12 @@ Les captures de chaque écran sont produites par `test_usb_render --output dossi
   tuner. Le fichier est copié dans les ressources même sans tuner.
 - Tests : `testKeyMenu`, `testAacMissing` (popup), `testLcdPress`, `testLcdKeyMenuAndHelp`.
   `test_gles_plugin` ne teste plus la bascule vers le tuner quand le tuner n'est pas construit.
-- Images de référence des écrans USB et de la mini-chaîne à trois boîtiers.
+- Fait : images de référence `tests/references/usb` (18, dont sous-menu, saisie et popup AAC),
+  `tests/references/3d` du lecteur de CD régénérées (curseur de volume, bouton muet), et
+  `tests/references/chaine3` : mini-chaîne CD – tuner – USB (`test_stack3_render`, compilé
+  quand les rendus du tuner et du CD le sont).
+- Fait : passes ASan/UBSan et TSan sur les tests USB et le volume du CD ; une course sur la fin
+  du sélecteur de dossier (J3) est corrigée (`Pending::done` atomique).
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 
