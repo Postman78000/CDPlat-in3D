@@ -1,0 +1,196 @@
+#pragma once
+
+// Moteur audio du lecteur USB : file de pistes, enchaînement sans blanc,
+// ReplayGain, déplacements et volume. Les commandes sont exécutées par le fil de
+// décodage ; le fil audio ne lit que la file de son
+
+#include "pcm_ring.h"
+#include "replay_gain.h"
+#include "resampler.h"
+#include "track_source.h"
+
+#include "core/pcm_output.h"
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace cdpusb {
+
+enum class EngineState { Stopped, Playing, Paused };
+
+struct EngineEvent {
+    enum class Type {
+        TrackStarted,      // la piste `index` commence à s'entendre
+        TrackSkipped,      // piste `index` sautée : `reason`
+        Finished,          // fin de la file
+        Failed,            // lecture arrêtée : `message`
+    };
+    Type type{Type::Finished};
+    size_t index{0};
+    OpenResult reason{OpenResult::Ok};
+    std::string message;
+};
+
+struct EngineStatus {
+    EngineState state{EngineState::Stopped};
+    size_t index{0};            // piste entendue
+    double position{0};         // secondes, sur le son réellement joué
+    TrackInfo info;
+    bool scrubbing{false};
+    unsigned outputRate{0};     // 0 : sortie fermée
+    unsigned underruns{0};      // ENF-06
+};
+
+struct EngineOptions {
+    ReplayGainSettings replayGain;
+    bool shuffledTracks{false};   // pour le ReplayGain Auto
+    double bufferSeconds{2.0};
+    double preopenSeconds{10.0};  // ouverture anticipée de la piste suivante
+    int volume{80};
+};
+
+class AudioEngine : private cdp::IPcmSource {
+public:
+    // `output` n'est ouverte qu'à la lecture ou par activate()
+    AudioEngine(std::unique_ptr<cdp::IPcmOutput> output,
+                std::unique_ptr<cdpaac::AacDecoderChain> aac, EngineOptions options = {});
+    ~AudioEngine() override;
+    AudioEngine(const AudioEngine&) = delete;
+    AudioEngine& operator=(const AudioEngine&) = delete;
+
+    // ------------------------------------------------ commandes (sans attente)
+    void play(std::vector<std::filesystem::path> queue, size_t index = 0, double seconds = 0);
+    void pause();
+    void resume();        // reprend, ou relance la piste après un arrêt
+    void stop();          // revient au début de la piste (EF-PLY-15)
+    void next();
+    void previous();      // début de la piste après 3 s, sinon la précédente
+    void seek(double seconds);
+    // Avance (+1) ou retour (-1) rapide à ×8, son coupé ; 0 : fin (EF-PLY-04)
+    void scrub(int direction);
+    void activate();      // ouvre la sortie (mise en marche)
+    void setReplayGain(const ReplayGainSettings& settings);
+
+    // Volume 0 à 100, appliqué à la sortie : effet immédiat
+    void setVolume(int volume);
+    void setMuted(bool muted) { muted_ = muted; }
+    int volume() const { return volume_; }
+
+    // ------------------------------------------------ avec attente
+    // Libère la sortie (EF-FMT-10). false : pas libérée dans le délai
+    bool release(int timeoutMs);
+    // Attend que les commandes déjà données soient exécutées
+    bool sync(int timeoutMs);
+
+    EngineStatus status() const;
+    std::vector<EngineEvent> takeEvents();
+    // Sorties pilotées par l'appelant (fichier et tests) : trames à demander
+    // maintenant sans insérer de silence, au plus `block` ; 0 : attendre
+    size_t renderableFrames(size_t block) const;
+
+    static constexpr double kPreviousRestartSeconds = 3.0;
+    static constexpr int kScrubSpeed = 8;
+    static constexpr int kMaxUnreadable = 5;
+    static constexpr double kVolumeRampSeconds = 0.02;
+
+private:
+    // Début d'une piste dans la suite des trames données à la sortie
+    struct Marker {
+        uint64_t at{0};
+        size_t index{0};
+        double startSeconds{0};
+        TrackInfo info;
+        bool announced{false};
+    };
+    struct Opened {
+        std::unique_ptr<TrackSource> source;
+        size_t index{0};
+    };
+
+    void render(float* frames, size_t frameCount) noexcept override;
+
+    void post(std::function<void()> command);
+    void run();
+    void publish();
+
+    // Tout ce qui suit n'est appelé que par le fil de décodage
+    bool openOutput();
+    void closeOutput();
+    void reopenOutput();
+    void flushBuffers();
+    bool openSource(size_t from, int step, Opened& out);
+    bool loadTrack(size_t index, double seconds, int step);
+    void startTrack(Opened opened, double seconds);
+    void preopenNext();
+    bool fill();
+    void finishDecoding();
+    void jumpTo(size_t index, double seconds, int step);
+    uint64_t playedFrames() const;
+    const Marker* audible() const;
+    double audiblePosition() const;
+    void updatePosition();
+    void emit(EngineEvent event);
+
+    std::unique_ptr<cdp::IPcmOutput> output_;
+    std::unique_ptr<cdpaac::AacDecoderChain> aac_;
+    EngineOptions options_;
+    std::unique_ptr<PcmRing> ring_;
+    Resampler resampler_;
+
+    // Fil de décodage
+    std::vector<std::filesystem::path> queue_;
+    std::unique_ptr<TrackSource> source_;
+    Opened nextSource_;
+    size_t preopenFailed_{0};      // 0 : aucun échec (la piste 0 n'est pas préouverte)
+    size_t decodingIndex_{0};
+    double decodedSeconds_{0};
+    AppliedGain gain_;
+    std::vector<float> pending_;
+    size_t pendingOffset_{0};
+    std::deque<Marker> markers_;
+    EngineState state_{EngineState::Stopped};
+    unsigned outputRate_{0};
+    size_t currentIndex_{0};
+    double stoppedAt_{0};
+    int unreadable_{0};
+    bool allDecoded_{false};
+    bool finished_{false};
+    double scrubFrom_{0};
+    int scrubDirection_{0};
+
+    // Partagé avec le fil audio
+    std::atomic<bool> audible_{false};     // le fil audio doit rendre le son
+    std::atomic<bool> decodeDone_{false};
+    std::atomic<bool> primed_{false};
+    std::atomic<int> volume_{80};
+    std::atomic<bool> muted_{false};
+    std::atomic<unsigned> renderRate_{cdp::kDefaultPcmRate};
+    std::atomic<unsigned> underruns_{0};
+    std::atomic<uint64_t> scrubFrames_{0};
+    std::atomic<int> scrubbing_{0};
+    float currentGain_{-1.0f};             // fil audio seul
+
+    // Partagé avec l'appelant
+    mutable std::mutex statusMutex_;
+    EngineStatus status_;
+    std::vector<EngineEvent> events_;
+
+    std::mutex commandMutex_;
+    std::condition_variable wake_;
+    std::condition_variable done_;
+    std::deque<std::function<void()>> commands_;
+    uint64_t posted_{0};
+    uint64_t executed_{0};
+    bool quit_{false};
+    std::thread thread_;
+};
+
+} // namespace cdpusb

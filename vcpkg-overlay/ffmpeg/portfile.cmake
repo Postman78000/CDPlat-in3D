@@ -772,9 +772,11 @@ endif ()
 # systeme ou a une bibliotheque installee par l'utilisateur.
 set(OPTIONS "${OPTIONS} --disable-everything --disable-mediafoundation --disable-d3d11va --disable-d3d12va --disable-dxva2")
 set(OPTIONS "${OPTIONS} --enable-protocol=file,http,https,httpproxy,tcp,tls,hls,crypto,data")
-set(OPTIONS "${OPTIONS} --enable-demuxer=mp3,aac,ogg,flac,mpegts,hls,mov,wav")
+set(OPTIONS "${OPTIONS} --enable-demuxer=mp3,aac,ogg,flac,mpegts,hls,mov,wav,aiff,wv,ape")
 set(OPTIONS "${OPTIONS} --enable-parser=aac,aac_latm,mpegaudio,opus,vorbis,flac")
-set(OPTIONS "${OPTIONS} --enable-decoder=mp3,mp3float,vorbis,opus,flac,pcm_s16le")
+# Formats du lecteur USB : ALAC, WavPack, Monkey's Audio et PCM des WAV et AIFF
+set(OPTIONS "${OPTIONS} --enable-decoder=mp3,mp3float,vorbis,opus,flac,alac,wavpack,ape")
+set(OPTIONS "${OPTIONS} --enable-decoder=pcm_u8,pcm_s8,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,pcm_f64le,pcm_f64be")
 # ---------------------------------------------------------------------------
 
 set(OPTIONS_DEBUG "--disable-optimizations --enable-debug")

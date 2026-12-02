@@ -22,3 +22,15 @@ CMakeLists.txt text eol=lf
 installer/debian/* text eol=lf
 *.ttf binary
 vcpkg-overlay/** text eol=lf
+# Fichiers audio de test du lecteur USB : jamais convertis
+tests/data/usb/*.mp3 binary
+tests/data/usb/*.m4a binary
+tests/data/usb/*.mp4 binary
+tests/data/usb/*.aac binary
+tests/data/usb/*.flac binary
+tests/data/usb/*.opus binary
+tests/data/usb/*.ogg binary
+tests/data/usb/*.wav binary
+tests/data/usb/*.aiff binary
+tests/data/usb/*.wv binary
+tests/data/usb/*.py text eol=lf

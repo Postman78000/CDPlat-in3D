@@ -14,7 +14,7 @@
 #include <filesystem>
 #include <string>
 
-namespace webradio {
+namespace cdpaac {
 
 class DynamicLibrary {
 public:
@@ -55,4 +55,4 @@ private:
     void* handle_{nullptr};
 };
 
-} // namespace webradio
+} // namespace cdpaac

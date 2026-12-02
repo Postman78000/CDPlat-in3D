@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace webradio {
+namespace cdpaac {
 
 AacDecoderChain::AacDecoderChain(std::vector<std::string> order, Factory factory)
     : factory_(std::move(factory)) {
@@ -95,4 +95,4 @@ std::vector<AacDecoderChain::Report> AacDecoderChain::report() {
     return out;
 }
 
-} // namespace webradio
+} // namespace cdpaac

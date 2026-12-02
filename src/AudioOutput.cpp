@@ -1,4 +1,5 @@
 #include "AudioOutput.hpp"
+#include "../core/pcm_output.h"
 #include "../core/platform.h"
 #include "Debug.hpp"
 
@@ -104,7 +105,9 @@ std::string buildPlughwSpec(int card) {
     return "plughw:" + std::to_string(card) + "," + std::to_string(device);
 }
 
-std::string detectUsbPlaybackDevice() {
+} // namespace
+
+std::string cdp::detectUsbPlaybackDevice() {
     std::string preferredMatch;
     std::string usbFallback;
 
@@ -158,7 +161,6 @@ std::string detectUsbPlaybackDevice() {
 
     return usbFallback;
 }
-}
 
 struct AudioOutput::Impl {
     snd_pcm_t* pcm{nullptr};
@@ -189,7 +191,7 @@ bool AudioOutput::initialize() {
 
     std::vector<std::string> openCandidates;
     if (device_name_ == "default") {
-        const std::string usbDevice = detectUsbPlaybackDevice();
+        const std::string usbDevice = cdp::detectUsbPlaybackDevice();
         if (!usbDevice.empty()) {
             openCandidates.push_back(usbDevice);
         }

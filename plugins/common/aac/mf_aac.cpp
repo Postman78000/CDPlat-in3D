@@ -13,7 +13,7 @@
 
 #include <cstring>
 
-namespace webradio {
+namespace cdpaac {
 
 namespace {
 
@@ -150,6 +150,19 @@ public:
             result = transform_->ProcessInput(0, sample.get(), 0);
         }
         return SUCCEEDED(result) && drainOutput(out);
+    }
+
+    bool drain(PcmBlock& out) override {
+        out.clear();
+        if (!transform_) {
+            return false;
+        }
+        if (!configured_) {
+            return true;   // aucune trame reçue
+        }
+        transform_->ProcessMessage(MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+        return SUCCEEDED(transform_->ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0)) &&
+               drainOutput(out);
     }
 
     void flush() override {
@@ -304,4 +317,4 @@ std::unique_ptr<IAacDecoder> makeMediaFoundationAac() {
     return std::make_unique<MediaFoundationAac>();
 }
 
-} // namespace webradio
+} // namespace cdpaac

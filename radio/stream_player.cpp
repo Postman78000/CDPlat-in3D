@@ -1,5 +1,7 @@
 #include "stream_player.h"
 
+#include "core/volume_law.h"
+
 #include "playlist.h"
 #include "station_directory.h"
 #include "text.h"
@@ -146,11 +148,7 @@ const char* streamStateText(StreamState state) {
 }
 
 float StreamPlayer::gainFor(int volume, bool muted) {
-    if (muted || volume <= 0) {
-        return 0.0f;
-    }
-    const float db = -60.0f + 0.6f * static_cast<float>(std::min(volume, 100));
-    return std::pow(10.0f, db / 20.0f);
+    return cdp::volumeGain(volume, muted);
 }
 
 StreamPlayer::StreamPlayer(IAudioSink& sink, AacDecoderChain& aac, const Options& options,

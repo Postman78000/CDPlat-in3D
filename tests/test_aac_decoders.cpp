@@ -3,12 +3,12 @@
 #include "test_check.h"
 #include "radio_test_data.h"
 
-#include "radio/decoders/aac_chain.h"
+#include "plugins/common/aac/aac_chain.h"
 
 #include <cstdio>
 #include <map>
 
-using namespace webradio;
+using namespace cdpaac;
 
 namespace {
 
@@ -35,6 +35,7 @@ public:
         return true;
     }
     bool decode(const uint8_t*, size_t, PcmBlock&) override { return true; }
+    bool drain(PcmBlock&) override { return true; }
     void flush() override {}
     void close() override {}
 

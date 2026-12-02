@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace webradio {
+namespace cdpaac {
 
 class AacDecoderChain {
 public:
@@ -52,4 +52,4 @@ private:
     std::string chosen_[2];   // mémorisé par famille de profil : LC, HE
 };
 
-} // namespace webradio
+} // namespace cdpaac

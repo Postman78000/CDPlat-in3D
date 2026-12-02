@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace webradio {
+namespace cdpaac {
 
 enum AacProfile : unsigned { kAacLc = 1, kHeAac = 2, kHeAacV2 = 4 };
 
@@ -47,6 +47,9 @@ public:
     // Décode une trame ; `out` reçoit le PCM disponible, éventuellement aucun
     // (le décodeur peut avoir du retard). false : trame refusée
     virtual bool decode(const uint8_t* data, size_t size, PcmBlock& out) = 0;
+    // Fin du flux : `out` reçoit le PCM encore retenu par le décodeur. Celui-ci
+    // doit ensuite être rouvert avant de décoder à nouveau
+    virtual bool drain(PcmBlock& out) = 0;
     virtual void flush() = 0;
     virtual void close() = 0;
 };
@@ -75,4 +78,4 @@ bool adtsFromRaw(const std::vector<uint8_t>& audioSpecificConfig, const uint8_t*
 // Fréquence et nombre de canaux annoncés par un en-tête ADTS
 bool parseAdtsHeader(const uint8_t* data, size_t size, int& sampleRate, int& channels);
 
-} // namespace webradio
+} // namespace cdpaac
