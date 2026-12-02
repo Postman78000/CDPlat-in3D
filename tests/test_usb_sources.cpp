@@ -347,6 +347,22 @@ void testSettings() {
     // Emplacements : CDPLAT_IN3D_STATE_DIR remplace les dossiers de l'utilisateur
     CHECK(!usbSettingsFile().empty() && usbSettingsFile().filename() == "usb.json");
     CHECK(usbDatabaseFile().filename() == "usb.db");
+    CHECK(usbInstallerFile().filename() == "usb.conf");
+    // usb.conf posé par l'installeur (EF-INST-01) : « contact= », commentaires, espaces
+    const auto conf = dir / "usb.conf";
+    CHECK(!loadInstallerConf(conf).found);                              // pas de fichier : non demandé
+    writeFile(conf, "# adresse pour MusicBrainz\r\ncontact=moi@exemple.org\r\n");
+    InstallerConf read = loadInstallerConf(conf);
+    CHECK(read.found && read.contact == "moi@exemple.org");
+    writeFile(conf, "  contact =  a@b.fr  \nautre=1\n");
+    read = loadInstallerConf(conf);
+    CHECK(read.found && read.contact == "a@b.fr");
+    writeFile(conf, "contact=\n");
+    read = loadInstallerConf(conf);
+    CHECK(read.found && read.contact.empty());                          // demandée, laissée vide
+    writeFile(conf, "");
+    CHECK(loadInstallerConf(conf).found && loadInstallerConf(conf).contact.empty());
+    CHECK(usbCoverCacheDir().filename() == "cache" || !usbCoverCacheDir().empty());
 }
 
 void testMountInfo() {

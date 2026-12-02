@@ -66,7 +66,7 @@ struct CoverServiceOptions {
 class CoverService {
 public:
     // `store` peut être nul (pas de cache négatif)
-    CoverService(Store* store, std::unique_ptr<IHttpClient> http, CoverServiceOptions options,
+    CoverService(Store* store, std::shared_ptr<IHttpClient> http, CoverServiceOptions options,
                  std::function<void(CoverResult)> onResult);
     ~CoverService();
     CoverService(const CoverService&) = delete;
@@ -92,7 +92,7 @@ private:
     std::string download(const CoverTarget& target, bool& transient);
 
     Store* store_;
-    std::unique_ptr<IHttpClient> http_;
+    std::shared_ptr<IHttpClient> http_;
     CoverServiceOptions options_;
     std::function<void(CoverResult)> onResult_;
     std::string userAgent_;

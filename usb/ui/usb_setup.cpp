@@ -1,5 +1,7 @@
 #include "usb_setup.h"
 
+#include "usb/cover/mb_search.h"
+
 #include "core/pcm_output.h"
 #include "usb/sources/device_watcher.h"
 #include "usb/sources/folder_tools.h"
@@ -43,7 +45,16 @@ std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::st
     if (!runtime->store_) {
         return nullptr;
     }
-    const LoadedSettings loaded = loadSettings(usbSettingsFile());
+    LoadedSettings loaded = loadSettings(usbSettingsFile());
+    // Adresse de contact : usb.json prime sur usb.conf, posé par l'installeur (EF-COV-10)
+    const InstallerConf installer = loadInstallerConf(usbInstallerFile());
+    if (loaded.settings.contact.empty()) {
+        loaded.settings.contact = installer.contact;
+    }
+    if (!loaded.settings.contact.empty() && !validContact(loaded.settings.contact)) {
+        // L'adresse n'est jamais écrite dans le journal
+        loaded.warnings.push_back("adresse de contact invalide : pochettes en ligne désactivées");
+    }
     runtime->warnings_ = loaded.warnings;
     EngineOptions options;
     options.replayGain.preampDb = loaded.settings.preampDb;
@@ -63,6 +74,11 @@ std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::st
     runtime->services_.settings = loaded.settings;
     runtime->services_.settingsFile = usbSettingsFile();
     runtime->services_.decoderMessages = decoderMessages;
+    // Pochettes en ligne : le vrai réseau, jamais depuis les tests (CDPLAT_IN3D_MUSICBRAINZ_SERVER)
+    runtime->services_.coverHttp = makeCurlClient();
+    runtime->services_.cover.version = CDP_VERSION;
+    runtime->services_.cover.cacheDir = usbCoverCacheDir();
+    runtime->services_.contactAsked = installer.found;
     return runtime;
 }
 

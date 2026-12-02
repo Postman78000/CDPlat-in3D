@@ -25,7 +25,7 @@ std::string serverFrom(const std::string& configured, const char* variable, cons
 
 } // namespace
 
-CoverService::CoverService(Store* store, std::unique_ptr<IHttpClient> http, CoverServiceOptions options,
+CoverService::CoverService(Store* store, std::shared_ptr<IHttpClient> http, CoverServiceOptions options,
                            std::function<void(CoverResult)> onResult)
     : store_(store), http_(std::move(http)), options_(std::move(options)), onResult_(std::move(onResult)) {
     if (options_.cacheDir.empty()) {

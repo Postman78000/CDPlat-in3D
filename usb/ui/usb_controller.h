@@ -12,6 +12,7 @@
 #include "usb/library/library_index.h"
 #include "usb/library/scanner.h"
 #include "usb/playback/play_queue.h"
+#include "usb/cover/cover_service.h"
 #include "usb/settings/usb_settings.h"
 #include "usb/sources/folder_picker.h"
 #include "usb/sources/source_manager.h"
@@ -49,6 +50,10 @@ struct UsbServices {
     std::filesystem::path settingsFile;        // vide : réglages non enregistrés
     std::string decoderMessages;               // messages_decodeurs.json ; vide : textes intégrés
     bool keyboard{true};                       // saisie du nom d'une clé possible (P16)
+    // Pochettes en ligne (§7) : sans client HTTP, seuls le cache et les images locales servent
+    std::shared_ptr<IHttpClient> coverHttp;
+    CoverServiceOptions cover;                 // `contact` vide : celui de `settings`
+    bool contactAsked{true};                   // l'installeur a demandé l'adresse : pas de popup (EF-COV-10)
 };
 
 class UsbController {
@@ -229,6 +234,20 @@ private:
     uint64_t coverRevision_{0};
     std::string coverAlbum_;               // album de la dernière demande ; vide : aucune
     void updateCover(bool active, size_t index);
+    // Pochettes en ligne : demande, résultats, voisins de la navigation (EF-COV-08)
+    void sendOnlineCover();
+    void drainOnlineCovers();
+    void prefetchNeighbourCovers();
+    std::optional<CoverAlbum> coverAlbumFor(const std::string& albumKey, const std::string& firstTrack) const;
+    std::unique_ptr<CoverService> coverService_;
+    std::mutex onlineMutex_;
+    std::vector<CoverResult> onlineResults_;
+    std::optional<CoverAlbum> onlineRequest_;   // album en cours, à demander si aucune image locale
+    bool coverSettled_{false};                  // l'album en cours a sa pochette
+    std::string neighbourKey_;
+    bool contactNoticeShown_{false};            // « ADRESSE REQUISE » : une seule fois
+    void showContactPopup();
+    bool contactPopup_{false};                  // le popup ouvert est celui de l'adresse de contact
 
     // Sous-menu d'une clé virtuelle (appui long sur Lecture), saisie du nom, popup AAC
     struct KeyMenu {

@@ -102,6 +102,7 @@ target_include_directories(cdp_usb_cover PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(cdp_usb_cover SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
 target_link_libraries(cdp_usb_cover PUBLIC cdp_usb_library cdp_ui_services cdp_online CURL::libcurl
     nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(cdp_usb_cover PUBLIC CDP_VERSION="${PROJECT_VERSION}")
 set_target_properties(cdp_usb_cover PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_cover PRIVATE ${CDP_WARNING_FLAGS})
 
@@ -113,7 +114,7 @@ add_library(cdp_usb_ui STATIC
     ${_usb}/ui/usb_setup.cpp
     ${_usb}/ui/usb_view.cpp)
 target_include_directories(cdp_usb_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
-target_link_libraries(cdp_usb_ui PUBLIC cdp_usb_audio cdp_usb_library cdp_usb_sources
+target_link_libraries(cdp_usb_ui PUBLIC cdp_usb_audio cdp_usb_library cdp_usb_sources cdp_usb_cover
     nlohmann_json::nlohmann_json)
 set_target_properties(cdp_usb_ui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})

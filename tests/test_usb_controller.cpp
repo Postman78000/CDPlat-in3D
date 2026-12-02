@@ -9,6 +9,8 @@
 #include "usb_io_support.h"
 #include "usb_sources_support.h"
 #include "usb_test_support.h"
+#include "usb_cover_support.h"
+#include "plugins/common/online/request_gate.h"
 
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -103,8 +105,26 @@ struct Fixture {
         CHECK(makeTrack(library.path(), "Alice/Hits/02.mp3", "sinus2.mp3", a));
     }
 
+    // Pochettes en ligne : réseau remplacé, adresse de contact (EF-COV-10)
+    std::shared_ptr<usbtest::FakeHttp> http;
+    std::string contact;
+    bool contactAsked{true};
+    bool localCovers{true};
+
     void make() {
         UsbServices services;
+        if (http) {
+            services.coverHttp = http;
+            services.cover.cacheDir = state / "cache";
+            services.cover.version = "9.9";
+            services.cover.musicBrainzServer = "http://fake";
+            services.cover.coverArtServer = "http://fake-caa";
+            services.cover.backoff = {std::chrono::milliseconds(1), std::chrono::milliseconds(1),
+                                      std::chrono::milliseconds(1)};
+        }
+        services.settings.contact = contact;
+        services.contactAsked = contactAsked;
+        services.settings.localCovers = localCovers;
         services.engine = rig.engine.get();
         services.sources = sources.get();
         services.store = store.get();
@@ -804,6 +824,180 @@ void testCoverAndSpectrum() {
     CHECK(f.view().cover == nullptr && f.view().coverRevision > revision);
 }
 
+// ------------------------------------------------------------------ pochettes en ligne (J6)
+std::string redPng(int side) {
+    std::vector<uint8_t> pixels(static_cast<size_t>(side) * side * 3);
+    for (size_t i = 0; i < pixels.size(); i += 3) {
+        pixels[i] = 220;
+        pixels[i + 1] = 10;
+        pixels[i + 2] = 10;
+    }
+    std::string out;
+    stbi_write_png_to_func([](void* context, void* data, int size) {
+        static_cast<std::string*>(context)->append(static_cast<const char*>(data), static_cast<size_t>(size));
+    }, &out, side, side, 3, pixels.data(), side * 3);
+    return out;
+}
+
+std::string releaseGroupReply(const char* id, const char* title, const char* artist) {
+    return std::string("{\"release-groups\":[{\"id\":\"") + id + "\",\"score\":100,\"title\":\"" + title +
+           "\",\"primary-type\":\"Album\",\"artist-credit\":[{\"name\":\"" + artist + "\"}]}]}";
+}
+
+void testOnlineCover() {
+    cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
+    // Aucune image locale : le cache commun, puis MusicBrainz et Cover Art Archive (EF-COV-01)
+    {
+        Fixture f(true, false);
+        f.http = std::make_shared<usbtest::FakeHttp>();
+        f.contact = "moi@exemple.org";
+        f.http->ok("/release-group/?query=releasegroup:\"Hits\" AND artist:\"Alice\"",
+                   releaseGroupReply("rg-hits-1", "Hits", "Alice"));
+        f.http->ok("/release-group/rg-hits-1/front-500", redPng(80));
+        f.make();
+        f.ready();
+        f.play();                                                   // Alice vient en premier
+        CHECK(f.view().album == "Hits");
+        CHECK(f.until([&] { return f.view().cover != nullptr; }));
+        CHECK(f.view().cover->width == 80 && f.view().cover->rgba[0] > 200 && f.view().cover->rgba[1] < 40);
+        CHECK(f.http->countContaining("/ws/2/release-group/") == 1);
+        CHECK(f.http->calls()[0].userAgent == "CDPlat-in3D/9.9 ( moi@exemple.org )");
+        CHECK(fs::exists(f.state / "cache" / "cover_rg-rg-hits-1.png"));
+        // Même album, piste suivante : aucune nouvelle demande
+        const size_t calls = f.http->count();
+        f.press("next");
+        CHECK(f.until([&] { return f.view().number == 2; }));
+        CHECK(f.http->count() == calls && f.view().cover != nullptr);
+    }
+    // Image dans le dossier de l'album : elle prime, MusicBrainz n'est pas interrogé
+    {
+        Fixture f(true, false);
+        f.http = std::make_shared<usbtest::FakeHttp>();
+        f.contact = "moi@exemple.org";
+        const std::string path = (f.library.path() / "Alice" / "Hits" / "cover.png").string();
+        const std::string png = redPng(60);
+        std::ofstream(path, std::ios::binary).write(png.data(), static_cast<std::streamsize>(png.size()));
+        f.make();
+        f.ready();
+        f.play();
+        CHECK(f.until([&] { return f.view().cover != nullptr; }));
+        CHECK(f.view().cover->width == 60);
+        for (int i = 0; i < 30; ++i) {
+            f.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        CHECK(f.http->count() == 0);
+    }
+    // Réglage « pochettes locales : non » : la pochette vient du réseau même avec une image locale
+    {
+        Fixture f(true, false);
+        f.http = std::make_shared<usbtest::FakeHttp>();
+        f.contact = "moi@exemple.org";
+        const std::string path = (f.library.path() / "Alice" / "Hits" / "cover.png").string();
+        const std::string png = redPng(60);
+        std::ofstream(path, std::ios::binary).write(png.data(), static_cast<std::streamsize>(png.size()));
+        f.http->ok("/release-group/?query=releasegroup:\"Hits\" AND artist:\"Alice\"",
+                   releaseGroupReply("rg-hits-1", "Hits", "Alice"));
+        f.http->ok("/release-group/rg-hits-1/front-500", redPng(70));
+        f.localCovers = false;
+        f.make();
+        f.ready();
+        f.play();
+        CHECK(f.until([&] { return f.view().cover != nullptr; }));
+        CHECK(f.view().cover->width == 70);
+    }
+}
+
+void testContactRequired() {
+    cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
+    // Sans adresse de contact : aucune requête, un message une seule fois (EF-COV-10)
+    Fixture f(true, false);
+    f.http = std::make_shared<usbtest::FakeHttp>();
+    f.make();
+    f.ready();
+    f.play();
+    CHECK(f.until([&] { return f.view().screen == Screen::Error; }));
+    CHECK(f.view().errorTitle == "POCHETTES EN LIGNE" && f.view().errorDetail == "ADRESSE REQUISE");
+    CHECK(f.until([&] { return f.view().screen != Screen::Error; }, 8000));         // il s'efface
+    // Autre album, par la navigation : plus de message
+    f.press("navigate");
+    f.press("next");
+    f.press("next");
+    f.press("play");
+    f.press("next");
+    f.press("play");
+    f.press("play");
+    CHECK(f.until([&] { return f.view().screen == Screen::Playing && f.view().album == "Kind of Blue"; }));
+    for (int i = 0; i < 60; ++i) {
+        f.tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        CHECK(f.view().screen != Screen::Error);
+    }
+    CHECK(f.http->count() == 0);
+}
+
+void testContactPopup() {
+    // L'installeur n'a pas demandé l'adresse et aucune n'est réglée : popup au premier lancement
+    Fixture f(true, false);
+    f.contactAsked = false;
+    f.make();
+    f.controller->powerOn();
+    f.tick();
+    CHECK(f.view().screen == Screen::DecoderHelp && f.view().helpNotice);
+    CHECK(f.view().helpLines.size() >= 3 && f.view().helpLines[0] == "POCHETTES EN LIGNE");
+    f.press("play");                                                // Lecture ferme le popup
+    CHECK(f.view().screen != Screen::DecoderHelp);
+    // Une seule fois : pas au lancement suivant
+    f.controller->powerOff();
+    f.controller->powerOn();
+    f.tick();
+    CHECK(f.view().screen != Screen::DecoderHelp);
+    // Une adresse réglée, ou demandée à l'installation : aucun popup
+    for (const bool asked : {true, false}) {
+        Fixture g(true, false);
+        g.contactAsked = asked;
+        g.contact = asked ? std::string() : "moi@exemple.org";
+        g.make();
+        g.controller->powerOn();
+        g.tick();
+        CHECK(g.view().screen != Screen::DecoderHelp);
+    }
+}
+
+void testNeighbourCovers() {
+    cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
+    Fixture f(true, false);
+    f.http = std::make_shared<usbtest::FakeHttp>();
+    f.contact = "moi@exemple.org";
+    for (const char* album : {"A", "B", "C", "D", "E", "F"}) {
+        Tags t;
+        t.artist = "Zed";
+        t.album = std::string("Album ") + album;
+        t.title = "Titre";
+        t.track = 1;
+        CHECK(makeTrack(f.library.path(), std::string("Zed/Album ") + album + "/01.flac", "sinus1.flac", t));
+    }
+    f.make();
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 11; }));
+    f.press("navigate");
+    for (int i = 0; i < 4; ++i) {
+        f.press("next");                                            // Zed
+    }
+    CHECK(f.view().navEntries[0] == "Zed");
+    f.press("play");                                                // ses albums
+    CHECK(f.view().navLevel == "ALBUMS");
+    // Sélection sur « TOUT L'ARTISTE » : les deux albums suivants sont cherchés d'avance
+    CHECK(f.until([&] { return f.http->countContaining("\"Album B\"") >= 1; }));
+    CHECK(f.http->countContaining("\"Album A\"") >= 1);
+    CHECK(f.http->countContaining("\"Album D\"") == 0);
+    f.press("next");
+    f.press("next");
+    CHECK(f.until([&] { return f.http->countContaining("\"Album D\"") >= 1; }));
+    CHECK(f.http->countContaining("\"Album F\"") == 0);             // au plus 2 de chaque côté
+}
+
 int main() {
     testPowerAndNoKey();
     testInsertAndScan();
@@ -822,5 +1016,9 @@ int main() {
     testAacMissing();
     testKeyMenu();
     testCoverAndSpectrum();
+    testOnlineCover();
+    testContactRequired();
+    testContactPopup();
+    testNeighbourCovers();
     return TEST_RESULT();
 }

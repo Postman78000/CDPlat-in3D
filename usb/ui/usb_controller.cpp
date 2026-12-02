@@ -2,6 +2,7 @@
 
 #include "core/platform_paths.h"
 #include "plugins/common/aac/decoder_help.h"
+#include "usb/cover/mb_search.h"
 #include "usb/audio/track_source.h"
 #include "usb/library/metadata_resolver.h"
 #include "usb/library/text.h"
@@ -53,6 +54,23 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     gain.preampDb = services_.settings.preampDb;
     gain.untaggedDb = services_.settings.untaggedDb;
     engine_.setReplayGain(gain);
+    // Pochettes en ligne : un service par contrôleur ; les résultats attendent la tâche suivante
+    if (services_.coverHttp) {
+        CoverServiceOptions options = services_.cover;
+        if (options.contact.empty()) {
+            options.contact = services_.settings.contact;
+        }
+        coverService_ = std::make_unique<CoverService>(
+            services_.store, services_.coverHttp, std::move(options), [this](CoverResult result) {
+                {
+                    std::lock_guard<std::mutex> lock(onlineMutex_);
+                    onlineResults_.push_back(std::move(result));
+                }
+                if (hooks_.wake) {
+                    hooks_.wake();
+                }
+            });
+    }
     // Les clés présentes au démarrage : seule la dernière utilisée est insérée (EF-SRC-03)
     if (services_.sources && services_.store) {
         if (const auto startup = services_.sources->startupKey(services_.store->lastKey())) {
@@ -63,6 +81,7 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
 }
 
 UsbController::~UsbController() {
+    coverService_.reset();      // avant tout le reste : son fil appelle des membres du contrôleur
     if (pickerThread_.joinable()) {
         pickerThread_.join();
     }
@@ -114,6 +133,15 @@ void UsbController::powerOn(bool resume) {
     power_ = true;
     helpShown_ = false;
     engine_.activate();
+    // Le programme n'a pas demandé l'adresse de contact à l'installation et aucune n'est
+    // réglée : un popup l'explique, la première fois seulement (EF-COV-10)
+    if (!services_.contactAsked && !validContact(services_.settings.contact) &&
+        !(services_.store && services_.store->meta("contact_notice") == "1")) {
+        if (services_.store) {
+            services_.store->setMeta("contact_notice", "1");
+        }
+        showContactPopup();
+    }
     interactionAt_ = now_;
     if (key_) {
         insertKey(*key_);                  // relit l'index et propose la reprise
@@ -322,6 +350,7 @@ void UsbController::command(const std::string& name) {
     if (helpOpen_) {
         if (name == "play" || name == "stop") {
             helpOpen_ = false;
+            contactPopup_ = false;
         }
         return;
     }
@@ -407,6 +436,7 @@ void UsbController::key(const UsbInput& input) {
         if (name == "Escape" || name == "Enter" || name == " " || name == "MediaPlayPause" ||
             name == "MediaStop") {
             helpOpen_ = false;
+            contactPopup_ = false;
         }
         return;
     }
@@ -1374,25 +1404,145 @@ void UsbController::navType(char letter) {
 
 // ---------------------------------------------------------------- vue
 
-void UsbController::updateCover(bool active, size_t index) {
-    // Résultat du chargeur
-    if (const auto result = coverLoader_.take(); result && !coverAlbum_.empty()) {
-        cover_ = result->image;      // sans demande en cours, un résultat tardif est ignoré
-        ++coverRevision_;
+std::optional<CoverAlbum> UsbController::coverAlbumFor(const std::string& albumKey,
+                                                       const std::string& firstTrack) const {
+    CoverAlbum album;
+    album.id = albumKey;
+    if (snapshot_) {
+        for (const AlbumEntry& entry : snapshot_->albums) {
+            if (entry.key != albumKey) {
+                continue;
+            }
+            album.artist = entry.artist;
+            album.album = entry.title;
+            album.year = entry.year;
+            album.trackCount = static_cast<int>(entry.tracks.size());
+            for (const uint32_t i : entry.tracks) {
+                if (album.titles.size() < 40 && i < snapshot_->tracks.size()) {
+                    album.titles.push_back(snapshot_->tracks[i].title.value);
+                }
+            }
+            return album;
+        }
     }
+    // Hors de l'index (le scan n'est pas fini) : les étiquettes de la piste
+    if (!firstTrack.empty()) {
+        if (const ResolvedTrack* track = trackAt(firstTrack)) {
+            album.artist = track->albumArtist.value.empty() ? track->artist.value : track->albumArtist.value;
+            album.album = track->album.value;
+            album.year = track->year.value;
+            album.titles.push_back(track->title.value);
+            return album;
+        }
+    }
+    return std::nullopt;
+}
+
+void UsbController::sendOnlineCover() {
+    if (coverService_ && onlineRequest_) {
+        coverService_->request(*onlineRequest_, 0);
+    }
+}
+
+void UsbController::showContactPopup() {
+    contactPopup_ = true;
+    helpLines_ = {"POCHETTES EN LIGNE",
+                  "Une adresse e-mail est demandee par",
+                  "MusicBrainz. Renseignez \"contact\"",
+                  "dans usb.json (dossier des reglages),",
+                  "ou relancez l'installation."};
+    helpOpen_ = true;
+}
+
+void UsbController::drainOnlineCovers() {
+    std::vector<CoverResult> results;
+    {
+        std::lock_guard<std::mutex> lock(onlineMutex_);
+        results.swap(onlineResults_);
+    }
+    for (CoverResult& result : results) {
+        if (result.contactRequired && !contactNoticeShown_) {
+            // Une seule fois : « POCHETTES EN LIGNE : ADRESSE REQUISE » (EF-COV-10)
+            contactNoticeShown_ = true;
+            errorTitle_ = "POCHETTES EN LIGNE";
+            errorDetail_ = "ADRESSE REQUISE";
+            errorUntil_ = now_ + std::chrono::seconds(4);
+        }
+        if (result.priority != 0 || result.albumId != coverAlbum_ || coverSettled_ ||
+            result.outcome != CoverOutcome::Found || result.image.empty()) {
+            continue;                // un album voisin, un album déjà quitté, ou rien de trouvé
+        }
+        const auto decoded = decodeCover(reinterpret_cast<const uint8_t*>(result.image.data()), result.image.size());
+        if (decoded) {
+            cover_ = decoded;
+            coverSettled_ = true;
+            ++coverRevision_;
+        }
+    }
+}
+
+// Albums voisins dans la navigation : leurs pochettes sont cherchées d'avance, au plus 2 de
+// chaque côté de la sélection (EF-COV-08)
+void UsbController::prefetchNeighbourCovers() {
+    if (!coverService_ || !nav_.active || nav_.mode != NavMode::Artists || nav_.level != 1) {
+        neighbourKey_.clear();
+        return;
+    }
+    std::string key;
+    std::vector<std::string> wanted;
+    for (int offset = -2; offset <= 2; ++offset) {
+        const int at = nav_.selected + offset;
+        if (at < 0 || at >= static_cast<int>(nav_.entries.size()) ||
+            nav_.entries[static_cast<size_t>(at)].kind != NavEntry::Kind::Album) {
+            continue;
+        }
+        wanted.push_back(nav_.entries[static_cast<size_t>(at)].value);
+        key += wanted.back() + '\n';
+    }
+    if (key == neighbourKey_) {
+        return;
+    }
+    neighbourKey_ = key;
+    for (const std::string& albumKey : wanted) {
+        if (albumKey != coverAlbum_) {
+            if (const auto album = coverAlbumFor(albumKey, std::string())) {
+                coverService_->request(*album, 1);
+            }
+        }
+    }
+}
+
+void UsbController::updateCover(bool active, size_t index) {
+    // Résultat du chargeur local
+    if (const auto result = coverLoader_.take(); result && !coverAlbum_.empty()) {
+        if (result->found) {
+            cover_ = result->image;      // sans demande en cours, un résultat tardif est ignoré
+            coverSettled_ = true;
+            ++coverRevision_;
+        } else {
+            // Aucune image locale : pochette générique, puis le cache commun et MusicBrainz
+            if (cover_) {
+                cover_.reset();
+                ++coverRevision_;
+            }
+            sendOnlineCover();
+        }
+    }
+    drainOnlineCovers();
     if (!active || index >= engineItems_.size()) {
         if (!coverAlbum_.empty()) {
             coverAlbum_.clear();
+            onlineRequest_.reset();
+            coverSettled_ = false;
             if (cover_) {
                 cover_.reset();
                 ++coverRevision_;
             }
         }
+        prefetchNeighbourCovers();
         return;
     }
-    if (!services_.settings.localCovers) {
-        return;
-    }
+    prefetchNeighbourCovers();
     // Une demande par album : la pochette suit l'album, pas chaque piste
     const QueueItem& item = engineItems_[index];
     const std::string album = !item.albumKey.empty() ? item.albumKey : item.path.substr(0, item.path.rfind('/'));
@@ -1400,7 +1550,20 @@ void UsbController::updateCover(bool active, size_t index) {
         return;
     }
     coverAlbum_ = album;
-    coverLoader_.request(absolute(item.path));
+    coverSettled_ = false;
+    onlineRequest_ = coverAlbumFor(album, item.path);
+    if (onlineRequest_) {
+        onlineRequest_->id = album;
+    }
+    if (services_.settings.localCovers) {
+        coverLoader_.request(absolute(item.path));
+    } else {
+        if (cover_) {
+            cover_.reset();
+            ++coverRevision_;
+        }
+        sendOnlineCover();        // les étapes locales sont désactivées (EF-COV-01)
+    }
 }
 
 void UsbController::buildView() {
@@ -1510,6 +1673,7 @@ void UsbController::buildView() {
     }
     if (helpOpen_) {
         v.helpLines = helpLines_;
+        v.helpNotice = contactPopup_;
     }
     // Écran
     const bool error = errorUntil_ != TimePoint{} && now_ < errorUntil_;

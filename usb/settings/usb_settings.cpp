@@ -1,5 +1,6 @@
 #include "usb_settings.h"
 
+#include "core/platform.h"
 #include "core/platform_paths.h"
 
 #include <nlohmann/json.hpp>
@@ -36,6 +37,55 @@ fs::path usbSettingsFile() {
 fs::path usbDatabaseFile() {
     const fs::path state = stateDirOverride();
     return state.empty() ? cdp::cacheFile("usb.db") : state / "usb.db";
+}
+
+fs::path usbInstallerFile() {
+    const fs::path state = stateDirOverride();
+    if (!state.empty()) {
+        return state / "usb.conf";
+    }
+#if CDP_OS_WINDOWS
+    return cdp::executableDir() / "usb.conf";
+#else
+    return fs::path("/etc/cdplat-in3d/usb.conf");
+#endif
+}
+
+InstallerConf loadInstallerConf(const fs::path& file) {
+    InstallerConf conf;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        return conf;
+    }
+    conf.found = true;
+    std::string line;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
+            line.pop_back();
+        }
+        const size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos || line[first] == '#') {
+            continue;
+        }
+        const size_t equals = line.find('=', first);
+        if (equals == std::string::npos) {
+            continue;
+        }
+        std::string key = line.substr(first, equals - first);
+        while (!key.empty() && (key.back() == ' ' || key.back() == '\t')) {
+            key.pop_back();
+        }
+        if (key == "contact") {
+            const size_t value = line.find_first_not_of(" \t", equals + 1);
+            conf.contact = value == std::string::npos ? std::string() : line.substr(value);
+        }
+    }
+    return conf;
+}
+
+fs::path usbCoverCacheDir() {
+    const fs::path state = stateDirOverride();
+    return state.empty() ? cdp::cacheDir() : state / "cache";
 }
 
 LoadedSettings loadSettings(const fs::path& file) {

@@ -185,8 +185,9 @@ LcdFrame lcdFrame(const UsbView& v) {
         break;
     }
     case Screen::DecoderHelp: {
-        // Titre en rouge, puis les lignes du message ; Lecture ferme
-        f.error = true;
+        // Titre en rouge, puis les lignes du message ; Lecture ferme. Un avis reste à la couleur
+        // de l'afficheur
+        f.error = !v.helpNotice;
         if (!v.helpLines.empty()) {
             f.stateLeft = v.helpLines[0];
         }
