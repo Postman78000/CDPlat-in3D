@@ -69,6 +69,14 @@ fs::path tempDir(const char* name) {
     return dir;
 }
 
+std::string fixtureBytes(const char* name) {
+    std::ifstream in(fs::path(CDP_TEST_DATA) / "musicbrainz" / name, std::ios::binary);
+    std::ostringstream content;
+    content << in.rdbuf();
+    CHECK(!content.str().empty());
+    return content.str();
+}
+
 std::string fixture(const char* name) {
     std::ifstream in(fs::path(CDP_TEST_DATA) / "musicbrainz" / name, std::ios::binary);
     std::ostringstream content;
@@ -92,12 +100,10 @@ std::string makeImage(int width, int height, bool jpeg) {
             p[2] = 90;
         }
     }
+    // Les JPEG d'essai sont des fichiers de tests/data (l'encodeur JPEG de stb heurte UBSan)
+    (void)jpeg;
     std::string out;
-    if (jpeg) {
-        stbi_write_jpg_to_func(appendBytes, &out, width, height, 3, pixels.data(), 90);
-    } else {
-        stbi_write_png_to_func(appendBytes, &out, width, height, 3, pixels.data(), width * 3);
-    }
+    stbi_write_png_to_func(appendBytes, &out, width, height, 3, pixels.data(), width * 3);
     return out;
 }
 
@@ -157,10 +163,13 @@ void testReduce() {
     std::string reduced = reduceCoverBytes(makeImage(1024, 800, false));
     CHECK(dimensions(reduced, w, h) && w == 512 && h == 400);
     CHECK(reduced.compare(1, 3, "PNG") == 0);
-    // JPEG : reste un JPEG
-    reduced = reduceCoverBytes(makeImage(1000, 500, true));
+    // JPEG trop grand : réduit lui aussi, et enregistré en PNG
+    reduced = reduceCoverBytes(fixtureBytes("cover_1000x500.jpg"));
     CHECK(dimensions(reduced, w, h) && w == 512 && h == 256);
-    CHECK(static_cast<unsigned char>(reduced[0]) == 0xFF && static_cast<unsigned char>(reduced[1]) == 0xD8);
+    CHECK(reduced.compare(1, 3, "PNG") == 0);
+    // JPEG assez petit : rendu tel quel
+    const std::string jpeg = fixtureBytes("cover_400.jpg");
+    CHECK(reduceCoverBytes(jpeg) == jpeg);
     // Assez petite : rendue telle quelle
     const std::string small = makeImage(300, 300, false);
     CHECK(reduceCoverBytes(small) == small);
@@ -442,7 +451,7 @@ void testServiceThumbnailFallback() {
     // Miniature absente (404) : l'image entière est demandée (EF-COV-04)
     Rig rig("fallback");
     rig.http->on("/release-group/rg-kob-0002/front-500", {{404, ""}});
-    rig.http->ok("$/rg-kob-0002/front", makeImage(400, 400, true));
+    rig.http->ok("$/rg-kob-0002/front", fixtureBytes("cover_400.jpg"));
     rig.service->request(kobAlbum(), 0);
     CHECK(rig.results.waitFor(1));
     const CoverResult r = rig.results.at(0);

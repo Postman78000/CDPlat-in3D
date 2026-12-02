@@ -97,17 +97,10 @@ std::string reduceCoverBytes(const std::string& bytes, int maxSide) {
         }
     }
     stbi_image_free(pixels);
+    // Toujours en PNG : l'encodeur JPEG de stb décale des valeurs négatives (comportement indéfini
+    // relevé par UBSan), et une pochette de 512 pixels en PNG reste très en deçà des 8 Mo
     std::string encoded;
-    bool written;
-    if (jpeg) {
-        std::vector<uint8_t> rgb(static_cast<size_t>(w) * h * 3);
-        for (size_t i = 0; i < static_cast<size_t>(w) * h; ++i) {
-            std::copy_n(&small[i * 4], 3, &rgb[i * 3]);
-        }
-        written = stbi_write_jpg_to_func(append, &encoded, w, h, 3, rgb.data(), 90) != 0;
-    } else {
-        written = stbi_write_png_to_func(append, &encoded, w, h, 4, small.data(), w * 4) != 0;
-    }
+    const bool written = stbi_write_png_to_func(append, &encoded, w, h, 4, small.data(), w * 4) != 0;
     return written && !encoded.empty() && encoded.size() <= kMaxStoredCoverBytes ? encoded : std::string();
 }
 
