@@ -1,10 +1,12 @@
 #include "track_source.h"
 
 #include "core/platform_paths.h"
+#include "usb/io/native_path.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavformat/avio.h>
 #include <libavutil/channel_layout.h>
 #include <libavutil/mathematics.h>
 #include <libswresample/swresample.h>
@@ -181,7 +183,30 @@ int aacDecoderDelay(const std::string& decoder) {
     return 0;
 }
 
+// Rappels de AVIOContext : la lecture passe par le fil d'E/S
+int readCallback(void* opaque, uint8_t* buffer, int size) {
+    auto* reader = static_cast<BufferedReader*>(opaque);
+    int count = 0;
+    switch (reader->read(buffer, size, count)) {
+        case BufferedReader::Status::Ok: return count;
+        case BufferedReader::Status::Eof: return AVERROR_EOF;
+        default: return AVERROR(EIO);
+    }
+}
+
+int64_t seekCallback(void* opaque, int64_t offset, int whence) {
+    auto* reader = static_cast<BufferedReader*>(opaque);
+    if (whence & AVSEEK_SIZE) {
+        return reader->size();
+    }
+    return reader->seek(offset, whence & ~AVSEEK_FORCE);
+}
+
+constexpr int kAvioBufferBytes = 32 * 1024;
+
 struct TrackSource::Impl {
+    std::unique_ptr<BufferedReader> reader;
+    AVIOContext* avio{nullptr};
     AVFormatContext* format{nullptr};
     AVStream* stream{nullptr};
     int streamIndex{-1};
@@ -232,6 +257,11 @@ struct TrackSource::Impl {
         av_packet_free(&packet);
         avcodec_free_context(&codec);
         avformat_close_input(&format);
+        if (avio) {
+            av_freep(&avio->buffer);
+            avio_context_free(&avio);
+        }
+        // `reader` est détruit ensuite : son fil d'E/S, s'il est bloqué, est abandonné
     }
 
     bool isAac() const {
@@ -248,6 +278,9 @@ struct TrackSource::Impl {
         while (true) {
             const int result = av_read_frame(format, packet);
             if (result < 0) {
+                if (reader && reader->stalled()) {
+                    return false;          // réseau perdu : ni fin ni fichier abîmé
+                }
                 if (result != AVERROR_EOF) {
                     broken = ++badPackets > kMaxBadPackets;
                     if (!broken && result == AVERROR(EAGAIN)) {
@@ -443,10 +476,11 @@ TrackSource::TrackSource() : impl_(std::make_unique<Impl>()) {}
 TrackSource::~TrackSource() = default;
 
 const TrackInfo& TrackSource::info() const { return impl_->info; }
-bool TrackSource::failed() const { return impl_->broken; }
+bool TrackSource::failed() const { return impl_->broken && !stalled(); }
+bool TrackSource::stalled() const { return impl_->reader && impl_->reader->stalled(); }
 
 OpenResult TrackSource::open(const std::filesystem::path& file, cdpaac::AacDecoderChain& aac,
-                             std::string& error) {
+                             std::string& error, const SourceIo* io) {
     impl_ = std::make_unique<Impl>();
     Impl& s = *impl_;
     s.chain = &aac;
@@ -456,9 +490,38 @@ OpenResult TrackSource::open(const std::filesystem::path& file, cdpaac::AacDecod
     av_dict_set(&options, "format_whitelist", kFormats, 0);
     // « file: » : un nom de fichier ne peut pas désigner un autre protocole
     const std::string url = "file:" + cdp::pathToUtf8(file);
+    if (io) {
+        s.reader = std::make_unique<BufferedReader>(
+            io->backend ? io->backend(file) : makeFileBackend(nativePath(file)), io->policy,
+            io->cancel);
+        if (!s.reader->open()) {
+            av_dict_free(&options);
+            error = s.reader->stalled() ? "reseau indisponible" : "fichier illisible";
+            return s.reader->stalled() ? OpenResult::NetworkStalled : OpenResult::Unreadable;
+        }
+        auto* buffer = static_cast<unsigned char*>(av_malloc(kAvioBufferBytes));
+        s.avio = buffer ? avio_alloc_context(buffer, kAvioBufferBytes, 0, s.reader.get(),
+                                             &readCallback, nullptr, &seekCallback)
+                        : nullptr;
+        if (buffer && !s.avio) {
+            av_free(buffer);
+        }
+        s.format = s.avio ? avformat_alloc_context() : nullptr;
+        if (!s.format) {
+            av_dict_free(&options);
+            error = "memoire insuffisante";
+            return OpenResult::Unreadable;
+        }
+        s.format->pb = s.avio;
+        s.format->flags |= AVFMT_FLAG_CUSTOM_IO;
+    }
     const int opened = avformat_open_input(&s.format, url.c_str(), nullptr, &options);
     av_dict_free(&options);
     if (opened < 0 || avformat_find_stream_info(s.format, nullptr) < 0) {
+        if (s.reader && s.reader->stalled()) {
+            error = "reseau indisponible";
+            return OpenResult::NetworkStalled;
+        }
         error = "fichier illisible";
         return OpenResult::Unreadable;
     }

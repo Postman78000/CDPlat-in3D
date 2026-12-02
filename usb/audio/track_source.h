@@ -6,9 +6,11 @@
 #include "replay_gain.h"
 
 #include "plugins/common/aac/aac_chain.h"
+#include "usb/io/buffered_reader.h"
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,7 +35,18 @@ enum class OpenResult {
     Ok,
     Unreadable,     // « ILLISIBLE » : sauté
     NoAudio,        // aucune piste audio : ignoré
-    NoAacDecoder    // « DÉCODEUR AAC ABSENT » : réessayé au lancement suivant
+    NoAacDecoder,   // « DÉCODEUR AAC ABSENT » : réessayé au lancement suivant
+    NetworkStalled  // la lecture ne revient pas (partage perdu) : « RÉSEAU INDISPONIBLE »
+};
+
+// Lecture par un fil d'E/S abandonnable (§3.4). Sans elle, FFmpeg lit le fichier
+// directement : outils et tests seulement
+struct SourceIo {
+    using BackendFactory =
+        std::function<std::unique_ptr<IFileBackend>(const std::filesystem::path&)>;
+    IoPolicy policy;
+    std::shared_ptr<IoCancel> cancel;
+    BackendFactory backend;     // vide : fichier du système (les tests y glissent une panne)
 };
 
 // Retard ajouté par un décodeur AAC, en échantillons décodés, mesuré avec le
@@ -49,13 +62,16 @@ public:
 
     // `aac` : chaîne de décodeurs, utilisée par le seul fil appelant
     OpenResult open(const std::filesystem::path& file, cdpaac::AacDecoderChain& aac,
-                    std::string& error);
+                    std::string& error, const SourceIo* io = nullptr);
     const TrackInfo& info() const;
     // Ajoute la suite du son à `stereo` (entrelacé). false : fin de la piste,
     // plus rien n'a été ajouté
     bool read(std::vector<float>& stereo);
     // Le fichier s'est révélé illisible en cours de lecture
     bool failed() const;
+    // La lecture du fichier ne revient plus (réseau perdu) : ni fin ni fichier abîmé.
+    // La source est à rouvrir à la position voulue
+    bool stalled() const;
     // Position en secondes, à 100 ms près au moins. false : impossible
     bool seek(double seconds);
 

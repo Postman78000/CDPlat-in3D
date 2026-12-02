@@ -1,7 +1,15 @@
 // Diagnostic du lecteur USB en ligne de commande (EF-INST-03). Jalon J1 :
-// décodeurs, informations sur des fichiers, lecture et écriture dans un WAV
+// décodeurs, informations sur des fichiers, lecture et écriture dans un WAV.
+// Jalon J2 : scan d'un dossier, métadonnées résolues, ordre de lecture
 #include "usb/audio/audio_engine.h"
 #include "usb/audio/offline_output.h"
+#include "usb/library/library_index.h"
+#include "usb/library/scanner.h"
+#include "usb/library/text.h"
+#include "usb/playback/play_queue.h"
+#include "usb/sources/folder_picker.h"
+#include "usb/sources/source_manager.h"
+#include "usb/store/store.h"
 
 #include "core/platform.h"
 #include "core/platform_paths.h"
@@ -33,6 +41,19 @@ void usage() {
         "  --infos fichier...             format, durée et ReplayGain\n"
         "  --jouer fichier...             lecture sur la sortie du système\n"
         "  --wav sortie.wav fichier...    même traitement, écrit dans un WAV\n"
+        "  --scan dossier                 scanne un dossier : artistes, albums, pistes\n"
+        "  --cles                         clés USB et clés virtuelles (usb.json)\n"
+        "Options des clés :\n"
+        "  --surveiller secondes          signale insertions, retraits, coupures réseau\n"
+        "  --ajouter dossier              crée une clé virtuelle (8 au plus)\n"
+        "  --retirer identifiant          retire une clé virtuelle (index et reprise compris)\n"
+        "  --choisir                      ouvre le sélecteur de dossier du système\n"
+        "Options du scan :\n"
+        "  --detail                       champs de chaque piste, avec source et confiance\n"
+        "  --base fichier.db              index en cache : un second scan ne relit que les changements\n"
+        "  --cle identifiant              identifiant de la clé dans la base (défaut : probe)\n"
+        "  --premier dossier              dossier relatif parcouru d'abord\n"
+        "  --aleatoire pistes|albums      ordre de lecture mélangé (avec --graine n)\n"
         "Options :\n"
         "  --replaygain auto|piste|album|arret   (défaut : auto)\n"
         "  --volume 0..100                (défaut : 80 en lecture, 100 pour le WAV)\n"
@@ -47,6 +68,7 @@ const char* reason(OpenResult result) {
         case OpenResult::Unreadable: return "ILLISIBLE";
         case OpenResult::NoAudio: return "AUCUNE PISTE AUDIO";
         case OpenResult::NoAacDecoder: return "DÉCODEUR AAC ABSENT";
+        case OpenResult::NetworkStalled: return "RÉSEAU INDISPONIBLE";
         case OpenResult::Ok: break;
     }
     return "";
@@ -55,6 +77,222 @@ const char* reason(OpenResult result) {
 std::unique_ptr<cdpaac::AacDecoderChain> aacChain() {
     return std::make_unique<cdpaac::AacDecoderChain>(
         cdpaac::AacDecoderChain::system({}, {}));
+}
+
+const char* sourceName(Source source) {
+    switch (source) {
+        case Source::Tag: return "étiquette";
+        case Source::Folder: return "dossier";
+        case Source::File: return "fichier";
+        case Source::Fallback: return "repli";
+        case Source::Coherence: return "album";
+        case Source::None: break;
+    }
+    return "-";
+}
+
+std::string describe(const TextField& f) {
+    return f.value + " [" + sourceName(f.source) + " " + std::to_string(f.confidence) + "]";
+}
+
+std::string describe(const NumberField& f) {
+    return f.value > 0 ? std::to_string(f.value) + " [" + sourceName(f.source) + " " +
+                             std::to_string(f.confidence) + "]"
+                       : std::string("-");
+}
+
+std::string clockText(double seconds) {
+    const int total = static_cast<int>(seconds + 0.5);
+    char text[16];
+    std::snprintf(text, sizeof(text), "%d:%02d", total / 60, total % 60);
+    return text;
+}
+
+const char* kindName(UsbKey::Kind kind) {
+    switch (kind) {
+        case UsbKey::Kind::Physical: return "USB";
+        case UsbKey::Kind::LocalFolder: return "dossier";
+        case UsbKey::Kind::Network: return "réseau";
+    }
+    return "?";
+}
+
+const char* eventName(SourceEvent::Type type) {
+    switch (type) {
+        case SourceEvent::Type::KeyArrived: return "INSÉRÉE";
+        case SourceEvent::Type::KeyRemoved: return "RETIRÉE";
+        case SourceEvent::Type::KeyOnline: return "EN LIGNE";
+        case SourceEvent::Type::KeyOffline: return "HORS LIGNE";
+        case SourceEvent::Type::RemovalRequested: return "ÉJECTION DEMANDÉE";
+        case SourceEvent::Type::KeyNotMounted: return "CLÉ NON MONTÉE";
+        case SourceEvent::Type::KeysChanged: return "LISTE MODIFIÉE";
+    }
+    return "?";
+}
+
+void printKey(const UsbKey& key) {
+    std::printf("  %-18s %-8s %-10s %s  (%s)\n", key.id.c_str(), kindName(key.kind),
+                key.online ? "en ligne" : "hors ligne", key.label.c_str(),
+                cdp::pathToUtf8(key.root).c_str());
+}
+
+struct KeyArguments {
+    double watch{0};
+    std::filesystem::path add;
+    std::string remove;
+    bool choose{false};
+};
+
+// Clés physiques et virtuelles, avec les réglages de l'utilisateur (usb.json)
+int listKeys(const KeyArguments& args) {
+    SourceManager manager(makeDeviceWatcher(), makeFolderProbe(), nullptr, usbSettingsFile());
+    manager.start();
+    if (args.choose) {
+        const auto picker = makeFolderPicker();
+        if (!picker->available()) {
+            std::puts("aucun sélecteur de dossier sur cette machine");
+        } else if (const auto folder = picker->pick("Choisir un dossier de musique")) {
+            UsbKey key;
+            const auto result = manager.addFolder(*folder, "", &key);
+            std::printf("dossier choisi : %s -> %d\n", cdp::pathToUtf8(*folder).c_str(),
+                        static_cast<int>(result));
+        }
+    }
+    if (!args.add.empty()) {
+        UsbKey key;
+        switch (manager.addFolder(args.add, "", &key)) {
+            case SourceManager::AddResult::Added: std::puts("clé ajoutée"); break;
+            case SourceManager::AddResult::Duplicate: std::puts("déjà dans la liste"); break;
+            case SourceManager::AddResult::TooMany: std::puts(SourceManager::kTooManyMessage); break;
+            case SourceManager::AddResult::NotFound: std::puts("dossier introuvable"); break;
+        }
+    }
+    if (!args.remove.empty()) {
+        std::puts(manager.removeKey(args.remove) ? "clé retirée" : "clé inconnue");
+    }
+    // Laisse le premier contrôle de disponibilité répondre
+    manager.checkNow();
+    manager.takeEvents();
+    std::puts("clés :");
+    for (const UsbKey& key : manager.keys()) {
+        printKey(key);
+    }
+    if (manager.keys().empty()) {
+        std::puts("  (aucune)");
+    }
+    if (args.watch > 0) {
+        std::printf("surveillance pendant %.0f s (branchez ou débranchez une clé)...\n", args.watch);
+        std::fflush(stdout);
+        const auto end = std::chrono::steady_clock::now() +
+                         std::chrono::milliseconds(static_cast<int>(args.watch * 1000));
+        while (std::chrono::steady_clock::now() < end) {
+            for (const SourceEvent& event : manager.takeEvents()) {
+                std::printf("%s : %s (%s)\n", eventName(event.type), event.key.label.c_str(),
+                            event.key.id.c_str());
+                std::fflush(stdout);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    manager.stop();
+    return 0;
+}
+
+struct ScanArguments {
+    bool detail{false};
+    std::filesystem::path base;
+    std::string key{"probe"};
+    std::string first;
+    std::string shuffle;
+    uint64_t seed{1};
+};
+
+int scanFolder(const std::filesystem::path& root, const ScanArguments& args) {
+    std::unique_ptr<Store> store;
+    if (!args.base.empty()) {
+        std::string error;
+        store = Store::open(args.base, error);
+        if (!store) {
+            std::printf("base impossible à ouvrir : %s\n", error.c_str());
+            return 1;
+        }
+    }
+    LibraryIndex index;
+    LibraryScanner scanner(store.get());
+    ScanOptions options;
+    options.keyId = args.key;
+    options.keyLabel = cdp::pathToUtf8(root.filename().empty() ? root : root.filename());
+    options.root = root;
+    options.firstDir = args.first;
+    ScanCallbacks callbacks;
+    callbacks.onTracks = [&](const std::vector<IndexedTrack>& tracks) { index.apply(tracks); };
+    callbacks.onRemoved = [&](const std::vector<std::string>& paths) { index.remove(paths); };
+    callbacks.onProgress = [](size_t files) {
+        std::fprintf(stderr, "\rLECTURE CLÉ… %zu PISTES", files);
+    };
+    const auto begin = std::chrono::steady_clock::now();
+    const ScanStats stats = scanner.run(options, callbacks);
+    std::fprintf(stderr, "\r                              \r");
+    if (stats.failed) {
+        std::printf("dossier illisible : %s\n", cdp::pathToUtf8(root).c_str());
+        return 1;
+    }
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+    const auto snap = index.snapshot();
+    std::printf("%zu pistes, %zu albums, %zu artistes (%.2f s)\n", snap->tracks.size(),
+                snap->albums.size(), snap->artists.size(), seconds);
+    std::printf("dossiers %zu ; fichiers audio %zu ; étiquettes lues %zu ; reprises de l'index %zu ; "
+                "disparus %zu ; ignorés %zu\n",
+                stats.folders, stats.files, stats.tagReads, stats.reused, stats.removed,
+                stats.skipped);
+    for (const ArtistEntry& artist : snap->artists) {
+        std::printf("%s\n", artist.name.c_str());
+        for (const uint32_t albumIndex : artist.albums) {
+            const AlbumEntry& album = snap->albums[albumIndex];
+            const std::string year = album.year > 0 ? " · " + std::to_string(album.year) : "";
+            std::printf("  %s%s  (%zu pistes)\n", album.title.c_str(), year.c_str(),
+                        album.tracks.size());
+            for (const uint32_t t : album.tracks) {
+                const ResolvedTrack& track = snap->tracks[t];
+                const std::string length = track.duration > 0 ? clockText(track.duration) : "";
+                if (!args.detail) {
+                    const std::string disc =
+                        track.disc.value > 0 ? std::to_string(track.disc.value) + "-" : "";
+                    char number[16] = "--";
+                    if (track.track.value > 0) {
+                        std::snprintf(number, sizeof(number), "%02d", track.track.value);
+                    }
+                    std::printf("    %s%s  %s  %s\n", disc.c_str(), number,
+                                track.title.value.c_str(), length.c_str());
+                    continue;
+                }
+                std::printf("    %s\n", track.relPath.c_str());
+                std::printf("      titre %s ; artiste %s ; artiste de l'album %s\n",
+                            describe(track.title).c_str(), describe(track.artist).c_str(),
+                            describe(track.albumArtist).c_str());
+                std::printf("      album %s ; piste %s ; disque %s ; année %s ; durée %s\n",
+                            describe(track.album).c_str(), describe(track.track).c_str(),
+                            describe(track.disc).c_str(), describe(track.year).c_str(),
+                            length.empty() ? "-" : length.c_str());
+            }
+        }
+    }
+    if (!args.shuffle.empty()) {
+        PlayQueue queue(args.seed);
+        queue.setModes(args.shuffle == "albums" ? ShuffleMode::Albums : ShuffleMode::Tracks,
+                       RepeatMode::Off);
+        queue.setScope(snap->scope(ScopeKind::Key, ""));
+        std::printf("ordre de lecture (%s, graine %llu) :\n", args.shuffle.c_str(),
+                    static_cast<unsigned long long>(args.seed));
+        for (int i = 0; i < 20 && queue.current(); ++i) {
+            std::printf("  %2d. %s\n", i + 1, queue.current()->path.c_str());
+            if (!queue.next(PlayQueue::Advance::Manual)) {
+                break;
+            }
+        }
+    }
+    return 0;
 }
 
 int decoders() {
@@ -146,6 +384,10 @@ bool printEvents(AudioEngine& engine, const std::vector<std::filesystem::path>& 
                 std::printf("! %s\n", event.message.c_str());
                 running = false;
                 break;
+            case EngineEvent::Type::NetworkLost:
+                std::printf("! %s\n", event.message.c_str());
+                running = false;
+                break;
             case EngineEvent::Type::Finished:
                 running = false;
                 break;
@@ -221,6 +463,8 @@ int listen(const std::vector<std::filesystem::path>& files, const Options& optio
 
 int run(const std::vector<std::filesystem::path>& arguments) {
     Options options;
+    ScanArguments scanArguments;
+    KeyArguments keyArguments;
     std::string command;
     std::filesystem::path target;
     std::vector<std::filesystem::path> files;
@@ -229,7 +473,29 @@ int run(const std::vector<std::filesystem::path>& arguments) {
         const auto value = [&]() -> std::string {
             return i + 1 < arguments.size() ? cdp::pathToUtf8(arguments[++i]) : std::string();
         };
-        if (argument == "--decodeurs" || argument == "--infos" || argument == "--jouer") {
+        if (argument == "--scan" || argument == "--cles") {
+            command = argument;
+        } else if (argument == "--surveiller") {
+            keyArguments.watch = std::max(0.0, std::atof(value().c_str()));
+        } else if (argument == "--ajouter") {
+            keyArguments.add = arguments[i + 1 < arguments.size() ? ++i : i];
+        } else if (argument == "--retirer") {
+            keyArguments.remove = value();
+        } else if (argument == "--choisir") {
+            keyArguments.choose = true;
+        } else if (argument == "--detail") {
+            scanArguments.detail = true;
+        } else if (argument == "--base") {
+            scanArguments.base = arguments[i + 1 < arguments.size() ? ++i : i];
+        } else if (argument == "--cle") {
+            scanArguments.key = value();
+        } else if (argument == "--premier") {
+            scanArguments.first = value();
+        } else if (argument == "--aleatoire") {
+            scanArguments.shuffle = value();
+        } else if (argument == "--graine") {
+            scanArguments.seed = static_cast<uint64_t>(std::strtoull(value().c_str(), nullptr, 10));
+        } else if (argument == "--decodeurs" || argument == "--infos" || argument == "--jouer") {
             command = argument;
         } else if (argument == "--wav" && i + 1 < arguments.size()) {
             command = argument;
@@ -260,9 +526,15 @@ int run(const std::vector<std::filesystem::path>& arguments) {
     if (command == "--decodeurs") {
         return decoders();
     }
+    if (command == "--cles") {
+        return listKeys(keyArguments);
+    }
     if (command.empty() || files.empty()) {
         usage();
         return 2;
+    }
+    if (command == "--scan") {
+        return scanFolder(files[0], scanArguments);
     }
     if (command == "--infos") {
         return information(files);
