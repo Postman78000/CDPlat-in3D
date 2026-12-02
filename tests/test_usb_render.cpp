@@ -201,6 +201,28 @@ int main(int argc, char* argv[]) {
         scenes.push_back({"erreur", v});
     }
     {
+        UsbView v = base();
+        v.screen = Screen::SourceMenu;
+        v.menuKeyName = "MUSIQUE-NAS";
+        v.menuEntries = {"RENOMMER", "RETIRER"};
+        v.menuSelected = 0;
+        scenes.push_back({"cle_menu", v});
+    }
+    {
+        UsbView v = base();
+        v.screen = Screen::Rename;
+        v.renameText = "Salon - NAS";
+        scenes.push_back({"cle_renommer", v});
+    }
+    {
+        UsbView v = base();
+        v.screen = Screen::DecoderHelp;
+        v.helpLines = {"DECODEUR AAC ABSENT", "Installez FFmpeg :", "sudo apt install ffmpeg",
+                       "Ces bibliotheques sont soumises a licence ;",
+                       "leur installation releve de l'utilisateur."};
+        scenes.push_back({"popup_aac", v});
+    }
+    {
         UsbView v = playing();
         v.buttons["next"].pressed = true;
         scenes.push_back({"touche_enfoncee", v});
