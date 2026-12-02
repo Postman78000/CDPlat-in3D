@@ -489,6 +489,25 @@ Les captures de chaque écran sont produites par `test_usb_render --output dossi
   par album. Réglage `pochettes_locales`. Test : `test_usb_cover`. Un défaut trouvé en
   Linux par ce test (référence vers une copie temporaire de TagLib 2.0) est corrigé. Les images
   WebP du dossier sont ignorées ; la recherche en ligne reste pour J6.
+- Fait : sous-menu d'une clé virtuelle (P16). Dans la liste des sources, un appui de 600 ms sur
+  Lecture, ou sur le nom dans l'afficheur (écran tactile), ouvre RENOMMER / RETIRER pour une clé
+  virtuelle (dossier ou réseau) ; une clé physique n'a pas de sous-menu, l'appui long valide
+  comme un appui court. Préc. et Suiv. déplacent, Lecture valide, Stop ou Échap annule, 8 s sans
+  action referment la liste. RENOMMER ouvre la saisie au clavier (30 caractères au plus, Retour
+  arrière, Entrée valide, Échap annule, nom vide ignoré, casse et accents conservés,
+  l'afficheur montrant la fin du texte) ; l'entrée est absente sans clavier
+  (`UsbServices::keyboard`). RETIRER éjecte la clé si elle est insérée, puis la retire de la
+  liste ; ses fichiers restent intacts. Le menu n'existe que dans la liste des sources : « clé
+  virtuelle sélectionnée » est lu comme « sélectionnée dans la liste » (interprétation à
+  confirmer). Une relecture de la liste (renommage) garde désormais la sélection sur la même clé.
+- Fait : popup du décodeur AAC (EF-FMT-12), écran `DecoderHelp` : titre en rouge, consignes
+  selon le système, « OK » ; Lecture, Stop, Entrée ou Échap le ferment ; une fois par mise en
+  marche (les pistes AAC restent sautées). Les textes viennent de `messages_decodeurs.json`,
+  partagé avec le tuner : `decoder_help` est déplacé dans la bibliothèque AAC commune
+  (`plugins/common/aac/`, espace de noms `cdpaac`), le lecteur USB ne dépend toujours pas du
+  tuner. Le fichier est copié dans les ressources même sans tuner.
+- Tests : `testKeyMenu`, `testAacMissing` (popup), `testLcdPress`, `testLcdKeyMenuAndHelp`.
+  `test_gles_plugin` ne teste plus la bascule vers le tuner quand le tuner n'est pas construit.
 - Images de référence des écrans USB et de la mini-chaîne à trois boîtiers.
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
