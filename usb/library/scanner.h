@@ -11,6 +11,7 @@
 #include <atomic>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -59,25 +60,40 @@ public:
     LibraryScanner(const LibraryScanner&) = delete;
     LibraryScanner& operator=(const LibraryScanner&) = delete;
 
-    // Lance le scan dans un fil. Un scan en cours est d'abord annulé
+    // Lance le scan dans un fil. Un scan en cours est d'abord arrêté (stop)
     void start(ScanOptions options, ScanCallbacks callbacks);
     // Demande l'arrêt ; rapide, sans attente
     void cancel();
-    bool running() const { return running_; }
-    // Attend la fin du scan
-    void wait();
+    bool running() const;
+    // Attend la fin du scan, au plus `timeoutMs` (0 : sans limite). false : toujours en cours
+    bool wait(int timeoutMs = 0);
+    // Arrête le scan sans jamais attendre plus de `timeoutMs` : si une lecture sur un
+    // partage perdu ne revient pas, le fil du scan est abandonné (il ne rappellera plus
+    // rien et ne touchera plus au Store). true : arrêt propre (§3.4, EF-SRC-04)
+    bool stop(int timeoutMs = kStopWaitMs);
     ScanStats stats() const;
 
     // Scan dans le fil appelant (outils et tests)
     ScanStats run(const ScanOptions& options, const ScanCallbacks& callbacks);
 
+    static constexpr int kStopWaitMs = 300;
+
 private:
+    // Tout ce que le fil du scan touche : il peut survivre au LibraryScanner
+    struct Job {
+        ScanOptions options;
+        ScanCallbacks callbacks;
+        std::atomic<bool> cancel{false};
+        std::atomic<bool> abandoned{false};
+        std::atomic<bool> running{true};
+        mutable std::mutex mutex;
+        ScanStats stats;
+        std::thread thread;       // joint si le scan se termine, abandonné sinon
+    };
+
     Store* store_;
-    std::thread thread_;
-    std::atomic<bool> cancel_{false};
-    std::atomic<bool> running_{false};
-    mutable std::mutex statsMutex_;
-    ScanStats stats_;
+    std::shared_ptr<Job> job_;
+    std::atomic<bool> cancel_{false};     // scan dans le fil appelant
 };
 
 } // namespace cdpusb

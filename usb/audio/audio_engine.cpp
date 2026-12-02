@@ -20,10 +20,14 @@ AudioEngine::AudioEngine(std::unique_ptr<cdp::IPcmOutput> output,
                          std::unique_ptr<cdpaac::AacDecoderChain> aac, EngineOptions options)
     : output_(std::move(output)), aac_(std::move(aac)), options_(options) {
     volume_ = std::clamp(options_.volume, 0, 100);
+    sourceIo_.policy = options_.io;
+    sourceIo_.backend = options_.ioBackend;
+    sourceIo_.cancel = ioCancel_;
     thread_ = std::thread(&AudioEngine::run, this);
 }
 
 AudioEngine::~AudioEngine() {
+    ioCancel_->cancelled = true;     // une lecture en attente ne retarde pas la fermeture
     {
         std::lock_guard<std::mutex> lock(commandMutex_);
         quit_ = true;
@@ -211,6 +215,15 @@ void AudioEngine::scrub(int direction) {
     });
 }
 
+void AudioEngine::setIoPolicy(const IoPolicy& policy) {
+    post([this, policy] { sourceIo_.policy = policy; });
+}
+
+void AudioEngine::abortIo() {
+    ioCancel_->cancelled = true;
+    wake_.notify_all();
+}
+
 void AudioEngine::activate() {
     post([this] { openOutput(); });
 }
@@ -323,11 +336,19 @@ bool AudioEngine::openSource(size_t from, int step, Opened& out) {
     for (size_t index = from; index < queue_.size();) {
         auto source = std::make_unique<TrackSource>();
         std::string error;
-        const OpenResult result = source->open(queue_[index], *aac_, error);
+        const OpenResult result = source->open(queue_[index], *aac_, error, &sourceIo_);
         if (result == OpenResult::Ok) {
             unreadable_ = 0;
             out = {std::move(source), index};
             return true;
+        }
+        if (result == OpenResult::NetworkStalled) {
+            // Pas une piste abîmée : pause, la lecture reprendra à cet endroit
+            networkLost_ = true;
+            state_ = EngineState::Paused;
+            currentIndex_ = index;
+            emit({EngineEvent::Type::NetworkLost, index, result, "RÉSEAU INDISPONIBLE"});
+            return false;
         }
         if (result != OpenResult::NoAudio) {
             emit({EngineEvent::Type::TrackSkipped, index, result, error});
@@ -386,6 +407,7 @@ bool AudioEngine::loadTrack(size_t index, double seconds, int step) {
 
 void AudioEngine::jumpTo(size_t index, double seconds, int step) {
     flushBuffers();
+    networkLost_ = false;
     preopenFailed_ = 0;
     // La piste déjà préouverte ne sert que si c'est celle demandée
     if (nextSource_.index != index) {
@@ -393,7 +415,7 @@ void AudioEngine::jumpTo(size_t index, double seconds, int step) {
     }
     currentIndex_ = index;
     stoppedAt_ = std::max(0.0, seconds);
-    if (!loadTrack(index, seconds, step) && state_ != EngineState::Stopped) {
+    if (!loadTrack(index, seconds, step) && state_ != EngineState::Stopped && !networkLost_) {
         // Plus rien de lisible
         state_ = EngineState::Stopped;
         stoppedAt_ = 0;
@@ -412,7 +434,7 @@ void AudioEngine::preopenNext() {
     // frontière, sans interrompre la piste en cours
     auto source = std::make_unique<TrackSource>();
     std::string error;
-    if (source->open(queue_[decodingIndex_ + 1], *aac_, error) == OpenResult::Ok) {
+    if (source->open(queue_[decodingIndex_ + 1], *aac_, error, &sourceIo_) == OpenResult::Ok) {
         nextSource_ = {std::move(source), decodingIndex_ + 1};
     } else {
         preopenFailed_ = decodingIndex_ + 1;
@@ -447,6 +469,9 @@ bool AudioEngine::fill() {
     if (!source_ || ring_->writable() < std::min(kMinRingFrames, ring_->capacity() / 4)) {
         return false;
     }
+    if (ioCancel_->cancelled) {
+        return false;      // arrêt demandé : la commande suivante s'en charge
+    }
     std::vector<float> block;
     if (source_->read(block)) {
         const size_t frames = block.size() / 2;
@@ -464,11 +489,24 @@ bool AudioEngine::fill() {
         preopenNext();
         return state_ != EngineState::Stopped;
     }
+    if (ioCancel_->cancelled) {
+        return false;
+    }
+    if (source_->stalled()) {
+        handleNetworkLoss();
+        return false;
+    }
     if (source_->failed()) {
         emit({EngineEvent::Type::TrackSkipped, decodingIndex_, OpenResult::Unreadable,
               "erreur en cours de lecture"});
     }
     if (decodingIndex_ + 1 >= queue_.size() || !loadTrack(decodingIndex_ + 1, 0, 1)) {
+        if (networkLost_) {
+            // La piste suivante est sur un partage perdu : pause avant elle
+            stoppedAt_ = 0;
+            flushBuffers();
+            return false;
+        }
         if (state_ == EngineState::Stopped) {   // fichiers illisibles
             flushBuffers();
             return false;
@@ -543,6 +581,20 @@ void AudioEngine::updatePosition() {
     }
 }
 
+// La lecture du fichier en cours ne revient plus : pause à la position entendue
+void AudioEngine::handleNetworkLoss() {
+    const Marker* marker = audible();
+    const size_t index = marker ? marker->index : decodingIndex_;
+    const double position = marker ? audiblePosition() : decodedSeconds_;
+    networkLost_ = true;
+    state_ = EngineState::Paused;
+    currentIndex_ = index;
+    stoppedAt_ = position;
+    nextSource_ = {};
+    flushBuffers();
+    emit({EngineEvent::Type::NetworkLost, index, OpenResult::NetworkStalled, "RÉSEAU INDISPONIBLE"});
+}
+
 void AudioEngine::emit(EngineEvent event) {
     std::lock_guard<std::mutex> lock(statusMutex_);
     events_.push_back(std::move(event));
@@ -611,6 +663,7 @@ void AudioEngine::run() {
             }
         }
         if (command) {
+            ioCancel_->cancelled = false;    // une commande reprend la main (abortIo)
             command();
         }
         if (outputRate_ != 0 && output_->failed()) {

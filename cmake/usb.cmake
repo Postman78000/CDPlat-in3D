@@ -7,6 +7,7 @@ set(_usb "${CMAKE_CURRENT_SOURCE_DIR}/usb")
 
 # ---------------------------------------------------------------- moteur audio
 add_library(cdp_usb_audio STATIC
+    ${_usb}/io/buffered_reader.cpp
     ${_usb}/audio/audio_engine.cpp
     ${_usb}/audio/replay_gain.cpp
     ${_usb}/audio/resampler.cpp
@@ -59,10 +60,39 @@ target_link_libraries(cdp_usb_library PUBLIC cdp_platform cdp_taglib cdp_sqlite 
 set_target_properties(cdp_usb_library PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_library PRIVATE ${CDP_WARNING_FLAGS})
 
+# ---------------------------------------------------------------- sources (clés)
+add_library(cdp_usb_sources STATIC
+    ${_usb}/settings/usb_settings.cpp
+    ${_usb}/sources/folder_tools.cpp
+    ${_usb}/sources/key_tracker.cpp
+    ${_usb}/sources/mountinfo.cpp
+    ${_usb}/sources/source_manager.cpp)
+if(CDP_OS_WINDOWS)
+    target_sources(cdp_usb_sources PRIVATE
+        ${_usb}/platform/win32/folder_picker.cpp
+        ${_usb}/platform/win32/win32_watcher.cpp)
+    target_link_libraries(cdp_usb_sources PUBLIC ole32 shell32 uuid)
+else()
+    find_path(CDP_UDEV_INCLUDE_DIR libudev.h)
+    find_library(CDP_UDEV_LIB NAMES udev libudev.so.1)
+    if(NOT CDP_UDEV_INCLUDE_DIR OR NOT CDP_UDEV_LIB)
+        message(FATAL_ERROR "libudev introuvable (libudev-dev), ou -DCDP_BUILD_USB=OFF")
+    endif()
+    target_sources(cdp_usb_sources PRIVATE
+        ${_usb}/platform/linux/folder_picker.cpp
+        ${_usb}/platform/linux/linux_watcher.cpp)
+    target_include_directories(cdp_usb_sources SYSTEM PRIVATE ${CDP_UDEV_INCLUDE_DIR})
+    target_link_libraries(cdp_usb_sources PUBLIC ${CDP_UDEV_LIB})
+endif()
+target_include_directories(cdp_usb_sources PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cdp_usb_sources PUBLIC cdp_usb_library nlohmann_json::nlohmann_json)
+set_target_properties(cdp_usb_sources PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_sources PRIVATE ${CDP_WARNING_FLAGS})
+
 # ---------------------------------------------------------------- outil
 # Joint aux paquets à partir de la version candidate (jalon J6)
 add_executable(usb_probe ${CMAKE_CURRENT_SOURCE_DIR}/tools/usb_probe.cpp)
-target_link_libraries(usb_probe PRIVATE cdp_usb_audio cdp_usb_library)
+target_link_libraries(usb_probe PRIVATE cdp_usb_audio cdp_usb_library cdp_usb_sources)
 target_compile_options(usb_probe PRIVATE ${CDP_WARNING_FLAGS})
 if(WIN32)
     target_link_options(usb_probe PRIVATE /ENTRY:wmainCRTStartup)
@@ -70,6 +100,14 @@ endif()
 
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
+    cdp_add_test(test_usb_io cdp_usb_audio)
+    cdp_add_test(test_usb_network cdp_usb_audio)
+    cdp_add_test(test_usb_sources cdp_usb_sources)
+    foreach(_test test_usb_io test_usb_network test_usb_sources)
+        target_compile_definitions(${_test} PRIVATE
+            CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
+    endforeach()
+    set_tests_properties(test_usb_io test_usb_network test_usb_sources PROPERTIES TIMEOUT 120)
     cdp_add_test(test_usb_text cdp_usb_library)
     cdp_add_test(test_usb_metadata cdp_usb_library)
     cdp_add_test(test_usb_queue cdp_usb_library)

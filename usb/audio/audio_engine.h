@@ -32,6 +32,7 @@ struct EngineEvent {
         TrackSkipped,      // piste `index` sautée : `reason`
         Finished,          // fin de la file
         Failed,            // lecture arrêtée : `message`
+        NetworkLost,       // la lecture réseau ne revient pas : pause, « RÉSEAU INDISPONIBLE »
     };
     Type type{Type::Finished};
     size_t index{0};
@@ -55,6 +56,8 @@ struct EngineOptions {
     double bufferSeconds{2.0};
     double preopenSeconds{10.0};  // ouverture anticipée de la piste suivante
     int volume{80};
+    IoPolicy io{IoPolicy::local()};   // lecture par le fil d'E/S ; réseau : IoPolicy::network()
+    SourceIo::BackendFactory ioBackend;   // tests : lecture de fichier remplacée
 };
 
 class AudioEngine : private cdp::IPcmSource {
@@ -77,6 +80,12 @@ public:
     // Avance (+1) ou retour (-1) rapide à ×8, son coupé ; 0 : fin (EF-PLY-04)
     void scrub(int direction);
     void activate();      // ouvre la sortie (mise en marche)
+    // Règles de lecture des fichiers des pistes ouvertes ensuite (clé locale ou réseau)
+    void setIoPolicy(const IoPolicy& policy);
+    // Retrait de clé, fermeture : interrompt tout de suite les lectures en attente, depuis
+    // n'importe quel fil. À faire suivre de stop(), release() ou play(), qui rendent
+    // le moteur de nouveau disponible (EF-SRC-04)
+    void abortIo();
     void setReplayGain(const ReplayGainSettings& settings);
 
     // Volume 0 à 100, appliqué à la sortie : effet immédiat
@@ -138,6 +147,7 @@ private:
     double audiblePosition() const;
     void updatePosition();
     void emit(EngineEvent event);
+    void handleNetworkLoss();
 
     std::unique_ptr<cdp::IPcmOutput> output_;
     std::unique_ptr<cdpaac::AacDecoderChain> aac_;
@@ -148,6 +158,9 @@ private:
     // Fil de décodage
     std::vector<std::filesystem::path> queue_;
     std::unique_ptr<TrackSource> source_;
+    SourceIo sourceIo_;
+    std::shared_ptr<IoCancel> ioCancel_{std::make_shared<IoCancel>()};
+    bool networkLost_{false};
     Opened nextSource_;
     size_t preopenFailed_{0};      // 0 : aucun échec (la piste 0 n'est pas préouverte)
     size_t decodingIndex_{0};

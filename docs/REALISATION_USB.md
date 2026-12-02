@@ -8,10 +8,12 @@ Mise en œuvre du
 | --- | --- |
 | J1 – Socle audio | **Validé** par l'auteur (1ᵉʳ décembre 2026) |
 | J2 – Bibliothèque | **Réalisé, à valider** (2 décembre 2026) |
-| J3 à J6 | Non commencés |
+| J3 – Sources | **Réalisé, à valider** (2 décembre 2026) |
+| J4 à J6 | Non commencés |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
-moteurs utilisés par l'outil en ligne de commande `usb_probe`.
+moteurs utilisés par l'outil en ligne de commande `usb_probe`. J3 y ajoute
+la détection des clés et la lecture réseau tolérante aux coupures.
 
 ## J1 – Socle audio
 
@@ -283,6 +285,155 @@ appliquée comme décrite, la demande de poursuivre valant accord.
 | ENF-12 (base) | `usb.db` : base illisible mise de côté, schéma converti sans perdre les reprises. L'emplacement (`CDPLAT_IN3D_STATE_DIR`) et `usb.json` viendront avec le contrôleur |
 
 Reporté : réglages `usb.json` (J4), emplacement de `usb.db` (J3/J4).
+
+## J3 – Sources
+
+### Fichiers
+
+| Nouveaux | Rôle |
+| --- | --- |
+| `usb/sources/usb_key.h`, `device_watcher.h` | `UsbKey` ; contrat `IDeviceWatcher` (arrivée, retrait, éjection demandée, clé non montée) |
+| `usb/sources/key_tracker.*` | Passe d'un état (« les clés présentes ») à des arrivées et des retraits, pour les deux systèmes |
+| `usb/sources/source_manager.*` | `SourceManager` : clés physiques et virtuelles, file d'événements, contrôle de disponibilité |
+| `usb/sources/folder_tools.*` | Type d'un dossier (local ou réseau), identifiant stable, contrôle avec délai |
+| `usb/sources/mountinfo.*` | Analyse de `/proc/self/mountinfo` (texte pur, testée sur les deux systèmes) |
+| `usb/sources/folder_picker.h` | Contrat `IFolderPicker` |
+| `usb/platform/win32/win32_watcher.cpp`, `folder_picker.cpp` | Fenêtre cachée de premier niveau sur son fil, `WM_DEVICECHANGE`, demande d'éjection ; `IFileOpenDialog` |
+| `usb/platform/linux/linux_watcher.cpp`, `folder_picker.cpp` | libudev + `mountinfo` ; `zenity` ou `kdialog` |
+| `usb/settings/usb_settings.*` | `usb.json` (réglages de l'utilisateur, clés virtuelles), écriture atomique |
+| `usb/io/buffered_reader.*`, `native_path.h` | Lecture par un fil d'E/S abandonnable ; chemins longs |
+| `tests/test_usb_{sources,io,network}.cpp`, `tests/usb_io_support.h` | Tests |
+
+| Modifiés | Changement |
+| --- | --- |
+| `usb/audio/track_source.*` | Lecture par le fil d'E/S ; résultat `NetworkStalled` ; `stalled()` |
+| `usb/audio/audio_engine.*` | `NetworkLost`, `abortIo()`, `setIoPolicy()` ; pause puis reprise à la même position |
+| `usb/library/scanner.*` | `stop()` borné : un scan bloqué est abandonné |
+| `core/platform_paths.*` | `settingsDir()` (réglages de l'utilisateur) |
+| `tools/usb_probe.cpp` | Commande `--cles` |
+| `cmake/usb.cmake`, `install_dependencies.sh`, `THIRD_PARTY.md` | `cdp_usb_sources`, libudev (Linux) |
+
+Aucune nouvelle dépendance Windows ; Linux : `libudev-dev` (déjà présent avec systemd).
+
+### Commandes
+
+```text
+usb_probe --cles                                  clés USB présentes et clés virtuelles (usb.json)
+usb_probe --cles --surveiller 60                  signale insertions, retraits, coupures réseau
+usb_probe --cles --ajouter dossier                crée une clé virtuelle (8 au plus)
+usb_probe --cles --retirer identifiant            la retire, avec son index et sa reprise
+usb_probe --cles --choisir                        sélecteur de dossier du système
+```
+
+### Vérifications
+
+| Vérification | Résultat |
+| --- | --- |
+| `ctest` Windows x64 | 52/52 |
+| `ctest` Linux x86-64 (Debian 13, libudev) | 52/52, compilation sans avertissement |
+| Sans le tuner ; sans le lecteur USB | 25/25 ; 23/23 |
+| ASan, UBSan, TSan : tests du lecteur USB (E/S, réseau, sources, Store, scanner, moteur) | aucun rapport |
+
+### Mesures
+
+| Mesure | Résultat | Seuil |
+| --- | --- | --- |
+| Arrêt d'une lecture bloquée (abortIo + Stop) | 33 ms | < 200 ms (EF-SRC-04) |
+| Fermeture du moteur pendant une lecture bloquée | 32 ms | sans attente |
+| Destruction d'un lecteur dont le fil d'E/S est bloqué dans le système | < 1 ms | sans attente |
+| Démarrage du gestionnaire avec une clé réseau qui ne répond pas | < 500 ms | ENF-09 |
+| Coupure de 5 s, tampon plein (WAV, 2 Mo d'avance) | aucun manque, sinus continu à 10⁻³ | inaudible (EF-SRC-08) |
+| Coupure au-delà de l'avance | pause ≈ 1 s après la fin des tampons, position conservée, reprise à la même position | pause et « RÉSEAU INDISPONIBLE » |
+
+### Choix et interprétations
+
+1. **Fil d'E/S unique pour le fichier en cours (§3.4).** Un fil lit en avance par blocs
+   (64 Ko en local, 256 Ko en réseau) dans une file bornée (4 Mo en local, 16 Mo en
+   réseau : plus de 10 s du format le plus lourd, PCM flottant 192 kHz) ; le décodage
+   reçoit ses octets avec un délai. **Toutes** les pistes du moteur passent par lui,
+   locales comprises : une clé arrachée en pleine lecture ne peut plus bloquer le
+   moteur. Les outils (`--infos`) et les anciens tests lisent encore directement.
+2. **Coupure réseau.** File d'octets vide et rien reçu pendant 2 s : pause, événement
+   `NetworkLost`, position entendue conservée. L'appui sur Lecture rouvre le fichier à
+   cette position (si le partage est encore perdu, nouvelle pause au bout de 10 s
+   d'ouverture). L'« avance de 10 s » est une avance **en octets** : pour un MP3 à
+   320 kbit/s, 16 Mo font plus de 6 minutes.
+3. **Retrait de clé et fermeture.** `abortIo()` interrompt les attentes en moins de
+   20 ms depuis n'importe quel fil ; il doit être suivi de `stop()`, `release()` ou
+   `play()`. Un fil d'E/S bloqué dans le système est abandonné : il se ferme seul au retour
+   du système. Le fichier reste alors tenu jusque-là, ce qu'aucun code ne peut empêcher.
+4. **Erreur de lecture au milieu d'un fichier** (clé arrachée, secteur illisible) : la
+   piste se termine à cet endroit et la file continue ; ce n'est ni une coupure réseau
+   ni une piste marquée « ILLISIBLE » (EF-SRC-04 : « tolérer les erreurs d'entrée/sortie »).
+5. **Identifiant d'une clé virtuelle** : empreinte du chemin **sans accès au système de
+   fichiers** (sinon `weakly_canonical` sur un partage perdu bloque le démarrage). Deux
+   chemins qui désignent le même dossier par un lien symbolique donnent deux clés ; les
+   écritures `a/../b`, la casse (Windows) et la barre finale ne comptent pas.
+6. **Au démarrage**, toutes les clés virtuelles sont hors ligne ; le premier contrôle,
+   fait dans un fil, les signale (`KeyOnline`). Un contrôle qui ne revient pas dans 3 s
+   rend « hors ligne » sans bloquer les autres, et n'est pas relancé tant qu'il dure.
+7. **Dossier local disparu** : `KeyRemoved` (EF-SRC-14) ; **partage perdu** :
+   `KeyOffline`, la clé reste insérée. La clé reste enregistrée dans les deux cas.
+8. **Surveillance par relecture d'état** : à chaque notification du système, les
+   volumes sont relus et comparés (`KeyTracker`), plutôt que d'interpréter chaque
+   message. Windows : amovibles, ou fixes sur un bus USB (`IOCTL_STORAGE_QUERY_PROPERTY`),
+   hors disque système, hors lecteur sans média. Linux : partitions `ID_BUS=usb` avec
+   système de fichiers, montage cherché dans `mountinfo`, « CLÉ NON MONTÉE » après 2 s,
+   et un montage tardif insère la clé. L'application ne monte jamais rien.
+9. **Éjection demandée** (EF-SRC-12, Windows) : une poignée sur chaque volume est
+   enregistrée ; à `DBT_DEVICEQUERYREMOVE`, le rappel `setPrepareRemoval` est appelé
+   **de façon synchrone** (il doit arrêter la lecture et fermer les fichiers), puis la
+   poignée est fermée et l'éjection acceptée. Sous Linux, il n'y a pas de demande
+   équivalente : le démontage est fait par le système.
+10. **Un scan bloqué est abandonné** : `LibraryScanner::stop(300 ms)`. Le fil ne
+    rappelle plus rien et ne touche plus au Store.
+11. **Réglages** : `usb.json` écrit de façon atomique (fichier temporaire puis
+    renommage) ; `CDPLAT_IN3D_STATE_DIR` remplace le dossier des réglages et celui de la
+    base, pour les tests.
+
+### Défauts trouvés et corrigés pendant les essais
+
+- **Arrêt d'une lecture bloquée en 250 ms** : la destruction du lecteur attendait son
+  fil d'E/S bloqué. Elle n'attend plus quand ce fil est dans un appel système.
+- **Démarrage retardé par un partage perdu** : l'identifiant d'une clé appelait
+  `weakly_canonical`, qui interroge le réseau. Il est maintenant lexical.
+- **Fil de scan détaché au sens strict** : à la fin d'un test, un fil détaché vivant
+  faisait signaler une fuite par LeakSanitizer ; le fil est maintenant joint quand le
+  scan se termine, et abandonné seulement s'il ne revient pas.
+
+### Non vérifié
+
+- **Aucune clé USB réelle n'a été branchée** : détection Windows (`WM_DEVICECHANGE`,
+  `IOCTL_STORAGE_QUERY_PROPERTY`), éjection demandée, détection Linux (libudev,
+  montage tardif, « CLÉ NON MONTÉE ») ne sont essayées qu'à vide (démarrage, arrêt,
+  énumération) et par la logique commune (`KeyTracker`, `mountinfo`) avec des doublures.
+  Scénarios manuels 1, 2, 3 et 14 à faire sur matériel.
+- Partage SMB/NFS réel, GVFS, lecteur réseau Windows mappé (`DRIVE_REMOTE`),
+  coupure de 5 s et de 20 s sur un vrai Wi-Fi (scénario manuel 6) : essayés seulement
+  avec une lecture simulée qui se bloque.
+- Sélecteur de dossier (`IFileOpenDialog`, `zenity`, `kdialog`) : compilé, jamais ouvert.
+- Un contrôle de disponibilité bloqué dans le système est abandonné, mais son fil reste
+  tant que le système ne le libère pas (au plus un fil par dossier à la fois).
+- Le scan tient son fichier ouvert pendant la lecture des étiquettes (TagLib) : sur un
+  partage perdu, ce fil est abandonné comme ci-dessus, pas interrompu.
+
+### Exigences
+
+| Exigences | État en J3 |
+| --- | --- |
+| EF-SRC-01, 02 | Faites ; essayées à vide seulement (voir « Non vérifié ») |
+| EF-SRC-03 | `startupKey` : la dernière clé utilisée si elle est là et en ligne |
+| EF-SRC-04 | Arrêt en 33 ms d'une lecture bloquée ; le déclenchement par la façade viendra en J4 |
+| EF-SRC-05, 06, 07 | Faites et testées : création, type, 8 au plus (« 8 CLÉS AU MAXIMUM »), contrôle avec délai de 3 s |
+| EF-SRC-08 | Blocs de 256 Ko, avance de 16 Mo, pause et reprise à la même position ; message `RÉSEAU INDISPONIBLE` affiché en J4 |
+| EF-SRC-12 | Rappel synchrone d'éjection (Windows) ; non essayée sur matériel |
+| EF-SRC-13 | Événements sans bascule : la décision de bascule est celle de la façade (J4) |
+| EF-SRC-14, 15 | Faites et testées |
+| ENF-09, 11 | Démarrage sans attente d'un partage perdu ; chemins longs |
+| ENF-12 (réglages) | `usb.json` et `settingsDir()` ; `usb.conf` d'installation en J6 |
+
+Reporté à J4 : choix du fil qui appelle `abortIo()` (rappel d'éjection), affichage des
+messages, insertion automatique à partir de `startupKey`, enregistrement toutes les 5 s.
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 

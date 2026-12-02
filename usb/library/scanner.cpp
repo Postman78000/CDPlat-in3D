@@ -3,6 +3,7 @@
 #include "core/platform.h"
 #include "core/platform_paths.h"
 #include "formats.h"
+#include "usb/io/native_path.h"
 #include "metadata_resolver.h"
 #include "tag_reader.h"
 #include "text.h"
@@ -29,34 +30,6 @@ std::string lower(std::string text) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     return text;
-}
-
-// Chemin utilisable par le système même au-delà de 260 caractères (ENF-11)
-fs::path nativePath(const fs::path& path) {
-#if CDP_OS_WINDOWS
-    const std::wstring text = path.wstring();
-    if (text.size() >= 240 && text.compare(0, 4, L"\\\\?\\") != 0 && path.is_absolute()) {
-        if (text.compare(0, 2, L"\\\\") == 0) {
-            return fs::path(L"\\\\?\\UNC\\" + text.substr(2));
-        }
-        return fs::path(L"\\\\?\\" + text);
-    }
-#endif
-    return path;
-}
-
-// Sans le préfixe des chemins longs (« \\?\ ») que le système ajoute
-fs::path plainPath(const fs::path& path) {
-#if CDP_OS_WINDOWS
-    const std::wstring text = path.wstring();
-    if (text.compare(0, 8, L"\\\\?\\UNC\\") == 0) {
-        return fs::path(L"\\\\" + text.substr(8));
-    }
-    if (text.compare(0, 4, L"\\\\?\\") == 0) {
-        return fs::path(text.substr(4));
-    }
-#endif
-    return path;
 }
 
 bool hiddenByName(const std::string& name) {
@@ -462,8 +435,7 @@ private:
 LibraryScanner::LibraryScanner(Store* store) : store_(store) {}
 
 LibraryScanner::~LibraryScanner() {
-    cancel();
-    wait();
+    stop();
 }
 
 ScanStats LibraryScanner::run(const ScanOptions& options, const ScanCallbacks& callbacks) {
@@ -471,33 +443,86 @@ ScanStats LibraryScanner::run(const ScanOptions& options, const ScanCallbacks& c
 }
 
 void LibraryScanner::start(ScanOptions options, ScanCallbacks callbacks) {
-    cancel();
-    wait();
+    stop();
     cancel_ = false;
-    running_ = true;
-    thread_ = std::thread([this, options = std::move(options), callbacks = std::move(callbacks)] {
-        const ScanStats result = Walk(store_, options, callbacks, cancel_).run();
+    auto job = std::make_shared<Job>();
+    job->options = std::move(options);
+    // Un scan abandonné ne rappelle plus rien : ses rappels peuvent viser des objets détruits
+    // (pointeur nu : le Job possède ces rappels, un shared_ptr ferait une boucle)
+    Job* const owner = job.get();
+    const auto guarded = [owner](auto&& call) {
+        return [owner, call = std::forward<decltype(call)>(call)](auto&&... arguments) {
+            if (!owner->abandoned) {
+                call(std::forward<decltype(arguments)>(arguments)...);
+            }
+        };
+    };
+    if (callbacks.onTracks) job->callbacks.onTracks = guarded(std::move(callbacks.onTracks));
+    if (callbacks.onRemoved) job->callbacks.onRemoved = guarded(std::move(callbacks.onRemoved));
+    if (callbacks.onProgress) job->callbacks.onProgress = guarded(std::move(callbacks.onProgress));
+    if (callbacks.onFinished) job->callbacks.onFinished = guarded(std::move(callbacks.onFinished));
+    job_ = job;
+    Store* store = store_;
+    job->thread = std::thread([job, store] {
+        const ScanStats result = Walk(store, job->options, job->callbacks, job->cancel).run();
         {
-            std::lock_guard<std::mutex> lock(statsMutex_);
-            stats_ = result;
+            std::lock_guard<std::mutex> lock(job->mutex);
+            job->stats = result;
         }
-        running_ = false;
+        job->running = false;
     });
 }
 
 void LibraryScanner::cancel() {
     cancel_ = true;
-}
-
-void LibraryScanner::wait() {
-    if (thread_.joinable()) {
-        thread_.join();
+    if (job_) {
+        job_->cancel = true;
     }
 }
 
+bool LibraryScanner::running() const {
+    return job_ && job_->running;
+}
+
+bool LibraryScanner::wait(int timeoutMs) {
+    const auto job = job_;
+    if (!job) {
+        return true;
+    }
+    const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (job->running) {
+        if (timeoutMs > 0 && std::chrono::steady_clock::now() >= end) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    if (job->thread.joinable() && !job->abandoned) {
+        job->thread.join();
+    }
+    return true;
+}
+
+bool LibraryScanner::stop(int timeoutMs) {
+    cancel();
+    if (!job_) {
+        return true;
+    }
+    const bool clean = wait(std::max(timeoutMs, 1));
+    if (!clean) {
+        job_->abandoned = true;      // le fil se terminera seul quand le système le libérera
+        if (job_->thread.joinable()) {
+            job_->thread.detach();
+        }
+    }
+    return clean;
+}
+
 ScanStats LibraryScanner::stats() const {
-    std::lock_guard<std::mutex> lock(statsMutex_);
-    return stats_;
+    if (!job_) {
+        return ScanStats();
+    }
+    std::lock_guard<std::mutex> lock(job_->mutex);
+    return job_->stats;
 }
 
 } // namespace cdpusb

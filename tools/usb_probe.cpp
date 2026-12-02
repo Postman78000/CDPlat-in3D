@@ -7,6 +7,8 @@
 #include "usb/library/scanner.h"
 #include "usb/library/text.h"
 #include "usb/playback/play_queue.h"
+#include "usb/sources/folder_picker.h"
+#include "usb/sources/source_manager.h"
 #include "usb/store/store.h"
 
 #include "core/platform.h"
@@ -40,6 +42,12 @@ void usage() {
         "  --jouer fichier...             lecture sur la sortie du système\n"
         "  --wav sortie.wav fichier...    même traitement, écrit dans un WAV\n"
         "  --scan dossier                 scanne un dossier : artistes, albums, pistes\n"
+        "  --cles                         clés USB et clés virtuelles (usb.json)\n"
+        "Options des clés :\n"
+        "  --surveiller secondes          signale insertions, retraits, coupures réseau\n"
+        "  --ajouter dossier              crée une clé virtuelle (8 au plus)\n"
+        "  --retirer identifiant          retire une clé virtuelle (index et reprise compris)\n"
+        "  --choisir                      ouvre le sélecteur de dossier du système\n"
         "Options du scan :\n"
         "  --detail                       champs de chaque piste, avec source et confiance\n"
         "  --base fichier.db              index en cache : un second scan ne relit que les changements\n"
@@ -60,6 +68,7 @@ const char* reason(OpenResult result) {
         case OpenResult::Unreadable: return "ILLISIBLE";
         case OpenResult::NoAudio: return "AUCUNE PISTE AUDIO";
         case OpenResult::NoAacDecoder: return "DÉCODEUR AAC ABSENT";
+        case OpenResult::NetworkStalled: return "RÉSEAU INDISPONIBLE";
         case OpenResult::Ok: break;
     }
     return "";
@@ -97,6 +106,96 @@ std::string clockText(double seconds) {
     char text[16];
     std::snprintf(text, sizeof(text), "%d:%02d", total / 60, total % 60);
     return text;
+}
+
+const char* kindName(UsbKey::Kind kind) {
+    switch (kind) {
+        case UsbKey::Kind::Physical: return "USB";
+        case UsbKey::Kind::LocalFolder: return "dossier";
+        case UsbKey::Kind::Network: return "réseau";
+    }
+    return "?";
+}
+
+const char* eventName(SourceEvent::Type type) {
+    switch (type) {
+        case SourceEvent::Type::KeyArrived: return "INSÉRÉE";
+        case SourceEvent::Type::KeyRemoved: return "RETIRÉE";
+        case SourceEvent::Type::KeyOnline: return "EN LIGNE";
+        case SourceEvent::Type::KeyOffline: return "HORS LIGNE";
+        case SourceEvent::Type::RemovalRequested: return "ÉJECTION DEMANDÉE";
+        case SourceEvent::Type::KeyNotMounted: return "CLÉ NON MONTÉE";
+        case SourceEvent::Type::KeysChanged: return "LISTE MODIFIÉE";
+    }
+    return "?";
+}
+
+void printKey(const UsbKey& key) {
+    std::printf("  %-18s %-8s %-10s %s  (%s)\n", key.id.c_str(), kindName(key.kind),
+                key.online ? "en ligne" : "hors ligne", key.label.c_str(),
+                cdp::pathToUtf8(key.root).c_str());
+}
+
+struct KeyArguments {
+    double watch{0};
+    std::filesystem::path add;
+    std::string remove;
+    bool choose{false};
+};
+
+// Clés physiques et virtuelles, avec les réglages de l'utilisateur (usb.json)
+int listKeys(const KeyArguments& args) {
+    SourceManager manager(makeDeviceWatcher(), makeFolderProbe(), nullptr, usbSettingsFile());
+    manager.start();
+    if (args.choose) {
+        const auto picker = makeFolderPicker();
+        if (!picker->available()) {
+            std::puts("aucun sélecteur de dossier sur cette machine");
+        } else if (const auto folder = picker->pick("Choisir un dossier de musique")) {
+            UsbKey key;
+            const auto result = manager.addFolder(*folder, "", &key);
+            std::printf("dossier choisi : %s -> %d\n", cdp::pathToUtf8(*folder).c_str(),
+                        static_cast<int>(result));
+        }
+    }
+    if (!args.add.empty()) {
+        UsbKey key;
+        switch (manager.addFolder(args.add, "", &key)) {
+            case SourceManager::AddResult::Added: std::puts("clé ajoutée"); break;
+            case SourceManager::AddResult::Duplicate: std::puts("déjà dans la liste"); break;
+            case SourceManager::AddResult::TooMany: std::puts(SourceManager::kTooManyMessage); break;
+            case SourceManager::AddResult::NotFound: std::puts("dossier introuvable"); break;
+        }
+    }
+    if (!args.remove.empty()) {
+        std::puts(manager.removeKey(args.remove) ? "clé retirée" : "clé inconnue");
+    }
+    // Laisse le premier contrôle de disponibilité répondre
+    manager.checkNow();
+    manager.takeEvents();
+    std::puts("clés :");
+    for (const UsbKey& key : manager.keys()) {
+        printKey(key);
+    }
+    if (manager.keys().empty()) {
+        std::puts("  (aucune)");
+    }
+    if (args.watch > 0) {
+        std::printf("surveillance pendant %.0f s (branchez ou débranchez une clé)...\n", args.watch);
+        std::fflush(stdout);
+        const auto end = std::chrono::steady_clock::now() +
+                         std::chrono::milliseconds(static_cast<int>(args.watch * 1000));
+        while (std::chrono::steady_clock::now() < end) {
+            for (const SourceEvent& event : manager.takeEvents()) {
+                std::printf("%s : %s (%s)\n", eventName(event.type), event.key.label.c_str(),
+                            event.key.id.c_str());
+                std::fflush(stdout);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+    }
+    manager.stop();
+    return 0;
 }
 
 struct ScanArguments {
@@ -285,6 +384,10 @@ bool printEvents(AudioEngine& engine, const std::vector<std::filesystem::path>& 
                 std::printf("! %s\n", event.message.c_str());
                 running = false;
                 break;
+            case EngineEvent::Type::NetworkLost:
+                std::printf("! %s\n", event.message.c_str());
+                running = false;
+                break;
             case EngineEvent::Type::Finished:
                 running = false;
                 break;
@@ -361,6 +464,7 @@ int listen(const std::vector<std::filesystem::path>& files, const Options& optio
 int run(const std::vector<std::filesystem::path>& arguments) {
     Options options;
     ScanArguments scanArguments;
+    KeyArguments keyArguments;
     std::string command;
     std::filesystem::path target;
     std::vector<std::filesystem::path> files;
@@ -369,8 +473,16 @@ int run(const std::vector<std::filesystem::path>& arguments) {
         const auto value = [&]() -> std::string {
             return i + 1 < arguments.size() ? cdp::pathToUtf8(arguments[++i]) : std::string();
         };
-        if (argument == "--scan") {
+        if (argument == "--scan" || argument == "--cles") {
             command = argument;
+        } else if (argument == "--surveiller") {
+            keyArguments.watch = std::max(0.0, std::atof(value().c_str()));
+        } else if (argument == "--ajouter") {
+            keyArguments.add = arguments[i + 1 < arguments.size() ? ++i : i];
+        } else if (argument == "--retirer") {
+            keyArguments.remove = value();
+        } else if (argument == "--choisir") {
+            keyArguments.choose = true;
         } else if (argument == "--detail") {
             scanArguments.detail = true;
         } else if (argument == "--base") {
@@ -413,6 +525,9 @@ int run(const std::vector<std::filesystem::path>& arguments) {
     }
     if (command == "--decodeurs") {
         return decoders();
+    }
+    if (command == "--cles") {
+        return listKeys(keyArguments);
     }
     if (command.empty() || files.empty()) {
         usage();

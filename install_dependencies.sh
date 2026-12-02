@@ -10,7 +10,7 @@ sudo apt-get install -y \
     libasound2-dev libcdio-dev libcdio-paranoia-dev libdiscid-dev libssl-dev \
     libbluetooth-dev libgpiod-dev \
     libavformat-dev libavcodec-dev libavutil-dev libswresample-dev \
-    libtag1-dev libsqlite3-dev \
+    libtag1-dev libsqlite3-dev libudev-dev \
     xvfb xauth
 
 echo

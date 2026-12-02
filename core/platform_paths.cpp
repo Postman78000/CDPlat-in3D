@@ -59,6 +59,32 @@ fs::path cacheDir() {
     return dir;
 }
 
+fs::path settingsDir() {
+#if CDP_OS_WINDOWS
+    PWSTR roaming = nullptr;
+    fs::path dir;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming))) {
+        dir = fs::path(roaming) / L"CDPlat-in3D";
+    }
+    CoTaskMemFree(roaming);
+    if (dir.empty()) {
+        std::error_code ec;
+        dir = fs::temp_directory_path(ec) / L"CDPlat-in3D";
+    }
+    return dir;
+#else
+    const fs::path xdg = envPath("XDG_CONFIG_HOME");
+    const fs::path home = envPath("HOME");
+    if (xdg.is_absolute()) {
+        return xdg / "cdplat-in3d";
+    }
+    if (!home.empty()) {
+        return home / ".config" / "cdplat-in3d";
+    }
+    return "/tmp/cdplat-in3d-config";
+#endif
+}
+
 fs::path cacheFile(const std::string& name) {
     return cacheDir() / pathFromUtf8(name);
 }

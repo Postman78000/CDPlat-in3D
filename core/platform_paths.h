@@ -17,6 +17,11 @@ std::filesystem::path pathFromUtf8(const std::string& utf8);
 std::filesystem::path cacheDir();
 std::filesystem::path cacheFile(const std::string& name);
 
+// Réglages de l'utilisateur (ENF-12), non créé ici :
+//  Linux   : $XDG_CONFIG_HOME/cdplat-in3d, sinon $HOME/.config/cdplat-in3d
+//  Windows : %APPDATA%\CDPlat-in3D
+std::filesystem::path settingsDir();
+
 // Crée le répertoire de cache et vérifie qu'on peut y écrire. À appeler au
 // démarrage, avant le moteur (l'identification d'un CD y lit et y écrit).
 // false : `error` décrit la cause ; l'application peut continuer sans cache.

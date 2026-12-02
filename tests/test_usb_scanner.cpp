@@ -10,6 +10,7 @@
 #include "usb/library/scanner.h"
 #include "usb/library/tag_reader.h"
 #include "usb/library/text.h"
+#include "usb_io_support.h"
 #include "usb_library_support.h"
 
 #include <taglib/id3v2tag.h>
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <map>
 #include <mutex>
 #include <set>
@@ -395,6 +397,45 @@ void testFailureAndCancel() {
     CHECK(!scanner.stats().cancelled && scanner.stats().files == 1000);
 }
 
+// Un scan bloqué (ici : un rappel qui ne revient pas, comme une lecture sur un partage
+// perdu) est abandonné sans attendre, et ne rappelle plus rien ensuite (§3.4)
+void testAbandonedScan() {
+    TempDir root("abandon");
+    for (int folder = 0; folder < 20; ++folder) {
+        writeFile(root / ("d" + std::to_string(folder)) / "f.mp3", "");
+    }
+    // État partagé avec le fil abandonné, qui survit à cette fonction
+    struct Shared {
+        std::mutex mutex;
+        std::condition_variable gate;
+        bool released = false;
+        std::atomic<int> calls{0};
+        std::atomic<bool> inside{false};
+    };
+    auto shared = std::make_shared<Shared>();
+    ScanCallbacks callbacks;
+    callbacks.onTracks = [shared](const std::vector<IndexedTrack>&) {
+        ++shared->calls;
+        shared->inside = true;
+        std::unique_lock<std::mutex> lock(shared->mutex);
+        shared->gate.wait(lock, [&] { return shared->released; });
+    };
+    auto scanner = std::make_unique<LibraryScanner>(nullptr);
+    scanner->start(options(root.path()), callbacks);
+    CHECK(waitUntil([&] { return shared->inside.load(); }));
+    const auto begin = std::chrono::steady_clock::now();
+    CHECK(!scanner->stop(150));                           // pas revenu : abandonné
+    CHECK(secondsSince(begin) < 0.6);
+    scanner.reset();                                       // et le scanner peut disparaître
+    {
+        std::lock_guard<std::mutex> lock(shared->mutex);
+        shared->released = true;
+    }
+    shared->gate.notify_all();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(shared->calls == 1);                             // plus aucun rappel
+}
+
 void testLinks() {
     TempDir root("links");
     TempDir outside("outside");
@@ -577,6 +618,7 @@ int main() {
     testFirstFolderAndProgress();
     testIncremental();
     testFailureAndCancel();
+    testAbandonedScan();
     testLinks();
     testNames();
 #if CDP_OS_WINDOWS

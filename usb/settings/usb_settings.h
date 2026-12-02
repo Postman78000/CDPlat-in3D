@@ -1,0 +1,47 @@
+#pragma once
+
+// Réglages de l'utilisateur du lecteur USB : `usb.json` (§11.3, ENF-12). Le fichier
+// est écrit de façon atomique ; une valeur absente ou invalide donne la valeur par
+// défaut, avec un avertissement
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace cdpusb {
+
+// Nombre maximal de clés virtuelles (EF-SRC-07)
+constexpr size_t kMaxVirtualKeys = 8;
+
+struct VirtualKeyEntry {
+    std::string path;    // UTF-8
+    std::string name;    // nom affiché ; vide : nom du dossier
+    bool operator==(const VirtualKeyEntry& o) const { return path == o.path && name == o.name; }
+};
+
+struct UsbSettings {
+    std::string contact;                         // adresse pour MusicBrainz (EF-COV-10)
+    std::vector<VirtualKeyEntry> virtualKeys;
+    std::string replayGain{"auto"};              // auto, piste, album, arret
+    float preampDb{0.0f};                        // -15 à +15
+    float untaggedDb{-6.0f};                     // -15 à 0
+    bool localCovers{true};
+    bool uiSounds{true};
+    bool animations{true};
+};
+
+// Emplacements (ENF-12). CDPLAT_IN3D_STATE_DIR remplace les deux (tests, diagnostic)
+std::filesystem::path usbSettingsFile();
+std::filesystem::path usbDatabaseFile();
+
+struct LoadedSettings {
+    UsbSettings settings;
+    std::vector<std::string> warnings;
+    bool found{false};
+};
+
+LoadedSettings loadSettings(const std::filesystem::path& file);
+// Écriture atomique : fichier temporaire puis renommage. false : impossible
+bool saveSettings(const std::filesystem::path& file, const UsbSettings& settings);
+
+} // namespace cdpusb
