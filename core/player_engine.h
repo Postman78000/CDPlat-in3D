@@ -37,6 +37,10 @@ public:
     
     // IPlayerEngine implementation
     void executeCommand(char cmd) override;
+    void setVolume(int volume) override;
+    void setMuted(bool muted) override;
+    int volume() const override { return volume_; }
+    bool isMuted() const override { return muted_; }
     bool isCDInitialized() const override { return cd_initialized_; }
     bool isPlaying() const override;
     bool isPaused() const override;
@@ -123,6 +127,11 @@ private:
     std::thread metadata_thread_;
     std::atomic<bool> metadata_cancel_{false};
     std::atomic<bool> running_;
+    std::atomic<int> volume_{100};
+    std::atomic<bool> muted_{false};
+    void loadVolume();
+    void saveVolume() const;
+    void applyVolume();
     std::atomic<bool> cd_initialized_;
     
     // Command queue

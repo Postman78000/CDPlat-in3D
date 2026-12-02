@@ -32,7 +32,8 @@ struct PlayerEvent {
         BLUETOOTH_DISCONNECTED,    // Bluetooth device disconnected
         REMOTE_COMMAND,            // Remote-origin command received by engine
         IR_LEARNING,               // IR remote learning step event
-        CD_LOOKUP_STATUS           // État de la recherche MusicBrainz (intValue)
+        CD_LOOKUP_STATUS,          // État de la recherche MusicBrainz (intValue)
+        VOLUME_CHANGED             // Volume (intValue, 0 à 100) et muet (boolValue), par la télécommande
     };
 
     // Valeurs de intValue pour CD_LOOKUP_STATUS
@@ -91,6 +92,13 @@ public:
     // Ferme le périphérique audio après la mise en veille, pour qu'un autre
     // appareil puisse l'ouvrir ; il est rouvert à la prochaine lecture
     virtual void releaseAudio() {}
+
+    // Volume du lecteur (0 à 100) et muet ; par défaut, sans effet. Le gain est
+    // appliqué à la sortie ; le spectre reste avant gain
+    virtual void setVolume(int volume) { (void)volume; }
+    virtual void setMuted(bool muted) { (void)muted; }
+    virtual int volume() const { return 100; }
+    virtual bool isMuted() const { return false; }
 
     // Player state
     virtual bool isCDInitialized() const = 0;

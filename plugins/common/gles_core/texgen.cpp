@@ -86,6 +86,7 @@ float triangle(Vec p, Vec a, Vec b, Vec c) {
 }
 
 float usbGlyph(Vec p);
+float speaker(Vec p);
 
 float iconDistance(int index, Vec p) {
     switch (index) {
@@ -130,6 +131,19 @@ float iconDistance(int index, Vec p) {
             }
             return d;
         }
+        case 9: { // son : haut-parleur et deux ondes
+            float d = speaker(p);
+            const float x = p.x + 0.05f;
+            if (std::atan2(std::abs(p.y), x) < 0.85f) {
+                const float radius = std::sqrt(x * x + p.y * p.y);
+                d = std::min({d, std::abs(radius - 0.40f) - 0.07f,
+                              std::abs(radius - 0.74f) - 0.07f});
+            }
+            return d;
+        }
+        case 10:  // muet : haut-parleur et croix
+            return std::min({speaker(p), segment(p, {0.28f, -0.26f}, {0.78f, 0.26f}, 0.08f),
+                             segment(p, {0.28f, 0.26f}, {0.78f, -0.26f}, 0.08f)});
         default:
             return 1.0f;
     }
@@ -190,19 +204,8 @@ float radioDistance(int index, Vec p) {
                              box(p, 0.70f, 0, 0.10f, 0.57f, 0.03f)});
         case 5: return iconDistance(0, p);
         case 6: return iconDistance(1, p);
-        case 7: {   // son : haut-parleur et deux ondes
-            float d = speaker(p);
-            const float x = p.x + 0.05f;
-            if (std::atan2(std::abs(p.y), x) < 0.85f) {
-                const float radius = std::sqrt(x * x + p.y * p.y);
-                d = std::min({d, std::abs(radius - 0.40f) - 0.07f,
-                              std::abs(radius - 0.74f) - 0.07f});
-            }
-            return d;
-        }
-        case 8:   // muet : haut-parleur et croix
-            return std::min({speaker(p), segment(p, {0.28f, -0.26f}, {0.78f, 0.26f}, 0.08f),
-                             segment(p, {0.28f, 0.26f}, {0.78f, -0.26f}, 0.08f)});
+        case 7: return iconDistance(9, p);   // son
+        case 8: return iconDistance(10, p);  // muet
         case 9: return iconDistance(5, p);
         case 10: return usbGlyph(p);
         default: return 1.0f;
@@ -437,7 +440,7 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
 int iconIndex(const std::string& name) {
     const char* const names[kIconColumns * kIconRows] = {"play",  "stop",  "previous",  "next",
                                                          "eject", "power", "bluetooth", "tuner",
-                                                         "usb",   "-",     "-",         "-"};
+                                                         "usb",   "speaker", "speaker_off", "-"};
     for (int i = 0; i < kIconColumns * kIconRows; ++i) {
         if (name == names[i]) {
             return i;

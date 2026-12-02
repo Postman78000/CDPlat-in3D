@@ -15,6 +15,12 @@ ViewState ViewState::fromJson(const json& model) {
                                  item.value().at("enabled").get<bool>(),
                                  item.value().at("blinking").get<bool>()};
     }
+    if (model.contains("volume")) {
+        const json& volume = model.at("volume");
+        v.volume = volume.at("value").get<int>();
+        v.muted = volume.at("muted").get<bool>();
+        v.volumeEnabled = volume.at("enabled").get<bool>();
+    }
     const json& lcd = model.at("lcd");
     v.lcdTop = lcd.at("top").get<std::string>();
     v.lcdBottom = lcd.at("bottom").get<std::string>();

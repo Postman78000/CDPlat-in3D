@@ -99,6 +99,22 @@
       "disabled": false
     },
     {
+      "name": "mute",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [926, 144],
+      "image_on": "mute_on.png",
+      "image_off": "mute_off.png",
+      "display_width": 56,
+      "display_height": 18,
+      "icon_scale": 1.0,
+      "key_event": "",
+      "momentary": false,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false
+    },
+    {
       "name": "bluetooth",
       "widget_type": "button",
       "widget_kind": "toggle",
@@ -223,6 +239,20 @@
     }
   ],
   "displays": [
+    {
+      "name": "volume_slider",
+      "widget_type": "display",
+      "widget_kind": "slider",
+      "top_left": [926, 48],
+      "display_width": 56,
+      "display_height": 96,
+      "groove_top_left": [951, 58],
+      "groove_width": 6,
+      "groove_height": 76,
+      "knob_width": 40,
+      "knob_height": 16,
+      "layer": 1
+    },
     {
       "name": "lcd_top",
       "widget_type": "display",

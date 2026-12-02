@@ -525,7 +525,7 @@ struct SceneRenderer::Impl {
         }
     }
 
-    void drawButtons(const ViewState&, const Animator& animator, double nowMs) {
+    void drawButtons(const ViewState& view, const Animator& animator, double nowMs) {
         const ButtonShape& shape = config.buttonShape;
         const MaterialConfig& m = config.button;
         useMetal(button, m.concentric ? brushRound : brush, 1, dim);
@@ -548,7 +548,9 @@ struct SceneRenderer::Impl {
             const Rect body = item.rect.inset(shape.margin);
             const Mesh& mesh = plate(body.w, body.h, shape.cornerRadius, shape.bevel,
                                      shape.height, -shape.wellDepth);
-            const int icon = iconIndex(style.icon);
+            const int icon = iconIndex(item.name == "mute"
+                                           ? (view.muted && view.volumeEnabled ? "speaker_off" : "speaker")
+                                           : style.icon);
             const bool captioned = captionOf(item.name) != nullptr;
             const float cell = captioned ? std::min(body.h * 0.70f, body.w * 0.30f)
                                          : std::min(body.h * 0.82f, body.w * 0.82f);
@@ -573,6 +575,45 @@ struct SceneRenderer::Impl {
             mesh.draw(frame);
         }
         drawButtonCaptions(animator, nowMs);
+    }
+
+    // Curseur de volume : rainure en creux, partie pleine éclairée, poignée en relief
+    void drawVolumeSlider(const ViewState& view) {
+        const VolumeSliderLayout& s = layout.slider;
+        if (!s.present) {
+            return;
+        }
+        const glm::mat4 identity(1);
+        // Niveau bas : budget d'appels de dessin (§7.2), sans liseré, ombre ni repère
+        const bool detailed = quality != Quality::Low;
+        if (detailed) {
+            solid(identity, s.groove.inset(-1.5f), 0.25f, glm::vec4(0.047f, 0.047f, 0.059f, 1), 1, dim);
+        }
+        solid(identity, s.groove, 0.35f, glm::vec4(0.118f, 0.118f, 0.137f, 1), 1, dim);
+        const float knobY = volumeKnobCenterY(s, view.volume);
+        if (view.volumeEnabled) {
+            const glm::vec3 lit = vec(config.style("mute").ledOn) * (view.muted ? 0.35f : 0.9f);
+            solid(identity, {s.groove.x + 1, knobY, s.groove.w - 2, s.groove.y + s.groove.h - knobY},
+                  0.45f, glm::vec4(lit, 1), 1, dim);
+        }
+        const float grip = view.sliderHeld ? 1.0f : 0.0f;
+        const Rect knob{s.groove.cx() - s.knobWidth / 2, knobY - s.knobHeight / 2, s.knobWidth,
+                        s.knobHeight};
+        if (detailed) {
+            texturedMesh(unitQuad, shadow, place(identity, knob.inset(-6), 0.15f), glm::vec4(1), 0.40f,
+                         dim);
+        }
+        useMetal(metal, brush, 1, dim);
+        const Mesh& mesh = plate(knob.w, knob.h, 5, 2, 9.0f - 1.5f * grip, -2);
+        metalMesh(mesh, glm::translate(identity, worldCenter(knob, 0)),
+                  (mapped ? finishAverage : vec(config.finish == Finish::Champagne ? config.button.color
+                                                                                    : finishColors.base)) *
+                      (0.98f * finishColors.buttonTone),
+                  0.28f, 0.5f, 0.0f, 0.5f);
+        if (detailed) {
+            solid(identity, {knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f,
+                  glm::vec4(vec(finishColors.ink), 1), 0.8f, dim);
+        }
     }
 
     // Ombre portée sur la façade, resserrée quand le bouton s'enfonce
@@ -860,6 +901,7 @@ struct SceneRenderer::Impl {
         // Opaques, puis écrans, puis éléments transparents
         drawButtons(view, animator, nowMs);
         drawFacade();
+        drawVolumeSlider(view);
         if (body) {
             drawBody();
         }

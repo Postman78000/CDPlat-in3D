@@ -8,6 +8,12 @@ using Type = cdpui::UiInput::Type;
 namespace {
 
 constexpr const char* kBtList = "bt_list";
+constexpr const char* kSlider = "volume_slider";
+// Hauteur de la poignée au-dessus de la façade
+constexpr float kSliderZ = 9.0f;
+// Un appui sur la rainure déplace le volume de 10 au plus vers le point touché
+constexpr int kGrooveStep = 10;
+constexpr int kWheelStep = 2;
 // Fond d'une popup : il capte le contact sans rien déclencher
 constexpr const char* kPanel = "popup_panel";
 
@@ -55,6 +61,9 @@ std::string Interaction::hitTest(Point screen, const ViewState& view, const Came
     if (hits(layout_.coverFrame, 0)) {
         return "cover_art";
     }
+    if (layout_.slider.present && hits(layout_.slider.zone, kSliderZ)) {
+        return kSlider;
+    }
     for (const ButtonLayout& button : layout_.buttons) {
         if (hits(button.rect, shape_.height) || hits(button.rect, 0)) {
             return button.name;
@@ -82,7 +91,28 @@ void Interaction::pointerDown(Point screen, const ViewState& view, const Camera&
     kind_ = Kind::None;
     captured_ = target;
     pressed_.clear();
-    if (target == kBtList) {
+    if (target == kSlider) {
+        if (!view.volumeEnabled) {
+            active_ = false;               // le curseur ne répond pas en veille
+            return;
+        }
+        const VolumeSliderLayout& s = layout_.slider;
+        const Point plane = camera.unproject(screen, kSliderZ);
+        const float knobY = volumeKnobCenterY(s, view.volume);
+        const bool onKnob = std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
+                            std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2;
+        int volume = view.volume;
+        if (!onKnob) {
+            const int wanted = volumeFromTravel(s, 100, plane.y - volumeKnobCenterY(s, 100));
+            volume = std::clamp(view.volume + std::clamp(wanted - view.volume, -kGrooveStep, kGrooveStep),
+                                0, 100);
+            out.push_back(UiInput{Type::Volume, "", volume, false});
+        }
+        kind_ = Kind::Slider;
+        sliderStartY_ = plane.y;
+        sliderStartVolume_ = volume;
+        sliderLast_ = volume;
+    } else if (target == kBtList) {
         kind_ = Kind::BtList;
         dragY_ = camera.unproject(screen, kPopupZ).y;
         dragRemainder_ = 0;
@@ -100,6 +130,16 @@ void Interaction::pointerDown(Point screen, const ViewState& view, const Camera&
 }
 
 void Interaction::pointerMove(Point screen, const Camera& camera, std::vector<UiInput>& out) {
+    if (active_ && kind_ == Kind::Slider) {
+        // Le contact reste saisi, même hors de la zone ; au-delà de la course, 0 ou 100
+        const float y = camera.unproject(screen, kSliderZ).y;
+        const int volume = volumeFromTravel(layout_.slider, sliderStartVolume_, y - sliderStartY_);
+        if (volume != sliderLast_) {
+            sliderLast_ = volume;
+            out.push_back(UiInput{Type::Volume, "", volume, false});
+        }
+        return;
+    }
     if (!active_ || kind_ != Kind::BtList) {
         return;
     }
@@ -163,8 +203,15 @@ void Interaction::pointerCancel(std::vector<UiInput>& out) {
 
 void Interaction::wheel(Point screen, int direction, const ViewState& view, const Camera& camera,
                         std::vector<UiInput>& out) const {
-    if (direction != 0 && hitTest(screen, view, camera) == kBtList) {
+    if (direction == 0) {
+        return;
+    }
+    const std::string target = hitTest(screen, view, camera);
+    if (target == kBtList) {
         out.push_back(UiInput{Type::BtScroll, "", direction > 0 ? 1 : -1, false});
+    } else if ((target == kSlider || target == "mute") && view.volumeEnabled) {
+        // Vers le haut : le volume monte
+        out.push_back(UiInput{Type::VolumeStep, "", direction > 0 ? -kWheelStep : kWheelStep, false});
     }
 }
 

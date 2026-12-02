@@ -564,6 +564,14 @@ if(CDP_BUILD_TESTS)
         target_include_directories(test_audio_player PRIVATE
             $<TARGET_PROPERTY:FFTW3::fftw3,INTERFACE_INCLUDE_DIRECTORIES>)
     endif()
+    cdp_add_test(test_cd_volume Threads::Threads)
+    target_sources(test_cd_volume PRIVATE src/AudioPlayer.cpp)
+    target_include_directories(test_cd_volume PRIVATE
+        $<TARGET_PROPERTY:player_engine,INCLUDE_DIRECTORIES>)
+    if(TARGET FFTW3::fftw3)
+        target_include_directories(test_cd_volume PRIVATE
+            $<TARGET_PROPERTY:FFTW3::fftw3,INTERFACE_INCLUDE_DIRECTORIES>)
+    endif()
     foreach(_test test_discid test_mb_parse)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")

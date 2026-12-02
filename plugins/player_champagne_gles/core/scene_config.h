@@ -8,6 +8,8 @@
 #include "gles_core/sequence_config.h"
 #include "gles_core/types.h"
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 #include <vector>
@@ -20,7 +22,26 @@ struct ButtonLayout {
     int layer{1};
 };
 
+// Curseur de volume : zone touchable, rainure et poignée (mêmes cotes que le lecteur USB)
+struct VolumeSliderLayout {
+    Rect zone{926, 48, 56, 96};
+    Rect groove{951, 58, 6, 76};
+    float knobWidth{40};
+    float knobHeight{16};
+    bool present{false};
+};
+
+// Position verticale du centre de la poignée (100 en haut) et volume pour un déplacement
+inline float volumeKnobCenterY(const VolumeSliderLayout& s, int volume) {
+    return s.groove.y + s.groove.h * (1.0f - static_cast<float>(std::clamp(volume, 0, 100)) / 100.0f);
+}
+inline int volumeFromTravel(const VolumeSliderLayout& s, int startVolume, float deltaY) {
+    const float change = -deltaY / std::max(1.0f, s.groove.h) * 100.0f;
+    return std::clamp(static_cast<int>(std::lround(static_cast<float>(startVolume) + change)), 0, 100);
+}
+
 struct SceneLayout {
+    VolumeSliderLayout slider;
     std::vector<ButtonLayout> buttons;   // boutons désactivés exclus
 
     Rect lcdFrame{324, 175, 677, 284};
