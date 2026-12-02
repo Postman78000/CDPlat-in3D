@@ -11,7 +11,7 @@ Mise en œuvre du
 | J3 – Sources | **Validé** par l'auteur (2 décembre 2026) |
 | J4 – Façade et bascule | **Validé** par l'auteur (2 décembre 2026) |
 | J5 – Animation | **Validé** par l'auteur (2 décembre 2026) |
-| J6 | Non commencé |
+| J6 – Pochettes et finitions | **Validé** par l'auteur (2 décembre 2026) |
 
 Le lecteur USB n'apparaît pas encore dans le programme : J1 et J2 sont des
 moteurs utilisés par l'outil en ligne de commande `usb_probe`. J3 y ajoute
@@ -583,6 +583,98 @@ Insertion et retrait de la clé en 3D (§10, EF-ANI-01 à 08).
 ### Exigences
 
 EF-ANI-01 à EF-ANI-08 (le son est joué sous la seule condition `sons_interface`).
+
+## J6 – Pochettes et finitions
+
+Pochettes en ligne (§7), reprise à l'écran (§8.6), installation (§11.3), scénarios manuels et matrice
+de traçabilité (§12).
+
+### Fichiers
+
+| Élément | Fichiers |
+| --- | --- |
+| File unique des requêtes MusicBrainz (une par seconde pour tout le programme, lecteur de CD compris), SHA-1, normalisation et index commun des pochettes | `plugins/common/online/` (`cdp_online`), `src/MusicBrainzClient.cpp` (utilise la file commune), `plugins/common/cover_art_service.cpp` (le CD inscrit ses pochettes dans l'index) |
+| Recherche MusicBrainz (EF-COV-02, 03, 09), 503 avec délais, plafond de 7 requêtes | `usb/cover/mb_search.*` |
+| CoverService : cache commun, cache négatif, Cover Art Archive, file à priorités, adresse de contact | `usb/cover/cover_service.*`, `http.h`, `http_curl.cpp`, `image_reduce.*` |
+| Cache négatif de 30 jours (schéma 2 du Store, migration 1 → 2 sans nouveau scan) | `usb/store/store.*` |
+| Chaîne dans le contrôleur : images locales, cache, MusicBrainz, voisins de la navigation, avis et popup de l'adresse | `usb/ui/usb_controller.*`, `usb_view.*`, `usb/surface/usb_lcd.cpp` |
+| `usb.conf` posé par l'installeur, lu au démarrage ; réglage prioritaire de `usb.json` | `usb/settings/usb_settings.*`, `usb/ui/usb_setup.cpp` |
+| Reprise : fondu d'entrée de 300 ms, piste disparue | `usb/audio/audio_engine.*`, `usb/ui/usb_controller.cpp` |
+| Installeur Windows (champ « adresse e-mail » sous la finition, `/USB_CONTACT=`, `usb.conf`), paquet Debian (question `cdplat-in3d/usb-contact`), dépendances | `installer/usb.nsh`, `installer/finition.nsh`, `installer/cdplat-in3d.nsi`, `installer/debian/*`, `build_deb.sh`, `publish_windows.ps1`, `THIRD_PARTY.md`, `cmake/usb.cmake` (`usb_probe` installé) |
+| Journal tournant 5 × 2 Mo (ENF-13) | `src/runtime_log.h` |
+| Matrice de traçabilité et scénarios manuels | `tools/gen_traceability.py`, `docs/traceability.md`, `docs/scenarios_manuels_usb.md` |
+| Tests | `test_online_common`, `test_usb_cover_service` (fixtures `tests/data/usb/musicbrainz/`), `test_usb_controller` (4 scénarios en ligne, popup, reprise), `test_usb_engine` (`testFadeIn`), `test_usb_store`, `test_usb_sources` (`usb.conf`), `test_runtime_log`, `test_debconf.sh`, `test_traceability` |
+
+### Choix et interprétations à confirmer
+
+- **P7, P8, P9 (proposals « avant J6 »).** Prises comme acceptées, comme les précédentes : 7 requêtes
+  de recherche au plus par album, adresse de contact par fichier de réglages (sans saisie sur la
+  façade), index commun sans éviction.
+- **Index commun.** Un fichier JSON `cover_index.json` dans le cache, clé `sha1(artiste normalisé|album
+  normalisé)`. La normalisation est propre à la bibliothèque commune (minuscules, lettres latines sans
+  accents, ponctuation en espaces) : le lecteur de CD ne dépend pas de la bibliothèque du lecteur USB.
+- **Choix du résultat.** Score MusicBrainz ≥ 85 et similarités ≥ 0,85 ; le meilleur est celui dont
+  la somme des similarités est la plus haute, avec un bonus de 0,02 pour le type primaire Album et de
+  0,01 pour l'année identique (sorties : 0,02 si le nombre de pistes correspond).
+- **Ordre des 7 requêtes.** Groupe de sorties, sortie, recherche floue, album seul, enregistrement du
+  premier titre, puis au plus 2 listes de pistes. Un 503 attend 2, 4 puis 8 s (chaque reprise passe
+  par la file commune) et ne compte pas comme une requête de plus.
+- **« Artistes divers ».** Recherche sur l'album seul ; le résultat doit être une compilation
+  (groupe : type secondaire) d'un artiste « Various Artists » ; pas de recherche élargie.
+- **Cache négatif.** 30 jours, seulement quand la recherche a abouti sans résultat ou que l'image de
+  face n'existe pas. Réseau coupé, 503 ou réponse illisible : aucun cache négatif, retenté à la
+  demande suivante (EF-COV-07).
+- **Image enregistrée.** PNG ou JPEG de plus de 512 pixels : réduite par moyenne de boîte et
+  enregistrée **en PNG**. L'encodeur JPEG de stb déclenche UBSan (décalage d'une valeur négative) :
+  il n'est pas utilisé. Une image de 512 pixels ou moins, ou un WebP, est gardée telle quelle
+  (le cache convertit le WebP).
+- **Avis et popup (EF-COV-10).** Sans adresse valide, aucune requête n'est envoyée ; la première
+  recherche demandée affiche 4 s « POCHETTES EN LIGNE : ADRESSE REQUISE », une fois par lancement.
+  Si l'installeur n'a pas demandé l'adresse (pas de `usb.conf`) et qu'aucune n'est réglée, un popup
+  s'ouvre à la première mise en marche, une seule fois (mémorisé dans la base) ; il n'est pas rouge.
+- **Pochettes locales désactivées.** Le réglage `pochettes_locales: non` saute aussi l'étape
+  « image locale » : la pochette vient du cache commun puis du réseau (EF-COV-01).
+- **Reprise.** Le fondu d'entrée de 300 ms s'applique à la reprise acceptée. Une piste devenue
+  introuvable reste proposée (titre : nom du fichier) et la lecture reprend alors au début de la
+  portée, à zéro seconde (EF-PLY-12). Le seuil de 2 s de recul était déjà en place.
+- **Voisins.** Au niveau « Albums » de la navigation, la pochette de l'album sélectionné et celle de
+  deux albums de chaque côté sont demandées d'avance (priorité 1) ; l'album en cours a la priorité 0.
+  Au plus 4 voisins attendent ; les plus récents sont gardés.
+- **Version du User-Agent.** `PROJECT_VERSION` de CMake. Aucune donnée personnelle dans celui du
+  lecteur de CD et du tuner.
+- **Installation.** `usb.conf` est écrit même quand l'adresse est vide (l'adresse a été demandée) ;
+  il est écrit en ANSI par NSIS, l'adresse étant de l'ASCII. Sous Windows il se trouve dans le dossier
+  du programme, sous Linux dans `/etc/cdplat-in3d/`. Paquet Debian : dépendances `libtag2`,
+  `libsqlite3-0`, `libudev1` (et FFmpeg si le lecteur USB est construit sans le tuner).
+- **Matrice de traçabilité.** Générée à partir des en-têtes des tests (« Exigences couvertes ») et des
+  identifiants cités dans leur code. `test_traceability` échoue si le fichier n'est plus à jour.
+
+### Vérifications
+
+- Windows : 65 tests ; Linux : 65 tests sur 65 ; sans tuner et sans USB : voir ci-dessous.
+- Sanitizers : AddressSanitizer et UBSan, puis ThreadSanitizer, sans rapport sur les tests des
+  pochettes, du contrôleur, du moteur, de la base, des sources, du journal et des briques communes.
+  UBSan a trouvé l'encodeur JPEG de stb : remplacé par du PNG.
+- Installeur Windows : script compilé avec NSIS ; installation silencieuse essayée (adresse valide,
+  invalide, remplacée, conservée à la réinstallation, absente, formes refusées, désinstallation).
+  Le paquet assemblé par `cmake --install` contient `usb_probe.exe`, `tag.dll`, `sqlite3.dll` et les
+  pages `usb.*`.
+- Scripts debconf essayés avec un faux debconf (défaut, valide, refusées, réinstallation, purge).
+
+### Non vérifié
+
+- Aucune requête n'a été faite vers MusicBrainz ou Cover Art Archive : tout est vérifié sur des réponses
+  enregistrées (les formats réels peuvent différer des fixtures). La recette (scénarios 9, 22 à 24)
+  demande l'accord de l'auteur.
+- La page de l'installeur Windows en mode interactif (disposition du champ, message d'une adresse
+  refusée) : le script compile et les chemins silencieux sont essayés, la page n'a pas été vue.
+- Un vrai `.deb` (construction par `build_deb.sh`) et `dpkg-reconfigure` sur Debian.
+- ENF-14 (textes dans `usb_messages_fr.json`) n'est pas réalisé : les textes de l'afficheur sont
+  encore dans le code. ENF-01, 04 et 06 ne sont pas mesurés (voir la matrice).
+
+### Exigences
+
+EF-COV-02 à 10, EF-PLY-11 à 13, EF-INST-01 à 03, ENF-13, ENF-14 (non réalisé).
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 

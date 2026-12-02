@@ -109,6 +109,7 @@ struct UsbView {
     std::string renameText;
     // Popup du décodeur AAC : titre puis lignes
     std::vector<std::string> helpLines;
+    bool helpNotice{false};         // un avis (adresse de contact), non une erreur : pas de rouge
 
     // Erreur (§9.3)
     std::string errorTitle;

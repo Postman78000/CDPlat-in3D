@@ -1,6 +1,7 @@
 #!/bin/sh
 # Scripts debconf du paquet avec un faux debconf : valeurs par défaut, choix,
 # valeurs invalides, réinstallation et réglages ajoutés à la main
+# Exigences couvertes : EF-INST-01 (question usb-contact, usb.conf, réinstallation, purge)
 # Usage : sh tests/test_debconf.sh <dépôt>
 set -eu
 
@@ -74,8 +75,51 @@ run postinst
 expect "facade=2 finition=argent pays=CA decodeurs_aac=gstreamer " "reinstallation"
 [ "$(cat "$work/etc/finition")" = "champagne" ] || { echo "ECHEC finition du lecteur" >&2; failures=$((failures + 1)); }
 
+# Adresse de contact du lecteur USB (EF-INST-01, EF-COV-10) : écrite dans usb.conf
+usb_contact() {
+    sed -n 's/^contact=//p' "$work/etc/usb.conf" | tr -d '\r'
+}
+expect_contact() {
+    actual=$(usb_contact)
+    if [ "$actual" != "$1" ]; then
+        echo "ECHEC contact $2 : '$actual' au lieu de '$1'" >&2
+        failures=$((failures + 1))
+    fi
+}
+# Sans réponse : le fichier existe, contact vide (l'adresse a été demandée)
+reset
+LANG=C LC_ALL= run config
+run postinst
+[ -f "$work/etc/usb.conf" ] || { echo "ECHEC usb.conf absent" >&2; failures=$((failures + 1)); }
+expect_contact "" "defaut"
+# Adresses valides
+for address in moi@exemple.org a.b+c@sous.domaine.fr; do
+    reset
+    printf '%s' "$address" > "$work/db/cdplat-in3d_usb-contact"
+    run postinst
+    expect_contact "$address" "valide $address"
+done
+# Adresses refusées : espace, deux arobases, sans point, point en bordure
+for address in "pas valide" "a@@d.fr" "a@b" "@d.fr" "a@.fr" "a@d." "nom@d.fr "; do
+    reset
+    printf '%s' "$address" > "$work/db/cdplat-in3d_usb-contact"
+    run postinst
+    expect_contact "" "invalide [$address]"
+done
+# Réinstallation : la valeur de usb.conf est la proposition, même modifiée à la main
+reset
+mkdir -p "$work/etc"
+printf 'contact=manuel@exemple.org\n' > "$work/etc/usb.conf"
+run config
+run postinst
+expect_contact "manuel@exemple.org" "reinstallation"
+# Désinstallation complète : usb.conf supprimé
+sed -e "s#/etc/cdplat-in3d#$work/etc#g" -e "s#/usr/share/debconf/confmodule#$work/absent#g" "$source_dir/installer/debian/postrm" > "$work/postrm"
+sh "$work/postrm" purge
+[ ! -e "$work/etc/usb.conf" ] || { echo "ECHEC usb.conf conserve apres purge" >&2; failures=$((failures + 1)); }
+
 # Les modèles déclarent toutes les questions posées
-for name in finition radio-facade radio-finition radio-pays; do
+for name in finition radio-facade radio-finition radio-pays usb-contact; do
     cat "$source_dir/installer/debian/templates" "$source_dir/installer/debian/templates.pays" |
         tr -d '\r' | grep -qx "Template: cdplat-in3d/$name" ||
         { echo "ECHEC modele absent : $name" >&2; failures=$((failures + 1)); }

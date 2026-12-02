@@ -159,7 +159,18 @@ find_package(Threads REQUIRED)
 find_package(CURL REQUIRED)
 find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 
-set(CDP_ENGINE_LIBS cdp_platform Threads::Threads CURL::libcurl nlohmann_json::nlohmann_json)
+# Briques communes de l'accès en ligne : file unique des requêtes MusicBrainz (une par seconde
+# pour tout le programme) et index commun des pochettes (EF-COV-05, EF-COV-06)
+add_library(cdp_online STATIC
+    plugins/common/online/request_gate.cpp
+    plugins/common/online/sha1.cpp
+    plugins/common/online/cover_index.cpp)
+set_target_properties(cdp_online PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_online PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cdp_online PUBLIC cdp_platform Threads::Threads nlohmann_json::nlohmann_json)
+target_compile_options(cdp_online PRIVATE ${CDP_WARNING_FLAGS})
+
+set(CDP_ENGINE_LIBS cdp_platform cdp_online Threads::Threads CURL::libcurl nlohmann_json::nlohmann_json)
 set(CDP_ENGINE_INCLUDES "")
 set(CDP_ENGINE_DEFINES "")
 set(CDP_AUDIO_LIBS "")
@@ -335,7 +346,7 @@ add_library(cdp_ui_services STATIC
 set_target_properties(cdp_ui_services PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_ui_services PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_ui_services PUBLIC
-    cdp_platform CURL::libcurl Threads::Threads nlohmann_json::nlohmann_json)
+    cdp_platform cdp_online CURL::libcurl Threads::Threads nlohmann_json::nlohmann_json)
 target_link_libraries(cdp_ui_services PRIVATE ${CDP_WEBP_LIBRARY})
 target_include_directories(cdp_ui_services SYSTEM PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
@@ -552,6 +563,14 @@ if(CDP_BUILD_TESTS)
 
     # Logique d'interface, sans WebView
     cdp_add_test(test_text_utils cdp_ui_core)
+    cdp_add_test(test_online_common cdp_online)
+    cdp_add_test(test_runtime_log cdp_platform)
+    # Matrice de traçabilité du lecteur USB à jour (exige Python 3)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/traceability.md")
+        add_test(NAME test_traceability
+                 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_traceability.py --check)
+    endif()
     cdp_add_test(test_ui_controller cdp_ui_core)
     cdp_add_test(test_cover_convert cdp_ui_services ${CDP_WEBP_LIBRARY})
     target_include_directories(test_cover_convert SYSTEM PRIVATE
@@ -755,7 +774,10 @@ if(CDP_OS_WINDOWS)
     endif()
     set(_cdp_probes "")
     if(TARGET webradio_probe)
-        set(_cdp_probes $<TARGET_FILE:webradio_probe>)
+        list(APPEND _cdp_probes $<TARGET_FILE:webradio_probe>)
+    endif()
+    if(TARGET usb_probe)
+        list(APPEND _cdp_probes $<TARGET_FILE:usb_probe>)
     endif()
     install(CODE "
         file(GET_RUNTIME_DEPENDENCIES

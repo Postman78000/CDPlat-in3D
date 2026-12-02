@@ -16,6 +16,7 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "LogicLib.nsh"
+!include "usb.nsh"
 !include "finition.nsh"
 !include "tuner.nsh"
 
@@ -97,6 +98,7 @@ Function .onInit
   ${EndIf}
   !insertmacro SelectScope
   Call ReadFinishOption
+  Call ReadUsbOption
   Call ReadRadioOptions
 FunctionEnd
 
@@ -111,6 +113,7 @@ Section "${APPNAME}" SecApp
 
   SetOutPath "$INSTDIR"
   Call WriteFinish
+  Call WriteUsb
   Call WriteRadio
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\${APPNAME}"
@@ -161,6 +164,7 @@ Section "Uninstall"
   ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) est conservé.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\finition.txt"
+  Delete "$INSTDIR\usb.conf"
   ; Les mémoires de l'utilisateur, dans le cache, sont conservées
   Delete "$INSTDIR\webradio.conf"
   Delete "$INSTDIR\uninstall.exe"

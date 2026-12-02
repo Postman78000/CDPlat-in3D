@@ -1,5 +1,6 @@
 // Chaîne de décodeurs AAC avec des décodeurs simulés, trames ADTS, puis décodage
-// réel par chaque décodeur présent sur la machine (les absents sont signalés)
+// réel par chaque décodeur présent sur la machine (les absents sont signalés).
+// Exigence couverte : EF-FMT-08
 #include "test_check.h"
 #include "radio_test_data.h"
 

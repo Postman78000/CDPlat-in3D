@@ -54,6 +54,20 @@ donnée personnelle.
 | SQLite | vcpkg (Windows) ; `libsqlite3-dev` sous Linux | domaine public | https://sqlite.org |
 | libudev (Linux, détection des clés) | bibliothèque du système (`libudev-dev`) | LGPL 2.1 ou ultérieure ; liaison dynamique | https://systemd.io |
 
+### Services en ligne du lecteur USB
+
+Les pochettes des albums sont cherchées sur [MusicBrainz](https://musicbrainz.org)
+(recherche par artiste et album) puis téléchargées depuis
+[Cover Art Archive](https://coverartarchive.org). Ce ne sont pas des composants
+livrés : le programme les interroge, au plus une fois par seconde, avec un en-tête
+User-Agent `CDPlat-in3D/<version> ( <adresse de contact> )`. L'adresse de contact est
+celle que vous donnez à l'installation ou dans `usb.json` ; elle n'est envoyée qu'à ces
+deux services et n'est jamais écrite dans le journal. Les données de MusicBrainz sont
+dans le domaine public (CC0) ; chaque image de Cover Art Archive reste soumise à la
+licence de son auteur : elle n'est qu'affichée et gardée dans votre cache local, jamais
+redistribuée. Sans adresse de contact, aucune requête n'est envoyée. Voir les
+[limites de débit](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting).
+
 Le lecteur USB utilise aussi FFmpeg (voir le tuner : mêmes bibliothèques, mêmes
 restrictions, avec en plus les décodeurs ALAC, WavPack et Monkey's Audio et les
 formats AIFF et PCM). TagLib ne lit que les étiquettes : ni les images intégrées

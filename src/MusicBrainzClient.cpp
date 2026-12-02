@@ -3,6 +3,7 @@
 #include "../core/platform_paths.h"
 #include "Debug.hpp"
 #include "runtime_log.h"
+#include "../plugins/common/online/request_gate.h"
 
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
@@ -127,18 +128,9 @@ bool isCancelled(const std::atomic<bool>* cancel) {
 }
 
 // MusicBrainz impose au plus une requête par seconde
+// (file commune avec le lecteur USB, EF-COV-05)
 bool waitForRequestSlot(const std::atomic<bool>* cancel) {
-    static std::mutex mutex;
-    static std::chrono::steady_clock::time_point nextSlot;
-    std::lock_guard<std::mutex> lock(mutex);
-    while (std::chrono::steady_clock::now() < nextSlot) {
-        if (isCancelled(cancel)) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    nextSlot = std::chrono::steady_clock::now() + std::chrono::milliseconds(1100);
-    return !isCancelled(cancel);
+    return cdp::RequestGate::instance().acquire(cancel);
 }
 
 bool waitUnlessCancelled(std::chrono::milliseconds delay, const std::atomic<bool>* cancel) {
@@ -412,7 +404,10 @@ MusicBrainzDiscInfo MusicBrainzClient::queryDiscInfo(const std::string& discId,
     }
     runtime_log::infof("[MusicBrainz] %s : recherche en ligne", discId.c_str());
     // Le Disc ID ne contient que des caractères sûrs dans une URL
-    const std::string url = "https://musicbrainz.org/ws/2/discid/" + discId +
+    // Serveur remplaçable (tests, diagnostic) : jamais d'appel réel depuis les tests
+    const char* server = std::getenv("CDPLAT_IN3D_MUSICBRAINZ_SERVER");
+    const std::string url = std::string(server && server[0] ? server : "https://musicbrainz.org") +
+                            "/ws/2/discid/" + discId +
                             "?inc=artist-credits+recordings&fmt=json";
     std::string body;
     // Chaque tentative respecte la limite d'une requête par seconde

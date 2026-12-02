@@ -41,6 +41,18 @@ struct LoadedSettings {
 };
 
 LoadedSettings loadSettings(const std::filesystem::path& file);
+
+// Réglages posés par l'installeur : usb.conf, lignes « clé=valeur », « # » pour un commentaire
+// (ENF-12, EF-INST-01). Seul `contact=` est lu ; il sert quand usb.json n'en donne pas
+struct InstallerConf {
+    bool found{false};          // le fichier existe : l'installeur a demandé l'adresse, même vide
+    std::string contact;
+};
+// Windows : dossier du programme ; Linux : /etc/cdplat-in3d/ ; CDPLAT_IN3D_STATE_DIR le remplace
+std::filesystem::path usbInstallerFile();
+InstallerConf loadInstallerConf(const std::filesystem::path& file);
+// Cache des pochettes : celui de l'application, ou « cache » sous CDPLAT_IN3D_STATE_DIR
+std::filesystem::path usbCoverCacheDir();
 // Écriture atomique : fichier temporaire puis renommage. false : impossible
 bool saveSettings(const std::filesystem::path& file, const UsbSettings& settings);
 

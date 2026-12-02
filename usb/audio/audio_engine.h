@@ -71,7 +71,9 @@ public:
     AudioEngine& operator=(const AudioEngine&) = delete;
 
     // ------------------------------------------------ commandes (sans attente)
-    void play(std::vector<std::filesystem::path> queue, size_t index = 0, double seconds = 0);
+    // `fadeIn` : fondu d'entrée de 300 ms (reprise de lecture, EF-PLY-13)
+    void play(std::vector<std::filesystem::path> queue, size_t index = 0, double seconds = 0,
+              bool fadeIn = false);
     void pause();
     void resume();        // reprend, ou relance la piste après un arrêt
     void stop();          // revient au début de la piste (EF-PLY-15)
@@ -125,6 +127,7 @@ public:
     static constexpr int kScrubSpeed = 8;
     static constexpr int kMaxUnreadable = 5;
     static constexpr double kVolumeRampSeconds = 0.02;
+    static constexpr double kFadeInSeconds = 0.3;
 
 private:
     // Début d'une piste dans la suite des trames données à la sortie
@@ -212,6 +215,8 @@ private:
     std::atomic<uint64_t> scrubFrames_{0};
     std::atomic<int> scrubbing_{0};
     float currentGain_{-1.0f};             // fil audio seul
+    std::atomic<uint32_t> fadeTotal_{0};   // fondu d'entrée : trames au total et restantes
+    std::atomic<uint32_t> fadeLeft_{0};
     std::atomic<bool> clickRequested_{false};
     size_t clickFrame_{0};                 // fil audio seul
     bool clicking_{false};                 // fil audio seul

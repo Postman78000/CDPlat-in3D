@@ -90,6 +90,22 @@ target_link_libraries(cdp_usb_sources PUBLIC cdp_usb_library nlohmann_json::nloh
 set_target_properties(cdp_usb_sources PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_sources PRIVATE ${CDP_WARNING_FLAGS})
 
+# ---------------------------------------------------------------- pochettes en ligne
+# CoverService : cache commun, MusicBrainz et Cover Art Archive (§7). Le réseau passe par
+# IHttpClient, remplaçable dans les tests
+add_library(cdp_usb_cover STATIC
+    ${_usb}/cover/cover_service.cpp
+    ${_usb}/cover/http_curl.cpp
+    ${_usb}/cover/image_reduce.cpp
+    ${_usb}/cover/mb_search.cpp)
+target_include_directories(cdp_usb_cover PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(cdp_usb_cover SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+target_link_libraries(cdp_usb_cover PUBLIC cdp_usb_library cdp_ui_services cdp_online CURL::libcurl
+    nlohmann_json::nlohmann_json Threads::Threads)
+target_compile_definitions(cdp_usb_cover PUBLIC CDP_VERSION="${PROJECT_VERSION}")
+set_target_properties(cdp_usb_cover PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_cover PRIVATE ${CDP_WARNING_FLAGS})
+
 # ---------------------------------------------------------------- logique d'écran
 # Écran du lecteur USB : états, navigation, reprise, volume. Sans fenêtre
 add_library(cdp_usb_ui STATIC
@@ -98,7 +114,7 @@ add_library(cdp_usb_ui STATIC
     ${_usb}/ui/usb_setup.cpp
     ${_usb}/ui/usb_view.cpp)
 target_include_directories(cdp_usb_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
-target_link_libraries(cdp_usb_ui PUBLIC cdp_usb_audio cdp_usb_library cdp_usb_sources
+target_link_libraries(cdp_usb_ui PUBLIC cdp_usb_audio cdp_usb_library cdp_usb_sources cdp_usb_cover
     nlohmann_json::nlohmann_json)
 set_target_properties(cdp_usb_ui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})
@@ -135,6 +151,7 @@ target_compile_options(usb_probe PRIVATE ${CDP_WARNING_FLAGS})
 if(WIN32)
     target_link_options(usb_probe PRIVATE /ENTRY:wmainCRTStartup)
 endif()
+install(TARGETS usb_probe RUNTIME DESTINATION ${CDP_PROBE_INSTALL_DIR})
 
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
@@ -155,6 +172,11 @@ if(CDP_BUILD_TESTS)
     target_compile_definitions(test_usb_cover PRIVATE
         CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
     cdp_add_test(test_usb_spectrum cdp_usb_audio)
+    cdp_add_test(test_usb_cover_service cdp_usb_cover)
+    target_include_directories(test_usb_cover_service PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+    target_compile_definitions(test_usb_cover_service PRIVATE
+        CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
+    set_tests_properties(test_usb_cover_service PROPERTIES TIMEOUT 120)
     target_compile_definitions(test_usb_controller PRIVATE
         CDP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/usb")
     set_tests_properties(test_usb_controller PROPERTIES TIMEOUT 300)

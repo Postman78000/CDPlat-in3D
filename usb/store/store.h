@@ -92,7 +92,14 @@ public:
     bool setLastKey(const std::string& keyId);
     std::string lastKey();
 
-    static constexpr int kSchemaVersion = 1;
+    // ------------------------------------------------ pochettes introuvables (EF-COV-06)
+    // Cache négatif : la recherche d'un album sans résultat n'est pas refaite avant
+    // `untilEpochSeconds`. Un échec dû au réseau n'y est jamais inscrit
+    bool setCoverMiss(const std::string& key, int64_t untilEpochSeconds);
+    bool coverMissActive(const std::string& key, int64_t nowEpochSeconds);
+    bool clearCoverMiss(const std::string& key);
+
+    static constexpr int kSchemaVersion = 2;
 
 private:
     Store() = default;

@@ -1,0 +1,48 @@
+# Lecteur USB : scénarios manuels
+
+Les 17 scénarios du §12 du cahier des charges, plus ceux de l'installation et des pochettes en
+ligne. À jouer sur Windows et sur Debian 13 (et en interface 2D pour le scénario 16) avant de
+déclarer la version acceptée. Colonnes **Résultat** et **Remarques** : à remplir pendant la recette.
+Les exigences couvertes sont dans la [matrice de traçabilité](traceability.md).
+
+Préparation commune :
+
+- Un programme construit comme pour la livraison (`publish_windows.ps1`, `build_deb.sh`), installé
+  sur une machine propre ou avec `CDPLAT_IN3D_STATE_DIR` pointant un dossier vide.
+- Une clé FAT32 de 500 pistes MP3 (scénario 1), un album FLAC « live » (7), un album sans étiquettes
+  rangé en `Artiste/Album (Année)/NN - Titre.mp3` (8), un album connu de MusicBrainz sans image
+  locale (9), un partage réseau (5, 6).
+- **Aucune requête vers MusicBrainz ou Cover Art Archive sans l'accord de l'auteur** (scénarios 9 et
+  22) : ces deux scénarios se jouent avec son autorisation et une adresse de contact réelle.
+
+| # | Scénario | Résultat attendu | Exigences | Résultat | Remarques |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Brancher une clé FAT32 de 500 pistes MP3 | Animation d'insertion, musique jouable en moins de 1 s après la phase 5 | EF-SRC-01/02, EF-ANI-03, ENF-02 | à faire | |
+| 2 | Arracher la clé pendant la lecture | Arrêt en moins de 200 ms, animation de retrait, aucun plantage | EF-SRC-04, EF-ANI-04 | à faire | |
+| 3 | Rebrancher la même clé | Proposition « REPRENDRE », reprise 2 s avant la position, fondu d'entrée de 300 ms | EF-PLY-12/13 | à faire | |
+| 4 | Bouton Source → + AJOUTER UN DOSSIER → dossier local | Sélecteur natif, clé virtuelle créée, animation d'insertion | EF-SRC-05, EF-UI-05 | à faire | |
+| 5 | Ajouter `\\nas\musique` (Windows) ou `/mnt/nas` (Linux) | Clé réseau créée, scan progressif | EF-SRC-06/09 | à faire | |
+| 6 | Couper le Wi-Fi 5 s puis 20 s pendant la lecture réseau, tampon plein | Aucune coupure audible à 5 s ; pause et message à 20 s | EF-SRC-08 | à faire | |
+| 7 | Album live FLAC lu en entier | Aucun blanc entre les pistes | EF-PLY-05/06 | à faire | |
+| 8 | Album sans tags rangé en `Artiste/Album (Année)/NN - Titre.mp3` | Artiste, album, année et titres corrects | EF-ID-02/04 | à faire | |
+| 9 | Album sans image locale, connu de MusicBrainz *(avec l'accord de l'auteur)* | Pochette affichée en moins de 3 s avec un réseau normal, puis instantanée au second affichage | EF-COV-02 à 08 | à faire | |
+| 10 | Navigation Artistes → Albums → Pistes au clavier et à la souris | Déplacement, entrée, retour et sortie automatique après 8 s | EF-PLY-01 à 03 | à faire | |
+| 11 | Aléatoire Albums + Répétition Portée sur un artiste | Albums mélangés, pistes dans l'ordre, reprise du cycle | EF-PLY-14, §8.2 | à faire | |
+| 12 | Clic pendant l'animation d'insertion | Saut immédiat à l'état final, rendu stable | EF-ANI-06 | à faire | |
+| 13 | Depuis chaque appareil, aller vers chacun des deux autres, puis lire sur chacun, avec un vrai CD | Animation correcte, le son fonctionne sur les trois après chaque bascule | EF-NAV-01 à 05, EF-FMT-10 | à faire | |
+| 14 | Éjecter la clé par le système (retrait en toute sécurité) pendant la lecture | Le système accepte l'éjection ; animation de retrait | EF-SRC-12 | à faire | |
+| 15 | Piste AAC sur une machine sans décodeur AAC, puis après installation | Popup et pistes sautées ; lecture après installation | EF-FMT-12 | à faire | |
+| 16 | Scénarios 1, 3 et 4 en interface 2D | Mêmes résultats, sans animation | EF-UI-07 | à faire | |
+| 17 | Sur le lecteur de CD avec un vrai disque, puis sur le lecteur USB : glisser le curseur à la souris et au doigt, couper et rétablir le son, utiliser les flèches ; sur le lecteur de CD, la télécommande | Volume continu, sans clic ni craquement, effet immédiat, curseur et afficheur à jour ; à 100, son identique à celui d'avant | EF-VOL-01 à 09 | à faire | |
+
+## Installation et pochettes en ligne (J6)
+
+| # | Scénario | Résultat attendu | Exigences | Résultat | Remarques |
+| --- | --- | --- | --- | --- | --- |
+| 18 | Installeur Windows, mode interactif : à la page de la finition, saisir une adresse valide, puis réinstaller sans rien changer | Le champ « adresse e-mail » est sous les trois finitions ; `usb.conf` contient `contact=…` ; la réinstallation reprend la valeur | EF-INST-01, EF-COV-10 | à faire | La compilation du script et l'installation silencieuse sont vérifiées (voir `docs/REALISATION_USB.md`) |
+| 19 | Installeur Windows : saisir `pas valide` | Message d'erreur, la page reste affichée ; un champ vide est accepté | EF-COV-10 | à faire | |
+| 20 | `setup.exe /S /USB_CONTACT=nom@domaine.fr`, puis désinstaller | `usb.conf` créé, puis supprimé à la désinstallation | EF-INST-01 | essayé (silencieux) | Joué par l'IA le 2 décembre 2026 |
+| 21 | Paquet Debian : `sudo dpkg-reconfigure cdplat-in3d`, adresse valide puis invalide ; `apt purge` | `/etc/cdplat-in3d/usb.conf` écrit (adresse invalide : vide), supprimé à la purge | EF-INST-01 | à faire | Scripts essayés avec un faux debconf (`test_debconf.sh`) |
+| 22 | Premier lancement sans adresse de contact et sans `usb.conf` *(avec l'accord de l'auteur pour le réseau)* | Popup « POCHETTES EN LIGNE » une seule fois ; Lecture le ferme ; avec adresse, les pochettes arrivent ; sans, l'afficheur indique une fois « ADRESSE REQUISE » | EF-COV-10 | à faire | |
+| 23 | Réseau coupé pendant l'affichage d'un album sans pochette, puis rétabli, puis album revu | Aucun message d'erreur ; la pochette arrive au second affichage | EF-COV-07 | à faire | |
+| 24 | Lire un album du lecteur de CD identifié (pochette en cache), puis le même album sur la clé USB | Aucun téléchargement (cache commun) | EF-COV-06 | à faire | Nécessite un vrai disque et l'accord de l'auteur pour le réseau |

@@ -1,5 +1,5 @@
 // Le FFmpeg fourni avec le programme (Windows) ne contient aucun décodeur ni
-// encodeur AAC (règle 8). Lancé aussi avant chaque publication
+// encodeur AAC (règle 8). Lancé aussi avant chaque publication. Exigence couverte : EF-FMT-07
 #include "test_check.h"
 
 extern "C" {

@@ -1,5 +1,6 @@
 #include "cover_art_service.h"
 #include "image_convert.h"
+#include "online/cover_index.h"
 #include "../../core/platform_paths.h"
 
 #include <curl/curl.h>
@@ -261,8 +262,17 @@ void CoverArtService::run() {
 std::string CoverArtService::resolve(const Request& request) {
     if (isValidReleaseId(request.releaseId)) {
         const fs::path base = cdp::cacheFile("cover_" + request.releaseId);
+        // Chaque pochette dont l'artiste et l'album sont connus entre dans l'index commun :
+        // le lecteur USB ne la retélécharge pas (EF-COV-06)
+        const auto indexed = [&] {
+            if (!request.artist.empty() && !request.album.empty()) {
+                cdp::CoverIndex().record(cdp::coverKey(request.artist, request.album),
+                                         "cover_" + request.releaseId);
+            }
+        };
         const std::string cached = loadCachedCover(base);
         if (!cached.empty()) {
+            indexed();
             return cached;
         }
 
@@ -281,6 +291,7 @@ std::string CoverArtService::resolve(const Request& request) {
             // Un WebP est converti avant d'entrer dans le cache
             const std::string image = saveCover(base, transfer.body);
             if (!image.empty()) {
+                indexed();
                 return image;
             }
         }

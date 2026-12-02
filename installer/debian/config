@@ -14,6 +14,12 @@ if [ -r "$conf_dir/finition" ]; then
     esac
 fi
 
+# Adresse de contact du lecteur USB : celle de usb.conf reste la proposition
+if [ -r "$conf_dir/usb.conf" ]; then
+    value=$(sed -n 's/^contact=//p' "$conf_dir/usb.conf" | tr -d '\r' | head -n 1)
+    db_set cdplat-in3d/usb-contact "$value" || true
+fi
+
 # Valeur d'une clé de webradio.conf
 radio_value() {
     sed -n "s/^$1=//p" "$conf_dir/webradio.conf" | tr -d '\r' | head -n 1
@@ -42,4 +48,5 @@ db_input high cdplat-in3d/finition || true
 db_input high cdplat-in3d/radio-facade || true
 db_input high cdplat-in3d/radio-finition || true
 db_input high cdplat-in3d/radio-pays || true
+db_input high cdplat-in3d/usb-contact || true
 db_go || true
