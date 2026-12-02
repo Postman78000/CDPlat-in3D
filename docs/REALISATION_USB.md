@@ -669,12 +669,34 @@ de traçabilité (§12).
 - La page de l'installeur Windows en mode interactif (disposition du champ, message d'une adresse
   refusée) : le script compile et les chemins silencieux sont essayés, la page n'a pas été vue.
 - Un vrai `.deb` (construction par `build_deb.sh`) et `dpkg-reconfigure` sur Debian.
-- ENF-14 (textes dans `usb_messages_fr.json`) n'est pas réalisé : les textes de l'afficheur sont
-  encore dans le code. ENF-01, 04 et 06 ne sont pas mesurés (voir la matrice).
+- ENF-01, 04 et 06 ne sont pas mesurés (voir la matrice). ENF-14 est réalisé après J6 (section
+  suivante).
 
 ### Exigences
 
-EF-COV-02 à 10, EF-PLY-11 à 13, EF-INST-01 à 03, ENF-13, ENF-14 (non réalisé).
+EF-COV-02 à 10, EF-PLY-11 à 13, EF-INST-01 à 03, ENF-13.
+
+## ENF-14 – Textes dans `usb_messages_fr.json`
+
+Tous les textes affichés par le lecteur USB sont dans `usb/ressources/usb_messages_fr.json`,
+embarqué dans le programme (`usb/messages/`, bibliothèque `cdp_usb_messages`). `message("clé")`
+rend le texte ; `message("clé", {{"nom", valeur}})` remplace les `{nom}`. Une clé absente rend la
+clé elle-même (visible à l'écran). `loadMessages()` remplace les textes (essai d'une traduction),
+`resetMessages()` rétablit ceux du programme.
+
+- **Déplacés** : textes de l'afficheur (`usb_lcd.cpp`), listes et niveaux de la navigation, mots du
+  ReplayGain, erreurs et titres du contrôleur, sous-menu des clés, popup de l'adresse de contact,
+  « CLE : nom » de la plaque (3D et page 2D), « SORTIE AUDIO INDISPONIBLE » et « FICHIERS ILLISIBLES »
+  du moteur, nom d'une clé sans étiquette (Windows) et titre du sélecteur de dossier.
+- **Restent hors du fichier** : les textes de la mise en page (gravures, légendes des touches),
+  qui sont dans `usb/ressources/usb.json`, déjà externes ; le texte du popup AAC, dans
+  `messages_decodeurs.json` (commun avec le tuner) ; les journaux et les diagnostics, destinés aux
+  développeurs.
+- **Garde-fous** (`test_usb_messages`) : le fichier est bien formé, les textes de l'afficheur sont en
+  ASCII, chaque clé citée dans le code existe, chaque clé du fichier est utilisée, et plus aucune chaîne
+  en majuscules ne subsiste dans les sources concernées.
+- Le test `test_usb_controller` attendait la piste 2 après un appui sur Suivant, ce que la fin de la
+  lecture (album de deux pistes très courtes) rendait aléatoire sous charge : l'attente est retirée.
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 

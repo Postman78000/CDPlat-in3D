@@ -1,5 +1,7 @@
 #include "usb_web_model.h"
 
+#include "usb/messages/messages.h"
+
 #include <cstdio>
 
 namespace usb2d {
@@ -130,8 +132,8 @@ nlohmann::json UsbWebModel::state(const cdpusb::UsbView& view) const {
                   {"error", frame.error},
                   {"list", list}};
     out["keyLabel"] = !view.power ? std::string()
-                      : view.hasKey ? "CLE : " + usbsurf::lcdText(view.keyName)
-                                    : std::string("AUCUNE CLE");
+                      : view.hasKey ? cdpusb::message("plaque.cle", {{"nom", usbsurf::lcdText(view.keyName)}})
+                                    : cdpusb::message("plaque.aucune_cle");
     out["sliderHeld"] = sliderHeld_;
     return out;
 }

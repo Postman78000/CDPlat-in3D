@@ -2,6 +2,7 @@
 
 #include "core/volume_law.h"
 #include "src/runtime_log.h"
+#include "usb/messages/messages.h"
 
 #include <algorithm>
 #include <chrono>
@@ -361,7 +362,7 @@ bool AudioEngine::openOutput() {
     std::string error;
     if (!output_->open(*this, error)) {
         emit({EngineEvent::Type::Failed, currentIndex_, OpenResult::Ok,
-              "SORTIE AUDIO INDISPONIBLE : " + error});
+              message("erreur.sortie_audio") + " : " + error});
         state_ = EngineState::Stopped;
         return false;
     }
@@ -450,7 +451,7 @@ bool AudioEngine::openSource(size_t from, int step, Opened& out) {
         }
         if (result == OpenResult::Unreadable && ++unreadable_ >= kMaxUnreadable) {
             state_ = EngineState::Stopped;
-            emit({EngineEvent::Type::Failed, index, result, "FICHIERS ILLISIBLES"});
+            emit({EngineEvent::Type::Failed, index, result, message("erreur.fichiers_illisibles")});
             return false;
         }
         if (step < 0 && index == 0) {

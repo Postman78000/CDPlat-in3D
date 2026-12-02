@@ -93,7 +93,7 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-UI-05 | - Icône : un dossier surmonté d'un connecteur USB, à la place du triangle d'éjection | `test_usb_controller.cpp` | 4 |  |
 | EF-UI-06 | Espace : lecture/pause | `test_usb_controller.cpp`, `test_usb_surface.cpp` | — |  |
 | EF-UI-07 | Comme le tuner, le lecteur USB a une interface 2D, utilisée quand la 3D n'est pas disponible ou avec `--ui… | — | 16 |  |
-| EF-UI-08 | Texte matriciel | `test_usb_surface.cpp` | — |  |
+| EF-UI-08 | Texte matriciel | `test_usb_messages.cpp`, `test_usb_surface.cpp` | — |  |
 | EF-VOL-01 | Aspect | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | 17 |  |
 | EF-VOL-02 | Glissement | `test_usb_controller.cpp`, `test_usb_surface.cpp` | 17 |  |
 | EF-VOL-03 | Appui sur la rainure | `test_usb_controller.cpp`, `test_usb_surface.cpp` | 17 |  |
@@ -116,12 +116,12 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | ENF-11 | En interne, tout le texte est en UTF-8. Sous Windows, les chemins passent par `std::filesystem::path` et le… | `test_usb_scanner.cpp` | — |  |
 | ENF-12 | *(précisée)* Trois emplacements : | `test_usb_store.cpp` | — |  |
 | ENF-13 | Journalisation par niveaux (erreur, avertissement, info, débogage) dans un fichier tournant de 5 × 2 Mo | `test_runtime_log.cpp` | — |  |
-| ENF-14 | L'interface est en français, avec toutes les chaînes externalisées dans `usb_messages_fr.json` pour une tra… | — | — | non réalisé : les textes sont encore dans le code, `usb_messages_fr.json` reste à créer |
+| ENF-14 | L'interface est en français, avec toutes les chaînes externalisées dans `usb_messages_fr.json` pour une tra… | `test_usb_messages.cpp` | — |  |
 | ENF-15 | Le code compile sans avertissement en `-Wall -Wextra` (GCC/Clang) et `/W4` (MSVC), et passe AddressSanitize… | — | — | 0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4 |
 | ENF-16 | Contenu d'une clé considéré comme non fiable : aucune exécution, aucune lecture hors de la racine, images d… | `test_usb_audio.cpp`, `test_usb_cover.cpp`, `test_usb_metadata.cpp`, `test_usb_scanner.cpp`, `test_usb_text.cpp` | — |  |
 
-112 exigences : 95 avec au moins un test automatique, 47 avec au moins un scénario
-manuel, 10 sans l'un ni l'autre.
+112 exigences : 96 avec au moins un test automatique, 47 avec au moins un scénario
+manuel, 9 sans l'un ni l'autre.
 
 ## Sans test automatique ni scénario manuel
 
@@ -133,7 +133,6 @@ manuel, 10 sans l'un ni l'autre.
 - ENF-04 : Scan complet d'un partage SMB en Wi-Fi — non vérifié : partage SMB réel
 - ENF-06 : Aucune coupure audio en charge (scan + réseau + animation) — non vérifié : charge combinée sur une heure
 - ENF-07 : Mémoire du programme entier — mesuré au jalon J2 (`docs/REALISATION_USB.md`)
-- ENF-14 : L'interface est en français, avec toutes les chaînes externalisées dans `usb_messages_fr.json` pour une tra… — non réalisé : les textes sont encore dans le code, `usb_messages_fr.json` reste à créer
 - ENF-15 : Le code compile sans avertissement en `-Wall -Wextra` (GCC/Clang) et `/W4` (MSVC), et passe AddressSanitize… — 0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4
 
 ## Scénarios manuels

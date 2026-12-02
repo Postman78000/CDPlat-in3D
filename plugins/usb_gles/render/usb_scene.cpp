@@ -1,5 +1,6 @@
 #include "usb_scene.h"
 
+#include "usb/messages/messages.h"
 #include "usb/surface/usb_interaction.h"
 #include "usb/surface/usb_lcd.h"
 
@@ -477,7 +478,8 @@ struct UsbRenderer::Impl {
     void drawKeyName(const Element& e, const UsbView& view) {
         std::string value;
         if (view.power) {
-            value = view.hasKey ? "CLE : " + usbsurf::lcdText(view.keyName) : "AUCUNE CLE";
+            value = view.hasKey ? cdpusb::message("plaque.cle", {{"nom", usbsurf::lcdText(view.keyName)}})
+                                : cdpusb::message("plaque.aucune_cle");
         }
         if (value.empty()) {
             return;

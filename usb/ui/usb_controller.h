@@ -177,7 +177,7 @@ private:
     std::filesystem::path absolute(const std::string& relPath) const;
     const ResolvedTrack* trackAt(const std::string& relPath) const;
     ReplayGainMode replayGainMode() const;
-    static const char* replayGainWord(ReplayGainMode mode);
+    static std::string replayGainWord(ReplayGainMode mode);
 
     UsbServices services_;
     UsbHooks hooks_;

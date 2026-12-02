@@ -1,6 +1,7 @@
 #include "usb_lcd.h"
 
 #include "plugins/common/text_utils.h"
+#include "usb/messages/messages.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -32,17 +33,24 @@ std::string two(int value) {
     return text;
 }
 
-const char* shuffleWord(int mode) {
-    return mode == 1 ? "ALEA" : mode == 2 ? "ALEA ALB" : "";
+using cdpusb::message;
+
+std::string shuffleWord(int mode) {
+    return mode == 1   ? message("afficheur.aleatoire.pistes")
+           : mode == 2 ? message("afficheur.aleatoire.albums")
+                       : std::string();
 }
 
-const char* repeatWord(int mode) {
-    return mode == 1 ? "REP 1" : mode == 2 ? "REP" : "";
+std::string repeatWord(int mode) {
+    return mode == 1   ? message("afficheur.repetition.piste")
+           : mode == 2 ? message("afficheur.repetition.portee")
+                       : std::string();
 }
 
 // « 3 pistes - 12:34 » : nombre de pistes et durée totale de la portée
 std::string scopeSummary(const UsbView& v) {
-    std::string out = std::to_string(v.trackCount) + (v.trackCount > 1 ? " PISTES" : " PISTE");
+    std::string out = message(v.trackCount > 1 ? "afficheur.pistes.plusieurs" : "afficheur.pistes.une",
+                              {{"n", std::to_string(v.trackCount)}});
     if (v.totalSeconds > 0) {
         const long total = static_cast<long>(v.totalSeconds);
         char time[32];
@@ -68,7 +76,7 @@ LcdFrame lcdFrame(const UsbView& v) {
     f.lit = true;
     // Le réglage du volume passe devant, quel que soit l'écran (EF-VOL-01, 05)
     if (v.volumeShown && v.screen != Screen::Error) {
-        f.stateLeft = v.muted ? "MUET" : "VOLUME";
+        f.stateLeft = message(v.muted ? "afficheur.muet" : "afficheur.volume");
         f.text = v.muted ? "" : std::to_string(v.volume);
         f.bottom = Bottom::Bar;
         f.fraction = v.muted ? 0.0f : v.volume / 100.0f;
@@ -76,21 +84,21 @@ LcdFrame lcdFrame(const UsbView& v) {
     }
     switch (v.screen) {
     case Screen::NoKey:
-        f.stateLeft = "INSERER UNE CLE";
+        f.stateLeft = message("afficheur.sans_cle");
         f.bottom = Bottom::SpectrumOff;
         break;
     case Screen::Scanning:
-        f.stateLeft = "LECTURE CLE...";
-        f.text = std::to_string(v.trackCount) + " PISTES - " + std::to_string(v.albumCount) +
-                 " ALBUMS";
+        f.stateLeft = message("afficheur.scan.titre");
+        f.text = message("afficheur.scan.detail",
+                         {{"pistes", std::to_string(v.trackCount)}, {"albums", std::to_string(v.albumCount)}});
         f.scrolls = true;
         f.bottom = Bottom::ProgressIndeterminate;
         break;
     case Screen::Resume:
-        f.stateLeft = "REPRENDRE :";
+        f.stateLeft = message("afficheur.reprise.titre");
         f.text = v.resumeTitle + " - " + cdpusb::formatClock(v.resumePosition);
         f.scrolls = true;
-        f.bottomLeft = "LECTURE : OUI - STOP : NON";
+        f.bottomLeft = message("afficheur.reprise.aide");
         f.bottom = Bottom::None;
         break;
     case Screen::Stopped:
@@ -99,7 +107,7 @@ LcdFrame lcdFrame(const UsbView& v) {
         f.scrolls = true;
         f.bottom = Bottom::SpectrumOff;
         if (v.muted) {
-            f.bottomRight = "MUET";
+            f.bottomRight = message("afficheur.muet");
         }
         break;
     case Screen::Playing: {
@@ -119,10 +127,10 @@ LcdFrame lcdFrame(const UsbView& v) {
         add(shuffleWord(v.shuffle));
         add(repeatWord(v.repeat));
         if (!v.replayGain.empty() && v.replayGain != "OFF") {
-            add("RG " + v.replayGain);
+            add(message("afficheur.replaygain", {{"mode", v.replayGain}}));
         }
         f.bottomLeft = tags;
-        f.bottomRight = v.muted ? "MUET" : "";
+        f.bottomRight = v.muted ? message("afficheur.muet") : std::string();
         break;
     }
     case Screen::Navigation:
@@ -141,25 +149,26 @@ LcdFrame lcdFrame(const UsbView& v) {
         }
         break;
     case Screen::SourceSelect: {
-        f.stateLeft = "SOURCE";
+        f.stateLeft = message("afficheur.source.titre");
         if (v.sourceSelected >= 0 && v.sourceSelected < static_cast<int>(v.sources.size())) {
             const cdpusb::SourceEntryView& e = v.sources[static_cast<size_t>(v.sourceSelected)];
-            f.text = e.add ? "+ AJOUTER UN DOSSIER..." : e.label;
+            f.text = e.add ? message("afficheur.source.ajouter") : e.label;
             f.framed = true;
             f.scrolls = true;
-            f.stateRight = e.add ? "" : e.kind == cdpusb::UsbKey::Kind::Physical ? "USB"
-                                        : e.kind == cdpusb::UsbKey::Kind::Network ? "RESEAU"
-                                                                                  : "DOSSIER";
-            f.bottomLeft = e.online || e.add ? "" : "HORS LIGNE";
+            f.stateRight = e.add ? std::string()
+                           : message(e.kind == cdpusb::UsbKey::Kind::Physical  ? "afficheur.source.type.usb"
+                                     : e.kind == cdpusb::UsbKey::Kind::Network ? "afficheur.source.type.reseau"
+                                                                               : "afficheur.source.type.dossier");
+            f.bottomLeft = e.online || e.add ? std::string() : message("afficheur.source.hors_ligne");
         }
         for (size_t i = static_cast<size_t>(std::max(0, v.sourceSelected + 1)); i < v.sources.size(); ++i) {
-            f.list.push_back(v.sources[i].add ? "+ AJOUTER UN DOSSIER..." : v.sources[i].label);
+            f.list.push_back(v.sources[i].add ? message("afficheur.source.ajouter") : v.sources[i].label);
         }
         f.bottomRight = std::to_string(v.sourceSelected + 1) + "/" + std::to_string(v.sources.size());
         break;
     }
     case Screen::SourceMenu: {
-        f.stateLeft = "CLE";
+        f.stateLeft = message("afficheur.menu_cle.titre");
         f.stateRight = v.menuKeyName;
         if (v.menuSelected >= 0 && v.menuSelected < static_cast<int>(v.menuEntries.size())) {
             f.text = v.menuEntries[static_cast<size_t>(v.menuSelected)];
@@ -172,7 +181,7 @@ LcdFrame lcdFrame(const UsbView& v) {
         break;
     }
     case Screen::Rename: {
-        f.stateLeft = "RENOMMER LA CLE";
+        f.stateLeft = message("afficheur.renommer.titre");
         // La fin du texte reste visible pendant la saisie : 22 caractères tiennent sur la ligne
         std::string shown = lcdText(v.renameText);
         constexpr size_t kVisible = 21;
@@ -180,7 +189,7 @@ LcdFrame lcdFrame(const UsbView& v) {
             shown = shown.substr(shown.size() - kVisible);
         }
         f.text = shown + "_";
-        f.bottomLeft = "ENTREE VALIDE  ECHAP ANNULE";
+        f.bottomLeft = message("afficheur.renommer.aide");
         f.bottomRight = std::to_string(v.renameText.size()) + "/30";
         break;
     }
@@ -197,7 +206,7 @@ LcdFrame lcdFrame(const UsbView& v) {
         for (size_t i = 2; i < v.helpLines.size() && f.list.size() < 5; ++i) {
             f.list.push_back(v.helpLines[i]);
         }
-        f.bottomRight = "OK";
+        f.bottomRight = message("afficheur.popup.ok");
         break;
     }
     case Screen::Error:
