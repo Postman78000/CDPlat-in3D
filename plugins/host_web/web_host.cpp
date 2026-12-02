@@ -8,6 +8,12 @@
 #if CDP_HAS_RADIO
 #include "plugins/radio_web/radio_web_appliance.h"
 #endif
+#ifndef CDP_HAS_USB
+#define CDP_HAS_USB 0
+#endif
+#if CDP_HAS_USB
+#include "plugins/usb_web/usb_web_appliance.h"
+#endif
 
 #include "core/platform.h"
 #include "core/platform_paths.h"
@@ -69,6 +75,18 @@ public:
         if (radio->valid()) {
             radio_ = std::move(radio);
             all_.push_back(radio_.get());
+        }
+#endif
+#if CDP_HAS_USB
+        {
+            auto usb = std::make_unique<usb2d::UsbWebAppliance>(requestSwitch);
+            std::string usbError;
+            if (usb->valid(usbError)) {
+                usb_ = std::move(usb);
+                all_.push_back(usb_.get());
+            } else {
+                runtime_log::errorf("[WebUI] lecteur USB : %s", usbError.c_str());
+            }
         }
 #endif
         if (!bridge_.create(CDP_WEBVIEW_DEVTOOLS_ENABLED != 0, "CDPlat-in3D", 1024, 600,
@@ -146,6 +164,9 @@ public:
 #if CDP_HAS_RADIO
         radio_.reset();
 #endif
+#if CDP_HAS_USB
+        usb_.reset();   // enregistre la reprise
+#endif
     }
 
     bool isRunning() const override { return running_; }
@@ -201,6 +222,9 @@ private:
     std::unique_ptr<cdpui::CdWebAppliance> cd_;
 #if CDP_HAS_RADIO
     std::unique_ptr<radio2d::RadioWebAppliance> radio_;
+#endif
+#if CDP_HAS_USB
+    std::unique_ptr<usb2d::UsbWebAppliance> usb_;
 #endif
     std::vector<cdphost::IApplianceWeb*> all_;
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;

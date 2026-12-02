@@ -466,9 +466,14 @@ Les captures de chaque écran sont produites par `test_usb_render --output dossi
   validation de l'auteur. Sous Linux (rendu logiciel), `test_gles_render` dépasse la
   tolérance (écart moyen jusqu'à 3,4 pour 2,5) à cause du curseur et de la touche muet
   nouveaux ; sous Windows il passe.
-- Touche muet et curseur du lecteur de CD sur la page 2D : à faire avec la page 2D.
-  `mute_on.png` et `mute_off.png` sont des copies provisoires des images du tuner.
-- Page 2D du lecteur USB (`IApplianceWeb`) et son hôte.
+- Fait : pages 2D. Lecteur de CD : touches USB et TUNER et touche muet dessinées par
+  pictogrammes (`glyphs.js`, commun aux pages), curseur de volume avec son geste calculé en
+  C++ (`volume_slider.h`, test `testSliderGesture`) ; les images provisoires `usb_*.png`,
+  `mute_*.png` et les anciennes `tuner_*.png` sont supprimées. Lecteur USB : page
+  `plugins/usb_web/` (modèle C++ `UsbWebModel`, mêmes contacts et même afficheur que la 3D,
+  JavaScript de rendu seulement), `UsbWebAppliance` dans l'hôte 2D, test `test_usb_web`.
+  Vérifié par captures de la page dans Edge (pont simulé) et par un lancement de
+  `cdplayer --ui 2d --source usb` de 15 s sans erreur JavaScript ; pas de clé réelle.
 - Spectre alimenté par le son joué, pochettes locales (image intégrée, image du dossier),
   appui long sur Lecture (RENOMMER / RETIRER), suppression d'une clé, popup décodeur AAC.
 - Images de référence des écrans USB et de la mini-chaîne à trois boîtiers.

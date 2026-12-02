@@ -3,6 +3,7 @@
 #include "../core/media_watch.h"
 #include "../plugins/player_champagne_web/layout_model.h"
 #include "../plugins/player_champagne_web/ui_controller.h"
+#include "../plugins/player_champagne_web/volume_slider.h"
 #include "test_check.h"
 
 #include <fstream>
@@ -625,6 +626,52 @@ void testVolume(const LayoutModel& layout) {
     CHECK(f.engine.vol != 5);
 }
 
+// Geste du curseur de volume de la page 2D : mêmes règles qu'en 3D
+void testSliderGesture(const LayoutModel& layout) {
+    const SliderGeometry& g = layout.slider;
+    CHECK(g.present && g.zoneX == 926 && g.grooveH == 76 && g.muteY == 144);
+    VolumeGesture gesture(g);
+    std::vector<UiInput> out;
+
+    // Appui tout en haut de la rainure : 10 au plus
+    gesture.down(g.grooveCenterX(), g.grooveY, 50, true, out);
+    CHECK(out.size() == 1 && out[0].type == Type::Volume && out[0].index == 60 && gesture.held());
+    gesture.release();
+    CHECK(!gesture.held());
+
+    // Poignée saisie : rien à l'appui, puis le volume suit le geste, borné
+    out.clear();
+    const float knob = g.knobCenterY(50);
+    gesture.down(g.grooveCenterX(), knob, 50, true, out);
+    CHECK(out.empty() && gesture.held());
+    gesture.move(knob - g.grooveH * 0.2f, out);
+    CHECK(out.size() == 1 && out[0].index == 70);
+    gesture.move(knob - g.grooveH * 0.2f, out);
+    CHECK(out.size() == 1);                              // pas de répétition
+    gesture.move(knob - 500, out);
+    CHECK(out.back().index == 100);
+    gesture.move(knob + 500, out);
+    CHECK(out.back().index == 0);
+    gesture.release();
+    gesture.move(knob, out);
+    CHECK(out.back().index == 0);                        // relâché : plus de suivi
+
+    // Molette : vers le haut, le volume monte de 2 ; sur la touche muet aussi
+    out.clear();
+    gesture.wheel(g.zoneX + 5, g.zoneY + 5, -1, true, out);
+    gesture.wheel(g.muteX + 5, g.muteY + 5, 1, true, out);
+    CHECK(out.size() == 2 && out[0].type == Type::VolumeStep && out[0].index == 2 &&
+          out[1].index == -2);
+
+    // Veille et hors zone : sans effet
+    out.clear();
+    gesture.down(g.grooveCenterX(), knob, 50, false, out);
+    gesture.wheel(g.zoneX + 5, g.zoneY + 5, 1, false, out);
+    gesture.down(10, 10, 50, true, out);
+    gesture.wheel(10, 10, 1, true, out);
+    CHECK(out.empty() && !gesture.held());
+}
+
 int main() {
     std::ifstream in(CDP_TEST_LAYOUT, std::ios::binary);
     std::ostringstream content;
@@ -649,5 +696,6 @@ int main() {
     testIr(layout);
     testIrEntry(layout);
     testVolume(layout);
+    testSliderGesture(layout);
     return TEST_RESULT();
 }

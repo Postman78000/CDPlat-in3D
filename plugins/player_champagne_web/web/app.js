@@ -91,9 +91,32 @@
   const lcd = {};                            // textes de lcd_top
   let equalizer = null;
 
+  // Touche à pictogramme : le dessin remplace les images, comme sur la façade 3D
+  const INK_OFF = "rgb(62,50,32)";
+  const INK_ON = "rgb(30,185,255)";
+
+  function buildGlyphButton(spec, node) {
+    const w = spec.display_width, h = spec.display_height;
+    const caption = !!spec.caption;
+    const size = caption ? Math.min(h * 0.70, w * 0.30) : Math.min(h * 0.82, w * 0.82);
+    node.glyph = window.CDP_GLYPHS.glyph(node, spec.icon, caption ? w * 0.30 : w / 2, h / 2, size);
+    node.glyphs = { off: spec.icon, on: spec.icon_on || spec.icon };
+    node.style.color = INK_OFF;
+    if (caption) {
+      const label = element("div", "caption", node);
+      label.textContent = spec.caption;
+      place(label, w * 0.48, 0, w * 0.46, h);
+      label.style.lineHeight = h + "px";
+    }
+  }
+
   function buildButton(spec) {
     const node = widget(spec, "button");
     image(node, spec.base_image || "bouton.png", "fill");
+    if (spec.icon) {
+      buildGlyphButton(spec, node);
+      return;
+    }
     const base = spec.name.replace(/-/g, "_");
     const files = { off: spec.image_off || base + "_off.png", on: spec.image_on || base + "_on.png" };
     const scale = spec.icon_scale === undefined ? 0.5 : spec.icon_scale;
@@ -113,7 +136,64 @@
     node.icons.off.classList.remove("hidden");
   }
 
+  // Curseur de volume : rainure, partie éclairée et poignée ; le geste est calculé en C++
+  let slider = null;
+
+  function buildSlider(spec) {
+    const node = widget(spec, "slider");
+    delete node.dataset.widget;            // ses gestes passent par cdp_slider
+    const at = spec.top_left;
+    const g = spec.groove_top_left;
+    const groove = element("div", "groove", node);
+    place(groove, g[0] - at[0], g[1] - at[1], spec.groove_width, spec.groove_height);
+    const fill = element("div", "fill-level", groove);
+    const knob = element("div", "knob", node);
+    place(knob, g[0] + spec.groove_width / 2 - at[0] - spec.knob_width / 2, 0, spec.knob_width,
+          spec.knob_height);
+    slider = { node, spec, groove, fill, knob, at, g };
+    const scene = (e) => {
+      const box = stage.getBoundingClientRect();
+      return { x: (e.clientX - box.left) * stage.offsetWidth / box.width,
+               y: (e.clientY - box.top) * stage.offsetHeight / box.height };
+    };
+    let active = null;
+    node.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || active !== null) return;
+      active = e.pointerId;
+      node.setPointerCapture(e.pointerId);
+      window.cdp_slider(Object.assign({ phase: "down" }, scene(e)));
+      knob.classList.add("held");
+    });
+    node.addEventListener("pointermove", (e) => {
+      if (e.pointerId === active) window.cdp_slider(Object.assign({ phase: "move" }, scene(e)));
+    });
+    for (const [type, phase] of [["pointerup", "up"], ["pointercancel", "cancel"]]) {
+      node.addEventListener(type, (e) => {
+        if (e.pointerId !== active) return;
+        active = null;
+        knob.classList.remove("held");
+        window.cdp_slider(Object.assign({ phase }, scene(e)));
+      });
+    }
+    slider.scene = scene;
+  }
+
+  function renderSlider() {
+    if (!slider || !vm.volume) return;
+    const { spec, groove, fill, knob, at, g } = slider;
+    const level = Math.min(Math.max(vm.volume.value, 0), 100) / 100;
+    const centre = g[1] + spec.groove_height * (1 - level);
+    knob.style.top = (centre - spec.knob_height / 2 - at[1]) + "px";
+    fill.style.top = (centre - g[1]) + "px";
+    fill.style.height = (spec.groove_height - (centre - g[1])) + "px";
+    fill.style.opacity = !vm.volume.enabled ? 0 : vm.volume.muted ? 0.35 : 0.9;
+  }
+
   function buildDisplay(spec) {
+    if (spec.widget_kind === "slider") {
+      buildSlider(spec);
+      return;
+    }
     const node = widget(spec, spec.name);
     if (spec.name === "cover_art") {
       if (spec.image) image(node, spec.image, "fill");
@@ -326,6 +406,11 @@
   function renderState() {
     for (const [name, state] of Object.entries(vm.buttons)) {
       const node = widgets[name];
+      if (node && node.glyph) {
+        node.style.color = state.on ? INK_ON : INK_OFF;
+        node.glyph.setGlyph(node.glyphs[state.on ? "on" : "off"]);
+        continue;
+      }
       if (!node || !node.icons) continue;
       node.icons.on.classList.toggle("hidden", !state.on);
       node.icons.off.classList.toggle("hidden", state.on);
@@ -335,6 +420,7 @@
       if (widgets[name]) widgets[name].classList.toggle("hidden", vm.lcd.hidden);
     }
     renderCover();
+    renderSlider();
     popups.bt.root.classList.toggle("hidden", !vm.popups.bt.visible);
     popups.pin.root.classList.toggle("hidden", !vm.popups.pin.visible);
     popups.ir.root.classList.toggle("hidden", !vm.popups.ir.visible);
@@ -473,6 +559,13 @@
     };
     stage.addEventListener("pointerup", release("up"));
     stage.addEventListener("pointercancel", release("cancel"));
+    // Molette sur le curseur ou la touche muet : le volume monte ou baisse
+    stage.addEventListener("wheel", (e) => {
+      if (!e.deltaY || !slider) return;
+      window.cdp_slider(Object.assign({ phase: "wheel", direction: e.deltaY > 0 ? 1 : -1 },
+                                      slider.scene(e)));
+      e.preventDefault();
+    }, { passive: false });
     document.addEventListener("contextmenu", (e) => e.preventDefault());
     document.addEventListener("keydown", (e) => {
       if (e.repeat) return;

@@ -442,6 +442,11 @@ if(CDP_BUILD_RADIO)
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_web/web/*")
     list(APPEND _web_files ${_radio_web_files})
 endif()
+if(CDP_BUILD_USB)
+    file(GLOB _usb_web_files CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/web/*")
+    list(APPEND _web_files ${_usb_web_files})
+endif()
 # Textures des finitions de la façade (interface 3D)
 file(GLOB _finish_textures CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/images/metal_brosse*.png")

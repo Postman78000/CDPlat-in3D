@@ -169,3 +169,28 @@ if(CDP_BUILD_TESTS)
     add_test(NAME test_usb_aac COMMAND test_usb_audio --aac)
     set_tests_properties(test_usb_aac PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
 endif()
+
+# ---------------------------------------------------------------- page 2D
+# Description de la façade et gestes de la page 2D : sans WebView, donc testables
+add_library(cdp_usb_web_model STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/usb_web_model.cpp)
+target_include_directories(cdp_usb_web_model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web)
+target_link_libraries(cdp_usb_web_model PUBLIC cdp_usb_surface)
+set_target_properties(cdp_usb_web_model PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_web_model PRIVATE ${CDP_WARNING_FLAGS})
+list(APPEND CDP_TARGETS cdp_usb_web_model)
+
+# Le lecteur USB dans l'hôte 2D
+if(TARGET player_champagne_web)
+    add_library(cdp_usb_web_appliance STATIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/usb_web_appliance.cpp)
+    set_target_properties(cdp_usb_web_appliance PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(cdp_usb_web_appliance PUBLIC cdp_usb_web_model cdp_web_core cdp_host)
+    target_compile_options(cdp_usb_web_appliance PRIVATE ${CDP_WARNING_FLAGS})
+    list(APPEND CDP_TARGETS cdp_usb_web_appliance)
+    target_link_libraries(player_champagne_web PRIVATE cdp_usb_web_appliance)
+    target_compile_definitions(player_champagne_web PRIVATE CDP_HAS_USB=1)
+endif()
+if(CDP_BUILD_TESTS)
+    cdp_add_test(test_usb_web cdp_usb_web_model)
+endif()

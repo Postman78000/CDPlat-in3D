@@ -1,5 +1,7 @@
 #pragma once
 
+#include "slider_geometry.h"
+
 #include <string>
 #include <vector>
 
@@ -29,6 +31,7 @@ struct LayoutModel {
     int equalizerRows{12};
     bool equalizerStereo{false};
     int popupLines{5};
+    SliderGeometry slider;                 // curseur de volume, s'il existe
 
     const ButtonSpec* button(const std::string& name) const;
 

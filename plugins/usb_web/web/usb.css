@@ -1,0 +1,90 @@
+/* Façade 2D du lecteur USB : plaque tirée de la texture de la finition */
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  user-select: none;
+  touch-action: none;
+}
+
+#stage {
+  position: absolute;
+  width: 1024px;
+  height: 600px;
+  transform-origin: 0 0;
+  font-family: "DejaVu Sans Mono", Consolas, monospace;
+  --ink: #45331a;
+  --key-ink: #382b17;
+}
+#stage.argent { --ink: #232327; --key-ink: #232327; }
+#stage.noir { --ink: #d4d4da; --key-ink: #dcdce2; }
+
+#stage > * { position: absolute; box-sizing: border-box; }
+
+.plate-bg {
+  left: 0; top: 0; width: 1024px; height: 600px;
+  border-radius: 14px;
+  background-size: 1024px 1024px;
+  box-shadow: inset 0 2px 3px rgba(255,255,255,.45), inset 0 -3px 4px rgba(0,0,0,.45);
+}
+
+.engraving { color: var(--ink); white-space: pre; overflow: hidden; display: flex;
+  align-items: center; justify-content: center; }
+
+.plaque {
+  border-radius: 8px;
+  background: rgba(255,255,255,.10);
+  box-shadow: 0 3px 6px rgba(0,0,0,.4), inset 0 1px 2px rgba(255,255,255,.6),
+              inset 0 -2px 3px rgba(0,0,0,.35);
+}
+
+.screw {
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f4f4f4, #777 70%);
+  box-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+
+.key {
+  border-radius: 9px;
+  background: linear-gradient(rgba(255,255,255,.28), rgba(0,0,0,.10));
+  box-shadow: 0 4px 7px rgba(0,0,0,.45), inset 0 1px 1px rgba(255,255,255,.7),
+              0 0 0 1px rgba(0,0,0,.35);
+  color: var(--key-ink);
+}
+.key.mode { border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,.45), inset 0 1px 1px rgba(255,255,255,.7),
+              0 0 0 1px rgba(0,0,0,.35); }
+.key.pressed { transform: translateY(3px); box-shadow: 0 1px 2px rgba(0,0,0,.45), 0 0 0 1px rgba(0,0,0,.35); }
+.key.disabled { opacity: .75; }
+.key > * { position: absolute; pointer-events: none; }
+.key .label { white-space: pre; letter-spacing: 2px; font-size: 12.5px; display: flex; align-items: center; }
+.key.mode .label { justify-content: center; letter-spacing: 1.4px; font-size: 12px; }
+
+.dot { border-radius: 50%; background: #2a2a2e; box-shadow: 0 0 0 1.5px rgba(0,0,0,.35); }
+.dot.lit { box-shadow: 0 0 8px 2px currentColor; background: currentColor; }
+
+.window {
+  border-radius: 6px;
+  background: #070709;
+  box-shadow: 0 0 0 4px rgba(255,255,255,.28), 0 0 0 5px rgba(0,0,0,.35),
+              inset 0 3px 8px rgba(0,0,0,.9);
+  overflow: hidden;
+}
+.window canvas, .window svg { position: absolute; left: 0; top: 0; }
+
+.port { border-radius: 5px; background: linear-gradient(#e6e6ea, #8e8e96);
+  box-shadow: 0 2px 4px rgba(0,0,0,.5), inset 0 1px 1px #fff; }
+.port .cavity { position: absolute; left: 7px; top: 7px; right: 7px; bottom: 7px; border-radius: 3px;
+  background: #050506; box-shadow: inset 0 2px 5px #000; }
+.port .tongue { position: absolute; left: 12px; right: 12px; top: 15px; height: 9px; background: #3a4a8c; }
+
+.slider { touch-action: none; cursor: ns-resize; }
+.slider .groove { position: absolute; background: rgb(30, 30, 35);
+  box-shadow: 0 0 0 1.5px rgb(12, 12, 15), inset 0 2px 3px rgba(0, 0, 0, .8); pointer-events: none; }
+.slider .fill-level { position: absolute; left: 1px; right: 1px; }
+.slider .knob { position: absolute; border-radius: 5px; pointer-events: none;
+  background: linear-gradient(rgb(236, 216, 176), rgb(170, 148, 104) 55%, rgb(204, 182, 138));
+  box-shadow: 0 4px 6px rgba(0,0,0,.55), inset 0 1px 1px rgba(255,255,255,.8), 0 0 0 1px rgba(0,0,0,.4); }
+.slider .knob::after { content: ""; position: absolute; left: 5px; right: 5px; top: 50%;
+  height: 2px; margin-top: -1px; background: rgba(40, 30, 16, .8); }
+.slider .knob.held { transform: translateY(1px); box-shadow: 0 2px 3px rgba(0,0,0,.55); }
