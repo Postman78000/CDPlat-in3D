@@ -3,6 +3,7 @@
 #include "core/platform_paths.h"
 #include "plugins/common/aac/decoder_help.h"
 #include "usb/cover/mb_search.h"
+#include "usb/messages/messages.h"
 #include "usb/audio/track_source.h"
 #include "usb/library/metadata_resolver.h"
 #include "usb/library/text.h"
@@ -16,9 +17,9 @@ namespace cdpusb {
 namespace fs = std::filesystem;
 namespace {
 
-constexpr const char* kAllKey = "TOUTE LA CLE";
-constexpr const char* kAllArtist = "TOUT L'ARTISTE";
-constexpr const char* kAllFolder = "TOUT LE DOSSIER";
+std::string allKey() { return message("navigation.toute_la_cle"); }
+std::string allArtist() { return message("navigation.tout_l_artiste"); }
+std::string allFolder() { return message("navigation.tout_le_dossier"); }
 
 std::string upper(std::string text) {
     for (char& c : text) {
@@ -114,12 +115,12 @@ ReplayGainMode UsbController::replayGainMode() const {
     return replayGain_;
 }
 
-const char* UsbController::replayGainWord(ReplayGainMode mode) {
+std::string UsbController::replayGainWord(ReplayGainMode mode) {
     switch (mode) {
-        case ReplayGainMode::Auto: return "AUTO";
-        case ReplayGainMode::Track: return "PISTE";
-        case ReplayGainMode::Album: return "ALBUM";
-        case ReplayGainMode::Off: return "OFF";
+        case ReplayGainMode::Auto: return message("replaygain.auto");
+        case ReplayGainMode::Track: return message("replaygain.piste");
+        case ReplayGainMode::Album: return message("replaygain.album");
+        case ReplayGainMode::Off: return message("replaygain.arret");
     }
     return "";
 }
@@ -577,7 +578,7 @@ void UsbController::handleSourceEvent(const SourceEvent& event) {
         break;
     case SourceEvent::Type::KeyNotMounted:
         if (power_) {
-            showError("CLE NON MONTEE", event.key.label);
+            showError(message("erreur.cle_non_montee"), event.key.label);
         }
         break;
     case SourceEvent::Type::RemovalRequested:
@@ -748,7 +749,7 @@ void UsbController::openSourceList() {
             sourceSelected_ = static_cast<int>(i);
         }
     }
-    sourceEntries_.push_back({"+ AJOUTER UN DOSSIER...", UsbKey::Kind::LocalFolder, true, true});
+    sourceEntries_.push_back({message("afficheur.source.ajouter"), UsbKey::Kind::LocalFolder, true, true});
     sourceList_ = true;
     interactionAt_ = now_;
 }
@@ -770,9 +771,9 @@ void UsbController::openKeyMenu() {
     keyMenu_.label = chosen.label;
     // Sans clavier physique, il n'y a pas de saisie : l'entrée est absente
     if (services_.keyboard) {
-        keyMenu_.entries.push_back("RENOMMER");
+        keyMenu_.entries.push_back(message("afficheur.menu_cle.renommer"));
     }
-    keyMenu_.entries.push_back("RETIRER");
+    keyMenu_.entries.push_back(message("afficheur.menu_cle.retirer"));
     interactionAt_ = now_;
 }
 
@@ -783,7 +784,7 @@ void UsbController::chooseMenuEntry() {
     }
     const std::string entry = keyMenu_.entries[static_cast<size_t>(keyMenu_.selected)];
     const std::string id = keyMenu_.keyId;
-    if (entry == "RENOMMER") {
+    if (entry == message("afficheur.menu_cle.renommer")) {
         rename_.active = true;
         rename_.keyId = id;
         rename_.text = keyMenu_.label;
@@ -892,7 +893,7 @@ void UsbController::chooseSource() {
 void UsbController::addFolderFromPicker() {
     if (!services_.picker || !services_.picker->available() || !services_.sources) {
         sourceList_ = false;
-        showError("AUCUN SELECTEUR DE DOSSIER", "");
+        showError(message("erreur.aucun_selecteur"), "");
         return;
     }
     if (pending_ && pending_->running) {
@@ -907,8 +908,9 @@ void UsbController::addFolderFromPicker() {
     IFolderPicker* picker = services_.picker;
     SourceManager* sources = services_.sources;
     std::function<void()> wake = hooks_.wake;
-    pickerThread_ = std::thread([pending, picker, sources, wake] {
-        const auto folder = picker->pick("Choisir un dossier de musique");
+    const std::string title = message("selecteur.titre");
+    pickerThread_ = std::thread([pending, picker, sources, wake, title] {
+        const auto folder = picker->pick(title);
         if (folder) {
             pending->folder = folder;
             pending->result = sources->addFolder(*folder, "", &pending->key);
@@ -942,10 +944,10 @@ void UsbController::finishPicker() {
         insertKey(done->key);
         break;
     case SourceManager::AddResult::TooMany:
-        showError("8 CLES AU MAXIMUM", "");
+        showError(message("erreur.cles_maximum"), "");
         break;
     case SourceManager::AddResult::NotFound:
-        showError("DOSSIER INTROUVABLE", cdp::pathToUtf8(*done->folder));
+        showError(message("erreur.dossier_introuvable"), cdp::pathToUtf8(*done->folder));
         break;
     case SourceManager::AddResult::Duplicate:
         if (services_.sources) {
@@ -988,7 +990,7 @@ void UsbController::playPause() {
     refreshSnapshot(false);
     if (!snapshot_ || snapshot_->trackCount() == 0) {
         if (!scanning_) {
-            showError("AUCUN FICHIER AUDIO", "");
+            showError(message("erreur.aucun_fichier"), "");
         }
         return;
     }
@@ -1031,7 +1033,7 @@ void UsbController::startPlayback(ScopeKind kind, const std::string& value,
     }
     std::vector<QueueItem> items = snapshot_->scope(kind, value);
     if (items.empty()) {
-        showError("AUCUN FICHIER AUDIO", "");
+        showError(message("erreur.aucun_fichier"), "");
         return;
     }
     scopeKind_ = kind;
@@ -1187,7 +1189,7 @@ void UsbController::handleEngineEvent(const EngineEvent& event) {
         break;
     }
     case EngineEvent::Type::NetworkLost:
-        showError("RESEAU INDISPONIBLE", "LECTURE POUR REPRENDRE");
+        showError(message("erreur.reseau_indisponible"), message("erreur.reseau_reprise"));
         break;
     }
 }
@@ -1262,12 +1264,12 @@ void UsbController::navRebuild() {
     const LibrarySnapshot& snap = *snapshot_;
     if (nav_.mode == NavMode::Artists) {
         if (nav_.level == 0) {
-            nav_.entries.push_back({NavEntry::Kind::All, kAllKey, ""});
+            nav_.entries.push_back({NavEntry::Kind::All, allKey(), ""});
             for (const ArtistEntry& artist : snap.artists) {
                 nav_.entries.push_back({NavEntry::Kind::Artist, artist.name, artist.name});
             }
         } else if (nav_.level == 1) {
-            nav_.entries.push_back({NavEntry::Kind::All, kAllArtist, nav_.artist});
+            nav_.entries.push_back({NavEntry::Kind::All, allArtist(), nav_.artist});
             for (const ArtistEntry& artist : snap.artists) {
                 if (foldKey(artist.name) != foldKey(nav_.artist)) {
                     continue;
@@ -1298,7 +1300,7 @@ void UsbController::navRebuild() {
             }
         }
     } else {
-        nav_.entries.push_back({NavEntry::Kind::All, kAllFolder, nav_.folder});
+        nav_.entries.push_back({NavEntry::Kind::All, allFolder(), nav_.folder});
         const FolderListing listing = snap.folder(nav_.folder);
         for (const std::string& name : listing.folders) {
             nav_.entries.push_back({NavEntry::Kind::Folder, name + "/", joinPath(nav_.folder, name)});
@@ -1455,11 +1457,8 @@ void UsbController::sendOnlineCover() {
 
 void UsbController::showContactPopup() {
     contactPopup_ = true;
-    helpLines_ = {"POCHETTES EN LIGNE",
-                  "Une adresse e-mail est demandee par",
-                  "MusicBrainz. Renseignez \"contact\"",
-                  "dans usb.json (dossier des reglages),",
-                  "ou relancez l'installation."};
+    helpLines_ = {message("pochettes.titre"), message("pochettes.popup.1"), message("pochettes.popup.2"),
+                  message("pochettes.popup.3"), message("pochettes.popup.4")};
     helpOpen_ = true;
 }
 
@@ -1473,8 +1472,8 @@ void UsbController::drainOnlineCovers() {
         if (result.contactRequired && !contactNoticeShown_) {
             // Une seule fois : « POCHETTES EN LIGNE : ADRESSE REQUISE » (EF-COV-10)
             contactNoticeShown_ = true;
-            errorTitle_ = "POCHETTES EN LIGNE";
-            errorDetail_ = "ADRESSE REQUISE";
+            errorTitle_ = message("pochettes.titre");
+            errorDetail_ = message("pochettes.adresse_requise");
             errorUntil_ = now_ + std::chrono::seconds(4);
         }
         if (result.priority != 0 || result.albumId != coverAlbum_ || coverSettled_ ||
@@ -1655,8 +1654,9 @@ void UsbController::buildView() {
 
     // Navigation
     if (nav_.active) {
-        static const char* const kLevels[] = {"ARTISTES", "ALBUMS", "PISTES"};
-        v.navLevel = nav_.mode == NavMode::Folders ? "DOSSIERS" : kLevels[nav_.level];
+        static const char* const kLevels[] = {"navigation.niveau.artistes", "navigation.niveau.albums",
+                                              "navigation.niveau.pistes"};
+        v.navLevel = message(nav_.mode == NavMode::Folders ? "navigation.niveau.dossiers" : kLevels[nav_.level]);
         v.navCount = static_cast<int>(nav_.entries.size());
         v.navPosition = nav_.entries.empty() ? 0 : nav_.selected + 1;
         // La fenêtre commence à l'élément sélectionné : la suite est affichée dessous

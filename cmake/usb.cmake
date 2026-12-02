@@ -5,6 +5,26 @@
 
 set(_usb "${CMAKE_CURRENT_SOURCE_DIR}/usb")
 
+# ---------------------------------------------------------------- textes (ENF-14)
+# usb_messages_fr.json : tous les textes affichés, embarqués dans le programme
+set(_usb_messages_generated "${CMAKE_CURRENT_BINARY_DIR}/usb_messages_generated")
+add_custom_command(
+    OUTPUT "${_usb_messages_generated}/usb_messages_embedded.h"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_usb_messages_generated}"
+    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_usb}/ressources/usb_messages_fr.json"
+        "-DOUTPUT=${_usb_messages_generated}/usb_messages_embedded.h" -P "${_usb}/messages/embed_messages.cmake"
+    DEPENDS "${_usb}/ressources/usb_messages_fr.json" "${_usb}/messages/embed_messages.cmake"
+    COMMENT "Intégration des textes du lecteur USB"
+    VERBATIM)
+add_library(cdp_usb_messages STATIC
+    ${_usb}/messages/messages.cpp
+    "${_usb_messages_generated}/usb_messages_embedded.h")
+target_include_directories(cdp_usb_messages PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(cdp_usb_messages PRIVATE "${_usb_messages_generated}")
+target_link_libraries(cdp_usb_messages PUBLIC nlohmann_json::nlohmann_json)
+set_target_properties(cdp_usb_messages PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_usb_messages PRIVATE ${CDP_WARNING_FLAGS})
+
 # ---------------------------------------------------------------- moteur audio
 add_library(cdp_usb_audio STATIC
     ${_usb}/io/buffered_reader.cpp
@@ -15,7 +35,7 @@ add_library(cdp_usb_audio STATIC
     ${_usb}/audio/track_source.cpp)
 target_include_directories(cdp_usb_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_usb_audio PUBLIC
-    cdp_platform cdp_audio cdp_aac cdp_ffmpeg Threads::Threads)
+    cdp_platform cdp_audio cdp_aac cdp_ffmpeg cdp_usb_messages Threads::Threads)
 set_target_properties(cdp_usb_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_audio PRIVATE ${CDP_WARNING_FLAGS})
 
@@ -86,7 +106,7 @@ else()
     target_link_libraries(cdp_usb_sources PUBLIC ${CDP_UDEV_LIB})
 endif()
 target_include_directories(cdp_usb_sources PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdp_usb_sources PUBLIC cdp_usb_library nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_usb_sources PUBLIC cdp_usb_library cdp_usb_messages nlohmann_json::nlohmann_json)
 set_target_properties(cdp_usb_sources PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_sources PRIVATE ${CDP_WARNING_FLAGS})
 
@@ -165,6 +185,8 @@ if(CDP_BUILD_TESTS)
     set_tests_properties(test_usb_io test_usb_network test_usb_sources PROPERTIES TIMEOUT 120)
     cdp_add_test(test_usb_surface cdp_usb_surface)
     cdp_add_test(test_usb_key_sequence cdp_usb_surface)
+    cdp_add_test(test_usb_messages cdp_usb_messages)
+    target_compile_definitions(test_usb_messages PRIVATE CDP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     cdp_add_test(test_usb_controller cdp_usb_ui)
     target_include_directories(test_usb_controller PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     cdp_add_test(test_usb_cover cdp_usb_ui)

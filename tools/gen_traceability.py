@@ -134,7 +134,6 @@ NOTES = {
     "ENF-04": "non vérifié : partage SMB réel",
     "ENF-06": "non vérifié : charge combinée sur une heure",
     "ENF-07": "mesuré au jalon J2 (`docs/REALISATION_USB.md`)",
-    "ENF-14": "non réalisé : les textes sont encore dans le code, `usb_messages_fr.json` reste à créer",
     "ENF-15": "0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4",
 }
 

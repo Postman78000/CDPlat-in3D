@@ -5,6 +5,7 @@
 // d'éjection (DBT_DEVICEQUERYREMOVE)
 
 #include "usb/sources/device_watcher.h"
+#include "usb/messages/messages.h"
 #include "usb/sources/key_tracker.h"
 
 #include "core/platform_paths.h"
@@ -79,7 +80,7 @@ std::vector<UsbKey> snapshot() {
         char id[32];
         std::snprintf(id, sizeof(id), "%08lX", static_cast<unsigned long>(serial));
         key.id = serial != 0 ? std::string(id) : std::string("lecteur-") + static_cast<char>(letter);
-        key.label = label[0] ? toUtf8(label) : std::string("CLE USB ") + static_cast<char>(letter);
+        key.label = label[0] ? toUtf8(label) : message("cle.usb_lettre", {{"lettre", std::string(1, static_cast<char>(letter))}});
         key.root = root;
         key.kind = UsbKey::Kind::Physical;
         key.online = true;
