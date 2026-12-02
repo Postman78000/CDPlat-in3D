@@ -10,6 +10,22 @@
 #include "usb_sources_support.h"
 #include "usb_test_support.h"
 
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#ifdef _MSC_VER
+#pragma warning(push, 0)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#endif
+#include <stb_image_write.h>
+#ifdef _MSC_VER
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+
 using namespace cdpusb;
 using namespace usbtest;
 using Clock = UsbController::Clock;
@@ -610,6 +626,58 @@ void testAacMissing() {
 
 } // namespace
 
+// Spectre du son entendu et pochette de l'album en cours (EF-UI-03, EF-COV-01)
+void testCoverAndSpectrum() {
+    Fixture f;
+    // Image du dossier de l'album d'Alice : rouge, 60 x 60
+    {
+        std::vector<uint8_t> pixels(60 * 60 * 3);
+        for (size_t i = 0; i < pixels.size(); i += 3) {
+            pixels[i] = 220;
+            pixels[i + 1] = 10;
+            pixels[i + 2] = 10;
+        }
+        const std::string path = (f.library.path() / "Alice" / "Hits" / "cover.png").string();
+        CHECK(stbi_write_png(path.c_str(), 60, 60, 3, pixels.data(), 60 * 3) != 0);
+    }
+    f.ready();
+    CHECK(f.view().cover == nullptr && f.view().spectrum.empty());
+    f.play();
+    CHECK(f.until([&] { return f.view().cover != nullptr; }));
+    CHECK(f.view().cover->width == 60 && f.view().cover->rgba[0] > 200 && f.view().cover->rgba[1] < 40);
+    const uint64_t revision = f.view().coverRevision;
+    CHECK(revision > 0);
+
+    // Le son joué : 14 colonnes, au moins une bande allumée, aucune au-delà de 12 rangées
+    CHECK(f.until([&] {
+        for (const int level : f.view().spectrum) {
+            if (level > 0) {
+                return true;
+            }
+        }
+        return false;
+    }));
+    CHECK(f.view().spectrum.size() == 14);
+    for (const int level : f.view().spectrum) {
+        CHECK(level >= 0 && level <= 12);
+    }
+
+    // Même album, piste suivante : même pochette, sans nouvelle demande
+    f.press("next");
+    CHECK(f.until([&] { return f.view().number == 2; }));
+    CHECK(f.view().coverRevision == revision && f.view().cover != nullptr);
+
+    // En pause, le spectre s'éteint
+    f.press("play");
+    CHECK(f.until([&] { return f.view().paused; }));
+    CHECK(f.view().spectrum.empty());
+
+    // À l'arrêt, la pochette disparaît
+    f.press("stop");
+    CHECK(f.until([&] { return f.view().screen == Screen::Stopped; }));
+    CHECK(f.view().cover == nullptr && f.view().coverRevision > revision);
+}
+
 int main() {
     testPowerAndNoKey();
     testInsertAndScan();
@@ -626,5 +694,6 @@ int main() {
     testRemoval();
     testErrors();
     testAacMissing();
+    testCoverAndSpectrum();
     return TEST_RESULT();
 }

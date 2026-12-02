@@ -7,6 +7,7 @@
 #include "pcm_ring.h"
 #include "replay_gain.h"
 #include "resampler.h"
+#include "spectrum.h"
 #include "track_source.h"
 
 #include "core/pcm_output.h"
@@ -106,6 +107,10 @@ public:
     // Attend que les commandes déjà données soient exécutées
     bool sync(int timeoutMs);
 
+    // Spectre du son entendu (avant volume) : `bands` niveaux de 0 à `rows` ; des zéros si rien
+    // ne se joue. Appelable depuis tout fil, sans verrou
+    std::vector<int> spectrum(int bands, int rows) const;
+
     EngineStatus status() const;
     std::vector<EngineEvent> takeEvents();
     // Sorties pilotées par l'appelant (fichier et tests) : trames à demander
@@ -197,6 +202,8 @@ private:
     std::atomic<bool> muted_{false};
     std::atomic<unsigned> renderRate_{cdp::kDefaultPcmRate};
     std::atomic<unsigned> underruns_{0};
+    SpectrumTap tap_;
+    std::atomic<int64_t> lastRenderNs_{0};
     std::atomic<uint64_t> scrubFrames_{0};
     std::atomic<int> scrubbing_{0};
     float currentGain_{-1.0f};             // fil audio seul

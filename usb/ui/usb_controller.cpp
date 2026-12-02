@@ -1191,6 +1191,35 @@ void UsbController::navType(char letter) {
 
 // ---------------------------------------------------------------- vue
 
+void UsbController::updateCover(bool active, size_t index) {
+    // Résultat du chargeur
+    if (const auto result = coverLoader_.take(); result && !coverAlbum_.empty()) {
+        cover_ = result->image;      // sans demande en cours, un résultat tardif est ignoré
+        ++coverRevision_;
+    }
+    if (!active || index >= engineItems_.size()) {
+        if (!coverAlbum_.empty()) {
+            coverAlbum_.clear();
+            if (cover_) {
+                cover_.reset();
+                ++coverRevision_;
+            }
+        }
+        return;
+    }
+    if (!services_.settings.localCovers) {
+        return;
+    }
+    // Une demande par album : la pochette suit l'album, pas chaque piste
+    const QueueItem& item = engineItems_[index];
+    const std::string album = !item.albumKey.empty() ? item.albumKey : item.path.substr(0, item.path.rfind('/'));
+    if (album == coverAlbum_) {
+        return;
+    }
+    coverAlbum_ = album;
+    coverLoader_.request(absolute(item.path));
+}
+
 void UsbController::buildView() {
     UsbView v;
     v.power = power_;
@@ -1233,6 +1262,19 @@ void UsbController::buildView() {
         } else {
             v.title = fileName(engineItems_[status.index].path);
         }
+    }
+    updateCover(active, status.index);
+    v.cover = cover_;
+    v.coverRevision = coverRevision_;
+    // Spectre du son réellement entendu, à la cadence de l'afficheur
+    if (active && status.state == EngineState::Playing) {
+        if (spectrum_.empty() || now_ - spectrumAt_ >= kSpectrumInterval) {
+            spectrum_ = engine_.spectrum(kSpectrumBands, kSpectrumRows);
+            spectrumAt_ = now_;
+        }
+        v.spectrum = spectrum_;
+    } else {
+        spectrum_.clear();
     }
     if (key_ && v.scopeArtist.empty()) {
         v.scopeArtist = scopeKind_ == ScopeKind::Artist ? scopeValue_ : key_->label;

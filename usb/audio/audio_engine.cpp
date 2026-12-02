@@ -58,6 +58,11 @@ void AudioEngine::render(float* frames, size_t frameCount) noexcept {
         scrubFrames_.fetch_add(frameCount, std::memory_order_relaxed);
     }
     std::fill(frames + filled * 2, frames + frameCount * 2, 0.0f);
+    // Spectre : le son tel qu'il est décodé, avant le volume
+    tap_.push(frames, frameCount);
+    lastRenderNs_.store(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count(),
+                        std::memory_order_relaxed);
 
     // Volume avec une courte rampe, pour éviter les clics
     const float target = cdp::volumeGain(volume_.load(std::memory_order_relaxed),
@@ -676,6 +681,19 @@ void AudioEngine::publish() {
         runtime_log::warningf("[USB] tampon audio vide (%u)", status.underruns);
     }
     status_ = std::move(status);
+}
+
+std::vector<int> AudioEngine::spectrum(int bands, int rows) const {
+    const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now().time_since_epoch()).count();
+    // Sortie fermée ou arrêtée : plus de rendu, donc plus de son
+    if (!audible_.load(std::memory_order_acquire) ||
+        now - lastRenderNs_.load(std::memory_order_relaxed) > 150000000) {
+        return std::vector<int>(static_cast<size_t>(std::max(bands, 0)), 0);
+    }
+    float samples[kSpectrumPoints];
+    tap_.latest(samples, kSpectrumPoints);
+    return analyzeSpectrum(samples, renderRate_.load(std::memory_order_relaxed), bands, rows);
 }
 
 EngineStatus AudioEngine::status() const {

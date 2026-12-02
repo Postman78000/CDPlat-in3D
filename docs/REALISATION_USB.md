@@ -474,8 +474,21 @@ Les captures de chaque écran sont produites par `test_usb_render --output dossi
   JavaScript de rendu seulement), `UsbWebAppliance` dans l'hôte 2D, test `test_usb_web`.
   Vérifié par captures de la page dans Edge (pont simulé) et par un lancement de
   `cdplayer --ui 2d --source usb` de 15 s sans erreur JavaScript ; pas de clé réelle.
-- Spectre alimenté par le son joué, pochettes locales (image intégrée, image du dossier),
-  appui long sur Lecture (RENOMMER / RETIRER), suppression d'une clé, popup décodeur AAC.
+- Fait : spectre du son réellement joué. Le fil audio dépose ses échantillons, avant volume,
+  dans un anneau sans verrou (`SpectrumTap`) ; `AudioEngine::spectrum()` en tire 14 bandes
+  logarithmiques (50 Hz à 16 kHz, pente de 3 dB par octave, de −72 à −12 dBFS) par une FFT de
+  1024 points sans dépendance. Zéros en pause, à l'arrêt ou si le rendu a cessé depuis plus
+  de 150 ms. Test : `test_usb_spectrum` (FFT, anneau, bandes) et `testCoverAndSpectrum`.
+- Fait : pochettes locales (EF-COV-01, étapes 1 et 2), `usb/ui/local_cover.*`. Image intégrée
+  (couverture de face, sinon la première ; ID3v2, FLAC, MP4, Ogg par `complexProperties`), puis
+  image du dossier (cover, folder, front, album, AlbumArt*, sans égard à la casse ; à défaut la
+  plus grande image à peu près carrée ; un dossier « CD 1 » remonte d'un niveau). Décodage PNG
+  et JPEG borné avant lecture (8 Mo, 8192 pixels de côté, 40 Mpixels), réduit à 512 pixels. Le
+  chargement se fait hors du fil de l'interface (`CoverLoader`, dernière demande seulement, fil
+  détaché à la destruction pour qu'une clé réseau morte ne retarde pas l'arrêt) ; une demande
+  par album. Réglage `pochettes_locales`. Test : `test_usb_cover`. Un défaut trouvé en
+  Linux par ce test (référence vers une copie temporaire de TagLib 2.0) est corrigé. Les images
+  WebP du dossier sont ignorées ; la recherche en ligne reste pour J6.
 - Images de référence des écrans USB et de la mini-chaîne à trois boîtiers.
 
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)

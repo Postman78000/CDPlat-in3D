@@ -5,6 +5,7 @@
 // mêmes pour la 3D et la 2D. Sans fenêtre : testable seule, avec un moteur audio
 // sans périphérique
 
+#include "local_cover.h"
 #include "usb_input.h"
 #include "usb_view.h"
 #include "usb/audio/audio_engine.h"
@@ -80,6 +81,10 @@ public:
     static constexpr auto kTypedKeep = std::chrono::milliseconds(1500);
     static constexpr auto kLongPress = std::chrono::milliseconds(600);
     static constexpr auto kResumeSave = std::chrono::milliseconds(5000);
+    // Spectre : 14 colonnes de 12 rangées, comme la mise en page de la façade
+    static constexpr int kSpectrumBands = 14;
+    static constexpr int kSpectrumRows = 12;
+    static constexpr auto kSpectrumInterval = std::chrono::milliseconds(33);
     static constexpr auto kIndexRefresh = std::chrono::milliseconds(250);
     static constexpr double kResumeRewind = 2.0;    // EF-PLY-13
     static constexpr int kNavWindow = 5;
@@ -213,6 +218,15 @@ private:
     size_t currentIndex_{0};
     bool playing_{false};            // une lecture est engagée sur la clé
     TimePoint lastSave_{};
+
+    // Spectre du son entendu et pochette de l'album en cours
+    std::vector<int> spectrum_;
+    TimePoint spectrumAt_{};
+    CoverLoader coverLoader_;
+    std::shared_ptr<const CoverImage> cover_;
+    uint64_t coverRevision_{0};
+    std::string coverAlbum_;               // album de la dernière demande ; vide : aucune
+    void updateCover(bool active, size_t index);
 
     // Écrans
     Navigation nav_;
