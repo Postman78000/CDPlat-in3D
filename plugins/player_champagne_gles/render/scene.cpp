@@ -276,7 +276,10 @@ struct SceneRenderer::Impl {
         brushRound.upload(brushedMetal(std::min(brushSize, 512), true, kSeed + 11), Wrap::Clamp, true);
         matcapTexture.upload(matcap(256), Wrap::Clamp, true);
         const int ao = quality == Quality::Low ? 512 : 1024;
-        occlusion.upload(facadeOcclusion(ao, ao / 2, shaded), Wrap::Clamp, true);
+        {
+            const FormatScope scope(config.format);
+            occlusion.upload(facadeOcclusion(ao, ao / 2, shaded), Wrap::Clamp, true);
+        }
         icons.upload(iconAtlas(128), Wrap::Clamp, true);
         const uint8_t whitePixel[4] = {255, 255, 255, 255};
         white.upload(1, 1, whitePixel, Wrap::Clamp, false);

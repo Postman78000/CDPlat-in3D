@@ -4,6 +4,8 @@
 // contient aucune coordonnée en dur. Unités de la scène 1024x600, origine en
 // haut à gauche
 
+#include "gles_core/blocks.h"
+#include "radio_popup.h"
 #include "gles_core/types.h"
 
 #include <map>
@@ -12,6 +14,8 @@
 
 namespace radio3d {
 
+using cdp3d::Block;
+using cdp3d::BlockSpan;
 using cdp3d::Point;
 using cdp3d::Rect;
 using cdp3d::Rgb;
@@ -60,6 +64,7 @@ struct Element {
     float height{14};
     bool emissive{false};
     int layer{0};              // 1 : posé sur le bandeau en relief
+    Block block{Block::None};  // bloc d'une scène compacte ; aucun : reste en place
     int segments{8};
 
     bool round() const { return radius > 0; }
@@ -87,12 +92,17 @@ struct DialLayout {
 
 struct FacadeLayout {
     int number{1};
+    // Dimensions de la scène (1024 x 600 sauf section « scene ») et blocs d'une scène compacte
+    cdp3d::SceneFormat format{cdp3d::kStandardFormat};
+    BlockSpan controlsSpan;
+    BlockSpan displaysSpan;
     Rgb lcdColor = Rgb::bytes(58, 123, 255);
     Rgb accent = Rgb::bytes(233, 164, 76);
     std::string originalFinish{"champagne"};
     std::vector<Element> elements;   // dans l'ordre alphabétique des identifiants
     LcdLayout lcd;
     DialLayout dial;
+    PopupLayout popups;   // popups du pays et du décodeur
 
     const Element* find(const std::string& id) const;
     const Element* first(Kind kind) const;
@@ -104,7 +114,14 @@ struct FacadeLayout {
 // false : `error` précise la cause
 bool parseFacadeLayout(const std::string& json, int facade, FacadeLayout& out,
                        std::string& error);
+// Échange les deux blocs pour un utilisateur gaucher (sans effet sur une scène sans blocs).
+// Appliqué deux fois, redonne la mise en page d'origine ; les textes ne sont jamais retournés
+void swapBlocks(FacadeLayout& layout);
+// Popups de la façade : standard, ou posés sur l'afficheur en scène compacte
+PopupLayout popupsFor(const FacadeLayout& layout);
 // Contenu du webradio.json intégré au programme
 const std::string& builtInLayoutJson();
+// webradio_compact.json : trois façades de 1920 x 300, commandes à gauche
+const std::string& builtInCompactLayoutJson();
 
 } // namespace radio3d

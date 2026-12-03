@@ -297,20 +297,12 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
 } // namespace
 
 void swapBlocks(SceneLayout& layout, Scene3dConfig& config) {
-    const BlockSpan& controls = config.controlsSpan;
-    const BlockSpan& displays = config.displaysSpan;
-    if (controls.width <= 0 || displays.width <= 0) {
+    const BlockSwap plan = planBlockSwap(config.controlsSpan, config.displaysSpan);
+    if (!plan.valid) {
         return;
     }
-    // Le bloc de gauche prend la place du bloc de droite, aligné sur son bord extérieur, et
-    // réciproquement : appliqué deux fois, l'échange redonne la mise en page d'origine
-    const bool controlsLeft = controls.x <= displays.x;
-    const float newControlsX =
-        controlsLeft ? displays.x + displays.width - controls.width : displays.x;
-    const float newDisplaysX =
-        controlsLeft ? controls.x : controls.x + controls.width - displays.width;
-    const float controlsShift = newControlsX - controls.x;
-    const float displaysShift = newDisplaysX - displays.x;
+    const float controlsShift = plan.controlsShift;
+    const float displaysShift = plan.displaysShift;
     const auto shift = [](Rect& r, float dx) { r.x += dx; };
     const auto shiftPoint = [](Point& p, float dx) { p.x += dx; };
 
@@ -332,8 +324,8 @@ void swapBlocks(SceneLayout& layout, Scene3dConfig& config) {
     }
 
     // Les blocs eux-mêmes changent de place : une seconde application les remet comme avant
-    config.controlsSpan = BlockSpan{newControlsX, controls.width};
-    config.displaysSpan = BlockSpan{newDisplaysX, displays.width};
+    config.controlsSpan = plan.controls;
+    config.displaysSpan = plan.displays;
 }
 
 bool parseSceneResources(const std::string& jsonText, SceneLayout& layout, Scene3dConfig& config,

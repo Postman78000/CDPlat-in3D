@@ -26,6 +26,7 @@ endforeach()
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_radio_layout cdp_radio_gles_core)
+    cdp_add_test(test_radio_compact_layout cdp_radio_gles_core)
     cdp_add_test(test_knob cdp_radio_gles_core)
 
     # Mini-chaîne : les deux appareils dans la même scène
@@ -60,5 +61,21 @@ if(CDP_BUILD_TESTS)
         add_test(NAME test_radio_render COMMAND test_radio_render
                  --output "${CMAKE_BINARY_DIR}/radio_captures")
         set_tests_properties(test_radio_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
+
+    # Facades compactes du tuner (1920x300), main droite et main gauche
+    add_executable(test_radio_compact_render tests/test_radio_compact_render.cpp)
+    target_link_libraries(test_radio_compact_render PRIVATE cdp_radio_gles_render cdp_platform)
+    target_compile_options(test_radio_compact_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_radio_compact_render PRIVATE
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_radio_compact_render player_champagne_gles)   # DLL d'ANGLE
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_radio_compact_render COMMAND test_radio_compact_render
+                 --output "${CMAKE_BINARY_DIR}/radio_compact_captures")
+        set_tests_properties(test_radio_compact_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
 endif()

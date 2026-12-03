@@ -39,8 +39,6 @@ using cdp3d::Label;
 using cdp3d::Mesh;
 using cdp3d::Rgba;
 using cdp3d::Surface;
-using cdp3d::kSceneHeight;
-using cdp3d::kSceneWidth;
 using cdp3d::placeRect;
 using cdp3d::worldPoint;
 using webradio::RadioView;
@@ -197,6 +195,7 @@ struct RadioRenderer::Impl {
 
     // ---------------------------------------------------------- création
     bool create(cdp3d::Quality quality, std::string& error) {
+        const cdp3d::FormatScope formatScope(layout.format);
         const int segments = quality == cdp3d::Quality::Low ? 4 : 8;
         std::vector<cdp3d::Opening> openings;
         for (const Element& e : layout.elements) {
@@ -211,7 +210,7 @@ struct RadioRenderer::Impl {
                 continue;
             }
             const Rect r = e.rect;
-            openings.push_back({{r.cx(), kSceneHeight - r.cy()}, r.w, r.h, 6, depth, 0});
+            openings.push_back({{r.cx(), layout.format.height - r.cy()}, r.w, r.h, 6, depth, 0});
         }
         cdp3d::PainterStyle painted;
         painted.finish = style.finish;
@@ -224,13 +223,13 @@ struct RadioRenderer::Impl {
             return false;
         }
         const cdp3d::PlateMeshes plate =
-            cdp3d::piercedPlate(openings, kCorner, 3, kThickness, 5, segments);
+            cdp3d::piercedPlate(openings, kCorner, 3, kThickness, 5, segments, layout.format);
         face.upload(plate.face);
         lips.upload(plate.lips);
         cdp3d::MeshData heads;
         for (const Element& e : layout.elements) {
             if (e.kind == Kind::Screw) {
-                heads.append(cdp3d::screwHead({e.rect.cx(), kSceneHeight - e.rect.cy()},
+                heads.append(cdp3d::screwHead({e.rect.cx(), layout.format.height - e.rect.cy()},
                                               e.radius));
             }
         }
@@ -242,7 +241,7 @@ struct RadioRenderer::Impl {
             const Rect a = layout.lcd.analyzer;
             equalizerBars.upload(cdp3d::equalizerMesh(
                 {lcd->rect.x + a.x, lcd->rect.y + a.y, a.w, a.h}, layout.lcd.columns,
-                layout.lcd.rows));
+                layout.lcd.rows, layout.format));
         }
         for (const Element& e : layout.elements) {
             if (e.kind != Kind::Knob) {
@@ -865,21 +864,23 @@ struct RadioRenderer::Impl {
     void drawCountries(const RadioView& view) {
         const webradio::CountryPopupView& popup = view.countries;
         const glm::vec3 colour = vec(layout.lcdColor);
-        drawPanel(kCountryPanel);
+        const PopupLayout& popups = layout.popups;
+        drawPanel(popups.countryPanel);
         const float z = kPopupZ + 0.6f;
-        line("pays-titre", kCountryTitle, kCountryTitle.h / 2, 2.4f, 0, kCountryTitle.w,
+        line("pays-titre", popups.countryTitle, popups.countryTitle.h / 2, 2.4f, 0,
+             popups.countryTitle.w,
              "PAYS", colour, z, Align::Center, nullptr);
         if (popup.loading || popup.items.empty()) {
-            const Rect r = countryLine(kCountryLines / 2);
+            const Rect r = popups.line(popups.lines / 2);
             line("pays-attente", r, r.h / 2, 2.4f, 0, r.w, "CHARGEMENT...", colour, z,
                  Align::Center, nullptr);
             return;
         }
         const int count = static_cast<int>(popup.items.size());
-        const int first = firstCountry(count, popup.selected);
-        for (int i = 0; i < kCountryLines && first + i < count; ++i) {
+        const int first = firstCountry(count, popup.selected, popups.lines);
+        for (int i = 0; i < popups.lines && first + i < count; ++i) {
             const webradio::CountryItem& item = popup.items[first + i];
-            const Rect r = countryLine(i);
+            const Rect r = popups.line(i);
             const bool selected = first + i == popup.selected;
             if (selected) {
                 painter.solid(r.inset(1), kPopupZ + 0.2f, glm::vec4(colour, 1), 0.26f);
@@ -896,7 +897,9 @@ struct RadioRenderer::Impl {
 
     void drawDecoder(const RadioView& view) {
         const glm::vec3 colour = vec(layout.lcdColor);
-        drawPanel(kDecoderPanel);
+        const PopupLayout& popups = layout.popups;
+        const Rect& decoderText = popups.decoderText;
+        drawPanel(popups.decoderPanel);
         const float z = kPopupZ + 0.6f;
         const std::vector<std::string>& lines = view.decoder.lines;
         Label& message = label("decodeur");
@@ -904,25 +907,25 @@ struct RadioRenderer::Impl {
         for (const std::string& one : lines) {
             key += one + '\n';
         }
-        if (message.begin(key, kDecoderText.w, kDecoderText.h, painter.pixelScale())) {
-            const float step = std::min(34.0f, kDecoderText.h / std::max<size_t>(1, lines.size()));
+        if (message.begin(key, decoderText.w, decoderText.h, painter.pixelScale())) {
+            const float step = std::min(34.0f, decoderText.h / std::max<size_t>(1, lines.size()));
             for (size_t i = 0; i < lines.size(); ++i) {
                 cdp3d::TrueTypeFont& font = painter.font();
                 float size = i == 0 ? 20.0f : 17.0f;
                 float width = font.textWidth(lines[i], size);
-                if (width > kDecoderText.w) {
-                    size *= kDecoderText.w / width;
-                    width = kDecoderText.w;
+                if (width > decoderText.w) {
+                    size *= decoderText.w / width;
+                    width = decoderText.w;
                 }
-                font.draw(message.surface, lines[i], (kDecoderText.w - width) / 2,
+                font.draw(message.surface, lines[i], (decoderText.w - width) / 2,
                           step * (static_cast<float>(i) + 0.5f), size,
                           rgba(i == 0 ? glm::vec3(1) : colour));
             }
             message.commit();
         }
-        painter.image(kDecoderText, z, message.texture);
-        painter.solid(kDecoderOk, kPopupZ + 0.3f, glm::vec4(colour, 1), 0.30f);
-        text("decodeur-ok", kDecoderOk, z, "OK", 24, 3, glm::vec3(1));
+        painter.image(decoderText, z, message.texture);
+        painter.solid(popups.decoderOk, kPopupZ + 0.3f, glm::vec4(colour, 1), 0.30f);
+        text("decodeur-ok", popups.decoderOk, z, "OK", 24, 3, glm::vec3(1));
     }
 
     // ---------------------------------------------------------- image
@@ -995,6 +998,7 @@ void RadioRenderer::draw(const RadioView& view, const glm::mat4& viewProjection,
     if (!impl_->ready) {
         return;
     }
+    const cdp3d::FormatScope formatScope(impl_->layout.format);
     impl_->now = nowMs;
     impl_->animating = false;
     impl_->painter.begin(viewProjection, eye, rotation, 0, pixelScale);
@@ -1008,8 +1012,8 @@ void RadioRenderer::render(const RadioView& view, const cdp3d::Camera& camera,
     gl.ClearColor(0, 0, 0, 1);
     gl.DepthMask(GL_TRUE);
     gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    const int width = static_cast<int>(std::lround(kSceneWidth * viewport.scale));
-    const int height = static_cast<int>(std::lround(kSceneHeight * viewport.scale));
+    const int width = static_cast<int>(std::lround(impl_->layout.format.width * viewport.scale));
+    const int height = static_cast<int>(std::lround(impl_->layout.format.height * viewport.scale));
     const int left = static_cast<int>(std::lround(viewport.offsetX));
     const int bottom = viewport.windowHeight - height -
                        static_cast<int>(std::lround(viewport.offsetY));
@@ -1025,11 +1029,12 @@ void RadioRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& e
     if (!impl_->ready) {
         return;
     }
+    const cdp3d::FormatScope formatScope(impl_->layout.format);
     if (impl_->bodyDepth != depth) {
         impl_->bodyDepth = depth;
         impl_->body.upload(cdp3d::buildPlayerBody(
             kCorner, kThickness, depth,
-            impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8));
+            impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8, impl_->layout.format));
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0,
                          std::max(1.0f, impl_->painter.pixelScale()));

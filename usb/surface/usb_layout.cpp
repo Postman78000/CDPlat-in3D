@@ -1,5 +1,6 @@
 #include "usb_layout.h"
 
+#include "usb_compact_embedded.h"
 #include "usb_embedded.h"
 
 #include <nlohmann/json.hpp>
@@ -24,7 +25,8 @@ std::string text(const json& object, const char* key, const std::string& fallbac
     return it != object.end() && it->is_string() ? it->get<std::string>() : fallback;
 }
 
-bool rectOf(const json& object, const char* key, Rect& out) {
+bool rectOf(const json& object, const char* key, Rect& out,
+            cdp3d::SceneFormat format = cdp3d::kStandardFormat) {
     const auto it = object.find(key);
     if (it == object.end() || !it->is_array() || it->size() != 4) {
         return false;
@@ -38,8 +40,8 @@ bool rectOf(const json& object, const char* key, Rect& out) {
     }
     // Hors de la scène : refusé (le fichier est de confiance, mais une faute de
     // frappe ne doit pas produire une façade invisible)
-    if (v[2] <= 0 || v[3] <= 0 || v[0] < 0 || v[1] < 0 || v[0] + v[2] > cdp3d::kSceneWidth ||
-        v[1] + v[3] > cdp3d::kSceneHeight) {
+    if (v[2] <= 0 || v[3] <= 0 || v[0] < 0 || v[1] < 0 || v[0] + v[2] > format.width ||
+        v[1] + v[3] > format.height) {
         return false;
     }
     out = {v[0], v[1], v[2], v[3]};
@@ -130,6 +132,22 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
         error = "usb.json : objet avec une liste « elements » attendu";
         return false;
     }
+    // Dimensions de la scène et blocs (scène compacte) ; sans section « scene », format standard
+    const json scene = root.value("scene", json::object());
+    out.format.width = std::clamp(number(scene, "largeur", out.format.width, 200, cdp3d::kMaxSceneWidth),
+                                  200.0f, cdp3d::kMaxSceneWidth);
+    out.format.height = std::clamp(number(scene, "hauteur", out.format.height, 100, cdp3d::kMaxStackHeight),
+                                   100.0f, cdp3d::kMaxStackHeight);
+    const json blocks = root.value("blocs", json::object());
+    for (const auto& [key, span] : {std::pair<const char*, BlockSpan*>{"commandes", &out.controlsSpan},
+                                    std::pair<const char*, BlockSpan*>{"afficheurs", &out.displaysSpan}}) {
+        const auto it = blocks.find(key);
+        if (it != blocks.end() && it->is_array() && it->size() == 2 && (*it)[0].is_number() &&
+            (*it)[1].is_number()) {
+            span->x = std::clamp((*it)[0].get<float>(), 0.0f, out.format.width);
+            span->width = std::clamp((*it)[1].get<float>(), 0.0f, out.format.width - span->x);
+        }
+    }
     colorOf(root.value("couleurs", json::object()), "afficheur", out.lcdColor);
     colorOf(root.value("couleurs", json::object()), "accent", out.accent);
     colorOf(root.value("couleurs", json::object()), "erreur", out.error);
@@ -144,9 +162,9 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     out.lcd.rows = static_cast<int>(number(lcd, "rangees", 12, 4, 32));
 
     const json slider = root.value("curseur_volume", json::object());
-    rectOf(slider, "zone", out.slider.zone);
-    rectOf(slider, "rainure", out.slider.groove);
-    rectOf(slider, "muet", out.slider.mute);
+    rectOf(slider, "zone", out.slider.zone, out.format);
+    rectOf(slider, "rainure", out.slider.groove, out.format);
+    rectOf(slider, "muet", out.slider.mute, out.format);
     const auto knob = slider.find("poignee");
     if (knob != slider.end() && knob->is_array() && knob->size() == 2 && (*knob)[0].is_number() &&
         (*knob)[1].is_number()) {
@@ -192,7 +210,7 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     for (const json& item : root["elements"]) {
         Element e;
         if (!item.is_object() || !kindOf(text(item, "type"), e.kind) ||
-            !rectOf(item, "rect", e.rect)) {
+            !rectOf(item, "rect", e.rect, out.format)) {
             error = "usb.json : élément invalide (« " + text(item, "id", "?") + " »)";
             return false;
         }
@@ -202,6 +220,9 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
         e.icon = text(item, "icone");
         e.text = text(item, "texte");
         e.role = text(item, "role");
+        const std::string block = text(item, "bloc");
+        e.block = block == "commandes" ? Block::Controls
+                  : block == "afficheurs" ? Block::Displays : Block::None;
         e.size = number(item, "taille", 12, 6, 60);
         e.spacing = number(item, "espacement", 0, 0, 20);
         if (e.id.empty() || out.find(e.id)) {
@@ -218,6 +239,32 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     }
     error.clear();
     return true;
+}
+
+void swapBlocks(FacadeLayout& layout) {
+    const cdp3d::BlockSwap plan = cdp3d::planBlockSwap(layout.controlsSpan, layout.displaysSpan);
+    if (!plan.valid) {
+        return;
+    }
+    for (Element& e : layout.elements) {
+        if (e.block == Block::Controls) {
+            e.rect.x += plan.controlsShift;
+        } else if (e.block == Block::Displays) {
+            e.rect.x += plan.displaysShift;
+        }
+    }
+    // Curseur de volume : dans le bloc afficheurs
+    layout.slider.zone.x += plan.displaysShift;
+    layout.slider.groove.x += plan.displaysShift;
+    layout.slider.mute.x += plan.displaysShift;
+    layout.controlsSpan = plan.controls;
+    layout.displaysSpan = plan.displays;
+}
+
+const std::string& builtInCompactLayoutJson() {
+    static const std::string json(reinterpret_cast<const char*>(embedded::kCompactLayoutJson),
+                                  sizeof(embedded::kCompactLayoutJson));
+    return json;
 }
 
 const std::string& builtInLayoutJson() {

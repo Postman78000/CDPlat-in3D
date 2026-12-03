@@ -35,6 +35,8 @@ public:
 
     const Scene3dConfig& config() const { return config_; }
     const SceneLayout& layout() const { return layout_; }
+    // Format compact seulement : utilisateur gaucher (blocs échangés)
+    bool leftHanded() const { return leftHanded_; }
     SceneRenderer& renderer() { return *renderer_; }
     Quality quality() const { return renderer_->quality(); }
     // Image d'une scène au repos, pour la mesure de démarrage
@@ -78,6 +80,7 @@ private:
     std::function<void()> wake_;
     cdpui::LayoutModel model_;
     SceneLayout layout_;
+    bool leftHanded_{false};
     Scene3dConfig config_;
     int columns_{16};
     int rows_{12};

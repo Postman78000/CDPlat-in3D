@@ -162,14 +162,14 @@ private:
         const bool compact = cd_->config().format.height != cdp3d::kStandardFormat.height ||
                              cd_->config().format.width != cdp3d::kStandardFormat.width;
 #if CDP_HAS_RADIO
-        if (!compact) createRadio(requestSwitch);
+        createRadio(requestSwitch, compact);
         if (radio_) {
             appliances.push_back(radio_.get());
             all_.push_back(radio_.get());
         }
 #endif
 #if CDP_HAS_USB
-        if (!compact) createUsb(requestSwitch);
+        createUsb(requestSwitch, compact);
         if (usb_) {
             appliances.push_back(usb_.get());
             all_.push_back(usb_.get());
@@ -185,14 +185,15 @@ private:
 
 #if CDP_HAS_RADIO
     // Un tuner impossible à créer laisse le lecteur de CD utilisable
-    void createRadio(const std::function<void(const std::string&)>& requestSwitch) {
+    void createRadio(const std::function<void(const std::string&)>& requestSwitch, bool compact) {
         const fs::path root =
             cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         const webradio::RadioSetup setup = webradio::loadRadioSetup(
             root, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio3d::RadioAppliance>(
-            setup, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch);
+            setup, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch, compact,
+            compact && cd_->leftHanded());
         radio->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         std::string error;
         if (!radio->valid(error) || !radio->createGraphics(cd_->quality(), error)) {
@@ -205,11 +206,12 @@ private:
 
 #if CDP_HAS_USB
     // Un lecteur USB impossible à créer laisse les autres appareils utilisables
-    void createUsb(const std::function<void(const std::string&)>& requestSwitch) {
+    void createUsb(const std::function<void(const std::string&)>& requestSwitch, bool compact) {
         const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         auto usb = std::make_unique<usb3d::UsbAppliance>(
             cd_->config().finish, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch,
-            [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"));
+            [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"), compact,
+            compact && cd_->leftHanded());
         usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         usb->setReduceMotion(environmentFlag("CDPLAT_IN3D_REDUCE_MOTION"));
         std::string error;

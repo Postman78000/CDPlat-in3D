@@ -151,12 +151,21 @@ add_custom_command(
     DEPENDS "${_usb}/ressources/usb.json" "${_usb}/surface/embed_layout.cmake"
     COMMENT "Intégration de la mise en page du lecteur USB"
     VERBATIM)
+add_custom_command(
+    OUTPUT "${_usb_generated}/usb_compact_embedded.h"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_usb_generated}"
+    COMMAND ${CMAKE_COMMAND} -DSYMBOL=kCompactLayoutJson "-DINPUT=${_usb}/ressources/usb_compact.json"
+        "-DOUTPUT=${_usb_generated}/usb_compact_embedded.h" -P "${_usb}/surface/embed_layout.cmake"
+    DEPENDS "${_usb}/ressources/usb_compact.json" "${_usb}/surface/embed_layout.cmake"
+    COMMENT "Intégration de la mise en page compacte du lecteur USB"
+    VERBATIM)
 add_library(cdp_usb_surface STATIC
     ${_usb}/surface/key_sequence.cpp
     ${_usb}/surface/usb_interaction.cpp
     ${_usb}/surface/usb_layout.cpp
     ${_usb}/surface/usb_lcd.cpp
-    "${_usb_generated}/usb_embedded.h")
+    "${_usb_generated}/usb_embedded.h"
+    "${_usb_generated}/usb_compact_embedded.h")
 target_include_directories(cdp_usb_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
 target_include_directories(cdp_usb_surface PRIVATE "${_usb_generated}")
 target_link_libraries(cdp_usb_surface PUBLIC cdp_usb_ui cdp_text)
@@ -185,6 +194,7 @@ if(CDP_BUILD_TESTS)
     set_tests_properties(test_usb_io test_usb_network test_usb_sources PROPERTIES TIMEOUT 120)
     cdp_add_test(test_usb_surface cdp_usb_surface)
     cdp_add_test(test_usb_key_sequence cdp_usb_surface)
+    cdp_add_test(test_usb_compact_layout cdp_usb_surface)
     cdp_add_test(test_usb_messages cdp_usb_messages)
     target_compile_definitions(test_usb_messages PRIVATE CDP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     cdp_add_test(test_usb_controller cdp_usb_ui)

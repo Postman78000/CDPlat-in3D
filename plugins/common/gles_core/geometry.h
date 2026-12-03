@@ -13,6 +13,22 @@
 
 namespace cdp3d {
 
+// Format de la scène en cours de dessin ou de construction (fil appelant seulement). Standard
+// par défaut ; chaque appareil le fixe le temps de ses appels. Les fonctions sans paramètre de
+// format (mise en place d'un rectangle, ombres de façade, uv) l'utilisent.
+SceneFormat currentFormat();
+
+class FormatScope {
+public:
+    explicit FormatScope(SceneFormat format);
+    ~FormatScope();
+    FormatScope(const FormatScope&) = delete;
+    FormatScope& operator=(const FormatScope&) = delete;
+
+private:
+    SceneFormat saved_;
+};
+
 struct Vertex {
     glm::vec3 position;
     glm::vec3 normal;

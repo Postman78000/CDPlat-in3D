@@ -1,5 +1,6 @@
 #include "radio_layout.h"
 
+#include "radio_compact_embedded.h"
 #include "radio_embedded.h"
 
 #include <nlohmann/json.hpp>
@@ -61,11 +62,10 @@ bool color(const json& object, const char* key, Rgb& out) {
 }
 
 // Rectangle ramené dans la scène
-Rect bounded(float x, float y, float w, float h) {
-    w = std::clamp(w, 1.0f, cdp3d::kSceneWidth);
-    h = std::clamp(h, 1.0f, cdp3d::kSceneHeight);
-    return {std::clamp(x, 0.0f, cdp3d::kSceneWidth - w),
-            std::clamp(y, 0.0f, cdp3d::kSceneHeight - h), w, h};
+Rect bounded(float x, float y, float w, float h, cdp3d::SceneFormat format) {
+    w = std::clamp(w, 1.0f, format.width);
+    h = std::clamp(h, 1.0f, format.height);
+    return {std::clamp(x, 0.0f, format.width - w), std::clamp(y, 0.0f, format.height - h), w, h};
 }
 
 bool kindOf(const std::string& name, Kind& out) {
@@ -150,6 +150,37 @@ std::vector<const Element*> FacadeLayout::controls() const {
     return out;
 }
 
+void swapBlocks(FacadeLayout& layout) {
+    const cdp3d::BlockSwap plan = cdp3d::planBlockSwap(layout.controlsSpan, layout.displaysSpan);
+    if (!plan.valid) {
+        return;
+    }
+    for (Element& element : layout.elements) {
+        if (element.block == Block::Controls) {
+            element.rect.x += plan.controlsShift;
+        } else if (element.block == Block::Displays) {
+            element.rect.x += plan.displaysShift;
+        }
+    }
+    layout.controlsSpan = plan.controls;
+    layout.displaysSpan = plan.displays;
+    layout.popups = popupsFor(layout);
+}
+
+PopupLayout popupsFor(const FacadeLayout& layout) {
+    const Element* lcd = layout.first(Kind::Lcd);
+    if (!lcd || layout.displaysSpan.width <= 0) {
+        return PopupLayout();
+    }
+    return compactPopups(lcd->rect, layout.format.height);
+}
+
+const std::string& builtInCompactLayoutJson() {
+    static const std::string content(reinterpret_cast<const char*>(embedded::kCompactLayoutJson),
+                                     sizeof(embedded::kCompactLayoutJson));
+    return content;
+}
+
 const std::string& builtInLayoutJson() {
     static const std::string content(reinterpret_cast<const char*>(embedded::kLayoutJson),
                                      sizeof(embedded::kLayoutJson));
@@ -173,6 +204,24 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
     }
     out = FacadeLayout();
     out.number = facade;
+    // Dimensions de la scène et blocs (scène compacte) : section « scene » et « blocs » de la
+    // façade, à défaut du fichier ; sans elles, format standard
+    for (const json* node : {&root, &section}) {
+        const json scene = node->value("scene", json::object());
+        out.format.width = std::clamp(number(scene, "largeur", out.format.width, 200, cdp3d::kMaxSceneWidth),
+                                      200.0f, cdp3d::kMaxSceneWidth);
+        out.format.height = std::clamp(number(scene, "hauteur", out.format.height, 100, cdp3d::kMaxStackHeight),
+                                       100.0f, cdp3d::kMaxStackHeight);
+        const json blocks = node->value("blocs", json::object());
+        for (const auto& [name, span] : {std::pair<const char*, BlockSpan*>{"commandes", &out.controlsSpan},
+                                         std::pair<const char*, BlockSpan*>{"afficheurs", &out.displaysSpan}}) {
+            float v[2];
+            if (numbers(blocks, name, 2, v)) {
+                span->x = std::clamp(v[0], 0.0f, out.format.width);
+                span->width = std::clamp(v[1], 0.0f, out.format.width - span->x);
+            }
+        }
+    }
     color(section, "lcd_couleur", out.lcdColor);
     color(section, "accent", out.accent);
     out.originalFinish = text(section, "finition_origine", out.originalFinish);
@@ -185,11 +234,11 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
         }
         float r[4];
         if (numbers(value, "rect", 4, r)) {
-            element.rect = bounded(r[0], r[1], r[2], r[3]);
+            element.rect = bounded(r[0], r[1], r[2], r[3], out.format);
         } else if (numbers(value, "cercle", 3, r)) {
             element.radius = std::clamp(r[2], 1.0f, 200.0f);
             element.rect = bounded(r[0] - element.radius, r[1] - element.radius,
-                                   2 * element.radius, 2 * element.radius);
+                                   2 * element.radius, 2 * element.radius, out.format);
         } else {
             error = "webradio.json : ni rectangle ni cercle pour " + id;
             return false;
@@ -218,6 +267,9 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
         element.height = number(value, "hauteur", element.height, 2, 40);
         element.emissive = flag(value, "emissif");
         element.layer = static_cast<int>(number(value, "couche", 0, 0, 1));
+        const std::string block = text(value, "bloc");
+        element.block = block == "commandes" ? Block::Controls
+                        : block == "afficheurs" ? Block::Displays : Block::None;
         element.segments = static_cast<int>(number(value, "segments", 8, 1, 32));
         if (element.kind == Kind::Lcd) {
             readLcd(value, out.lcd);
@@ -240,6 +292,7 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
         error = "webradio.json : façade " + key + " sans afficheur";
         return false;
     }
+    out.popups = popupsFor(out);
     return true;
 }
 

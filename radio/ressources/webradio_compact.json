@@ -1,0 +1,1233 @@
+{
+ "version": 1,
+ "scene": {
+  "largeur": 1920,
+  "hauteur": 300
+ },
+ "facades": {
+  "1": {
+   "lcd_couleur": "#3A7BFF",
+   "accent": "#E9A44C",
+   "finition_origine": "champagne",
+   "elements": {
+    "vis_hg": {
+     "type": "vis",
+     "cercle": [
+      30,
+      35,
+      9
+     ]
+    },
+    "vis_hd": {
+     "type": "vis",
+     "cercle": [
+      1890,
+      35,
+      9
+     ]
+    },
+    "vis_bg": {
+     "type": "vis",
+     "cercle": [
+      30,
+      274,
+      9
+     ]
+    },
+    "vis_bd": {
+     "type": "vis",
+     "cercle": [
+      1890,
+      274,
+      9
+     ]
+    },
+    "bandeau": {
+     "type": "plaque",
+     "rect": [
+      154,
+      24,
+      636,
+      70
+     ],
+     "bloc": "commandes"
+    },
+    "titre_haut": {
+     "type": "gravure",
+     "rect": [
+      400,
+      32,
+      200,
+      18
+     ],
+     "texte": "INTERNET",
+     "taille": 13,
+     "espacement": 4.5,
+     "couche": 1,
+     "bloc": "commandes"
+    },
+    "titre_bas": {
+     "type": "gravure",
+     "rect": [
+      400,
+      52,
+      200,
+      34
+     ],
+     "texte": "radio",
+     "taille": 31,
+     "espacement": 1,
+     "couche": 1,
+     "bloc": "commandes"
+    },
+    "reseau": {
+     "type": "indicateur_reseau",
+     "rect": [
+      168,
+      45,
+      220,
+      22
+     ],
+     "taille": 13,
+     "espacement": 3,
+     "couche": 1,
+     "bloc": "commandes"
+    },
+    "flux": {
+     "type": "indicateur_flux",
+     "rect": [
+      600,
+      45,
+      180,
+      22
+     ],
+     "taille": 13,
+     "espacement": 3,
+     "couche": 1,
+     "bloc": "commandes"
+    },
+    "usb": {
+     "type": "touche",
+     "rect": [
+      50,
+      24,
+      94,
+      32
+     ],
+     "commande": "usb",
+     "icone": "usb",
+     "texte": "USB",
+     "bloc": "commandes"
+    },
+    "cd": {
+     "type": "touche",
+     "rect": [
+      50,
+      62,
+      94,
+      32
+     ],
+     "commande": "cd",
+     "icone": "disc",
+     "texte": "CD",
+     "bloc": "commandes"
+    },
+    "preset1": {
+     "type": "touche_memoire",
+     "rect": [
+      50,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset1",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset2": {
+     "type": "touche_memoire",
+     "rect": [
+      144,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset2",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset3": {
+     "type": "touche_memoire",
+     "rect": [
+      238,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset3",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset4": {
+     "type": "touche_memoire",
+     "rect": [
+      332,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset4",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset5": {
+     "type": "touche_memoire",
+     "rect": [
+      426,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset5",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset6": {
+     "type": "touche_memoire",
+     "rect": [
+      520,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset6",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset7": {
+     "type": "touche_memoire",
+     "rect": [
+      614,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset7",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "preset8": {
+     "type": "touche_memoire",
+     "rect": [
+      708,
+      102,
+      82,
+      31
+     ],
+     "commande": "preset8",
+     "bloc": "commandes",
+     "voyant": "gauche"
+    },
+    "country": {
+     "type": "touche",
+     "rect": [
+      50,
+      141,
+      100,
+      135
+     ],
+     "commande": "country",
+     "icone": "globe",
+     "valeur": "pays",
+     "bloc": "commandes",
+     "led": "#3A7BFF"
+    },
+    "previous": {
+     "type": "touche",
+     "rect": [
+      156,
+      141,
+      100,
+      135
+     ],
+     "commande": "previous",
+     "icone": "previous",
+     "bloc": "commandes"
+    },
+    "play": {
+     "type": "touche",
+     "rect": [
+      262,
+      141,
+      100,
+      135
+     ],
+     "commande": "play",
+     "icone": "play",
+     "bloc": "commandes"
+    },
+    "next": {
+     "type": "touche",
+     "rect": [
+      368,
+      141,
+      100,
+      135
+     ],
+     "commande": "next",
+     "icone": "next",
+     "bloc": "commandes"
+    },
+    "stop": {
+     "type": "touche",
+     "rect": [
+      474,
+      141,
+      100,
+      135
+     ],
+     "commande": "stop",
+     "icone": "stop",
+     "bloc": "commandes"
+    },
+    "mute": {
+     "type": "touche",
+     "rect": [
+      580,
+      141,
+      100,
+      135
+     ],
+     "commande": "mute",
+     "icone": "speaker",
+     "bloc": "commandes"
+    },
+    "power": {
+     "type": "touche",
+     "rect": [
+      686,
+      141,
+      100,
+      135
+     ],
+     "commande": "power",
+     "icone": "power",
+     "bloc": "commandes",
+     "led": "#48E6F5"
+    },
+    "logo": {
+     "type": "logo",
+     "rect": [
+      842,
+      24,
+      252,
+      252
+     ],
+     "bloc": "afficheurs"
+    },
+    "lcd": {
+     "type": "lcd",
+     "rect": [
+      1114,
+      24,
+      690,
+      252
+     ],
+     "marge": 28,
+     "etat": 24,
+     "nom": 58,
+     "titre": 98,
+     "tampon": 124,
+     "analyseur": [
+      29,
+      140,
+      632,
+      100
+     ],
+     "colonnes": 20,
+     "segments": 10,
+     "points": {
+      "etat": 2.0,
+      "nom": 4.6,
+      "titre": 2.9
+     },
+     "bloc": "afficheurs"
+    },
+    "legende_volume": {
+     "type": "gravure",
+     "rect": [
+      1808,
+      32,
+      58,
+      14
+     ],
+     "texte": "VOLUME",
+     "taille": 10,
+     "espacement": 1.5,
+     "bloc": "afficheurs"
+    },
+    "volume": {
+     "type": "bouton_rotatif",
+     "cercle": [
+      1840,
+      110,
+      28
+     ],
+     "commande": "volume",
+     "repere": "trait",
+     "couleur_repere": "#48E6F5",
+     "hauteur": 14,
+     "emissif": true,
+     "bloc": "afficheurs"
+    }
+   },
+   "blocs": {
+    "commandes": [
+     50,
+     740
+    ],
+    "afficheurs": [
+     842,
+     1026
+    ]
+   }
+  },
+  "2": {
+   "lcd_couleur": "#FF9F1C",
+   "accent": "#FF9F1C",
+   "finition_origine": "noir",
+   "elements": {
+    "vis_hg": {
+     "type": "vis",
+     "cercle": [
+      30,
+      35,
+      9
+     ]
+    },
+    "vis_hd": {
+     "type": "vis",
+     "cercle": [
+      1890,
+      35,
+      9
+     ]
+    },
+    "vis_bg": {
+     "type": "vis",
+     "cercle": [
+      30,
+      274,
+      9
+     ]
+    },
+    "vis_bd": {
+     "type": "vis",
+     "cercle": [
+      1890,
+      274,
+      9
+     ]
+    },
+    "preset1": {
+     "type": "touche_memoire",
+     "rect": [
+      50,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset1",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset2": {
+     "type": "touche_memoire",
+     "rect": [
+      144,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset2",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset3": {
+     "type": "touche_memoire",
+     "rect": [
+      238,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset3",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset4": {
+     "type": "touche_memoire",
+     "rect": [
+      332,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset4",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset5": {
+     "type": "touche_memoire",
+     "rect": [
+      426,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset5",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset6": {
+     "type": "touche_memoire",
+     "rect": [
+      520,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset6",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset7": {
+     "type": "touche_memoire",
+     "rect": [
+      614,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset7",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "preset8": {
+     "type": "touche_memoire",
+     "rect": [
+      708,
+      24,
+      82,
+      46
+     ],
+     "commande": "preset8",
+     "bloc": "commandes",
+     "voyant": "haut",
+     "legende": true
+    },
+    "usb": {
+     "type": "touche",
+     "rect": [
+      50,
+      80,
+      106,
+      36
+     ],
+     "commande": "usb",
+     "icone": "usb",
+     "texte": "USB",
+     "bloc": "commandes"
+    },
+    "cd": {
+     "type": "touche",
+     "rect": [
+      166,
+      80,
+      106,
+      36
+     ],
+     "commande": "cd",
+     "icone": "disc",
+     "texte": "CD",
+     "bloc": "commandes"
+    },
+    "titre": {
+     "type": "gravure",
+     "rect": [
+      288,
+      84,
+      280,
+      26
+     ],
+     "texte": "WEBRADIO · TUNER",
+     "taille": 16,
+     "espacement": 3.5,
+     "alignement": "gauche",
+     "bloc": "commandes"
+    },
+    "voyant_wifi": {
+     "type": "voyant",
+     "cercle": [
+      590,
+      97,
+      4
+     ],
+     "role": "wifi",
+     "couleur": "#4CE05A",
+     "texte": "WI-FI",
+     "bloc": "commandes"
+    },
+    "voyant_flux": {
+     "type": "voyant",
+     "cercle": [
+      660,
+      97,
+      4
+     ],
+     "role": "flux",
+     "couleur": "#FFA528",
+     "texte": "FLUX",
+     "bloc": "commandes"
+    },
+    "voyant_enreg": {
+     "type": "voyant",
+     "cercle": [
+      722,
+      97,
+      4
+     ],
+     "role": "enreg",
+     "couleur": "#FF4030",
+     "texte": "ENREG.",
+     "bloc": "commandes"
+    },
+    "country": {
+     "type": "touche",
+     "rect": [
+      50,
+      128,
+      100,
+      148
+     ],
+     "commande": "country",
+     "icone": "globe",
+     "valeur": "pays",
+     "bloc": "commandes"
+    },
+    "previous": {
+     "type": "touche",
+     "rect": [
+      156,
+      128,
+      100,
+      148
+     ],
+     "commande": "previous",
+     "icone": "previous",
+     "bloc": "commandes"
+    },
+    "play": {
+     "type": "touche",
+     "rect": [
+      262,
+      128,
+      100,
+      148
+     ],
+     "commande": "play",
+     "icone": "playpause",
+     "bloc": "commandes"
+    },
+    "next": {
+     "type": "touche",
+     "rect": [
+      368,
+      128,
+      100,
+      148
+     ],
+     "commande": "next",
+     "icone": "next",
+     "bloc": "commandes"
+    },
+    "stop": {
+     "type": "touche",
+     "rect": [
+      474,
+      128,
+      100,
+      148
+     ],
+     "commande": "stop",
+     "icone": "stop",
+     "bloc": "commandes"
+    },
+    "mute": {
+     "type": "touche",
+     "rect": [
+      580,
+      128,
+      100,
+      148
+     ],
+     "commande": "mute",
+     "icone": "speaker_off",
+     "bloc": "commandes"
+    },
+    "power": {
+     "type": "touche",
+     "rect": [
+      686,
+      128,
+      100,
+      148
+     ],
+     "commande": "power",
+     "icone": "power",
+     "bloc": "commandes",
+     "led": "#FFA528"
+    },
+    "lcd": {
+     "type": "lcd",
+     "rect": [
+      842,
+      24,
+      560,
+      252
+     ],
+     "marge": 24,
+     "etat": 26,
+     "nom": 74,
+     "titre": 134,
+     "details": 200,
+     "signal": [
+      490,
+      200,
+      44,
+      24
+     ],
+     "points": {
+      "etat": 2.0,
+      "nom": 4.6,
+      "titre": 2.9,
+      "details": 1.75
+     },
+     "bloc": "afficheurs"
+    },
+    "vu_gauche": {
+     "type": "vu_metre",
+     "rect": [
+      1414,
+      24,
+      210,
+      118
+     ],
+     "role": "gauche",
+     "bloc": "afficheurs"
+    },
+    "vu_droit": {
+     "type": "vu_metre",
+     "rect": [
+      1414,
+      158,
+      210,
+      118
+     ],
+     "role": "droite",
+     "bloc": "afficheurs"
+    },
+    "legende_station": {
+     "type": "gravure",
+     "rect": [
+      1650,
+      26,
+      208,
+      18
+     ],
+     "texte": "◀ STATION ▶",
+     "taille": 13,
+     "espacement": 3,
+     "bloc": "afficheurs"
+    },
+    "station": {
+     "type": "bouton_rotatif",
+     "cercle": [
+      1754,
+      118,
+      64
+     ],
+     "commande": "station",
+     "repere": "point",
+     "couleur_repere": "#FF9F1C",
+     "hauteur": 18,
+     "emissif": true,
+     "bloc": "afficheurs"
+    },
+    "volume": {
+     "type": "bouton_rotatif",
+     "cercle": [
+      1678,
+      244,
+      28
+     ],
+     "commande": "volume",
+     "repere": "trait",
+     "couleur_repere": "#E8E8E8",
+     "hauteur": 14,
+     "bloc": "afficheurs"
+    },
+    "legende_volume": {
+     "type": "gravure",
+     "rect": [
+      1716,
+      224,
+      110,
+      14
+     ],
+     "texte": "VOLUME",
+     "taille": 12,
+     "espacement": 3,
+     "alignement": "gauche",
+     "bloc": "afficheurs"
+    },
+    "valeur_volume": {
+     "type": "valeur_volume",
+     "rect": [
+      1716,
+      246,
+      110,
+      16
+     ],
+     "taille": 14,
+     "espacement": 3,
+     "couleur": "#FF9F1C",
+     "bloc": "afficheurs"
+    }
+   },
+   "blocs": {
+    "commandes": [
+     50,
+     740
+    ],
+    "afficheurs": [
+     842,
+     1026
+    ]
+   }
+  },
+  "3": {
+   "lcd_couleur": "#3FD8E0",
+   "accent": "#3FD8E0",
+   "finition_origine": "argent",
+   "elements": {
+    "vis_hg": {
+     "type": "vis",
+     "cercle": [
+      30,
+      35,
+      9
+     ]
+    },
+    "vis_hd": {
+     "type": "vis",
+     "cercle": [
+      1890,
+      35,
+      9
+     ]
+    },
+    "vis_bg": {
+     "type": "vis",
+     "cercle": [
+      30,
+      274,
+      9
+     ]
+    },
+    "vis_bd": {
+     "type": "vis",
+     "cercle": [
+      1890,
+      274,
+      9
+     ]
+    },
+    "preset1": {
+     "type": "touche_memoire",
+     "rect": [
+      50,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset1",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset2": {
+     "type": "touche_memoire",
+     "rect": [
+      144,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset2",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset3": {
+     "type": "touche_memoire",
+     "rect": [
+      238,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset3",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset4": {
+     "type": "touche_memoire",
+     "rect": [
+      332,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset4",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset5": {
+     "type": "touche_memoire",
+     "rect": [
+      426,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset5",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset6": {
+     "type": "touche_memoire",
+     "rect": [
+      520,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset6",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset7": {
+     "type": "touche_memoire",
+     "rect": [
+      614,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset7",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset8": {
+     "type": "touche_memoire",
+     "rect": [
+      708,
+      24,
+      82,
+      28
+     ],
+     "commande": "preset8",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "usb": {
+     "type": "touche",
+     "rect": [
+      50,
+      62,
+      106,
+      48
+     ],
+     "commande": "usb",
+     "icone": "usb",
+     "texte": "USB",
+     "bloc": "commandes"
+    },
+    "cd": {
+     "type": "touche",
+     "rect": [
+      166,
+      62,
+      106,
+      48
+     ],
+     "commande": "cd",
+     "icone": "disc",
+     "texte": "CD",
+     "bloc": "commandes"
+    },
+    "country": {
+     "type": "touche",
+     "rect": [
+      50,
+      120,
+      100,
+      156
+     ],
+     "commande": "country",
+     "icone": "globe",
+     "valeur": "pays",
+     "bloc": "commandes",
+     "texte": "PAYS"
+    },
+    "previous": {
+     "type": "touche",
+     "rect": [
+      156,
+      120,
+      100,
+      156
+     ],
+     "commande": "previous",
+     "icone": "previous",
+     "bloc": "commandes",
+     "texte": "PRÉC"
+    },
+    "play": {
+     "type": "touche",
+     "rect": [
+      262,
+      120,
+      100,
+      156
+     ],
+     "commande": "play",
+     "icone": "play",
+     "bloc": "commandes",
+     "texte": "LIRE"
+    },
+    "next": {
+     "type": "touche",
+     "rect": [
+      368,
+      120,
+      100,
+      156
+     ],
+     "commande": "next",
+     "icone": "next",
+     "bloc": "commandes",
+     "texte": "SUIV"
+    },
+    "stop": {
+     "type": "touche",
+     "rect": [
+      474,
+      120,
+      100,
+      156
+     ],
+     "commande": "stop",
+     "icone": "stop",
+     "bloc": "commandes",
+     "texte": "STOP"
+    },
+    "mute": {
+     "type": "touche",
+     "rect": [
+      580,
+      120,
+      100,
+      156
+     ],
+     "commande": "mute",
+     "icone": "speaker_off",
+     "bloc": "commandes",
+     "texte": "MUET"
+    },
+    "power": {
+     "type": "bouton_rond",
+     "cercle": [
+      740,
+      206,
+      46
+     ],
+     "commande": "power",
+     "icone": "power",
+     "couleur": "#B3261E",
+     "bloc": "commandes"
+    },
+    "legende_secteur": {
+     "type": "gravure",
+     "rect": [
+      690,
+      126,
+      100,
+      16
+     ],
+     "texte": "SECTEUR",
+     "taille": 11,
+     "espacement": 2.5,
+     "bloc": "commandes"
+    },
+    "lcd": {
+     "type": "lcd",
+     "rect": [
+      842,
+      24,
+      780,
+      252
+     ],
+     "marge": 33,
+     "etat": 24,
+     "nom": 58,
+     "titre": 98,
+     "points": {
+      "etat": 2.0,
+      "nom": 4.6,
+      "titre": 2.7
+     },
+     "bloc": "afficheurs"
+    },
+    "cadran": {
+     "type": "cadran",
+     "rect": [
+      870,
+      190,
+      724,
+      76
+     ],
+     "genres": 30,
+     "graduation": [
+      40,
+      54
+     ],
+     "numeros": 66,
+     "aiguille": [
+      0,
+      58
+     ],
+     "bloc": "afficheurs"
+    },
+    "titre": {
+     "type": "gravure",
+     "rect": [
+      1650,
+      24,
+      218,
+      24
+     ],
+     "texte": "STREAM·DIAL",
+     "taille": 17,
+     "espacement": 5,
+     "alignement": "gauche",
+     "bloc": "afficheurs"
+    },
+    "legende_signal": {
+     "type": "gravure",
+     "rect": [
+      1650,
+      54,
+      100,
+      16
+     ],
+     "texte": "SIGNAL",
+     "taille": 12,
+     "espacement": 3,
+     "alignement": "gauche",
+     "bloc": "afficheurs"
+    },
+    "signal": {
+     "type": "barre_voyants",
+     "rect": [
+      1758,
+      56,
+      100,
+      11
+     ],
+     "role": "signal",
+     "segments": 8,
+     "bloc": "afficheurs"
+    },
+    "station": {
+     "type": "bouton_rotatif",
+     "cercle": [
+      1706,
+      164,
+      48
+     ],
+     "commande": "station",
+     "repere": "trait",
+     "couleur_repere": "#B3261E",
+     "hauteur": 18,
+     "bloc": "afficheurs"
+    },
+    "volume": {
+     "type": "bouton_rotatif",
+     "cercle": [
+      1814,
+      164,
+      48
+     ],
+     "commande": "volume",
+     "repere": "trait",
+     "couleur_repere": "#B3261E",
+     "hauteur": 14,
+     "bloc": "afficheurs"
+    },
+    "legende_station": {
+     "type": "gravure",
+     "rect": [
+      1656,
+      228,
+      100,
+      16
+     ],
+     "texte": "STATION",
+     "taille": 12,
+     "espacement": 3,
+     "bloc": "afficheurs"
+    },
+    "legende_volume": {
+     "type": "gravure",
+     "rect": [
+      1764,
+      228,
+      100,
+      16
+     ],
+     "texte": "VOLUME",
+     "taille": 12,
+     "espacement": 3,
+     "bloc": "afficheurs"
+    }
+   },
+   "blocs": {
+    "commandes": [
+     50,
+     740
+    ],
+    "afficheurs": [
+     842,
+     1026
+    ]
+   }
+  }
+ }
+}

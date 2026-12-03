@@ -106,7 +106,8 @@ bool CdAppliance::load(std::string& error) {
         for (const std::string& warning : warnings) {
             runtime_log::infof("[GLES] affichage : %s", warning.c_str());
         }
-        if (display.hand == cdp::Hand::Left) {
+        leftHanded_ = display.hand == cdp::Hand::Left;
+        if (leftHanded_) {
             swapBlocks(layout_, config_);
         }
         runtime_log::infof("[GLES] format compact %gx%g, main %s", config_.format.width,

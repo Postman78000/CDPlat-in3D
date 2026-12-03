@@ -53,15 +53,16 @@ std::string RadioInteraction::hitTest(Point screen, const webradio::RadioView& v
     const bool popup = view.countries.visible || view.decoder.visible;
     if (popup) {
         const Point p = projection.toPlane(screen, kPopupZ);
-        const Rect panel = view.countries.visible ? kCountryPanel : kDecoderPanel;
+        const PopupLayout& popups = layout_.popups;
+        const Rect panel = view.countries.visible ? popups.countryPanel : popups.decoderPanel;
         if (panel.contains(p)) {
             if (view.decoder.visible) {
-                return kDecoderOk.contains(p) ? "ok" : "panneau";
+                return popups.decoderOk.contains(p) ? "ok" : "panneau";
             }
             const int count = static_cast<int>(view.countries.items.size());
-            const int first = firstCountry(count, view.countries.selected);
-            for (int line = 0; line < kCountryLines && first + line < count; ++line) {
-                if (countryLine(line).contains(p)) {
+            const int first = firstCountry(count, view.countries.selected, popups.lines);
+            for (int line = 0; line < popups.lines && first + line < count; ++line) {
+                if (popups.line(line).contains(p)) {
                     return "pays:" + std::to_string(first + line);
                 }
             }

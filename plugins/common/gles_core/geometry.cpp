@@ -10,6 +10,15 @@
 namespace cdp3d {
 
 namespace {
+thread_local SceneFormat t_format = kStandardFormat;
+} // namespace
+
+SceneFormat currentFormat() { return t_format; }
+
+FormatScope::FormatScope(SceneFormat format) : saved_(t_format) { t_format = format; }
+FormatScope::~FormatScope() { t_format = saved_; }
+
+namespace {
 
 constexpr float kPi = 3.14159265358979f;
 
@@ -26,25 +35,9 @@ void addTriangle(MeshData& mesh, uint16_t a, uint16_t b, uint16_t c) {
     mesh.indices.insert(mesh.indices.end(), {a, b, c});
 }
 
-// Format de la scène en cours de construction. Les constructeurs sans paramètre de format
-// travaillent en format standard ; les surcharges par format le changent le temps de leur appel
-// (fil appelant seulement).
-thread_local SceneFormat t_format = kStandardFormat;
-
-class FormatScope {
-public:
-    explicit FormatScope(SceneFormat format) : saved_(t_format) { t_format = format; }
-    ~FormatScope() { t_format = saved_; }
-    FormatScope(const FormatScope&) = delete;
-    FormatScope& operator=(const FormatScope&) = delete;
-
-private:
-    SceneFormat saved_;
-};
-
 // uv de la façade : coordonnées de la mise en page ramenées à 0..1
 glm::vec2 layoutUv(glm::vec2 world) {
-    return {world.x / t_format.width, 1.0f - world.y / t_format.height};
+    return {world.x / currentFormat().width, 1.0f - world.y / currentFormat().height};
 }
 
 // Normale 2D sortante au point i d'un contour tournant dans le sens direct

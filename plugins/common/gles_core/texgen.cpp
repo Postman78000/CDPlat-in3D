@@ -1,4 +1,5 @@
 #include "texgen.h"
+#include "geometry.h"
 
 #include <algorithm>
 #include <cmath>
@@ -406,10 +407,10 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
     ImageData image;
     image.resize(width, height);
     for (int y = 0; y < height; ++y) {
-        const float layoutY = (y + 0.5f) * kSceneHeight / height;
-        const float worldY = kSceneHeight - layoutY;
+        const float layoutY = (y + 0.5f) * currentFormat().height / height;
+        const float worldY = currentFormat().height - layoutY;
         for (int x = 0; x < width; ++x) {
-            const float worldX = (x + 0.5f) * kSceneWidth / width;
+            const float worldX = (x + 0.5f) * currentFormat().width / width;
             float light = 1.0f;
             for (const Opening& o : openings) {
                 const float reach = 6 + o.depth;

@@ -20,8 +20,6 @@ using cdp3d::Label;
 using cdp3d::Mesh;
 using cdp3d::Rgba;
 using cdp3d::Surface;
-using cdp3d::kSceneHeight;
-using cdp3d::kSceneWidth;
 using cdp3d::worldPoint;
 using usbsurf::Bottom;
 using usbsurf::Element;
@@ -240,7 +238,7 @@ struct UsbRenderer::Impl {
     glm::mat4 keyModel() const {
         const Element& port = *layout.first(Kind::Port);
         return glm::translate(glm::mat4(1),
-                              {port.rect.cx(), kSceneHeight - port.rect.cy() + keyUnit(keyPose.arcMm),
+                              {port.rect.cx(), layout.format.height - port.rect.cy() + keyUnit(keyPose.arcMm),
                                keyUnit(keyPose.distanceMm)});
     }
 
@@ -287,29 +285,30 @@ struct UsbRenderer::Impl {
             const glm::mat4 base =
                 glm::translate(model, {0.0f, bt / 2 + 0.4f, cl + bl / 2 + 10.0f}) * flat *
                 glm::rotate(glm::mat4(1), 1.5707963f, {0, 0, 1});
-            painter.image({-w / 2, kSceneHeight - h / 2, w, h}, 0.0f, out.texture, alpha, false, base);
+            painter.image({-w / 2, layout.format.height - h / 2, w, h}, 0.0f, out.texture, alpha, false, base);
         }
         // LED de 2 mm à l'arrière du corps
         const glm::mat4 ledBase = glm::translate(model, {0.0f, bt / 2 + 0.2f, cl + bl - 34.0f}) * flat;
-        painter.led({0.0f, kSceneHeight}, 0.0f, keyUnit(k.ledDiameterMm) / 2, {0.20f, 0.90f, 0.38f},
+        painter.led({0.0f, layout.format.height}, 0.0f, keyUnit(k.ledDiameterMm) / 2, {0.20f, 0.90f, 0.38f},
                     keyPose.ledOn ? 1.0f : 0.0f, ledBase);
     }
 
     // ---------------------------------------------------------- création
     bool create(cdp3d::Quality quality, std::string& error) {
+        const cdp3d::FormatScope formatScope(layout.format);
         const int segments = quality == cdp3d::Quality::Low ? 4 : 8;
         std::vector<cdp3d::Opening> openings;
         const Element* lcd = layout.first(Kind::Lcd);
         const Element* cover = layout.first(Kind::Cover);
-        openings.push_back({{lcd->rect.cx(), kSceneHeight - lcd->rect.cy()}, lcd->rect.w,
+        openings.push_back({{lcd->rect.cx(), layout.format.height - lcd->rect.cy()}, lcd->rect.w,
                             lcd->rect.h, 6, kLcdDepth, 0});
-        openings.push_back({{cover->rect.cx(), kSceneHeight - cover->rect.cy()}, cover->rect.w,
+        openings.push_back({{cover->rect.cx(), layout.format.height - cover->rect.cy()}, cover->rect.w,
                             cover->rect.h, 6, kCoverDepth, 0});
         // Port : l'ombre portée autour de l'ouverture est calculée avec une profondeur modeste, la
         // cavité réelle (14 mm) étant dessinée à part
         const Element* port = layout.first(Kind::Port);
         const float portDepth = layout.sequence.portDepthMm * usbsurf::kUnitsPerMm;
-        const cdp3d::Opening portOpening{{port->rect.cx(), kSceneHeight - port->rect.cy()}, port->rect.w,
+        const cdp3d::Opening portOpening{{port->rect.cx(), layout.format.height - port->rect.cy()}, port->rect.w,
                                          port->rect.h, 2.5f, 10, 0};
         std::vector<cdp3d::Opening> shaded = openings;
         shaded.push_back(portOpening);
@@ -329,7 +328,7 @@ struct UsbRenderer::Impl {
             cdp3d::Opening hole = portOpening;
             hole.depth = 0.01f;
             cdp3d::PlateMeshes withPort = cdp3d::piercedPlate(
-                {openings[0], openings[1], hole}, kCorner, 3, kThickness, 5, segments);
+                {openings[0], openings[1], hole}, kCorner, 3, kThickness, 5, segments, layout.format);
             face.upload(withPort.face);
             lips.upload(withPort.lips);
             const Element* plateElement = nullptr;
@@ -354,7 +353,7 @@ struct UsbRenderer::Impl {
         cdp3d::MeshData heads;
         for (const Element& e : layout.elements) {
             if (e.kind == Kind::Screw) {
-                heads.append(cdp3d::screwHead({e.rect.cx(), kSceneHeight - e.rect.cy()}, e.radius));
+                heads.append(cdp3d::screwHead({e.rect.cx(), layout.format.height - e.rect.cy()}, e.radius));
             }
         }
         if (!heads.indices.empty()) {
@@ -362,7 +361,7 @@ struct UsbRenderer::Impl {
         }
         const Rect& zone = layout.lcd.bottomZone;
         spectrumBars.upload(cdp3d::equalizerMesh({lcd->rect.x + zone.x, lcd->rect.y + zone.y, zone.w, zone.h},
-                                                 layout.lcd.columns, layout.lcd.rows));
+                                                 layout.lcd.columns, layout.lcd.rows, layout.format));
         ready = true;
         return true;
     }
@@ -866,7 +865,7 @@ std::vector<glm::vec3> UsbRenderer::keyPoints() const {
     for (const float x : {-halfWidth, halfWidth}) {
         for (const float y : {-halfThickness, halfThickness}) {
             for (const float z : {near, far}) {
-                points.push_back({port.rect.cx() + x, kSceneHeight - port.rect.cy() + y, z});
+                points.push_back({port.rect.cx() + x, impl_->layout.format.height - port.rect.cy() + y, z});
             }
         }
     }
@@ -880,6 +879,7 @@ void UsbRenderer::draw(const UsbView& view, const glm::mat4& viewProjection, con
     if (!impl_->ready) {
         return;
     }
+    const cdp3d::FormatScope formatScope(impl_->layout.format);
     impl_->now = nowMs;
     impl_->animating = false;
     impl_->blinking = false;
@@ -894,8 +894,8 @@ void UsbRenderer::render(const UsbView& view, const cdp3d::Camera& camera,
     gl.ClearColor(0, 0, 0, 1);
     gl.DepthMask(GL_TRUE);
     gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    const int width = static_cast<int>(std::lround(kSceneWidth * viewport.scale));
-    const int height = static_cast<int>(std::lround(kSceneHeight * viewport.scale));
+    const int width = static_cast<int>(std::lround(impl_->layout.format.width * viewport.scale));
+    const int height = static_cast<int>(std::lround(impl_->layout.format.height * viewport.scale));
     const int left = static_cast<int>(std::lround(viewport.offsetX));
     const int bottom = viewport.windowHeight - height - static_cast<int>(std::lround(viewport.offsetY));
     gl.Viewport(left, bottom, width, height);
@@ -909,10 +909,12 @@ void UsbRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& eye
     if (!impl_->ready) {
         return;
     }
+    const cdp3d::FormatScope formatScope(impl_->layout.format);
     if (impl_->bodyDepth != depth) {
         impl_->bodyDepth = depth;
         impl_->body.upload(cdp3d::buildPlayerBody(
-            kCorner, kThickness, depth, impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8));
+            kCorner, kThickness, depth, impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8,
+            impl_->layout.format));
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0, std::max(1.0f, impl_->painter.pixelScale()));
     impl_->painter.metal(impl_->body, glm::mat4(1), vec(color), false, roughness, 0.04f, 0, 0);

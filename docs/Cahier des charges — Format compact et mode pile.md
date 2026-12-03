@@ -315,13 +315,19 @@ L'auteur valide l'image à la fin de J3, J4, J5 et J6 avant de continuer.
 | J1 | fait | `SceneFormat`, surcharges de `geometry`, `Camera`, `Viewport`, `Parallax` ; `SequenceConfig::format` pour le centre de rotation et le cadrage |
 | J2 | fait | `core/display_settings` dans la bibliothèque `cdp_display` ; options `--ecran` et `--main` ; `test_display_settings` |
 | J3 | fait | `ressources_compact.json`, blocs et `swapBlocks`, `test_compact_layout`, `test_compact_render` (références `tests/references/compact`) |
+| J4 | fait | `usb/ressources/usb_compact.json`, `swapBlocks(FacadeLayout)`, `test_usb_compact_layout`, `test_usb_compact_render` |
+| J5 | fait | `radio/ressources/webradio_compact.json` (trois façades), `swapBlocks`, popups compacts (`PopupLayout`), `test_radio_compact_layout`, `test_radio_compact_render` |
 
 Écarts avec le texte ci-dessus, décidés pendant J3 :
 
 - l'option de développement du CD compact est `CDPLAT_IN3D_FORMAT=compact` (avec `CDPLAT_IN3D_MAIN=droite|gauche`) ; elle n'affiche que le lecteur de CD (tuner et USB non créés). Le choix par type d'écran la remplacera à J6 ;
 - la profondeur du boîtier reste celle du format standard (`depthRatio` × 1024), conformément à EF-GEO-03 ;
 - `test_swap_blocks` est fusionné dans `test_compact_layout` ;
-- la fenêtre d'apprentissage infrarouge d'une scène compacte se règle par `scene3d.ir_popup`.
+- la fenêtre d'apprentissage infrarouge d'une scène compacte se règle par `scene3d.ir_popup` ;
+- J4 et J5 : `Block`, `BlockSpan` et le calcul de l'échange sont partagés (`gles_core/blocks.h`) ; le format courant de dessin passe par `FormatScope` / `currentFormat()` (`gles_core/geometry.h`), ce qui évite de modifier chaque appel de placement ; l'ombre de façade (`facadeOcclusion`) suit ce format (les images du CD compact de J3 ont été régénérées) ;
+- J4 : le port de la clé, la plaque et les touches de mode restent d'un seul tenant, dans le bloc commandes (la plaque ne se coupe pas) ; la clé insérée, qui sort de 40 mm vers l'utilisateur, est masquée dans les images d'un appareil seul (la caméra d'un appareil de 300 unités de haut la rapproche trop) et vue dans l'image `cle_en_place` ;
+- J5 : les fichiers compacts du tuner portent `scene` et `blocs` par façade ; la liste des pays et l'aide du décodeur AAC deviennent un panneau posé sur l'afficheur (6 lignes au lieu de 9) ;
+- le web (pages 2D) reste au format standard.
 
 ## 15. Questions, hypothèses et risques
 

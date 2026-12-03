@@ -38,7 +38,7 @@ ImageData blurred(bool white) {
 
 } // namespace
 
-glm::vec3 worldPoint(Point layout, float z) { return {layout.x, kSceneHeight - layout.y, z}; }
+glm::vec3 worldPoint(Point layout, float z) { return {layout.x, currentFormat().height - layout.y, z}; }
 
 glm::mat4 placeRect(const glm::mat4& base, const Rect& r, float z) {
     return glm::scale(glm::translate(base, worldPoint({r.cx(), r.cy()}, z)), {r.w, r.h, 1.0f});
@@ -328,8 +328,8 @@ void Painter::glass(const Rect& r, float z, const glm::vec3& cameraEye, float op
     glass_.use();
     glass_.set("uViewProj", viewProjection_);
     glass_.set("uModel", placeRect(base, r, z));
-    glass_.set("uShift", glm::vec2((cameraEye.x - kSceneWidth / 2) * 0.0012f,
-                                   (cameraEye.y - kSceneHeight / 2) * 0.0012f));
+    glass_.set("uShift", glm::vec2((cameraEye.x - currentFormat().width / 2) * 0.0012f,
+                                   (cameraEye.y - currentFormat().height / 2) * 0.0012f));
     glass_.set("uOpacity", opacity);
     glass_.set("uDim", dim_);
     gl.DepthMask(GL_FALSE);

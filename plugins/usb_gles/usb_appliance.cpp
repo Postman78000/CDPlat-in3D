@@ -9,9 +9,17 @@ namespace usb3d {
 
 UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
                            std::function<void(const std::string&)> requestSwitch,
-                           std::function<void()> wake, const std::string& decoderMessages) {
-    if (!usbsurf::parseFacadeLayout(usbsurf::builtInLayoutJson(), layout_, layoutError_)) {
+                           std::function<void()> wake, const std::string& decoderMessages, bool compact,
+                           bool leftHanded) {
+    // Format compact (cahier « Format compact et mode pile ») : 1920 x 300, blocs échangés pour
+    // un utilisateur gaucher
+    const std::string& layoutJson =
+        compact ? usbsurf::builtInCompactLayoutJson() : usbsurf::builtInLayoutJson();
+    if (!usbsurf::parseFacadeLayout(layoutJson, layout_, layoutError_)) {
         return;
+    }
+    if (compact && leftHanded) {
+        usbsurf::swapBlocks(layout_);
     }
     UsbStyle style;
     style.finish = finish;

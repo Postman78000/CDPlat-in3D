@@ -9,12 +9,18 @@
 namespace radio3d {
 
 RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
-                               std::function<void(const std::string&)> requestSwitch) {
-    const std::string& source =
-        setup.layoutJson.empty() ? builtInLayoutJson() : setup.layoutJson;
+                               std::function<void(const std::string&)> requestSwitch, bool compact,
+                               bool leftHanded) {
+    // Format compact (1920 x 300) : mise en page intégrée, la mise en page installée étant au
+    // format standard
+    const std::string& builtIn = compact ? builtInCompactLayoutJson() : builtInLayoutJson();
+    const std::string& source = compact || setup.layoutJson.empty() ? builtIn : setup.layoutJson;
     if (!parseFacadeLayout(source, setup.choices.facade, layout_, layoutError_) &&
-        !parseFacadeLayout(builtInLayoutJson(), setup.choices.facade, layout_, layoutError_)) {
+        !parseFacadeLayout(builtIn, setup.choices.facade, layout_, layoutError_)) {
         return;
+    }
+    if (compact && leftHanded) {
+        swapBlocks(layout_);
     }
     layoutError_.clear();
     RadioStyle style;

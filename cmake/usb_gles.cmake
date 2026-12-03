@@ -34,6 +34,22 @@ if(CDP_BUILD_TESTS)
                  --output "${CMAKE_BINARY_DIR}/usb_captures")
         set_tests_properties(test_usb_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
+
+    # Lecteur USB compact (1920x300), main droite et main gauche
+    add_executable(test_usb_compact_render tests/test_usb_compact_render.cpp)
+    target_link_libraries(test_usb_compact_render PRIVATE cdp_usb_gles_render cdp_platform)
+    target_compile_options(test_usb_compact_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_usb_compact_render PRIVATE
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_usb_compact_render player_champagne_gles)   # DLL d'ANGLE
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_usb_compact_render COMMAND test_usb_compact_render
+                 --output "${CMAKE_BINARY_DIR}/usb_compact_captures")
+        set_tests_properties(test_usb_compact_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
 endif()
 
 # Mini-chaîne à trois boîtiers : demande aussi le rendu du tuner et celui du lecteur de CD

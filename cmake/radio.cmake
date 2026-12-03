@@ -58,12 +58,21 @@ add_custom_command(
     DEPENDS "${_radio}/ressources/webradio.json" "${_radio}/surface/embed_layout.cmake"
     COMMENT "Intégration de la mise en page du tuner"
     VERBATIM)
+add_custom_command(
+    OUTPUT "${_radio_generated}/radio_compact_embedded.h"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_radio_generated}"
+    COMMAND ${CMAKE_COMMAND} -DSYMBOL=kCompactLayoutJson "-DINPUT=${_radio}/ressources/webradio_compact.json"
+        "-DOUTPUT=${_radio_generated}/radio_compact_embedded.h" -P "${_radio}/surface/embed_layout.cmake"
+    DEPENDS "${_radio}/ressources/webradio_compact.json" "${_radio}/surface/embed_layout.cmake"
+    COMMENT "Integration de la mise en page compacte du tuner"
+    VERBATIM)
 
 add_library(cdp_radio_surface STATIC
     ${_radio}/surface/lcd_content.cpp
     ${_radio}/surface/radio_interaction.cpp
     ${_radio}/surface/radio_layout.cpp
-    "${_radio_generated}/radio_embedded.h")
+    "${_radio_generated}/radio_embedded.h"
+    "${_radio_generated}/radio_compact_embedded.h")
 target_include_directories(cdp_radio_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
 target_include_directories(cdp_radio_surface PRIVATE "${_radio_generated}")
 target_link_libraries(cdp_radio_surface PUBLIC cdp_radio_ui cdp_text)

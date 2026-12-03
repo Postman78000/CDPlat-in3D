@@ -20,7 +20,8 @@ public:
     // « radio » ; `wake` réveille la boucle de l'hôte, depuis tout fil
     UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
                  std::function<void(const std::string&)> requestSwitch, std::function<void()> wake,
-                 const std::string& decoderMessages = {});
+                 const std::string& decoderMessages = {}, bool compact = false,
+                 bool leftHanded = false);
     ~UsbAppliance() override;
     // false : mise en page illisible ou base inutilisable
     bool valid(std::string& error) const;

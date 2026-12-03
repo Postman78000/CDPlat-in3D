@@ -7,6 +7,7 @@
 #include "gles_core/camera_config.h"
 #include "gles_core/sequence_config.h"
 #include "gles_core/types.h"
+#include "gles_core/blocks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +18,6 @@
 namespace cdp3d {
 
 // Bloc d'un élément dans une mise en page compacte (cahier « Format compact et mode pile », §7)
-enum class Block { None, Controls, Displays };
 
 struct ButtonLayout {
     std::string name;
@@ -114,13 +114,6 @@ struct AnimationConfig {
     float coverMs{400};
     float coverFadeMs{200};
     float lcdFadeMs{120};
-};
-
-// Découpage horizontal d'une scène compacte, écrit pour les commandes à gauche : étendue
-// [x, x + largeur] de chaque bloc. Vide (largeur nulle) : scène sans blocs, rien à échanger.
-struct BlockSpan {
-    float x{0};
-    float width{0};
 };
 
 struct Scene3dConfig {

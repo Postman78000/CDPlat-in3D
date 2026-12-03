@@ -4,6 +4,7 @@
 // rendu ne contient aucune coordonnée en dur. Unités de la scène 1024x600, origine
 // en haut à gauche. Commune à la 3D et à la page 2D
 
+#include "gles_core/blocks.h"
 #include "gles_core/types.h"
 #include "key_sequence.h"
 
@@ -12,6 +13,8 @@
 
 namespace usbsurf {
 
+using cdp3d::Block;
+using cdp3d::BlockSpan;
 using cdp3d::Point;
 using cdp3d::Rect;
 using cdp3d::Rgb;
@@ -38,6 +41,7 @@ struct Element {
     std::string icon;
     std::string text;
     std::string role;
+    Block block{Block::None};   // bloc d'une scène compacte ; aucun : reste en place
     float size{12};
     float spacing{0};
     Point center() const { return {rect.cx(), rect.cy()}; }
@@ -69,6 +73,10 @@ struct SliderLayout {
 };
 
 struct FacadeLayout {
+    // Dimensions de la scène (1024 x 600 sauf section « scene ») et blocs d'une scène compacte
+    cdp3d::SceneFormat format{cdp3d::kStandardFormat};
+    BlockSpan controlsSpan;
+    BlockSpan displaysSpan;
     Rgb lcdColor = Rgb::bytes(58, 123, 255);
     Rgb accent = Rgb::bytes(233, 164, 76);
     Rgb error = Rgb::bytes(255, 60, 44);
@@ -87,7 +95,12 @@ struct FacadeLayout {
 
 // false : `error` précise la cause. Les rectangles hors de la scène sont refusés
 bool parseFacadeLayout(const std::string& json, FacadeLayout& out, std::string& error);
+// Échange les deux blocs pour un utilisateur gaucher (sans effet sur une scène sans blocs).
+// Appliqué deux fois, redonne la mise en page d'origine ; les textes ne sont jamais retournés
+void swapBlocks(FacadeLayout& layout);
 // usb.json intégré au programme
 const std::string& builtInLayoutJson();
+// usb_compact.json : lecteur de 1920 x 300, commandes à gauche
+const std::string& builtInCompactLayoutJson();
 
 } // namespace usbsurf
