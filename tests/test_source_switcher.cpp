@@ -79,13 +79,13 @@ int main() {
         CHECK(switcher.requestSwitch());
         switcher.finishSwitch();
     }
-    {   // Appareil enregistré, puis option --source prioritaire
+    {   // Démarrage toujours sur le CD, sauf option --source
         SourceSwitcher again({&cd, &radio}, state);
-        CHECK(again.active().id() == "radio");
-        SourceSwitcher forced({&cd, &radio}, state, "cd");
-        CHECK(forced.active().id() == "cd");
+        CHECK(again.active().id() == "cd");
+        SourceSwitcher forced({&cd, &radio}, state, "radio");
+        CHECK(forced.active().id() == "radio");
         SourceSwitcher unknown({&cd, &radio}, state, "tourne-disque");
-        CHECK(unknown.active().id() == "radio");
+        CHECK(unknown.active().id() == "cd");
     }
     std::ofstream(state) << "{ abime";
     CHECK(SourceSwitcher({&cd, &radio}, state).active().id() == "cd");

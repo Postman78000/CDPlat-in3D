@@ -14,15 +14,9 @@ SourceSwitcher::SourceSwitcher(std::vector<IAppliance*> appliances,
     if (appliances_.empty()) {
         throw std::invalid_argument("aucun appareil");
     }
-    std::string wanted;
-    if (!stateFile_.empty()) {
-        std::ifstream in(stateFile_, std::ios::binary);
-        const nlohmann::json stored = nlohmann::json::parse(in, nullptr, false);
-        if (stored.is_object() && stored.contains("source") && stored["source"].is_string()) {
-            wanted = stored["source"].get<std::string>();
-        }
-    }
-    for (const std::string& name : {wanted, requested}) {
+    // Démarrage toujours sur le premier appareil (le lecteur de CD) : la dernière source
+    // utilisée n'est plus restaurée. Seule l'option --source / CDPLAT_IN3D_SOURCE la change.
+    for (const std::string& name : {requested}) {
         for (size_t i = 0; i < appliances_.size(); ++i) {
             if (appliances_[i]->id() == name) {
                 active_ = i;

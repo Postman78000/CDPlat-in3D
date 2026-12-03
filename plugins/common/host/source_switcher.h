@@ -13,10 +13,9 @@ namespace cdphost {
 
 class SourceSwitcher {
 public:
-    // `appliances` : au moins un ; le premier est celui du tout premier
-    // lancement. `requested` (--source) l'emporte sur l'appareil enregistré ;
-    // les identifiants inconnus sont ignorés. `stateFile` vide : rien
-    // d'enregistré
+    // `appliances` : au moins un ; le premier (le CD) est celui de chaque
+    // démarrage : la dernière source n'est pas restaurée. `requested`
+    // (--source) le remplace ; les identifiants inconnus sont ignorés.
     SourceSwitcher(std::vector<IAppliance*> appliances, std::filesystem::path stateFile,
                    const std::string& requested = {});
 
