@@ -318,6 +318,8 @@ L'auteur valide l'image à la fin de J3, J4, J5 et J6 avant de continuer.
 | J4 | fait | `usb/ressources/usb_compact.json`, `swapBlocks(FacadeLayout)`, `test_usb_compact_layout`, `test_usb_compact_render` |
 | J5 | fait | `radio/ressources/webradio_compact.json` (trois façades), `swapBlocks`, popups compacts (`PopupLayout`), `test_radio_compact_layout`, `test_radio_compact_render` |
 | J6 | fait | mode pile dans `gles_host.cpp` : pile de 1920 × 1080 (`pileFormat`, `pile.h`), pieds (`feet.h`, `applianceFeet`), pointage par appareil (`Camera::forFrame`) avec capture pendant l'appui, `SourceSwitcher::select`, `IAppliance3d::commandAt` ; `test_stack_compact` (références `pile_*`) |
+| J7 | fait | `installer/affichage.nsh` (options `/ECRAN=` et `/MAIN=`, deux pages, `affichage.conf`, présélection par le rapport de l'écran), questions debconf `ecran` et `main`, `test_installer_display`, `tests/test_debconf.sh` étendu ; installation silencieuse essayée (valeurs valides, invalides, réinstallation, première installation, désinstallation) |
+| J8 | fait | mesures (ci-dessus), `docs/README_BUILD.md`, `publish_windows.ps1` (vérifie `ressources_compact.json`), tableau de couverture ci-dessous |
 
 Écarts avec le texte ci-dessus, décidés pendant J3 :
 
@@ -335,6 +337,24 @@ L'auteur valide l'image à la fin de J3, J4, J5 et J6 avant de continuer.
 - J6 : la fenêtre est réduite pour tenir sur l'écran (95 % de la largeur, 90 % de la hauteur utiles), la pile gardant ses proportions ;
 - J6 : l'ombre de contact des pieds n'est pas dessinée (les pieds sont noirs mats, sans reflet) ; à revoir à J8 si l'image la demande ;
 - J6 : mesure sur la machine de développement, pile au repos, trois appareils éteints : 204 appels de dessin, 8 ms par image avec relecture de l'image (`test_stack_compact`) ; le démarrage mesure toujours le seul lecteur de CD.
+
+### Couverture par les tests
+
+| Exigences | Test |
+|---|---|
+| EF-GEO (format, plafonds, caméra), ENF-04 et 08 (rien ne change en standard) | `test_format_baseline`, images de `tests/references/{3d,chaine,chaine3,radio,usb}` |
+| EF-CFG (réglages, priorité, défauts) | `test_display_settings` |
+| EF-LAY, EF-MAIN (mises en page compactes, échange des blocs, involution) | `test_compact_layout`, `test_usb_compact_layout`, `test_radio_compact_layout` |
+| EF-LAY-07 et 08 (afficheurs, fenêtres surgissantes) | images `test_compact_render`, `test_usb_compact_render`, `test_radio_compact_render` |
+| EF-PILE-01 à 04 (pile, pieds, pointage, capture) | `test_stack_compact` (géométrie et pointage sans GPU, images `pile_*`) |
+| EF-PILE-05 à 08 (source active, bouton marche d'un appareil éteint) | `test_source_switcher` (`select`) ; essai manuel du pointage à la souris |
+| EF-PILE-09 à 11 (séquences) | images `pile_recul_*` et `pile_pause_*` ; essai manuel |
+| EF-INST (installeurs) | `test_installer_display`, `test_debconf`, installation silencieuse Windows |
+
+Essais manuels restant à la charge de l'auteur : pointage à la souris et au doigt sur
+les trois appareils (touche d'un appareil éteint, curseur de volume tenu, molette),
+séquence de changement de source à l'écran, insertion de la clé USB dans la pile,
+fenêtre à 16/10 et sur un écran inférieur à 1920 × 1080.
 
 ## 15. Questions, hypothèses et risques
 

@@ -560,6 +560,9 @@ endif()
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_toc)
     cdp_add_test(test_display_settings cdp_display)
+    cdp_add_test(test_installer_display cdp_display)
+    target_compile_definitions(test_installer_display PRIVATE
+        CDP_TEST_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
     cdp_add_test(test_source_switcher cdp_host)
     # Séparation des sources des deux appareils (règle 7 du cahier des charges
     # du tuner)

@@ -118,8 +118,45 @@ sed -e "s#/etc/cdplat-in3d#$work/etc#g" -e "s#/usr/share/debconf/confmodule#$wor
 sh "$work/postrm" purge
 [ ! -e "$work/etc/usb.conf" ] || { echo "ECHEC usb.conf conserve apres purge" >&2; failures=$((failures + 1)); }
 
+# Type d'écran et main (format compact, mode pile) : affichage.conf
+reset
+run config
+run postinst
+[ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=4-3 main=droite " ] ||
+    { echo "ECHEC affichage par defaut" >&2; failures=$((failures + 1)); }
+for pair in "16-9 gauche" "16-10 droite" "4-3 gauche"; do
+    set -- $pair
+    reset
+    printf '%s' "$1" > "$work/db/cdplat-in3d_ecran"
+    printf '%s' "$2" > "$work/db/cdplat-in3d_main"
+    run postinst
+    [ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=$1 main=$2 " ] ||
+        { echo "ECHEC affichage $pair" >&2; failures=$((failures + 1)); }
+done
+# Valeurs invalides : retour aux défauts
+reset
+printf '21-9' > "$work/db/cdplat-in3d_ecran"
+printf 'ambidextre' > "$work/db/cdplat-in3d_main"
+run postinst
+[ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=4-3 main=droite " ] ||
+    { echo "ECHEC affichage invalide" >&2; failures=$((failures + 1)); }
+# Réinstallation : le fichier, même modifié à la main, est la proposition
+reset
+mkdir -p "$work/etc"
+printf 'ecran=16-9
+main=gauche
+' > "$work/etc/affichage.conf"
+run config
+run postinst
+[ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=16-9 main=gauche " ] ||
+    { echo "ECHEC affichage reinstallation" >&2; failures=$((failures + 1)); }
+# Désinstallation complète : affichage.conf supprimé
+sed -e "s#/etc/cdplat-in3d#$work/etc#g" -e "s#/usr/share/debconf/confmodule#$work/absent#g" "$source_dir/installer/debian/postrm" > "$work/postrm"
+sh "$work/postrm" purge
+[ ! -e "$work/etc/affichage.conf" ] || { echo "ECHEC affichage.conf conserve apres purge" >&2; failures=$((failures + 1)); }
+
 # Les modèles déclarent toutes les questions posées
-for name in finition radio-facade radio-finition radio-pays usb-contact; do
+for name in finition ecran main radio-facade radio-finition radio-pays usb-contact; do
     cat "$source_dir/installer/debian/templates" "$source_dir/installer/debian/templates.pays" |
         tr -d '\r' | grep -qx "Template: cdplat-in3d/$name" ||
         { echo "ECHEC modele absent : $name" >&2; failures=$((failures + 1)); }

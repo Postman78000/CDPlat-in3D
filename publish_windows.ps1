@@ -233,7 +233,7 @@ try {
     Invoke-Tool cmake @('--install', $buildDir, '--prefix', $stage)
 
     foreach ($required in 'cdplayer.exe', 'plugins\player_champagne_web.dll', 'web\index.html',
-                          'web\assets\ressources.json', 'libcurl.dll', 'fftw3.dll', 'vcruntime140.dll',
+                          'web\assets\ressources.json', 'web\assets\ressources_compact.json', 'libcurl.dll', 'fftw3.dll', 'vcruntime140.dll',
                           'plugins\player_champagne_gles.dll', 'SDL3.dll', 'libEGL.dll',
                           'libGLESv2.dll', 'THIRD_PARTY.md', 'LICENSE-DejaVu.txt',
                           'libwebp.dll', 'LICENSE-libwebp.txt',

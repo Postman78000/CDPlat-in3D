@@ -19,6 +19,7 @@ SetCompressor /SOLID lzma
 !include "usb.nsh"
 !include "finition.nsh"
 !include "tuner.nsh"
+!include "affichage.nsh"
 
 !define APPNAME "CDPlat-in3D"
 !define APPEXE "cdplayer.exe"
@@ -53,6 +54,8 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_COMPONENTS
 ; Après le choix du dossier : une installation précédente propose son réglage
 Page custom FinishPageCreate FinishPageLeave
+Page custom DisplayScreenPageCreate DisplayScreenPageLeave
+Page custom DisplayHandPageCreate DisplayHandPageLeave
 Page custom RadioFacadePageCreate RadioFacadePageLeave
 Page custom RadioFinishPageCreate RadioFinishPageLeave
 Page custom RadioCountryPageCreate RadioCountryPageLeave
@@ -98,6 +101,7 @@ Function .onInit
   ${EndIf}
   !insertmacro SelectScope
   Call ReadFinishOption
+  Call ReadDisplayOptions
   Call ReadUsbOption
   Call ReadRadioOptions
 FunctionEnd
@@ -113,6 +117,7 @@ Section "${APPNAME}" SecApp
 
   SetOutPath "$INSTDIR"
   Call WriteFinish
+  Call WriteDisplay
   Call WriteUsb
   Call WriteRadio
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -165,6 +170,7 @@ Section "Uninstall"
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\finition.txt"
   Delete "$INSTDIR\usb.conf"
+  Delete "$INSTDIR\affichage.conf"
   ; Les mémoires de l'utilisateur, dans le cache, sont conservées
   Delete "$INSTDIR\webradio.conf"
   Delete "$INSTDIR\uninstall.exe"

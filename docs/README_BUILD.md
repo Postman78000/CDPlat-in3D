@@ -112,6 +112,33 @@ Variables équivalentes : `CDPLAT_IN3D_UI`, `CDPLAT_IN3D_QUALITY`,
 dans la section facultative `scene3d` de `ressources.json` (§6 du cahier des
 charges).
 
+### Type d'écran et main (mode pile)
+
+Sur un écran 16/9 ou 16/10, l'interface 3D affiche les trois appareils (lecteur de
+CD, tuner, lecteur USB) compacts et superposés, dans une scène de 1920 × 1080
+unités ; sur un écran 4/3, un seul appareil de 1024 × 600 est affiché, comme en
+3.2.x. Le choix n'est pas détecté : il se règle, du plus fort au plus faible,
+par `--ecran 4-3|16-9|16-10` et `--main droite|gauche`, les variables
+`CDPLAT_IN3D_ECRAN` et `CDPLAT_IN3D_MAIN`, le fichier `affichage.json` du
+dossier des réglages (`{"ecran": "16-9", "main": "gauche"}`), puis
+`affichage.conf` écrit par l'installeur (`ecran=` et `main=`). Sans réglage :
+4/3, droite. « Droite » place les commandes à gauche et les afficheurs à droite ;
+« gauche » échange les deux blocs, sans jamais retourner les textes.
+
+Installeurs : `setup.exe /S /ECRAN=16-9 /MAIN=droite` (Windows, pages « Type
+d'écran » et « Main dominante » sinon) ; questions debconf `cdplat-in3d/ecran`
+et `cdplat-in3d/main` (Linux, `dpkg-reconfigure cdplat-in3d`).
+`CDPLAT_IN3D_FORMAT=compact` force le format compact pour un essai.
+
+Tests : `test_compact_layout`, `test_usb_compact_layout`,
+`test_radio_compact_layout` (mises en page), `test_compact_render`,
+`test_usb_compact_render`, `test_radio_compact_render` (images de
+`tests/references/compact/`), `test_stack_compact` (pile, pieds, pointage,
+séquence), `test_display_settings` et `test_installer_display` (réglages et
+installeurs). Après un changement visuel voulu, contrôler les captures
+(`--output dossier`) puis régénérer avec `--update`. Cahier des charges :
+`docs/Cahier des charges — Format compact et mode pile.md`.
+
 Sans session graphique (DRM/KMS), le service
 `cdplat-in3d-kms.service` est fourni mais non activé ; ses prérequis sont en
 tête du fichier.

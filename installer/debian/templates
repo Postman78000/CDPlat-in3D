@@ -10,6 +10,29 @@ Description: Finition de la façade (métal brossé) :
  Le choix est enregistré dans /etc/cdplat-in3d/finition. Pour le modifier :
  sudo dpkg-reconfigure cdplat-in3d
 
+Template: cdplat-in3d/ecran
+Type: select
+Choices-C: 4-3, 16-9, 16-10
+Choices: 4/3 (un seul appareil, affichage actuel), 16/9 (trois appareils superposés), 16/10 (trois appareils superposés)
+Default: 4-3
+Description: Type d'écran :
+ Sur un écran 16/9 ou 16/10, les trois appareils (lecteur de CD, tuner et
+ lecteur USB) sont affichés ensemble, superposés. Sur un écran 4/3, un seul
+ appareil est affiché à la fois.
+ .
+ Le choix est enregistré dans /etc/cdplat-in3d/affichage.conf. Pour le
+ modifier : sudo dpkg-reconfigure cdplat-in3d
+
+Template: cdplat-in3d/main
+Type: select
+Choices-C: droite, gauche
+Choices: droitier (commandes à gauche, afficheurs à droite), gaucher (afficheurs à gauche, commandes à droite)
+Default: droite
+Description: Main dominante :
+ Sur un écran 16/9 ou 16/10, les commandes se placent du côté opposé à la main
+ dominante : un droitier a les commandes à gauche et les afficheurs à droite,
+ un gaucher l'inverse.
+
 Template: cdplat-in3d/radio-facade
 Type: select
 Choices-C: 1, 2, 3

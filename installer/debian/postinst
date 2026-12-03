@@ -14,6 +14,17 @@ if [ "$1" = "configure" ]; then
     printf '%s\n' "$finish" > "$conf_dir/finition"
     chmod 644 "$conf_dir/finition"
 
+    # Type d'ecran et main (format compact, mode pile) : 4-3 et droite sans reponse valide
+    db_get cdplat-in3d/ecran || RET=4-3
+    case "$RET" in 4-3|16-9|16-10) screen="$RET" ;; *) screen=4-3 ;; esac
+    db_get cdplat-in3d/main || RET=droite
+    case "$RET" in droite|gauche) hand="$RET" ;; *) hand=droite ;; esac
+    {
+        printf '# Reglages d'"'"'affichage poses par l'"'"'installation\n'
+        printf 'ecran=%s\nmain=%s\n' "$screen" "$hand"
+    } > "$conf_dir/affichage.conf"
+    chmod 644 "$conf_dir/affichage.conf"
+
     db_get cdplat-in3d/radio-facade || RET=1
     case "$RET" in 1|2|3) facade="$RET" ;; *) facade=1 ;; esac
     db_get cdplat-in3d/radio-finition || RET=champagne
