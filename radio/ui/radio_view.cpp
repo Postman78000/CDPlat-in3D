@@ -22,6 +22,8 @@ nlohmann::json RadioView::toJson() const {
                                {"active", preset.active},
                                {"genre", preset.genre},
                                {"name", preset.name},
+                               {"uuid", preset.uuid},
+                               {"logoBytes", preset.logo ? preset.logo->size() : size_t(0)},
                                {"longPress", preset.longPress}});
     }
     nlohmann::json zonesJson = nlohmann::json::array();

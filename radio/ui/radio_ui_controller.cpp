@@ -174,8 +174,19 @@ void RadioUiController::loadBand() {
 }
 
 // ------------------------------------------------------------------ boucle
+// Miniatures des mémoires : le logo de chaque station mémorisée, demandé une fois
+void RadioUiController::askThumbnails() {
+    for (const std::optional<Station>& stored : saved_.presets) {
+        if (stored && !stored->uuid.empty() && !logos_.count(stored->uuid) &&
+            thumbnailAsked_.insert(stored->uuid).second) {
+            backend_.requestThumbnail(*stored);
+        }
+    }
+}
+
 void RadioUiController::tick(TimePoint now) {
     now_ = now;
+    askThumbnails();
     for (const RadioEvent& event : backend_.takeEvents()) {
         handle(event);
     }
@@ -265,6 +276,11 @@ void RadioUiController::handle(const RadioEvent& event) {
             }
             break;
         case RadioEvent::Type::LogoLoaded:
+            if (logos_.size() > 40) {
+                logos_.clear();                 // borne du cache ; les mémoires sont redemandées
+                thumbnailAsked_.clear();
+            }
+            logos_[event.text] = std::make_shared<const std::string>(event.data);
             if (event.text == logoUuid_) {
                 logo_ = event.data;
             }
@@ -472,6 +488,7 @@ void RadioUiController::select(const Station& station) {
         logo_.clear();
         backend_.requestLogo(station);
     }
+    askThumbnails();
 }
 
 void RadioUiController::move(int delta) {
@@ -592,6 +609,11 @@ void RadioUiController::store(int preset) {
         return;
     }
     saved_.presets[preset] = *selected_;
+    // La mémoire garde le logo de la station en cours, déjà reçu s'il existe
+    if (logoUuid_ == selected_->uuid && !logo_.empty()) {
+        logos_[selected_->uuid] = std::make_shared<const std::string>(logo_);
+    }
+    askThumbnails();
     showMessage("P" + std::to_string(preset + 1) + kLeftArrow + upperText(selected_->name));
     recordUntil_ = now_ + kRecordLed;
     changed();
@@ -691,6 +713,13 @@ RadioView RadioUiController::view() const {
         preset.filled = stored.has_value();
         preset.genre = stored && !stored->genre.empty() ? stored->genre : kDash;
         preset.name = stored ? stored->name : std::string();
+        preset.uuid = stored ? stored->uuid : std::string();
+        if (stored) {
+            const auto found = logos_.find(stored->uuid);
+            if (found != logos_.end()) {
+                preset.logo = found->second;
+            }
+        }
         preset.active =
             power_ && stored && selected_ && stored->uuid == selected_->uuid;
         if (pressed_ == name && !longPressDone_) {

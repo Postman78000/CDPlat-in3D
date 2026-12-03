@@ -57,6 +57,9 @@ public:
     virtual void requestBand(const std::string& country) = 0;
     virtual void requestCountries() = 0;
     virtual void requestLogo(const Station& station) = 0;
+    // Logo d'une station mémorisée, en arrière-plan : contrairement à requestLogo, il n'est pas
+    // remplacé par la demande suivante. Même événement LogoLoaded en retour
+    virtual void requestThumbnail(const Station& station) { (void)station; }
 
     // État courant
     virtual std::vector<RadioEvent> takeEvents() = 0;

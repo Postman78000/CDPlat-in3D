@@ -54,6 +54,7 @@ public:
     void requestBand(const std::string& country) override;
     void requestCountries() override;
     void requestLogo(const Station& station) override;
+    void requestThumbnail(const Station& station) override;
     std::vector<RadioEvent> takeEvents() override;
     StreamSnapshot snapshot() override;
     std::vector<int> spectrumLevels() override;

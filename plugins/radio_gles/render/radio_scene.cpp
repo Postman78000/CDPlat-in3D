@@ -772,6 +772,12 @@ struct RadioRenderer::Impl {
         }
     }
 
+    // Miniatures des mémoires : logo décodé de chaque station mémorisée
+    cdp3d::Texture miniTexture[8];
+    std::string miniKey[8];
+    bool miniImage[8]{};
+    glm::vec2 miniSize[8]{};
+
     // Touche mémoire carrée : un petit afficheur carré montre le logo de la station mémorisée,
     // noir si la mémoire est vide ; le chiffre dessous, le voyant au bord inférieur
     void drawSquarePreset(const Element& e, const RadioView& view, const webradio::PresetView& preset,
@@ -781,14 +787,47 @@ struct RadioRenderer::Impl {
         painter.solid(display.inset(-1.2f), z - 0.1f, color4(20, 20, 22));
         painter.solid(display, z, view.power ? color4(6, 6, 8) : color4(2, 2, 2));
         if (view.power && preset.filled) {
-            Label& out = label("mini-" + std::to_string(e.command.back() - '1'));
-            if (out.begin(preset.name + '|' + preset.genre, display.w, display.h,
-                          painter.pixelScale())) {
-                drawGeneratedLogo(out.surface, painter.font(), layout.accent, preset.name,
-                                  preset.genre);
-                out.commit();
+            const int slot = e.command.back() - '1';
+            // Logo réel de la station mémorisée, décodé une fois ; à défaut, logo généré
+            const std::string key = preset.uuid + '|' +
+                                    std::to_string(preset.logo ? preset.logo->size() : size_t(0));
+            if (miniKey[slot] != key) {
+                miniKey[slot] = key;
+                miniImage[slot] = false;
+                if (preset.logo && !preset.logo->empty()) {
+                    const auto* bytes = reinterpret_cast<const stbi_uc*>(preset.logo->data());
+                    const int length = static_cast<int>(preset.logo->size());
+                    int width = 0, height = 0, channels = 0;
+                    if (stbi_info_from_memory(bytes, length, &width, &height, &channels) &&
+                        width > 0 && height > 0 && width <= 1024 && height <= 1024) {
+                        stbi_uc* pixels =
+                            stbi_load_from_memory(bytes, length, &width, &height, &channels, 4);
+                        if (pixels) {
+                            miniTexture[slot].upload(width, height, pixels, cdp3d::Wrap::Clamp, false);
+                            stbi_image_free(pixels);
+                            miniImage[slot] = true;
+                            miniSize[slot] = {static_cast<float>(width), static_cast<float>(height)};
+                        }
+                    }
+                }
             }
-            painter.image(display, z + 0.1f, out.texture);
+            if (miniImage[slot]) {
+                const Rect room = display.inset(display.w * 0.04f);
+                const float scale = std::min(room.w / miniSize[slot].x, room.h / miniSize[slot].y);
+                const float w = miniSize[slot].x * scale;
+                const float h = miniSize[slot].y * scale;
+                painter.image({room.cx() - w / 2, room.cy() - h / 2, w, h}, z + 0.1f,
+                              miniTexture[slot]);
+            } else {
+                Label& out = label("mini-" + std::to_string(slot));
+                if (out.begin(preset.name + '|' + preset.genre, display.w, display.h,
+                              painter.pixelScale())) {
+                    drawGeneratedLogo(out.surface, painter.font(), layout.accent, preset.name,
+                                      preset.genre);
+                    out.commit();
+                }
+                painter.image(display, z + 0.1f, out.texture);
+            }
         }
         text(e.id + "-n", {r.x, r.y + r.h * 0.82f - 6, r.w, r.h * 0.16f}, z, number, 13, 0, ink);
         const glm::vec3 lamp = vec(layout.accent);

@@ -226,6 +226,16 @@ void RadioEngine::requestLogo(const Station& station) {
     });
 }
 
+void RadioEngine::requestThumbnail(const Station& station) {
+    post([this, station] {
+        RadioEvent event;
+        event.type = RadioEvent::Type::LogoLoaded;
+        event.text = station.uuid;
+        event.data = loadLogo(station, options_.cacheDir / "logos", *http_);
+        emit(std::move(event));
+    });
+}
+
 std::vector<RadioEvent> RadioEngine::takeEvents() {
     std::lock_guard<std::mutex> lock(mutex_);
     std::vector<RadioEvent> out;

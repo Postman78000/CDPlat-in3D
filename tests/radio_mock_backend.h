@@ -31,6 +31,8 @@ public:
     void requestBand(const std::string& c) override { calls.push_back("bande " + c); }
     void requestCountries() override { calls.push_back("pays"); }
     void requestLogo(const webradio::Station& s) override { calls.push_back("logo " + s.uuid); }
+    std::vector<std::string> thumbnails;   // stations dont la miniature a été demandée
+    void requestThumbnail(const webradio::Station& s) override { thumbnails.push_back(s.uuid); }
     std::vector<webradio::RadioEvent> takeEvents() override {
         std::vector<webradio::RadioEvent> out;
         out.swap(pending);

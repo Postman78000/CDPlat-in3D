@@ -11,6 +11,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,9 @@ struct PresetView {
     bool active{false};    // contient la station en cours
     std::string genre;     // légende de la façade 2 ; « — » si vide
     std::string name;
+    std::string uuid;
+    // Logo de la station mémorisée (image encodée), partagé avec le cache ; vide : logo généré
+    std::shared_ptr<const std::string> logo;
     double longPress{0};   // progression de l'appui long, 0 : aucun
 };
 

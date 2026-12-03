@@ -14,6 +14,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -163,6 +164,10 @@ private:
 
     std::string logoUuid_;
     std::string logo_;
+    // Logos reçus, par station (miniatures des mémoires) ; une valeur vide : aucune image
+    std::map<std::string, std::shared_ptr<const std::string>> logos_;
+    std::set<std::string> thumbnailAsked_;
+    void askThumbnails();
     std::vector<int> spectrum_;
     VuNeedle needles_[2];
     DialNeedle dial_;

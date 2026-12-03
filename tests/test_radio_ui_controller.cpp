@@ -171,6 +171,38 @@ void testPlaybackAndDisplay() {
     CHECK(t.backend.count("play") == plays + 1);
 }
 
+void testPresetThumbnails() {
+    // Chaque mémoire garde le logo de SA station (et non celui de la station en cours)
+    RadioState stored;
+    stored.presets[0] = mockStation(1);
+    stored.presets[3] = mockStation(4);
+    Tuner s(stored);
+    s.step(100);
+    const std::vector<std::string> asked = s.backend.thumbnails;
+    CHECK(!asked.empty());
+    for (const std::string& uuid : asked) {
+        webradio::RadioEvent e;
+        e.type = webradio::RadioEvent::Type::LogoLoaded;
+        e.text = uuid;
+        e.data = "IMG-" + uuid;
+        s.backend.pending.push_back(e);
+    }
+    s.step(100);
+    const webradio::RadioView view = s.view();
+    int checked = 0;
+    for (const webradio::PresetView& preset : view.presets) {
+        if (!preset.filled) {
+            CHECK(!preset.logo);
+            continue;
+        }
+        CHECK(preset.logo && *preset.logo == "IMG-" + preset.uuid);
+        ++checked;
+    }
+    CHECK(checked > 0);
+    s.step(100);
+    CHECK(s.backend.thumbnails.size() == asked.size());   // une seule demande par station
+}
+
 void testNeedles() {
     Tuner t;
     t.powerUp();
@@ -475,6 +507,7 @@ int main() {
     testPowerAndStandby();
     testResume();
     testPlaybackAndDisplay();
+    testPresetThumbnails();
     testNeedles();
     testDial();
     testStationChange();
