@@ -693,8 +693,12 @@ struct RadioRenderer::Impl {
         }
         const float topZ = height - sink;
         const cdp3d::Rect r = e.rect;
-        painter.key(painter.plate(r.w, r.h, memory ? 5.0f : 9.0f, memory ? 1.5f : 2.5f, height,
-                                  -3),
+        if (e.round()) {
+            // Petit bouton rond (Bluetooth) : anneau lumineux autour, recouvert au centre
+            painter.halo(e.center(), 0.25f, e.radius * 1.75f, litInk() * 1.2f, 0.4f);
+        }
+        painter.key(painter.plate(r.w, r.h, e.round() ? e.radius : (memory ? 5.0f : 9.0f),
+                                  memory ? 1.5f : 2.5f, height, -3),
                     glm::translate(glm::mat4(1), worldPoint({r.cx(), r.cy()}, -sink)), paint);
 
         const glm::vec3 ink = backlit && !isPower ? litInk()

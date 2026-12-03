@@ -209,13 +209,14 @@ float radioDistance(int index, Vec p) {
         case 8: return iconDistance(10, p);  // muet
         case 9: return iconDistance(5, p);
         case 10: return usbGlyph(p);
+        case 11: return iconDistance(6, p);   // bluetooth
         default: return 1.0f;
     }
 }
 
 const char* const kRadioIcons[] = {"globe", "disc",    "previous",    "next", "playpause",
                                    "play",  "stop",    "speaker",     "speaker_off",
-                                   "power", "usb"};
+                                   "power", "usb",     "bluetooth"};
 
 // Atlas de gravures à partir de distances signées. R : masque, G et B : normale,
 // A : halo

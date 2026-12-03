@@ -97,8 +97,8 @@
      "rect": [
       110,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset1",
      "bloc": "commandes",
@@ -107,10 +107,10 @@
     "preset2": {
      "type": "touche_memoire",
      "rect": [
-      204,
+      193,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset2",
      "bloc": "commandes",
@@ -119,10 +119,10 @@
     "preset3": {
      "type": "touche_memoire",
      "rect": [
-      298,
+      276,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset3",
      "bloc": "commandes",
@@ -131,10 +131,10 @@
     "preset4": {
      "type": "touche_memoire",
      "rect": [
-      392,
+      359,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset4",
      "bloc": "commandes",
@@ -143,10 +143,10 @@
     "preset5": {
      "type": "touche_memoire",
      "rect": [
-      486,
+      442,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset5",
      "bloc": "commandes",
@@ -155,10 +155,10 @@
     "preset6": {
      "type": "touche_memoire",
      "rect": [
-      580,
+      525,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset6",
      "bloc": "commandes",
@@ -167,10 +167,10 @@
     "preset7": {
      "type": "touche_memoire",
      "rect": [
-      674,
+      608,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset7",
      "bloc": "commandes",
@@ -179,10 +179,10 @@
     "preset8": {
      "type": "touche_memoire",
      "rect": [
-      768,
+      691,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset8",
      "bloc": "commandes",
@@ -336,6 +336,17 @@
      ],
      "commande": "volume",
      "bloc": "afficheurs"
+    },
+    "bluetooth": {
+     "type": "touche",
+     "cercle": [
+      820,
+      93,
+      17
+     ],
+     "commande": "bluetooth",
+     "icone": "bluetooth",
+     "bloc": "commandes"
     }
    },
    "blocs": {
@@ -441,8 +452,8 @@
      "rect": [
       110,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset1",
      "bloc": "commandes",
@@ -451,10 +462,10 @@
     "preset2": {
      "type": "touche_memoire",
      "rect": [
-      204,
+      193,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset2",
      "bloc": "commandes",
@@ -463,10 +474,10 @@
     "preset3": {
      "type": "touche_memoire",
      "rect": [
-      298,
+      276,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset3",
      "bloc": "commandes",
@@ -475,10 +486,10 @@
     "preset4": {
      "type": "touche_memoire",
      "rect": [
-      392,
+      359,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset4",
      "bloc": "commandes",
@@ -487,10 +498,10 @@
     "preset5": {
      "type": "touche_memoire",
      "rect": [
-      486,
+      442,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset5",
      "bloc": "commandes",
@@ -499,10 +510,10 @@
     "preset6": {
      "type": "touche_memoire",
      "rect": [
-      580,
+      525,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset6",
      "bloc": "commandes",
@@ -511,10 +522,10 @@
     "preset7": {
      "type": "touche_memoire",
      "rect": [
-      674,
+      608,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset7",
      "bloc": "commandes",
@@ -523,10 +534,10 @@
     "preset8": {
      "type": "touche_memoire",
      "rect": [
-      768,
+      691,
       76,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset8",
      "bloc": "commandes",
@@ -730,6 +741,17 @@
      "espacement": 2,
      "couleur": "#FF9F1C",
      "bloc": "afficheurs"
+    },
+    "bluetooth": {
+     "type": "touche",
+     "cercle": [
+      820,
+      93,
+      17
+     ],
+     "commande": "bluetooth",
+     "icone": "bluetooth",
+     "bloc": "commandes"
     }
    },
    "blocs": {
@@ -785,8 +807,8 @@
      "rect": [
       110,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset1",
      "bloc": "commandes",
@@ -795,10 +817,10 @@
     "preset2": {
      "type": "touche_memoire",
      "rect": [
-      204,
+      193,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset2",
      "bloc": "commandes",
@@ -807,10 +829,10 @@
     "preset3": {
      "type": "touche_memoire",
      "rect": [
-      298,
+      276,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset3",
      "bloc": "commandes",
@@ -819,10 +841,10 @@
     "preset4": {
      "type": "touche_memoire",
      "rect": [
-      392,
+      359,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset4",
      "bloc": "commandes",
@@ -831,10 +853,10 @@
     "preset5": {
      "type": "touche_memoire",
      "rect": [
-      486,
+      442,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset5",
      "bloc": "commandes",
@@ -843,10 +865,10 @@
     "preset6": {
      "type": "touche_memoire",
      "rect": [
-      580,
+      525,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset6",
      "bloc": "commandes",
@@ -855,10 +877,10 @@
     "preset7": {
      "type": "touche_memoire",
      "rect": [
-      674,
+      608,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset7",
      "bloc": "commandes",
@@ -867,10 +889,10 @@
     "preset8": {
      "type": "touche_memoire",
      "rect": [
-      768,
+      691,
       50,
-      80,
-      80
+      72,
+      72
      ],
      "commande": "preset8",
      "bloc": "commandes",
@@ -1110,6 +1132,17 @@
      "taille": 11,
      "espacement": 2.5,
      "bloc": "afficheurs"
+    },
+    "bluetooth": {
+     "type": "touche",
+     "cercle": [
+      820,
+      93,
+      17
+     ],
+     "commande": "bluetooth",
+     "icone": "bluetooth",
+     "bloc": "commandes"
     }
    },
    "blocs": {
