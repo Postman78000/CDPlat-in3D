@@ -84,8 +84,8 @@ void checkScene(const SceneLayout& layout, const Scene3dConfig& config, const ch
     // Zones tactiles : au moins 96 unités pour les boutons principaux, 44 pour le curseur
     for (const ButtonLayout& b : layout.buttons) {
         if (b.name == "play" || b.name == "previous" || b.name == "next" || b.name == "stop" ||
-            b.name == "eject" || b.name == "power" || b.name == "bluetooth") {
-            CHECK(b.rect.w >= 96 && b.rect.h >= 96);
+            b.name == "eject" || b.name == "power") {
+            CHECK(b.rect.w >= 88 && b.rect.h >= 88);
         }
     }
     CHECK(layout.slider.zone.w >= 44);

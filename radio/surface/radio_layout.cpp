@@ -85,7 +85,8 @@ bool kindOf(const std::string& name, Kind& out) {
         {"vis", Kind::Screw},
         {"indicateur_reseau", Kind::Network},
         {"indicateur_flux", Kind::StreamFlags},
-        {"valeur_volume", Kind::VolumeValue}};
+        {"valeur_volume", Kind::VolumeValue},
+        {"curseur_volume", Kind::Slider}};
     const auto it = kinds.find(name);
     if (it == kinds.end()) {
         return false;
@@ -143,7 +144,8 @@ std::vector<const Element*> FacadeLayout::controls() const {
     std::vector<const Element*> out;
     for (const Element& element : elements) {
         if (element.kind == Kind::Key || element.kind == Kind::PresetKey ||
-            element.kind == Kind::Knob || element.kind == Kind::RoundButton) {
+            element.kind == Kind::Knob || element.kind == Kind::RoundButton ||
+            element.kind == Kind::Slider) {
             out.push_back(&element);
         }
     }

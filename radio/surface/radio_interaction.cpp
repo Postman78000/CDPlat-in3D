@@ -19,6 +19,7 @@ float topOf(const Element& e) {
     switch (e.kind) {
         case Kind::PresetKey: return 7.0f;
         case Kind::Knob: return e.height;
+        case Kind::Slider: return 8.0f;
         case Kind::RoundButton: return 12.0f;
         default: return 12.0f;
     }
@@ -118,8 +119,40 @@ void RadioInteraction::pointerDown(Point screen, const webradio::RadioView& view
             return;
         }
     }
+    for (const Element* control : layout_.controls()) {
+        if (control->command == target && control->kind == Kind::Slider) {
+            // En veille ou sous une popup, le curseur est inerte
+            const bool allowed = view.power && !view.decoder.visible && !view.countries.visible;
+            slider_ = allowed ? control->id : std::string();
+            pressed_.clear();
+            volume_ = static_cast<float>(view.volume);
+            sentVolume_ = view.volume;
+            if (allowed) {
+                followSlider(screen, projection, out);
+            }
+            return;
+        }
+    }
     pressed_ = target;
     out.push_back(input(Type::PointerDown, target));
+}
+
+void RadioInteraction::followSlider(Point screen, const SurfaceProjection& projection, Inputs& out) {
+    const Element* slider = element(slider_);
+    if (!slider) {
+        return;
+    }
+    // Rainure : la hauteur de la zone, moins une poignée à chaque bout
+    const float margin = 12.0f;
+    const float top = slider->rect.y + margin;
+    const float height = std::max(1.0f, slider->rect.h - 2 * margin);
+    const Point plane = projection.toPlane(screen, topOf(*slider));
+    const float wanted = std::clamp((top + height - plane.y) * 100.0f / height, 0.0f, 100.0f);
+    const int rounded = static_cast<int>(std::lround(wanted));
+    if (rounded != sentVolume_) {
+        out.push_back(input(Type::VolumeDelta, "volume", rounded - sentVolume_));
+        sentVolume_ = rounded;
+    }
 }
 
 void RadioInteraction::turn(float degrees, Inputs& out) {
@@ -172,6 +205,10 @@ void RadioInteraction::pointerMove(Point screen, const webradio::RadioView& view
         }
         return;
     }
+    if (!slider_.empty()) {
+        followSlider(screen, projection, out);
+        return;
+    }
     if (!knob_.empty()) {
         // Capture : le geste reste à ce bouton même si le doigt en sort
         const Element* knob = element(knob_);
@@ -221,13 +258,14 @@ void RadioInteraction::pointerUp(Point screen, const webradio::RadioView& view,
             hitTest(screen, view, projection) == pressed_) {
             out.push_back(input(Type::ListSelect, {}, std::stoi(pressed_.substr(5))));
         }
-    } else if (knob_.empty() && !pressed_.empty()) {
+    } else if (knob_.empty() && slider_.empty() && !pressed_.empty()) {
         out.push_back(input(Type::PointerUp, pressed_));
     }
     active_ = false;
     list_ = false;
     pressed_.clear();
     knob_.clear();
+    slider_.clear();
     offset_ = 0;
 }
 
@@ -239,6 +277,7 @@ void RadioInteraction::pointerCancel(Inputs& out) {
     list_ = false;
     pressed_.clear();
     knob_.clear();
+    slider_.clear();
     offset_ = 0;
 }
 

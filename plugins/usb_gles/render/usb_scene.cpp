@@ -748,7 +748,13 @@ struct UsbRenderer::Impl {
         }
         const float topZ = base + height - sink;
         const Rect r = e.rect;
-        painter.key(painter.plate(r.w, r.h, mode ? 5.0f : 9.0f, mode ? 1.5f : 2.5f, height, -3),
+        if (e.radius > 0) {
+            // Petit bouton rond : anneau lumineux autour, le bouton recouvre le centre du halo
+            painter.halo(e.center(), base + 0.25f, e.radius * 1.75f, litInk() * 1.2f,
+                         e.command == "bluetooth" && lit ? 1.0f : 0.4f);
+        }
+        painter.key(painter.plate(r.w, r.h, e.radius > 0 ? e.radius : (mode ? 5.0f : 9.0f),
+                                  mode ? 1.5f : 2.5f, height, -3),
                     glm::translate(glm::mat4(1), worldPoint({r.cx(), r.cy()}, base - sink)), paint);
         const bool backlit = view.power;
         const glm::vec3 ink = backlit && !isPower ? litInk() : look.keyInk;

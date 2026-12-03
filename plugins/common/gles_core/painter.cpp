@@ -210,7 +210,7 @@ void Painter::metal(const Mesh& mesh, const glm::mat4& model, glm::vec3 color, b
     metal_.set("uBrushStrength", brushStrength);
     metal_.set("uRoughness", roughness);
     metal_.set("uOcclusionStrength", occlusion);
-    metal_.set("uSheen", sheen);
+    metal_.set("uSheen", sheen * sheenScale());
     mesh.draw(stats_);
 }
 
@@ -223,7 +223,7 @@ void Painter::key(const Mesh& mesh, const glm::mat4& model, const KeyPaint& pain
     key_.set("uBrushStrength", 0.5f);
     key_.set("uRoughness", paint.roughness);
     key_.set("uOcclusionStrength", 0.0f);
-    key_.set("uSheen", paint.sheen);
+    key_.set("uSheen", paint.sheen * sheenScale());
     key_.set("uConcentric", paint.concentric ? 1.0f : 0.0f);
     key_.set("uSize", paint.size);
     const int icon = std::max(paint.icon, 0);
@@ -321,6 +321,12 @@ void Painter::led(Point center, float z, float radius, glm::vec3 color, float in
         image(dot.inset(-radius * 2.2f), z + radius * 0.65f, glow_, 0.55f * intensity, false,
               base, glm::vec4(color, 1));
     }
+}
+
+void Painter::halo(Point center, float z, float radius, glm::vec3 color, float opacity,
+                   const glm::mat4& base) {
+    const Rect area{center.x - radius, center.y - radius, 2 * radius, 2 * radius};
+    image(area, z, glow_, opacity, false, base, glm::vec4(color, 1));
 }
 
 void Painter::glass(const Rect& r, float z, const glm::vec3& cameraEye, float opacity,

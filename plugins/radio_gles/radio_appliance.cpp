@@ -128,7 +128,7 @@ bool RadioAppliance::pointerActive() const { return interaction_->pointerActive(
 bool RadioAppliance::update(double) {
     controller_->tick(std::chrono::steady_clock::now());
     view_ = controller_->view();
-    renderer_->setKnobDrag(interaction_->heldKnob(), interaction_->knobOffsetDeg());
+    renderer_->setKnobDrag(interaction_->heldSlider().empty() ? interaction_->heldKnob() : interaction_->heldSlider(), interaction_->knobOffsetDeg());
     // Les valeurs animées en continu (spectre, aiguilles) relèvent de
     // needsFrame() : elles ne comptent pas comme un changement d'écran
     webradio::RadioView still = view_;

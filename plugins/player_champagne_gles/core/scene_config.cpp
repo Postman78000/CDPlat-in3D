@@ -86,6 +86,7 @@ void readLayout(const json& root, SceneLayout& layout) {
         button.name = node.value("name", std::string());
         button.rect = widgetRect(node, {0, 0, 129, 80});
         button.layer = node.value("layer", 1);
+        button.round = node.value("round", false);
         const std::string block = node.value("bloc", std::string("commandes"));
         if (block != "commandes" && block != "afficheurs") {
             throw std::runtime_error("bloc : 'commandes' ou 'afficheurs' attendu");

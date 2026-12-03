@@ -36,7 +36,8 @@ enum class Kind {
     Screw,          // vis
     Network,        // indicateur_reseau
     StreamFlags,    // indicateur_flux
-    VolumeValue     // valeur_volume
+    VolumeValue,    // valeur_volume
+    Slider          // curseur_volume : curseur vertical de volume
 };
 
 enum class Align { Left, Center, Right };

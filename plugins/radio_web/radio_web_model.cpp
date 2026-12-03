@@ -31,6 +31,7 @@ const char* kindName(Kind kind) {
         case Kind::Network: return "network";
         case Kind::StreamFlags: return "flags";
         case Kind::VolumeValue: return "volume";
+        case Kind::Slider: return "slider";
     }
     return "";
 }

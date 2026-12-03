@@ -24,6 +24,7 @@ struct ButtonLayout {
     Rect rect;
     int layer{1};
     Block block{Block::Controls};   // utile seulement si la scène définit des blocs
+    bool round{false};              // petit bouton rond entouré d'un anneau lumineux
 };
 
 // Curseur de volume : zone touchable, rainure et poignée (mêmes cotes que le lecteur USB)

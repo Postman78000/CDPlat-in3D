@@ -79,7 +79,7 @@ int main() {
     }
     // Les touches de bascule et la rangée de boutons sont dans les commandes, la pochette et
     // l'afficheur dans les afficheurs
-    CHECK(layout.find("bascule-cd")->block == Block::Controls);
+    CHECK(layout.find("bluetooth")->block == Block::Controls);
     CHECK(layout.find("lecture")->block == Block::Controls);
     CHECK(layout.first(Kind::Lcd)->block == Block::Displays);
     CHECK(layout.first(Kind::Cover)->block == Block::Displays);

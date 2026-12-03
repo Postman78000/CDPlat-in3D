@@ -87,6 +87,10 @@ int main() {
         FacadeLayout standard;
         CHECK(parseFacadeLayout(builtInLayoutJson(), facade, standard, error));
         for (const Element* e : standard.controls()) {
+            // Les sélecteurs d'appareil n'existent pas en pile : on change d'appareil par son bouton marche
+            if (e->command == "cd" || e->command == "usb") {
+                continue;
+            }
             const Element* compact = layout.find(e->id);
             CHECK(compact != nullptr);
             if (compact) {

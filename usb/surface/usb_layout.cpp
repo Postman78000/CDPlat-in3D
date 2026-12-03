@@ -231,9 +231,9 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
         }
         out.elements.push_back(std::move(e));
     }
-    for (Kind needed : {Kind::Plate, Kind::Lcd, Kind::Cover, Kind::Port}) {
+    for (Kind needed : {Kind::Lcd, Kind::Cover, Kind::Port}) {
         if (!out.first(needed)) {
-            error = "usb.json : plaque, port, pochette et afficheur sont obligatoires";
+            error = "usb.json : port, pochette et afficheur sont obligatoires";
             return false;
         }
     }

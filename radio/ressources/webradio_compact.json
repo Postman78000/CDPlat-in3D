@@ -42,199 +42,159 @@
       9
      ]
     },
-    "bandeau": {
-     "type": "plaque",
+    "reseau": {
+     "type": "indicateur_reseau",
      "rect": [
-      154,
-      24,
-      636,
-      70
+      110,
+      36,
+      230,
+      22
      ],
+     "taille": 13,
+     "espacement": 3,
      "bloc": "commandes"
     },
     "titre_haut": {
      "type": "gravure",
      "rect": [
-      400,
-      32,
+      385,
+      24,
       200,
       18
      ],
      "texte": "INTERNET",
      "taille": 13,
      "espacement": 4.5,
-     "couche": 1,
      "bloc": "commandes"
     },
     "titre_bas": {
      "type": "gravure",
      "rect": [
-      400,
-      52,
+      385,
+      42,
       200,
-      34
+      30
      ],
      "texte": "radio",
-     "taille": 31,
+     "taille": 28,
      "espacement": 1,
-     "couche": 1,
-     "bloc": "commandes"
-    },
-    "reseau": {
-     "type": "indicateur_reseau",
-     "rect": [
-      168,
-      45,
-      220,
-      22
-     ],
-     "taille": 13,
-     "espacement": 3,
-     "couche": 1,
      "bloc": "commandes"
     },
     "flux": {
      "type": "indicateur_flux",
      "rect": [
-      600,
-      45,
+      610,
+      36,
       180,
       22
      ],
      "taille": 13,
      "espacement": 3,
-     "couche": 1,
-     "bloc": "commandes"
-    },
-    "usb": {
-     "type": "touche",
-     "rect": [
-      50,
-      24,
-      94,
-      32
-     ],
-     "commande": "usb",
-     "icone": "usb",
-     "texte": "USB",
-     "bloc": "commandes"
-    },
-    "cd": {
-     "type": "touche",
-     "rect": [
-      50,
-      62,
-      94,
-      32
-     ],
-     "commande": "cd",
-     "icone": "disc",
-     "texte": "CD",
      "bloc": "commandes"
     },
     "preset1": {
      "type": "touche_memoire",
      "rect": [
-      50,
-      102,
-      82,
-      31
+      110,
+      76,
+      80,
+      80
      ],
      "commande": "preset1",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset2": {
      "type": "touche_memoire",
      "rect": [
-      144,
-      102,
-      82,
-      31
+      204,
+      76,
+      80,
+      80
      ],
      "commande": "preset2",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset3": {
      "type": "touche_memoire",
      "rect": [
-      238,
-      102,
-      82,
-      31
+      298,
+      76,
+      80,
+      80
      ],
      "commande": "preset3",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset4": {
      "type": "touche_memoire",
      "rect": [
-      332,
-      102,
-      82,
-      31
+      392,
+      76,
+      80,
+      80
      ],
      "commande": "preset4",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset5": {
      "type": "touche_memoire",
      "rect": [
-      426,
-      102,
-      82,
-      31
+      486,
+      76,
+      80,
+      80
      ],
      "commande": "preset5",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset6": {
      "type": "touche_memoire",
      "rect": [
-      520,
-      102,
-      82,
-      31
+      580,
+      76,
+      80,
+      80
      ],
      "commande": "preset6",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset7": {
      "type": "touche_memoire",
      "rect": [
-      614,
-      102,
-      82,
-      31
+      674,
+      76,
+      80,
+      80
      ],
      "commande": "preset7",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "preset8": {
      "type": "touche_memoire",
      "rect": [
-      708,
-      102,
-      82,
-      31
+      768,
+      76,
+      80,
+      80
      ],
      "commande": "preset8",
      "bloc": "commandes",
-     "voyant": "gauche"
+     "voyant": "barre"
     },
     "country": {
      "type": "touche",
      "rect": [
-      50,
-      141,
-      100,
-      135
+      110,
+      166,
+      90,
+      90
      ],
      "commande": "country",
      "icone": "globe",
@@ -245,10 +205,10 @@
     "previous": {
      "type": "touche",
      "rect": [
-      156,
-      141,
-      100,
-      135
+      210,
+      166,
+      90,
+      90
      ],
      "commande": "previous",
      "icone": "previous",
@@ -257,10 +217,10 @@
     "play": {
      "type": "touche",
      "rect": [
-      262,
-      141,
-      100,
-      135
+      310,
+      166,
+      90,
+      90
      ],
      "commande": "play",
      "icone": "play",
@@ -269,10 +229,10 @@
     "next": {
      "type": "touche",
      "rect": [
-      368,
-      141,
-      100,
-      135
+      410,
+      166,
+      90,
+      90
      ],
      "commande": "next",
      "icone": "next",
@@ -281,10 +241,10 @@
     "stop": {
      "type": "touche",
      "rect": [
-      474,
-      141,
-      100,
-      135
+      510,
+      166,
+      90,
+      90
      ],
      "commande": "stop",
      "icone": "stop",
@@ -293,10 +253,10 @@
     "mute": {
      "type": "touche",
      "rect": [
-      580,
-      141,
-      100,
-      135
+      610,
+      166,
+      90,
+      90
      ],
      "commande": "mute",
      "icone": "speaker",
@@ -305,10 +265,10 @@
     "power": {
      "type": "touche",
      "rect": [
-      686,
-      141,
-      100,
-      135
+      710,
+      166,
+      90,
+      90
      ],
      "commande": "power",
      "icone": "power",
@@ -318,47 +278,47 @@
     "logo": {
      "type": "logo",
      "rect": [
-      842,
-      24,
-      252,
-      252
+      940,
+      49,
+      202,
+      202
      ],
      "bloc": "afficheurs"
     },
     "lcd": {
      "type": "lcd",
      "rect": [
-      1114,
-      24,
-      690,
-      252
+      1152,
+      49,
+      552,
+      202
      ],
-     "marge": 28,
-     "etat": 24,
-     "nom": 58,
-     "titre": 98,
-     "tampon": 124,
+     "marge": 24,
+     "etat": 22,
+     "nom": 54,
+     "titre": 90,
+     "tampon": 114,
      "analyseur": [
-      29,
-      140,
-      632,
-      100
+      24,
+      128,
+      504,
+      60
      ],
      "colonnes": 20,
-     "segments": 10,
+     "segments": 8,
      "points": {
       "etat": 2.0,
-      "nom": 4.6,
-      "titre": 2.9
+      "nom": 4.2,
+      "titre": 2.7
      },
      "bloc": "afficheurs"
     },
     "legende_volume": {
      "type": "gravure",
      "rect": [
-      1808,
-      32,
-      58,
+      1716,
+      56,
+      72,
       14
      ],
      "texte": "VOLUME",
@@ -367,28 +327,25 @@
      "bloc": "afficheurs"
     },
     "volume": {
-     "type": "bouton_rotatif",
-     "cercle": [
-      1840,
-      110,
-      28
+     "type": "curseur_volume",
+     "rect": [
+      1730,
+      80,
+      56,
+      140
      ],
      "commande": "volume",
-     "repere": "trait",
-     "couleur_repere": "#48E6F5",
-     "hauteur": 14,
-     "emissif": true,
      "bloc": "afficheurs"
     }
    },
    "blocs": {
     "commandes": [
-     50,
+     110,
      740
     ],
     "afficheurs": [
-     842,
-     1026
+     940,
+     850
     ]
    }
   },
@@ -429,142 +386,12 @@
       9
      ]
     },
-    "preset1": {
-     "type": "touche_memoire",
-     "rect": [
-      50,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset1",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset2": {
-     "type": "touche_memoire",
-     "rect": [
-      144,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset2",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset3": {
-     "type": "touche_memoire",
-     "rect": [
-      238,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset3",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset4": {
-     "type": "touche_memoire",
-     "rect": [
-      332,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset4",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset5": {
-     "type": "touche_memoire",
-     "rect": [
-      426,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset5",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset6": {
-     "type": "touche_memoire",
-     "rect": [
-      520,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset6",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset7": {
-     "type": "touche_memoire",
-     "rect": [
-      614,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset7",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "preset8": {
-     "type": "touche_memoire",
-     "rect": [
-      708,
-      24,
-      82,
-      46
-     ],
-     "commande": "preset8",
-     "bloc": "commandes",
-     "voyant": "haut",
-     "legende": true
-    },
-    "usb": {
-     "type": "touche",
-     "rect": [
-      50,
-      80,
-      106,
-      36
-     ],
-     "commande": "usb",
-     "icone": "usb",
-     "texte": "USB",
-     "bloc": "commandes"
-    },
-    "cd": {
-     "type": "touche",
-     "rect": [
-      166,
-      80,
-      106,
-      36
-     ],
-     "commande": "cd",
-     "icone": "disc",
-     "texte": "CD",
-     "bloc": "commandes"
-    },
     "titre": {
      "type": "gravure",
      "rect": [
-      288,
-      84,
-      280,
+      110,
+      30,
+      260,
       26
      ],
      "texte": "WEBRADIO · TUNER",
@@ -576,8 +403,8 @@
     "voyant_wifi": {
      "type": "voyant",
      "cercle": [
-      590,
-      97,
+      440,
+      43,
       4
      ],
      "role": "wifi",
@@ -588,8 +415,8 @@
     "voyant_flux": {
      "type": "voyant",
      "cercle": [
-      660,
-      97,
+      530,
+      43,
       4
      ],
      "role": "flux",
@@ -600,8 +427,8 @@
     "voyant_enreg": {
      "type": "voyant",
      "cercle": [
-      722,
-      97,
+      620,
+      43,
       4
      ],
      "role": "enreg",
@@ -609,13 +436,109 @@
      "texte": "ENREG.",
      "bloc": "commandes"
     },
+    "preset1": {
+     "type": "touche_memoire",
+     "rect": [
+      110,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset1",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset2": {
+     "type": "touche_memoire",
+     "rect": [
+      204,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset2",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset3": {
+     "type": "touche_memoire",
+     "rect": [
+      298,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset3",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset4": {
+     "type": "touche_memoire",
+     "rect": [
+      392,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset4",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset5": {
+     "type": "touche_memoire",
+     "rect": [
+      486,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset5",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset6": {
+     "type": "touche_memoire",
+     "rect": [
+      580,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset6",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset7": {
+     "type": "touche_memoire",
+     "rect": [
+      674,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset7",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
+    "preset8": {
+     "type": "touche_memoire",
+     "rect": [
+      768,
+      76,
+      80,
+      80
+     ],
+     "commande": "preset8",
+     "bloc": "commandes",
+     "voyant": "barre"
+    },
     "country": {
      "type": "touche",
      "rect": [
-      50,
-      128,
-      100,
-      148
+      110,
+      166,
+      90,
+      90
      ],
      "commande": "country",
      "icone": "globe",
@@ -625,10 +548,10 @@
     "previous": {
      "type": "touche",
      "rect": [
-      156,
-      128,
-      100,
-      148
+      210,
+      166,
+      90,
+      90
      ],
      "commande": "previous",
      "icone": "previous",
@@ -637,10 +560,10 @@
     "play": {
      "type": "touche",
      "rect": [
-      262,
-      128,
-      100,
-      148
+      310,
+      166,
+      90,
+      90
      ],
      "commande": "play",
      "icone": "playpause",
@@ -649,10 +572,10 @@
     "next": {
      "type": "touche",
      "rect": [
-      368,
-      128,
-      100,
-      148
+      410,
+      166,
+      90,
+      90
      ],
      "commande": "next",
      "icone": "next",
@@ -661,10 +584,10 @@
     "stop": {
      "type": "touche",
      "rect": [
-      474,
-      128,
-      100,
-      148
+      510,
+      166,
+      90,
+      90
      ],
      "commande": "stop",
      "icone": "stop",
@@ -673,10 +596,10 @@
     "mute": {
      "type": "touche",
      "rect": [
-      580,
-      128,
-      100,
-      148
+      610,
+      166,
+      90,
+      90
      ],
      "commande": "mute",
      "icone": "speaker_off",
@@ -685,10 +608,10 @@
     "power": {
      "type": "touche",
      "rect": [
-      686,
-      128,
-      100,
-      148
+      710,
+      166,
+      90,
+      90
      ],
      "commande": "power",
      "icone": "power",
@@ -698,26 +621,26 @@
     "lcd": {
      "type": "lcd",
      "rect": [
-      842,
-      24,
-      560,
-      252
+      940,
+      49,
+      448,
+      202
      ],
-     "marge": 24,
-     "etat": 26,
-     "nom": 74,
-     "titre": 134,
-     "details": 200,
+     "marge": 22,
+     "etat": 22,
+     "nom": 62,
+     "titre": 108,
+     "details": 162,
      "signal": [
-      490,
-      200,
+      380,
+      150,
       44,
       24
      ],
      "points": {
       "etat": 2.0,
-      "nom": 4.6,
-      "titre": 2.9,
+      "nom": 4.2,
+      "titre": 2.7,
       "details": 1.75
      },
      "bloc": "afficheurs"
@@ -725,10 +648,10 @@
     "vu_gauche": {
      "type": "vu_metre",
      "rect": [
-      1414,
-      24,
-      210,
-      118
+      1400,
+      49,
+      168,
+      94
      ],
      "role": "gauche",
      "bloc": "afficheurs"
@@ -736,10 +659,10 @@
     "vu_droit": {
      "type": "vu_metre",
      "rect": [
-      1414,
-      158,
-      210,
-      118
+      1400,
+      157,
+      168,
+      94
      ],
      "role": "droite",
      "bloc": "afficheurs"
@@ -747,22 +670,22 @@
     "legende_station": {
      "type": "gravure",
      "rect": [
-      1650,
-      26,
-      208,
-      18
+      1580,
+      56,
+      140,
+      16
      ],
      "texte": "◀ STATION ▶",
-     "taille": 13,
-     "espacement": 3,
+     "taille": 11,
+     "espacement": 2.5,
      "bloc": "afficheurs"
     },
     "station": {
      "type": "bouton_rotatif",
      "cercle": [
-      1754,
-      118,
-      64
+      1648,
+      150,
+      48
      ],
      "commande": "station",
      "repere": "point",
@@ -771,55 +694,52 @@
      "emissif": true,
      "bloc": "afficheurs"
     },
-    "volume": {
-     "type": "bouton_rotatif",
-     "cercle": [
-      1678,
-      244,
-      28
-     ],
-     "commande": "volume",
-     "repere": "trait",
-     "couleur_repere": "#E8E8E8",
-     "hauteur": 14,
-     "bloc": "afficheurs"
-    },
     "legende_volume": {
      "type": "gravure",
      "rect": [
       1716,
-      224,
-      110,
+      56,
+      72,
       14
      ],
      "texte": "VOLUME",
-     "taille": 12,
-     "espacement": 3,
-     "alignement": "gauche",
+     "taille": 10,
+     "espacement": 1.5,
+     "bloc": "afficheurs"
+    },
+    "volume": {
+     "type": "curseur_volume",
+     "rect": [
+      1730,
+      80,
+      56,
+      140
+     ],
+     "commande": "volume",
      "bloc": "afficheurs"
     },
     "valeur_volume": {
      "type": "valeur_volume",
      "rect": [
       1716,
-      246,
-      110,
+      226,
+      72,
       16
      ],
-     "taille": 14,
-     "espacement": 3,
+     "taille": 13,
+     "espacement": 2,
      "couleur": "#FF9F1C",
      "bloc": "afficheurs"
     }
    },
    "blocs": {
     "commandes": [
-     50,
+     110,
      740
     ],
     "afficheurs": [
-     842,
-     1026
+     940,
+     850
     ]
    }
   },
@@ -863,10 +783,10 @@
     "preset1": {
      "type": "touche_memoire",
      "rect": [
+      110,
       50,
-      24,
-      82,
-      28
+      80,
+      80
      ],
      "commande": "preset1",
      "bloc": "commandes",
@@ -875,10 +795,10 @@
     "preset2": {
      "type": "touche_memoire",
      "rect": [
-      144,
-      24,
-      82,
-      28
+      204,
+      50,
+      80,
+      80
      ],
      "commande": "preset2",
      "bloc": "commandes",
@@ -887,10 +807,10 @@
     "preset3": {
      "type": "touche_memoire",
      "rect": [
-      238,
-      24,
-      82,
-      28
+      298,
+      50,
+      80,
+      80
      ],
      "commande": "preset3",
      "bloc": "commandes",
@@ -899,10 +819,10 @@
     "preset4": {
      "type": "touche_memoire",
      "rect": [
-      332,
-      24,
-      82,
-      28
+      392,
+      50,
+      80,
+      80
      ],
      "commande": "preset4",
      "bloc": "commandes",
@@ -911,10 +831,10 @@
     "preset5": {
      "type": "touche_memoire",
      "rect": [
-      426,
-      24,
-      82,
-      28
+      486,
+      50,
+      80,
+      80
      ],
      "commande": "preset5",
      "bloc": "commandes",
@@ -923,10 +843,10 @@
     "preset6": {
      "type": "touche_memoire",
      "rect": [
-      520,
-      24,
-      82,
-      28
+      580,
+      50,
+      80,
+      80
      ],
      "commande": "preset6",
      "bloc": "commandes",
@@ -935,10 +855,10 @@
     "preset7": {
      "type": "touche_memoire",
      "rect": [
-      614,
-      24,
-      82,
-      28
+      674,
+      50,
+      80,
+      80
      ],
      "commande": "preset7",
      "bloc": "commandes",
@@ -947,48 +867,22 @@
     "preset8": {
      "type": "touche_memoire",
      "rect": [
-      708,
-      24,
-      82,
-      28
+      768,
+      50,
+      80,
+      80
      ],
      "commande": "preset8",
      "bloc": "commandes",
      "voyant": "barre"
     },
-    "usb": {
-     "type": "touche",
-     "rect": [
-      50,
-      62,
-      106,
-      48
-     ],
-     "commande": "usb",
-     "icone": "usb",
-     "texte": "USB",
-     "bloc": "commandes"
-    },
-    "cd": {
-     "type": "touche",
-     "rect": [
-      166,
-      62,
-      106,
-      48
-     ],
-     "commande": "cd",
-     "icone": "disc",
-     "texte": "CD",
-     "bloc": "commandes"
-    },
     "country": {
      "type": "touche",
      "rect": [
-      50,
-      120,
-      100,
-      156
+      110,
+      146,
+      90,
+      90
      ],
      "commande": "country",
      "icone": "globe",
@@ -999,10 +893,10 @@
     "previous": {
      "type": "touche",
      "rect": [
-      156,
-      120,
-      100,
-      156
+      210,
+      146,
+      90,
+      90
      ],
      "commande": "previous",
      "icone": "previous",
@@ -1012,10 +906,10 @@
     "play": {
      "type": "touche",
      "rect": [
-      262,
-      120,
-      100,
-      156
+      310,
+      146,
+      90,
+      90
      ],
      "commande": "play",
      "icone": "play",
@@ -1025,10 +919,10 @@
     "next": {
      "type": "touche",
      "rect": [
-      368,
-      120,
-      100,
-      156
+      410,
+      146,
+      90,
+      90
      ],
      "commande": "next",
      "icone": "next",
@@ -1038,10 +932,10 @@
     "stop": {
      "type": "touche",
      "rect": [
-      474,
-      120,
-      100,
-      156
+      510,
+      146,
+      90,
+      90
      ],
      "commande": "stop",
      "icone": "stop",
@@ -1051,10 +945,10 @@
     "mute": {
      "type": "touche",
      "rect": [
-      580,
-      120,
-      100,
-      156
+      610,
+      146,
+      90,
+      90
      ],
      "commande": "mute",
      "icone": "speaker_off",
@@ -1064,9 +958,9 @@
     "power": {
      "type": "bouton_rond",
      "cercle": [
-      740,
-      206,
-      46
+      795,
+      191,
+      45
      ],
      "commande": "power",
      "icone": "power",
@@ -1076,8 +970,8 @@
     "legende_secteur": {
      "type": "gravure",
      "rect": [
-      690,
-      126,
+      745,
+      240,
       100,
       16
      ],
@@ -1089,75 +983,75 @@
     "lcd": {
      "type": "lcd",
      "rect": [
-      842,
-      24,
-      780,
-      252
+      940,
+      49,
+      624,
+      202
      ],
-     "marge": 33,
-     "etat": 24,
-     "nom": 58,
-     "titre": 98,
+     "marge": 26,
+     "etat": 20,
+     "nom": 48,
+     "titre": 86,
      "points": {
       "etat": 2.0,
-      "nom": 4.6,
-      "titre": 2.7
+      "nom": 4.2,
+      "titre": 2.5
      },
      "bloc": "afficheurs"
     },
     "cadran": {
      "type": "cadran",
      "rect": [
-      870,
-      190,
-      724,
-      76
+      962,
+      176,
+      580,
+      60
      ],
-     "genres": 30,
+     "genres": 24,
      "graduation": [
-      40,
-      54
+      32,
+      43
      ],
-     "numeros": 66,
+     "numeros": 53,
      "aiguille": [
       0,
-      58
+      46
      ],
      "bloc": "afficheurs"
     },
     "titre": {
      "type": "gravure",
      "rect": [
-      1650,
-      24,
-      218,
+      1590,
+      52,
+      200,
       24
      ],
      "texte": "STREAM·DIAL",
-     "taille": 17,
-     "espacement": 5,
+     "taille": 15,
+     "espacement": 4,
      "alignement": "gauche",
      "bloc": "afficheurs"
     },
     "legende_signal": {
      "type": "gravure",
      "rect": [
-      1650,
-      54,
-      100,
-      16
+      1590,
+      82,
+      60,
+      14
      ],
      "texte": "SIGNAL",
-     "taille": 12,
-     "espacement": 3,
+     "taille": 11,
+     "espacement": 2.5,
      "alignement": "gauche",
      "bloc": "afficheurs"
     },
     "signal": {
      "type": "barre_voyants",
      "rect": [
-      1758,
-      56,
+      1656,
+      83,
       100,
       11
      ],
@@ -1168,9 +1062,9 @@
     "station": {
      "type": "bouton_rotatif",
      "cercle": [
-      1706,
-      164,
-      48
+      1630,
+      165,
+      42
      ],
      "commande": "station",
      "repere": "trait",
@@ -1181,9 +1075,9 @@
     "volume": {
      "type": "bouton_rotatif",
      "cercle": [
-      1814,
-      164,
-      48
+      1742,
+      165,
+      42
      ],
      "commande": "volume",
      "repere": "trait",
@@ -1194,38 +1088,38 @@
     "legende_station": {
      "type": "gravure",
      "rect": [
-      1656,
-      228,
-      100,
+      1590,
+      212,
+      80,
       16
      ],
      "texte": "STATION",
-     "taille": 12,
-     "espacement": 3,
+     "taille": 11,
+     "espacement": 2.5,
      "bloc": "afficheurs"
     },
     "legende_volume": {
      "type": "gravure",
      "rect": [
-      1764,
-      228,
-      100,
+      1702,
+      212,
+      80,
       16
      ],
      "texte": "VOLUME",
-     "taille": 12,
-     "espacement": 3,
+     "taille": 11,
+     "espacement": 2.5,
      "bloc": "afficheurs"
     }
    },
    "blocs": {
     "commandes": [
-     50,
+     110,
      740
     ],
     "afficheurs": [
-     842,
-     1026
+     940,
+     850
     ]
    }
   }

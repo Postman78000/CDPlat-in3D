@@ -4,6 +4,7 @@
 // gravées, aplats, textes, vitres, ombres et voyants. Un contexte GL ES 2.0 doit
 // être courant
 
+#include "geometry.h"
 #include "gfx.h"
 #include "finish.h"
 #include "quality.h"
@@ -98,6 +99,9 @@ public:
                glm::vec4 tint = glm::vec4(1));
     // Quadrilatère unité transformé (aiguilles, repères)
     void quadMesh(const glm::mat4& model, glm::vec4 color, float opacity = 1);
+    // Halo circulaire lumineux (anneau autour d'un bouton rond qui le recouvre au centre)
+    void halo(Point center, float z, float radius, glm::vec3 color, float opacity,
+              const glm::mat4& base = glm::mat4(1));
     // Ombre douce autour d'un rectangle
     void shadow(const Rect& r, float z, float opacity, const glm::mat4& base = glm::mat4(1));
     // Disque lumineux avec halo en qualité moyenne et haute
@@ -112,6 +116,7 @@ public:
     size_t gpuBytes() const;
 
 private:
+    static float sheenScale() { return currentFormat().width == kStandardFormat.width ? 1.0f : 0.0f; }
     void useMetal(Program& program, const Texture& brush, float opacity);
 
     Quality quality_{Quality::Low};

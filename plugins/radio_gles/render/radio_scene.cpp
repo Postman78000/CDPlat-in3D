@@ -731,6 +731,10 @@ struct RadioRenderer::Impl {
         const int index = e.command.back() - '1';
         const webradio::PresetView& preset = view.presets[index];
         const std::string number(1, e.command.back());
+        if (e.rect.w < e.rect.h * 1.2f) {
+            drawSquarePreset(e, view, preset, number, z, ink);
+            return;
+        }
         const glm::vec3 accent = vec(layout.accent);
         const glm::vec3 lamp = e.led == LedPlace::Left ? vec(layout.lcdColor) : accent;
         const float lit = preset.active ? 1.0f : 0.0f;
@@ -761,6 +765,34 @@ struct RadioRenderer::Impl {
             painter.solid({r.x + 4, r.y + r.h + 1.5f - kTravel * 0.2f * pressed,
                            (r.w - 8) * static_cast<float>(preset.longPress), 3.5f},
                           z + 0.2f, glm::vec4(accent, 1));
+        }
+    }
+
+    // Touche mémoire carrée : un petit afficheur carré montre le logo de la station mémorisée,
+    // noir si la mémoire est vide ; le chiffre dessous, le voyant au bord inférieur
+    void drawSquarePreset(const Element& e, const RadioView& view, const webradio::PresetView& preset,
+                          const std::string& number, float z, glm::vec3 ink) {
+        const Rect r = e.rect;
+        const Rect display{r.x + r.w * 0.14f, r.y + r.h * 0.10f, r.w * 0.72f, r.w * 0.72f};
+        painter.solid(display.inset(-1.2f), z - 0.1f, color4(20, 20, 22));
+        painter.solid(display, z, view.power ? color4(6, 6, 8) : color4(2, 2, 2));
+        if (view.power && preset.filled) {
+            Label& out = label("mini-" + std::to_string(e.command.back() - '1'));
+            if (out.begin(preset.name + '|' + preset.genre, display.w, display.h,
+                          painter.pixelScale())) {
+                drawGeneratedLogo(out.surface, painter.font(), layout.accent, preset.name,
+                                  preset.genre);
+                out.commit();
+            }
+            painter.image(display, z + 0.1f, out.texture);
+        }
+        text(e.id + "-n", {r.x, r.y + r.h * 0.82f - 6, r.w, r.h * 0.16f}, z, number, 13, 0, ink);
+        const glm::vec3 lamp = vec(layout.accent);
+        const Rect bar{r.x + r.w * 0.20f, r.y + r.h - 5.0f, r.w * 0.60f, 3};
+        painter.solid(bar, z, glm::vec4(preset.active ? lamp : look.ink * 0.5f, 1),
+                      preset.active ? 1.0f : 0.25f);
+        if (preset.active && painter.quality() != cdp3d::Quality::Low) {
+            painter.solid(bar.inset(-2.5f), z + 0.05f, glm::vec4(lamp, 1), 0.22f);
         }
     }
 
@@ -846,8 +878,32 @@ struct RadioRenderer::Impl {
                 drawRoundButton(e, view);
             } else if (e.kind == Kind::Knob) {
                 drawKnob(e, view);
+            } else if (e.kind == Kind::Slider) {
+                drawSlider(e, view);
             }
         }
+    }
+
+    // Curseur vertical de volume (mêmes cotes et même dessin que celui du lecteur USB)
+    void drawSlider(const Element& e, const RadioView& view) {
+        const Rect groove{e.rect.cx() - 3, e.rect.y + 12, 6, e.rect.h - 24};
+        painter.shadow(groove.inset(-6), 0.10f, 0.35f);
+        painter.solid(groove.inset(-1.5f), 0.25f, color4(12, 12, 15));
+        painter.solid(groove, 0.35f, color4(30, 30, 35));
+        const float level = static_cast<float>(std::clamp(view.volume, 0, 100)) / 100.0f;
+        const float knobY = groove.y + groove.h * (1 - level);
+        if (view.power) {
+            painter.solid({groove.x + 1, knobY, groove.w - 2, groove.y + groove.h - knobY}, 0.45f,
+                          glm::vec4(vec(layout.lcdColor) * (view.muted ? 0.35f : 0.9f), 1));
+        }
+        const float grip = draggedKnob == e.id ? 1.0f : 0.0f;
+        const Rect knob{groove.cx() - 20, knobY - 8, 40, 16};
+        painter.shadow(knob.inset(-6), 0.12f, 0.45f);
+        painter.metal(painter.plate(knob.w, knob.h, 5, 2, 9.0f - 1.5f * grip, -2),
+                      glm::translate(glm::mat4(1), worldPoint({knob.cx(), knob.cy()}, 0)),
+                      painter.finishTint(0.98f * look.keyTone), false, 0.28f, 0.5f, 0, 0.5f, false);
+        painter.solid({knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f,
+                      glm::vec4(look.ink, 1), 0.8f);
     }
 
     // ---------------------------------------------------------- popups

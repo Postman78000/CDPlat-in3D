@@ -16,7 +16,8 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
 
     // Cuvettes des boutons : la mise en page définit l'ouverture
     for (const ButtonLayout& item : layout.buttons) {
-        out.openings.push_back(opening(item.rect, button.cornerRadius + 2, button.wellDepth, 2));
+        out.openings.push_back(opening(item.rect, item.round ? item.rect.w / 2 : button.cornerRadius + 2,
+                                       button.wellDepth, 2));
     }
     const size_t buttonOpenings = out.openings.size();
     out.openings.push_back(opening(layout.lcdFrame, 6, kLcdDepth, 0));

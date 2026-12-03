@@ -85,6 +85,22 @@ ImageData softShadow() {
     return image;
 }
 
+// Halo rond : tache lumineuse circulaire, centre plein
+ImageData glowImage() {
+    ImageData image;
+    image.resize(64, 64);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const float d = std::hypot(x + 0.5f - 32, y + 0.5f - 32) / 32;
+            const float t = std::clamp(1 - d, 0.0f, 1.0f);
+            uint8_t* p = image.at(x, y);
+            p[0] = p[1] = p[2] = 255;
+            p[3] = static_cast<uint8_t>(std::min(1.0f, t * 2.2f) * 255);
+        }
+    }
+    return image;
+}
+
 } // namespace
 
 struct SceneRenderer::Impl {
@@ -120,7 +136,7 @@ struct SceneRenderer::Impl {
     }
     std::map<std::string, std::unique_ptr<Mesh>> plates;   // solides par dimensions
 
-    Texture brush, brushRound, matcapTexture, occlusion, icons, white, shadow;
+    Texture brush, brushRound, matcapTexture, occlusion, icons, white, shadow, glow;
     Texture covers[2];
     int currentCover{0};
     bool coverPresent[2]{false, false};
@@ -216,6 +232,7 @@ struct SceneRenderer::Impl {
     }
 
     void createAssets() {
+        const FormatScope formatScope(config.format);   // uv de la façade, ombres
         const int segmentsPerCorner = quality == Quality::Low ? 4 : 8;
         const FacadeMeshes meshes = buildFacade(layout, config, segmentsPerCorner);
         face.upload(meshes.face);
@@ -284,7 +301,12 @@ struct SceneRenderer::Impl {
         const uint8_t whitePixel[4] = {255, 255, 255, 255};
         white.upload(1, 1, whitePixel, Wrap::Clamp, false);
         shadow.upload(softShadow(), Wrap::Clamp, true);
+        glow.upload(glowImage(), Wrap::Clamp, true);
     }
+
+    // Reflets verticaux de la façade : calés sur la scène standard (1024 unités), ils n'ont pas de
+    // sens sur une scène compacte
+    float sheenScale() const { return config.format.width == kStandardFormat.width ? 1.0f : 0.0f; }
 
     // ------------------------------------------------------------ dessin
     void useMetal(Program& program, const Texture& brushTexture, float opacity, float dimming) {
@@ -325,7 +347,7 @@ struct SceneRenderer::Impl {
         metal.set("uBrushStrength", strength);
         metal.set("uRoughness", roughness);
         metal.set("uOcclusionStrength", occlusionStrength);
-        metal.set("uSheen", sheen);
+        metal.set("uSheen", sheen * sheenScale());
         mesh.draw(frame);
     }
 
@@ -428,7 +450,7 @@ struct SceneRenderer::Impl {
         trayFace.set("uBrushStrength", m.brushStrength);
         trayFace.set("uRoughness", m.roughness);
         trayFace.set("uOcclusionStrength", 0.9f);
-        trayFace.set("uSheen", 1.0f);
+        trayFace.set("uSheen", sheenScale());
         trayFaceMesh.draw(frame);
         if (trayFaceEdge.vertexCount() > 0) {
             trayFace.set("uColor", surfaceColor(0.93f) * finishColors.edgeTone);
@@ -553,13 +575,13 @@ struct SceneRenderer::Impl {
         button.set("uBrushStrength", m.brushStrength);
         button.set("uRoughness", m.roughness);
         button.set("uOcclusionStrength", 0.0f);
-        button.set("uSheen", 0.45f);
+        button.set("uSheen", 0.45f * sheenScale());
         button.set("uConcentric", m.concentric ? 1.0f : 0.0f);
         for (const ButtonLayout& item : layout.buttons) {
             const ButtonStyle style = config.style(item.name);
             const ButtonVisual visual = animator.button(item.name, nowMs);
             const Rect body = item.rect.inset(shape.margin);
-            const Mesh& mesh = plate(body.w, body.h, shape.cornerRadius, shape.bevel,
+            const Mesh& mesh = plate(body.w, body.h, item.round ? body.w / 2 : shape.cornerRadius, shape.bevel,
                                      shape.height, -shape.wellDepth);
             const int icon = iconIndex(item.name == "mute"
                                            ? (view.muted && view.volumeEnabled ? "speaker_off" : "speaker")
@@ -588,6 +610,23 @@ struct SceneRenderer::Impl {
             mesh.draw(frame);
         }
         drawButtonCaptions(animator, nowMs);
+    }
+
+    // Anneau lumineux autour des petits boutons ronds : halo posé sur la façade, que le bouton
+    // recouvre au centre
+    void drawButtonRings(const Animator& animator, double nowMs) {
+        const ButtonShape& shape = config.buttonShape;
+        for (const ButtonLayout& item : layout.buttons) {
+            if (!item.round) {
+                continue;
+            }
+            const ButtonVisual visual = animator.button(item.name, nowMs);
+            const Rect body = item.rect.inset(shape.margin);
+            const glm::vec3 color = vec(config.style(item.name).ledOn);
+            const float opacity = 0.35f + 0.65f * visual.led;
+            texturedMesh(unitQuad, glow, place(glm::mat4(1), body.inset(-body.w * 0.34f), 0.2f),
+                         glm::vec4(color, 1), opacity, dim);
+        }
     }
 
     // Curseur de volume : rainure en creux, partie pleine éclairée, poignée en relief
@@ -631,6 +670,7 @@ struct SceneRenderer::Impl {
 
     // Ombre portée sur la façade, resserrée quand le bouton s'enfonce
     void drawShadows(const Animator& animator, double nowMs) {
+        drawButtonRings(animator, nowMs);
         for (const ButtonLayout& item : layout.buttons) {
             const float press =
                 std::clamp(animator.button(item.name, nowMs).press, 0.0f, 1.0f);
@@ -639,6 +679,12 @@ struct SceneRenderer::Impl {
             Rect r = item.rect.inset(-spread);
             r.x += drop * 0.4f;
             r.y += drop;
+            if (item.round) {
+                // Petit bouton rond : ombre ronde, la tache rectangulaire serait visible
+                texturedMesh(unitQuad, glow, place(glm::mat4(1), item.rect.inset(-8), 0.15f),
+                             glm::vec4(0, 0, 0, 1), 0.5f - 0.15f * press, dim);
+                continue;
+            }
             texturedMesh(unitQuad, shadow, place(glm::mat4(1), r, 0.15f), glm::vec4(1),
                          0.46f - 0.10f * press, dim);
         }

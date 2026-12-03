@@ -61,6 +61,8 @@ public:
     // Bouton rotatif tenu (identifiant d'élément), et rotation en cours de son
     // capuchon pas encore reflétée par le modèle de vue (aimantation au cran)
     const std::string& heldKnob() const { return knob_; }
+    // Curseur de volume tenu (identifiant d'élément), vide : aucun
+    const std::string& heldSlider() const { return slider_; }
     float knobOffsetDeg() const { return offset_; }
 
     // Angle du doigt autour d'un bouton, mesuré dans le plan de son dessus :
@@ -71,11 +73,14 @@ public:
 private:
     const Element* element(const std::string& command) const;
     void turn(float degrees, Inputs& out);
+    // Curseur de volume : le volume suit la hauteur du doigt sur la rainure
+    void followSlider(Point screen, const SurfaceProjection& projection, Inputs& out);
 
     const FacadeLayout& layout_;
     bool active_{false};
     std::string pressed_;      // commande enfoncée
     std::string knob_;         // identifiant du bouton rotatif capturé
+    std::string slider_;       // identifiant du curseur de volume capturé
     bool angleKnown_{false};
     float lastAngle_{0};
     bool turning_{false};
