@@ -86,6 +86,11 @@ void readLayout(const json& root, SceneLayout& layout) {
         button.name = node.value("name", std::string());
         button.rect = widgetRect(node, {0, 0, 129, 80});
         button.layer = node.value("layer", 1);
+        const std::string block = node.value("bloc", std::string("commandes"));
+        if (block != "commandes" && block != "afficheurs") {
+            throw std::runtime_error("bloc : 'commandes' ou 'afficheurs' attendu");
+        }
+        button.block = block == "afficheurs" ? Block::Displays : Block::Controls;
         layout.buttons.push_back(button);
     }
     for (const json& node : list(root, "images")) {
@@ -135,6 +140,13 @@ void readLayout(const json& root, SceneLayout& layout) {
             layout.irPopup = widgetRect(node, layout.irPopup);
         }
     }
+    // Fenêtre d'apprentissage infrarouge d'une scène compacte : scene3d.ir_popup = [x, y, l, h]
+    const auto scene = root.find("scene3d");
+    if (scene != root.end() && scene->is_object() && scene->contains("ir_popup")) {
+        const json& r = scene->at("ir_popup");
+        layout.irPopup = {r.at(0).get<float>(), r.at(1).get<float>(), r.at(2).get<float>(),
+                          r.at(3).get<float>()};
+    }
     if (layout.btLines.empty()) {
         const float step = (layout.btPopup.h - 20) / 5;
         for (int i = 0; i < 5; ++i) {
@@ -159,7 +171,25 @@ void readMaterial(const json& node, MaterialConfig& material) {
     material.roughness = readNumber(node, "roughness", material.roughness, 0.05f, 1);
 }
 
+void readSpan(const json& node, const char* key, BlockSpan& span) {
+    const auto it = node.find(key);
+    if (it == node.end()) {
+        return;
+    }
+    span.x = it->at(0).get<float>();
+    span.width = it->at(1).get<float>();
+    if (span.x < 0 || span.width <= 0) {
+        throw std::runtime_error(std::string("format.") + key + " : [x, largeur] positifs attendus");
+    }
+}
+
 void readScene3d(const json& scene, Scene3dConfig& config) {
+    const json& format = section(scene, "format");
+    config.format.width = readNumber(format, "width", config.format.width, 256, kMaxSceneWidth);
+    config.format.height = readNumber(format, "height", config.format.height, 100, kMaxStackHeight);
+    readSpan(format, "commandes", config.controlsSpan);
+    readSpan(format, "afficheurs", config.displaysSpan);
+    config.sequence.format = config.format;
     const json& camera = section(scene, "camera");
     CameraConfig& cam = config.camera;
     cam.fovDeg = readNumber(camera, "fov_deg", cam.fovDeg, 5, 60);
@@ -265,6 +295,46 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
 }
 
 } // namespace
+
+void swapBlocks(SceneLayout& layout, Scene3dConfig& config) {
+    const BlockSpan& controls = config.controlsSpan;
+    const BlockSpan& displays = config.displaysSpan;
+    if (controls.width <= 0 || displays.width <= 0) {
+        return;
+    }
+    // Le bloc de gauche prend la place du bloc de droite, aligné sur son bord extérieur, et
+    // réciproquement : appliqué deux fois, l'échange redonne la mise en page d'origine
+    const bool controlsLeft = controls.x <= displays.x;
+    const float newControlsX =
+        controlsLeft ? displays.x + displays.width - controls.width : displays.x;
+    const float newDisplaysX =
+        controlsLeft ? controls.x : controls.x + controls.width - displays.width;
+    const float controlsShift = newControlsX - controls.x;
+    const float displaysShift = newDisplaysX - displays.x;
+    const auto shift = [](Rect& r, float dx) { r.x += dx; };
+    const auto shiftPoint = [](Point& p, float dx) { p.x += dx; };
+
+    for (ButtonLayout& button : layout.buttons) {
+        shift(button.rect, button.block == Block::Displays ? displaysShift : controlsShift);
+    }
+    shift(config.facadeShape.drawer, controlsShift);
+
+    shift(layout.slider.zone, displaysShift);
+    shift(layout.slider.groove, displaysShift);
+    for (Rect* r : {&layout.lcdFrame, &layout.lcdTop, &layout.lcdBottom, &layout.equalizer,
+                    &layout.coverFrame, &layout.btPopup, &layout.irPopup}) {
+        shift(*r, displaysShift);
+    }
+    shiftPoint(layout.msg1, displaysShift);
+    shiftPoint(layout.msg2, displaysShift);
+    for (Point& p : layout.btLines) {
+        shiftPoint(p, displaysShift);
+    }
+
+    // Les blocs eux-mêmes changent de place : une seconde application les remet comme avant
+    config.controlsSpan = BlockSpan{newControlsX, controls.width};
+    config.displaysSpan = BlockSpan{newDisplaysX, displays.width};
+}
 
 bool parseSceneResources(const std::string& jsonText, SceneLayout& layout, Scene3dConfig& config,
                          std::string& error) {

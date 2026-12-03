@@ -1,0 +1,639 @@
+{
+  "version": "2.0",
+  "metadata": {
+    "title": "CDPlat-in3D CDPlayer - format compact 1920x300",
+    "description": "Ressources graphiques et configuration du lecteur CD avec télécommande SPP",
+    "bluetooth": "SPP (Serial Port Profile) support",
+    "last_updated": "2025-02-13"
+  },
+  "system": {
+    "display": {
+      "cd_player_width": 1024,
+      "cd_player_height": 600,
+      "framebuffer_bg_color": "0x000000FF"
+    },
+    "mouse": {
+      "cursor_width": 30,
+      "cursor_height": 42,
+      "cursor_color_outline": "0xFF000000",
+      "cursor_color_fill": "0xFFFFFFFF",
+      "smoothing_enabled": true,
+      "acceleration_enabled": true,
+      "smooth_factor": 0.85
+    },
+    "input": {
+      "stdin_timeout_ms": 0
+    },
+    "timeouts": {
+      "power_off_countdown_ms": 5000,
+      "power_on_delay_ms": 500,
+      "curl_timeout_seconds": 10,
+      "equalizer_render_interval_ms": 50
+    },
+    "equalizer": {
+      "default_columns": 14,
+      "default_rectangles": 12,
+      "update_threshold_ms": 50
+    },
+    "matrix_text": {
+      "draw_separators": false
+    },
+    "cache": {
+      "home_fallback": "/tmp",
+      "cache_dir": ".cache",
+      "app_cache_dir": ".cache/cdplat-in3d",
+      "app_bluetooth_device_file": ".cache/cdplayer/bluetooth_device.txt",
+      "permissions": "0755"
+    },
+    "logging": {
+      "debug_initialization": "/tmp/plugin_initialize_called.log",
+      "debug_init": "/tmp/plugin_init.log",
+      "debug_mouse": "/tmp/mouse_init_debug.log",
+      "debug_mouse_events": "/tmp/mouse_events.log"
+    },
+    "image_formats": {
+      "png_magic": [
+        137,
+        80,
+        78,
+        71
+      ],
+      "jpeg_magic": [
+        255,
+        216,
+        255
+      ],
+      "webp_magic": "RIFF...WEBP",
+      "supported_extensions": [
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".webp",
+        ".img"
+      ]
+    },
+    "cover_art": {
+      "urls": [
+        "https://coverartarchive.org/release/{mbid}/front.png",
+        "https://coverartarchive.org/release/{mbid}/front.jpg",
+        "https://coverartarchive.org/release/{mbid}/front"
+      ]
+    }
+  },
+  "buttons": [
+    {
+      "name": "usb",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [
+        50,
+        104
+      ],
+      "icon": "usb",
+      "caption": "USB",
+      "display_width": 106,
+      "display_height": 32,
+      "icon_scale": 1.0,
+      "key_event": "",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "tuner",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [
+        166,
+        104
+      ],
+      "icon": "tuner",
+      "caption": "TUNER",
+      "display_width": 106,
+      "display_height": 32,
+      "icon_scale": 1.0,
+      "key_event": "",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "mute",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [
+        1812,
+        156
+      ],
+      "icon": "speaker",
+      "icon_on": "speaker_off",
+      "display_width": 56,
+      "display_height": 18,
+      "icon_scale": 1.0,
+      "key_event": "",
+      "momentary": false,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "afficheurs"
+    },
+    {
+      "name": "bluetooth",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [
+        50,
+        148
+      ],
+      "image_on": "bluetooth_on.png",
+      "image_off": "bluetooth_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "t",
+      "long_press_command": "I",
+      "momentary": false,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "previous",
+      "widget_type": "button",
+      "widget_kind": "momentary",
+      "top_left": [
+        156,
+        148
+      ],
+      "image_on": "previous_on.png",
+      "image_off": "previous_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "b",
+      "bluetooth_command": "KEY_PREVIOUSSONG",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "play",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [
+        262,
+        148
+      ],
+      "image_on": "play_on.png",
+      "image_off": "play_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "p",
+      "bluetooth_command": "KEY_PLAYPAUSE",
+      "momentary": false,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "long_press_action": "none",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "next",
+      "widget_type": "button",
+      "widget_kind": "momentary",
+      "top_left": [
+        368,
+        148
+      ],
+      "image_on": "next_on.png",
+      "image_off": "next_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "n",
+      "bluetooth_command": "KEY_NEXTSONG",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "stop",
+      "widget_type": "button",
+      "widget_kind": "momentary",
+      "top_left": [
+        474,
+        148
+      ],
+      "image_on": "stop_on.png",
+      "image_off": "stop_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "s",
+      "bluetooth_command": "KEY_STOPCD",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "eject",
+      "widget_type": "button",
+      "widget_kind": "momentary",
+      "top_left": [
+        580,
+        148
+      ],
+      "image_on": "eject_on.png",
+      "image_off": "eject_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "e",
+      "bluetooth_command": "KEY_EJECTCD",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false,
+      "bloc": "commandes"
+    },
+    {
+      "name": "power",
+      "widget_type": "button",
+      "widget_kind": "power",
+      "top_left": [
+        686,
+        148
+      ],
+      "image_on": "power_on.png",
+      "image_off": "power_off.png",
+      "display_width": 100,
+      "display_height": 128,
+      "icon_scale": 0.6,
+      "key_event": "",
+      "bluetooth_command": "KEY_POWER",
+      "momentary": false,
+      "is_power": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "power_off_command": "d",
+      "power_on_command": "",
+      "disabled": false,
+      "bloc": "commandes"
+    }
+  ],
+  "displays": [
+    {
+      "name": "volume_slider",
+      "widget_type": "display",
+      "widget_kind": "slider",
+      "top_left": [
+        1812,
+        60
+      ],
+      "display_width": 56,
+      "display_height": 96,
+      "groove_top_left": [
+        1837,
+        70
+      ],
+      "groove_width": 6,
+      "groove_height": 76,
+      "knob_width": 40,
+      "knob_height": 16,
+      "layer": 1
+    },
+    {
+      "name": "lcd_top",
+      "widget_type": "display",
+      "widget_kind": "matrix_text",
+      "top_left": [
+        1114,
+        24
+      ],
+      "display_width": 690,
+      "display_height": 124,
+      "msg1_top_left": [
+        1136,
+        34
+      ],
+      "msg2_top_left": [
+        1136,
+        82
+      ],
+      "layer": 1
+    },
+    {
+      "name": "lcd_bottom",
+      "widget_type": "display",
+      "widget_kind": "equalizer",
+      "top_left": [
+        1114,
+        148
+      ],
+      "display_width": 690,
+      "display_height": 128,
+      "eq_top_left": [
+        1146,
+        150
+      ],
+      "eq_display_width": 626,
+      "eq_display_height": 124,
+      "columns": 16,
+      "rectangles": 12,
+      "stereo": false,
+      "layer": 1
+    },
+    {
+      "name": "cover_art",
+      "widget_type": "display",
+      "widget_kind": "cover_art",
+      "top_left": [
+        842,
+        24
+      ],
+      "display_width": 252,
+      "display_height": 252,
+      "image": "cover.png",
+      "layer": 2
+    }
+  ],
+  "reflet": [
+    {
+      "name": "reflet_lcd",
+      "widget_type": "overlay",
+      "widget_kind": "reflet",
+      "top_left": [
+        1126,
+        37
+      ],
+      "image": "reflet_complet.png",
+      "display_width": 666,
+      "display_height": 226,
+      "layer": 2
+    }
+  ],
+  "popups": [
+    {
+      "name": "bluetooth_popup",
+      "widget_type": "popup",
+      "widget_kind": "bluetooth",
+      "scan_output_command": "O",
+      "cancel_command": "X",
+      "select_base_command": "A",
+      "select_max": 26,
+      "top_left": [
+        842,
+        24
+      ],
+      "display_width": 962,
+      "display_height": 252,
+      "image": "lcd_fond.png",
+      "msg1_top_left": [
+        852,
+        34
+      ],
+      "msg2_top_left": [
+        852,
+        82
+      ],
+      "msg3_top_left": [
+        852,
+        130
+      ],
+      "msg4_top_left": [
+        852,
+        178
+      ],
+      "msg5_top_left": [
+        852,
+        226
+      ],
+      "msg_zoom": 0.9,
+      "modal": true,
+      "layer": 10
+    }
+  ],
+  "images": [
+    {
+      "name": "lcd_fond",
+      "widget_type": "image",
+      "widget_kind": "image",
+      "top_left": [
+        1114,
+        24
+      ],
+      "image": "lcd_fond.png",
+      "display_width": 690,
+      "display_height": 252,
+      "layer": 0
+    }
+  ],
+  "remote_control": {
+    "name": "SPP Remote",
+    "protocol": "SPP",
+    "version": "v1.0+",
+    "description": "Generic SPP Bluetooth Remote Control",
+    "enabled": true,
+    "auto_detect": true,
+    "auto_connect_input": true,
+    "search_input_paths": [
+      "/dev/input"
+    ],
+    "min_spp_keys": 3,
+    "min_avrcp_keys": 3,
+    "key_mappings": {
+      "164": {
+        "name": "PLAY/PAUSE",
+        "spp_command": "KEY_PLAYPAUSE",
+        "avrcp_command": "KEY_PLAYPAUSE",
+        "action": "play_pause",
+        "key_event": "p",
+        "description": "Play or pause the current track"
+      },
+      "163": {
+        "name": "NEXT",
+        "spp_command": "KEY_NEXTSONG",
+        "avrcp_command": "KEY_NEXTSONG",
+        "action": "next_track",
+        "key_event": "n",
+        "description": "Go to next track"
+      },
+      "165": {
+        "name": "PREVIOUS",
+        "spp_command": "KEY_PREVIOUSSONG",
+        "avrcp_command": "KEY_PREVIOUSSONG",
+        "action": "previous_track",
+        "key_event": "b",
+        "description": "Go to previous track"
+      },
+      "166": {
+        "name": "STOP",
+        "spp_command": "KEY_STOPCD",
+        "avrcp_command": "KEY_STOPCD",
+        "action": "stop",
+        "key_event": "s",
+        "description": "Stop playback"
+      },
+      "115": {
+        "name": "VOLUME UP",
+        "spp_command": "KEY_VOLUMEUP",
+        "avrcp_command": "KEY_VOLUMEUP",
+        "action": "volume_up",
+        "key_event": "",
+        "description": "Increase volume"
+      },
+      "114": {
+        "name": "VOLUME DOWN",
+        "spp_command": "KEY_VOLUMEDOWN",
+        "avrcp_command": "KEY_VOLUMEDOWN",
+        "action": "volume_down",
+        "key_event": "",
+        "description": "Decrease volume"
+      },
+      "113": {
+        "name": "MUTE",
+        "spp_command": "KEY_MUTE",
+        "avrcp_command": "KEY_MUTE",
+        "action": "mute_toggle",
+        "key_event": "m",
+        "description": "Mute or unmute audio"
+      },
+      "159": {
+        "name": "FORWARD",
+        "spp_command": "KEY_FORWARD",
+        "avrcp_command": "KEY_FORWARD",
+        "action": "fast_forward",
+        "key_event": "",
+        "description": "Fast forward"
+      },
+      "168": {
+        "name": "REWIND",
+        "spp_command": "KEY_REWIND",
+        "avrcp_command": "KEY_REWIND",
+        "action": "rewind",
+        "key_event": "",
+        "description": "Rewind"
+      },
+      "207": {
+        "name": "EJECT",
+        "spp_command": "KEY_EJECTCD",
+        "avrcp_command": "KEY_EJECTCD",
+        "action": "eject",
+        "key_event": "e",
+        "description": "Eject media"
+      },
+      "172": {
+        "name": "POWER",
+        "spp_command": "KEY_POWER",
+        "avrcp_command": "KEY_POWER",
+        "action": "power_toggle",
+        "key_event": "d",
+        "description": "Toggle power (optional)"
+      }
+    },
+    "key_names": {
+      "164": "KEY_PLAYPAUSE",
+      "163": "KEY_NEXTSONG",
+      "165": "KEY_PREVIOUSSONG",
+      "166": "KEY_STOPCD",
+      "115": "KEY_VOLUMEUP",
+      "114": "KEY_VOLUMEDOWN",
+      "113": "KEY_MUTE",
+      "159": "KEY_FORWARD",
+      "168": "KEY_REWIND",
+      "207": "KEY_EJECTCD",
+      "172": "KEY_POWER"
+    },
+    "detection": {
+      "method": "SPP",
+      "auto_detection_criteria": [
+        "SPP profile advertised (UUID 00001101)",
+        "Bluetooth connection available",
+        "Prefers Bluetooth devices"
+      ],
+      "typical_devices": [
+        "SPP remote",
+        "Serial Bluetooth modules",
+        "Custom controllers"
+      ]
+    },
+    "features": {
+      "auto_reconnect": true,
+      "device_auto_connect": true,
+      "event_logging": true,
+      "debug_mode": false
+    }
+  },
+  "bluetooth": {
+    "enabled": true,
+    "protocol": "SPP",
+    "features": {
+      "device_discovery": true,
+      "auto_pairing": false,
+      "remote_control": true,
+      "audio_profiles": [
+        "A2DP",
+        "SPP"
+      ]
+    },
+    "ui": {
+      "show_input_list_on_startup": true,
+      "show_device_list": true,
+      "show_connection_status": true,
+      "popup_timeout_ms": 5000,
+      "device_scan_timeout_ms": 10000,
+      "max_devices_display": 5
+    }
+  },
+  "fond_ecran": {
+    "width": 1920,
+    "height": 300,
+    "top_left": [
+      0,
+      0
+    ],
+    "image": "boitier.png",
+    "display_width": 1920,
+    "display_height": 300
+  },
+  "scene3d": {
+    "format": {
+      "width": 1920,
+      "height": 300,
+      "commandes": [
+        50,
+        740
+      ],
+      "afficheurs": [
+        842,
+        1026
+      ]
+    },
+    "facade": {
+      "drawer": [
+        50,
+        24,
+        740,
+        70
+      ]
+    },
+    "ir_popup": [
+      842,
+      24,
+      962,
+      252
+    ]
+  }
+}

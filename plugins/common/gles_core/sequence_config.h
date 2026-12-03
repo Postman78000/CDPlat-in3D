@@ -9,6 +9,10 @@
 namespace cdp3d {
 
 struct SequenceConfig {
+    // Format de la façade (1024x600 sauf scène compacte). Sert au centre de rotation et aux points
+    // à cadrer ; la profondeur du boîtier reste celle du format standard (EF-GEO-03)
+    SceneFormat format{kStandardFormat};
+
     // Durées des phases, dans l'ordre. Chacune est adoucie (ease-in-out)
     float recoilMs{1000.0f};     // recul et rotation, simultanés
     float openMs{800.0f};        // le tiroir sort

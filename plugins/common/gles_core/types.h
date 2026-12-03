@@ -28,7 +28,26 @@ struct Rgb {
 // Finition de la façade (voir finish.h)
 enum class Finish { Champagne, Silver, Black };
 
-constexpr float kSceneWidth = 1024.0f;
-constexpr float kSceneHeight = 600.0f;
+// Taille d'une scène en unités de mise en page (une unité = un pixel à l'échelle 1)
+struct SceneFormat {
+    float width{1024.0f};
+    float height{600.0f};
+};
+
+// Format standard : celui de tous les appareils jusqu'à la version 3.2.x
+constexpr SceneFormat kStandardFormat{1024.0f, 600.0f};
+// Format compact : 2 fois moins haut, presque 2 fois plus large (cahier « Format compact et
+// mode pile »)
+constexpr SceneFormat kCompactFormat{1920.0f, 300.0f};
+
+// Plafonds Full HD (EF-GEO-11) : largeur d'une scène, hauteur cumulée de la pile
+constexpr float kMaxSceneWidth = 1920.0f;
+constexpr float kMaxStackHeight = 1080.0f;
+static_assert(kStandardFormat.width <= kMaxSceneWidth && kCompactFormat.width <= kMaxSceneWidth,
+              "largeur de scène au-delà du plafond Full HD");
+
+// Alias du format standard, conservés pour le code qui n'est pas encore paramétré
+constexpr float kSceneWidth = kStandardFormat.width;
+constexpr float kSceneHeight = kStandardFormat.height;
 
 } // namespace cdp3d

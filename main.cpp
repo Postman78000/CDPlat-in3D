@@ -1,3 +1,4 @@
+#include "core/display_settings.h"
 #include "core/platform.h"
 #include "core/platform_env.h"
 #include "core/platform_paths.h"
@@ -194,6 +195,8 @@ int main(int argc, char* argv[]) {
     const char* qualityOption = nullptr;
     const char* finishOption = nullptr;
     const char* sourceOption = nullptr;
+    const char* screenOption = nullptr;
+    const char* handOption = nullptr;
     const char* radioFacadeOption = nullptr;
     const char* radioFinishOption = nullptr;
     const char* screenshot = nullptr;
@@ -225,6 +228,10 @@ int main(int argc, char* argv[]) {
             finishOption = argv[++i];
         } else if (strcmp(argv[i], "--source") == 0 && i + 1 < argc) {
             sourceOption = argv[++i];
+        } else if (strcmp(argv[i], "--ecran") == 0 && i + 1 < argc) {
+            screenOption = argv[++i];
+        } else if (strcmp(argv[i], "--main") == 0 && i + 1 < argc) {
+            handOption = argv[++i];
         } else if (strcmp(argv[i], "--radio-facade") == 0 && i + 1 < argc) {
             radioFacadeOption = argv[++i];
         } else if (strcmp(argv[i], "--radio-finish") == 0 && i + 1 < argc) {
@@ -267,6 +274,18 @@ int main(int argc, char* argv[]) {
         std::cerr << "--source : cd, radio ou usb attendu (recu : " << sourceOption << ")\n";
         return 2;
     }
+    {
+        cdp::ScreenType screen;
+        cdp::Hand hand;
+        if (screenOption && !cdp::parseScreenType(screenOption, screen)) {
+            std::cerr << "--ecran : 4-3, 16-9 ou 16-10 attendu (recu : " << screenOption << ")\n";
+            return 2;
+        }
+        if (handOption && !cdp::parseHand(handOption, hand)) {
+            std::cerr << "--main : droite ou gauche attendu (recu : " << handOption << ")\n";
+            return 2;
+        }
+    }
     if (radioFacadeOption && !oneOf(radioFacadeOption, {"1", "2", "3"})) {
         std::cerr << "--radio-facade : 1, 2 ou 3 attendu (recu : " << radioFacadeOption << ")\n";
         return 2;
@@ -307,6 +326,8 @@ int main(int argc, char* argv[]) {
                   << "  --quality <level>       3D quality: auto, low, medium, high\n"
                   << "  --finish <name>         CD front panel: champagne, argent, noir\n"
                   << "  --source <cd|radio|usb> Appliance shown at startup\n"
+                  << "  --ecran <4-3|16-9|16-10> Screen type (16-9, 16-10: stack of 3 compact units)\n"
+                  << "  --main <droite|gauche>  Controls left (droite) or right (gauche) of the displays\n"
                   << "  --radio-facade <1|2|3>  Tuner front panel\n"
                   << "  --radio-finish <name>   Tuner finish: champagne, argent, noir\n"
                   << "  --reduce-motion         3D: only keep the button press animation\n"
@@ -341,6 +362,12 @@ int main(int argc, char* argv[]) {
     }
     if (sourceOption) {
         cdp::setEnv("CDPLAT_IN3D_SOURCE", sourceOption);
+    }
+    if (screenOption) {
+        cdp::setEnv("CDPLAT_IN3D_ECRAN", screenOption);
+    }
+    if (handOption) {
+        cdp::setEnv("CDPLAT_IN3D_MAIN", handOption);
     }
     if (radioFacadeOption) {
         cdp::setEnv("CDPLAT_IN3D_RADIO_FACADE", radioFacadeOption);

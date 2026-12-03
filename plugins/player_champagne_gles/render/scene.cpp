@@ -26,11 +26,13 @@ glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
 glm::vec4 rgba(float r, float g, float b, float a = 1) {
     return {r / 255, g / 255, b / 255, a};
 }
-// Centre d'un rectangle de la mise en page, en coordonnées monde
-glm::vec3 worldCenter(const Rect& r, float z) { return {r.cx(), kSceneHeight - r.cy(), z}; }
+// Centre d'un rectangle de la mise en page, en coordonnées monde ; `height` : hauteur de la scène
+glm::vec3 worldCenterIn(const Rect& r, float z, float height) {
+    return {r.cx(), height - r.cy(), z};
+}
 
-glm::mat4 place(const glm::mat4& base, const Rect& r, float z) {
-    return glm::scale(glm::translate(base, worldCenter(r, z)), {r.w, r.h, 1.0f});
+glm::mat4 placeIn(const glm::mat4& base, const Rect& r, float z, float height) {
+    return glm::scale(glm::translate(base, worldCenterIn(r, z, height)), {r.w, r.h, 1.0f});
 }
 
 // Texte rasterisé, retraité seulement quand son contenu change
@@ -108,6 +110,14 @@ struct SceneRenderer::Impl {
     glm::mat4 trayNode{1};
 
     Mesh face, floors, lips, screws, drawerFlap, trayGroove, segments, unitQuad;
+
+    // Mêmes noms que les fonctions libres, avec la hauteur de la scène de ce lecteur
+    glm::vec3 worldCenter(const Rect& r, float z) const {
+        return worldCenterIn(r, z, config.format.height);
+    }
+    glm::mat4 place(const glm::mat4& base, const Rect& r, float z) const {
+        return placeIn(base, r, z, config.format.height);
+    }
     std::map<std::string, std::unique_ptr<Mesh>> plates;   // solides par dimensions
 
     Texture brush, brushRound, matcapTexture, occlusion, icons, white, shadow;
@@ -213,13 +223,13 @@ struct SceneRenderer::Impl {
         lips.upload(meshes.lips);
         screws.upload(meshes.screws);
         segments.upload(equalizerMesh(layout.equalizer, layout.equalizerColumns,
-                                      layout.equalizerRows));
+                                      layout.equalizerRows, config.format));
         unitQuad.upload(quad(1, 1));
         std::vector<Opening> shaded = meshes.openings;
         trayReady = config.tray.enabled && meshes.hasDrawer;
         if (trayReady) {
             trayOpening = meshes.openings.back();
-            const CdTrayMeshes tray = buildCdTray(config.tray, trayOpening, segmentsPerCorner);
+            const CdTrayMeshes tray = buildCdTray(config.tray, trayOpening, segmentsPerCorner, config.format);
             trayFaceMesh.upload(tray.face);
             if (!tray.faceEdge.indices.empty()) {
                 trayFaceEdge.upload(tray.faceEdge);
@@ -230,7 +240,7 @@ struct SceneRenderer::Impl {
             playerBody.upload(
                 buildPlayerBody(config.facadeShape.cornerRadius,
                                 config.facadeShape.thickness,
-                                playerDepth(config.sequence), segmentsPerCorner));
+                                playerDepth(config.sequence), segmentsPerCorner, config.format));
             std::vector<glm::vec3> open;
             const glm::mat4 node = cdTrayNode(config.tray, trayOpening, CdTrayPose{1.0f});
             for (const MeshData* mesh : {&tray.face, &tray.faceEdge, &tray.body, &tray.recess}) {
@@ -686,8 +696,8 @@ struct SceneRenderer::Impl {
         glass.use();
         glass.set("uViewProj", viewProjection);
         glass.set("uModel", place(identity, layout.lcdFrame, 0.4f));
-        glass.set("uShift", glm::vec2((camera.eye().x - kSceneWidth / 2) * 0.0012f,
-                                      (camera.eye().y - kSceneHeight / 2) * 0.0012f));
+        glass.set("uShift", glm::vec2((camera.eye().x - config.format.width / 2) * 0.0012f,
+                                      (camera.eye().y - config.format.height / 2) * 0.0012f));
         glass.set("uOpacity", 1.0f);
         glass.set("uDim", dim);
         gl.DepthMask(GL_FALSE);
@@ -936,7 +946,7 @@ struct SceneRenderer::Impl {
         cfg.dotRounding = 0;
         cfg.color = {90, 255, 90, 255};
         const float width = static_cast<float>(lcd::textWidth(overlayText, cfg) + 12);
-        const Rect r{4, 4, std::min(width, kSceneWidth - 8), 22};
+        const Rect r{4, 4, std::min(width, config.format.width - 8), 22};
         if (overlay.begin(overlayText, r.w, r.h, std::max(1.0f, viewport.scale))) {
             overlay.surface.fillRect(0, 0, r.w, r.h, {0, 0, 0, 190});
             lcd::drawText(overlay.surface, overlayText, 6, 4, cfg);
@@ -1042,8 +1052,8 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
     gl.ClearColor(0, 0, 0, 1);
     gl.DepthMask(GL_TRUE);
     gl.Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    const int width = static_cast<int>(std::lround(kSceneWidth * viewport.scale));
-    const int height = static_cast<int>(std::lround(kSceneHeight * viewport.scale));
+    const int width = static_cast<int>(std::lround(s.config.format.width * viewport.scale));
+    const int height = static_cast<int>(std::lround(s.config.format.height * viewport.scale));
     gl.Viewport(static_cast<int>(std::lround(viewport.offsetX)),
                 static_cast<int>(std::lround(viewport.windowHeight - viewport.offsetY)) - height,
                 width, height);
@@ -1058,8 +1068,8 @@ void SceneRenderer::render(const ViewState& view, const Animator& animator, cons
         // redimensionnement est pris en compte aussitôt
         const ViewRect window =
             visibleRect(viewport.scale, viewport.offsetX, viewport.offsetY,
-                        viewport.windowWidth, viewport.windowHeight);
-        const Camera rest(s.config.camera);
+                        viewport.windowWidth, viewport.windowHeight, s.config.format);
+        const Camera rest(s.config.camera, s.config.format);
         const glm::vec3 framed =
             framedCenter(s.config.sequence, s.framePoints, rest.eye(), window);
         const glm::mat4 player = playerModel(s.config.sequence, recoil, framed);
@@ -1125,8 +1135,8 @@ void SceneRenderer::renderInScene(const ViewState& view, const Animator& animato
     s.drawContents(view, animator, camera, nowMs, true);
     // Ombre de contact étroite sous le boîtier posé dessus
     gl.DepthMask(GL_FALSE);
-    s.solid(glm::mat4(1), {8, 0, kSceneWidth - 16, 3}, 0.6f, rgba(0, 0, 0), 0.55f, 0);
-    s.solid(glm::mat4(1), {8, 3, kSceneWidth - 16, 5}, 0.6f, rgba(0, 0, 0), 0.22f, 0);
+    s.solid(glm::mat4(1), {8, 0, s.config.format.width - 16, 3}, 0.6f, rgba(0, 0, 0), 0.55f, 0);
+    s.solid(glm::mat4(1), {8, 3, s.config.format.width - 16, 5}, 0.6f, rgba(0, 0, 0), 0.22f, 0);
     gl.DepthMask(GL_TRUE);
     stats_ = s.frame;
 }

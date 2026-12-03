@@ -110,7 +110,7 @@ add_library(cdp_cd_gles_core STATIC
     ${_gles}/core/scene_config.cpp
     ${_gles}/core/view_state.cpp)
 target_include_directories(cdp_cd_gles_core PUBLIC ${_gles})
-target_link_libraries(cdp_cd_gles_core PUBLIC cdp_gles_core cdp_ui_core)
+target_link_libraries(cdp_cd_gles_core PUBLIC cdp_gles_core cdp_ui_core cdp_display)
 
 # Dessin de la façade du lecteur de CD
 add_library(cdp_cd_gles_render STATIC
@@ -177,11 +177,12 @@ endif()
 if(CDP_BUILD_TESTS)
     foreach(_test test_scene3d_config test_geometry test_picking test_lcd_matrix test_anim
                   test_keymap test_quality test_cd_tray test_finish test_player_sequence
-                  test_stack_sequence)
+                  test_stack_sequence test_format_baseline test_compact_layout)
         cdp_add_test(${_test} cdp_cd_gles_core cdp_ui_core)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
-            CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+            CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images"
+            CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources_compact.json")
     endforeach()
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
@@ -198,6 +199,21 @@ if(CDP_BUILD_TESTS)
                  COMMAND test_gles_plugin $<TARGET_FILE:player_champagne_gles>)
         set_tests_properties(test_gles_plugin PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 150
             ENVIRONMENT "CDPLAT_IN3D_WEBROOT=${CMAKE_BINARY_DIR}/web")
+    endif()
+
+    # Lecteur de CD compact (1920x300), main droite et main gauche
+    add_executable(test_compact_render tests/test_compact_render.cpp)
+    target_link_libraries(test_compact_render PRIVATE cdp_cd_gles_render cdp_ui_core cdp_platform)
+    target_compile_options(test_compact_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_compact_render PRIVATE
+        CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources_compact.json"
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+    add_dependencies(test_compact_render player_champagne_gles)   # DLL d'ANGLE
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_compact_render COMMAND test_compact_render
+                 --output "${CMAKE_BINARY_DIR}/compact_captures")
+        set_tests_properties(test_compact_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
 
     # Rendu comparé à des images de référence ; ignoré sans contexte OpenGL ES

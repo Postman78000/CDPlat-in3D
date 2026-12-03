@@ -16,10 +16,14 @@
 
 namespace cdp3d {
 
+// Bloc d'un élément dans une mise en page compacte (cahier « Format compact et mode pile », §7)
+enum class Block { None, Controls, Displays };
+
 struct ButtonLayout {
     std::string name;
     Rect rect;
     int layer{1};
+    Block block{Block::Controls};   // utile seulement si la scène définit des blocs
 };
 
 // Curseur de volume : zone touchable, rainure et poignée (mêmes cotes que le lecteur USB)
@@ -112,7 +116,18 @@ struct AnimationConfig {
     float lcdFadeMs{120};
 };
 
+// Découpage horizontal d'une scène compacte, écrit pour les commandes à gauche : étendue
+// [x, x + largeur] de chaque bloc. Vide (largeur nulle) : scène sans blocs, rien à échanger.
+struct BlockSpan {
+    float x{0};
+    float width{0};
+};
+
 struct Scene3dConfig {
+    // Dimensions de la scène : 1024 x 600 sauf section scene3d.format
+    SceneFormat format{kStandardFormat};
+    BlockSpan controlsSpan;
+    BlockSpan displaysSpan;
     CameraConfig camera;
     std::string quality{"auto"};
     MaterialConfig facade{Rgb::bytes(214, 196, 160), false, 0.6f, 0.35f};
@@ -134,6 +149,12 @@ struct Scene3dConfig {
     // Style d'un bouton, avec les valeurs par défaut (icône du même nom)
     ButtonStyle style(const std::string& name) const;
 };
+
+// Main gauche : échange les deux blocs sans retourner leur contenu (§8). Le bloc de gauche prend
+// la place du bloc de droite, aligné sur son bord extérieur, et réciproquement ; la position d'un
+// élément à l'intérieur de son bloc ne change pas. Sans blocs, ne fait rien. Appliquée deux fois,
+// redonne la mise en page d'origine.
+void swapBlocks(SceneLayout& layout, Scene3dConfig& config);
 
 // Lit les deux parties. false si le JSON ou la section scene3d est invalide ;
 // `error` précise alors la cause. Un fichier sans scene3d est valide.

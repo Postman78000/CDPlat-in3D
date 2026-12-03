@@ -12,8 +12,9 @@ constexpr float kPi = 3.14159265358979f;
 float radians(float degrees) { return degrees * kPi / 180.0f; }
 }
 
-Camera::Camera(const CameraConfig& config)
-    : distance_((kSceneHeight / 2) / std::tan(radians(config.fovDeg) / 2)),
+Camera::Camera(const CameraConfig& config, SceneFormat format)
+    : format_(format),
+      distance_((format.height / 2) / std::tan(radians(config.fovDeg) / 2)),
       basePitchDeg_(config.pitchDeg) {
     setAngles(0, 0);
 }
@@ -21,8 +22,8 @@ Camera::Camera(const CameraConfig& config)
 void Camera::setAngles(float yawDeg, float pitchDeg) {
     yawDeg_ = yawDeg;
     pitchDeg_ = pitchDeg;
-    eye_ = {kSceneWidth / 2 + distance_ * std::tan(radians(yawDeg)),
-            kSceneHeight / 2 + distance_ * std::tan(radians(basePitchDeg_ + pitchDeg)),
+    eye_ = {format_.width / 2 + distance_ * std::tan(radians(yawDeg)),
+            format_.height / 2 + distance_ * std::tan(radians(basePitchDeg_ + pitchDeg)),
             distance_};
 }
 
@@ -31,8 +32,8 @@ glm::mat4 Camera::viewProjection() const {
     const float farPlane = distance_ * 1.5f;
     const float k = nearPlane / distance_;
     const glm::mat4 projection = glm::frustum(
-        (0.0f - eye_.x) * k, (kSceneWidth - eye_.x) * k,
-        (0.0f - eye_.y) * k, (kSceneHeight - eye_.y) * k, nearPlane, farPlane);
+        (0.0f - eye_.x) * k, (format_.width - eye_.x) * k,
+        (0.0f - eye_.y) * k, (format_.height - eye_.y) * k, nearPlane, farPlane);
     return projection * glm::translate(glm::mat4(1.0f), -eye_);
 }
 
@@ -54,19 +55,19 @@ Camera Camera::damped(float keep) const {
 }
 
 Point Camera::project(Point layout, float z) const {
-    const float worldY = kSceneHeight - layout.y;
+    const float worldY = format_.height - layout.y;
     const float k = distance_ / (distance_ - z);
     const float x = eye_.x + (layout.x - eye_.x) * k;
     const float y = eye_.y + (worldY - eye_.y) * k;
-    return {x, kSceneHeight - y};
+    return {x, format_.height - y};
 }
 
 Point Camera::unproject(Point screen, float z) const {
-    const float worldY = kSceneHeight - screen.y;
+    const float worldY = format_.height - screen.y;
     const float k = (distance_ - z) / distance_;
     const float x = eye_.x + (screen.x - eye_.x) * k;
     const float y = eye_.y + (worldY - eye_.y) * k;
-    return {x, kSceneHeight - y};
+    return {x, format_.height - y};
 }
 
 std::array<Point, 4> Camera::projectRect(const Rect& r, float z) const {
@@ -87,18 +88,19 @@ bool quadContains(const std::array<Point, 4>& quad, Point p) {
     return !(positive && negative);
 }
 
-Viewport Viewport::fit(int windowWidth, int windowHeight) {
+Viewport Viewport::fit(int windowWidth, int windowHeight, SceneFormat format) {
     Viewport v;
     v.windowWidth = std::max(1, windowWidth);
     v.windowHeight = std::max(1, windowHeight);
-    v.scale = std::min(v.windowWidth / kSceneWidth, v.windowHeight / kSceneHeight);
-    v.offsetX = (v.windowWidth - kSceneWidth * v.scale) / 2;
-    v.offsetY = (v.windowHeight - kSceneHeight * v.scale) / 2;
+    v.scale = std::min(v.windowWidth / format.width, v.windowHeight / format.height);
+    v.offsetX = (v.windowWidth - format.width * v.scale) / 2;
+    v.offsetY = (v.windowHeight - format.height * v.scale) / 2;
     return v;
 }
 
-Parallax::Parallax(const CameraConfig& config, bool enabled, bool idleDrift)
-    : config_(config), enabled_(enabled && config.parallax), idleDrift_(idleDrift) {}
+Parallax::Parallax(const CameraConfig& config, bool enabled, bool idleDrift, SceneFormat format)
+    : config_(config), enabled_(enabled && config.parallax), idleDrift_(idleDrift),
+      format_(format), mouse_{format.width / 2, format.height / 2} {}
 
 void Parallax::mouseMoved(Point scene) {
     mouse_ = scene;
@@ -119,8 +121,8 @@ bool Parallax::update(double nowMs) {
         // La cible ne doit pas bouger sous le doigt : retour au repos en 300 ms
         timeConstant = 75.0f;
     } else if (mouseSeen_) {
-        const float nx = std::clamp(mouse_.x / kSceneWidth * 2 - 1, -1.0f, 1.0f);
-        const float ny = std::clamp(mouse_.y / kSceneHeight * 2 - 1, -1.0f, 1.0f);
+        const float nx = std::clamp(mouse_.x / format_.width * 2 - 1, -1.0f, 1.0f);
+        const float ny = std::clamp(mouse_.y / format_.height * 2 - 1, -1.0f, 1.0f);
         targetYaw = nx * config_.parallaxYawDeg;
         targetPitch = -ny * config_.parallaxPitchDeg;
     } else if (idleDrift_) {

@@ -15,7 +15,9 @@ namespace cdp3d {
 
 class Camera {
 public:
-    explicit Camera(const CameraConfig& config = CameraConfig());
+    explicit Camera(const CameraConfig& config = CameraConfig(),
+                    SceneFormat format = kStandardFormat);
+    SceneFormat format() const { return format_; }
 
     // Décalage de parallaxe ajouté à l'inclinaison de base
     void setAngles(float yawDeg, float pitchDeg);
@@ -40,6 +42,7 @@ public:
     std::array<Point, 4> projectRect(const Rect& rect, float z) const;
 
 private:
+    SceneFormat format_;
     float distance_;
     float basePitchDeg_;
     glm::vec3 eye_{};
@@ -50,7 +53,7 @@ private:
 // Test point dans quadrilatère convexe
 bool quadContains(const std::array<Point, 4>& quad, Point p);
 
-// Scène 1024x600 centrée et mise à l'échelle dans la fenêtre (en pixels)
+// Scène (1024x600 par défaut) centrée et mise à l'échelle dans la fenêtre (en pixels)
 struct Viewport {
     float scale{1};
     float offsetX{0};
@@ -58,7 +61,7 @@ struct Viewport {
     int windowWidth{1024};
     int windowHeight{600};
 
-    static Viewport fit(int windowWidth, int windowHeight);
+    static Viewport fit(int windowWidth, int windowHeight, SceneFormat format = kStandardFormat);
     Point toScene(float windowX, float windowY) const {
         return {(windowX - offsetX) / scale, (windowY - offsetY) / scale};
     }
@@ -67,7 +70,8 @@ struct Viewport {
 // Parallaxe : souris, dérive au repos sur écran tactile, gel pendant l'appui
 class Parallax {
 public:
-    Parallax(const CameraConfig& config, bool enabled, bool idleDrift);
+    Parallax(const CameraConfig& config, bool enabled, bool idleDrift,
+             SceneFormat format = kStandardFormat);
 
     void mouseMoved(Point scene);
     void touchUsed() { mouseSeen_ = false; }
@@ -81,9 +85,10 @@ private:
     CameraConfig config_;
     bool enabled_;
     bool idleDrift_;
+    SceneFormat format_;
     bool pressed_{false};
     bool mouseSeen_{false};
-    Point mouse_{kSceneWidth / 2, kSceneHeight / 2};
+    Point mouse_;
     float yaw_{0};
     float pitch_{0};
     double lastMs_{-1};

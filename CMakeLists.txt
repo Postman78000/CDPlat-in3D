@@ -161,6 +161,12 @@ find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 
 # Briques communes de l'accès en ligne : file unique des requêtes MusicBrainz (une par seconde
 # pour tout le programme) et index commun des pochettes (EF-COV-05, EF-COV-06)
+# Réglages d'affichage (type d'écran, main) : sans dépendance graphique
+add_library(cdp_display STATIC core/display_settings.cpp)
+set_target_properties(cdp_display PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(cdp_display PUBLIC cdp_platform nlohmann_json::nlohmann_json)
+target_compile_options(cdp_display PRIVATE ${CDP_WARNING_FLAGS})
+
 add_library(cdp_online STATIC
     plugins/common/online/request_gate.cpp
     plugins/common/online/sha1.cpp
@@ -532,7 +538,7 @@ endif()
 # Main Executable
 # ============================================================================
 add_executable(cdplayer main.cpp)
-target_link_libraries(cdplayer PRIVATE player_engine ${CMAKE_DL_LIBS})
+target_link_libraries(cdplayer PRIVATE player_engine cdp_display ${CMAKE_DL_LIBS})
 target_include_directories(cdplayer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/core
@@ -553,6 +559,7 @@ endif()
 
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_toc)
+    cdp_add_test(test_display_settings cdp_display)
     cdp_add_test(test_source_switcher cdp_host)
     # Séparation des sources des deux appareils (règle 7 du cahier des charges
     # du tuner)

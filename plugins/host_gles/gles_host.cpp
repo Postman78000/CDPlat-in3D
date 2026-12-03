@@ -158,15 +158,18 @@ private:
         cd_->connect(requestSwitch, reduceMotion);
         std::vector<cdphost::IAppliance*> appliances{cd_.get()};
         all_ = {cd_.get()};
+        // Format compact (jalon J3) : le lecteur de CD seul ; le tuner et le lecteur USB viendront
+        const bool compact = cd_->config().format.height != cdp3d::kStandardFormat.height ||
+                             cd_->config().format.width != cdp3d::kStandardFormat.width;
 #if CDP_HAS_RADIO
-        createRadio(requestSwitch);
+        if (!compact) createRadio(requestSwitch);
         if (radio_) {
             appliances.push_back(radio_.get());
             all_.push_back(radio_.get());
         }
 #endif
 #if CDP_HAS_USB
-        createUsb(requestSwitch);
+        if (!compact) createUsb(requestSwitch);
         if (usb_) {
             appliances.push_back(usb_.get());
             all_.push_back(usb_.get());
@@ -296,6 +299,9 @@ private:
         const bool forced3d = environment("CDPLAT_IN3D_UI") == "3d";
         cdp3d::WindowOptions options;
         options.fullscreen = environmentFlag("CDPLAT_IN3D_FULLSCREEN");
+        // Fenêtre à la taille de la scène (format compact : 1920 x 300)
+        options.width = static_cast<int>(cd_->config().format.width);
+        options.height = static_cast<int>(cd_->config().format.height);
         videoUsed_ = true;
         std::string error;
         if (!window_.create(options, error)) {
@@ -366,13 +372,14 @@ private:
     // 60 images de la scène au repos, sans synchronisation verticale (§3.4)
     bool benchmark() {
         window_.setVsync(false);
-        const cdp3d::Camera camera(cd_->config().camera);
+        const cdp3d::Camera camera(cd_->config().camera, cd_->config().format);
         std::vector<double> times;
         int width = 0, height = 0;
         window_.pixelSize(width, height);
         for (int frame = 0; frame < kStartupFrames; ++frame) {
             const double start = nowMs();
-            cd_->renderBenchmarkFrame(camera, cdp3d::Viewport::fit(width, height), frame * 16.0);
+            cd_->renderBenchmarkFrame(camera, cdp3d::Viewport::fit(width, height, cd_->config().format),
+                                      frame * 16.0);
             cdp3d::gl.Finish();
             times.push_back(nowMs() - start);
             window_.swap();
@@ -413,7 +420,7 @@ private:
     cdp3d::Viewport viewport() const {
         int width = 0, height = 0;
         window_.pixelSize(width, height);
-        return cdp3d::Viewport::fit(width, height);
+        return cdp3d::Viewport::fit(width, height, cd_->config().format);
     }
 
     int loop() {
@@ -424,9 +431,10 @@ private:
         Quality quality = cd_->quality();
         const CameraConfig& cameraConfig = cd_->config().camera;
 
-        Camera camera(cameraConfig);
+        Camera camera(cameraConfig, cd_->config().format);
         auto parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
-                                                   quality != Quality::Low);
+                                                   quality != Quality::Low,
+                                                   cd_->config().format);
         QualityMonitor monitor;
         cdphost::IAppliance3d* shown = &active();
         departureY_ = stackOffset(*shown);
@@ -687,7 +695,8 @@ private:
                             return kExitFallback;
                         }
                         parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
-                                                              quality != Quality::Low);
+                                                              quality != Quality::Low,
+                                                              cd_->config().format);
                         camera.setAngles(0, 0);
                         dirty = true;
                     }

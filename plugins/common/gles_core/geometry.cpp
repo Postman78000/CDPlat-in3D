@@ -26,9 +26,25 @@ void addTriangle(MeshData& mesh, uint16_t a, uint16_t b, uint16_t c) {
     mesh.indices.insert(mesh.indices.end(), {a, b, c});
 }
 
+// Format de la scène en cours de construction. Les constructeurs sans paramètre de format
+// travaillent en format standard ; les surcharges par format le changent le temps de leur appel
+// (fil appelant seulement).
+thread_local SceneFormat t_format = kStandardFormat;
+
+class FormatScope {
+public:
+    explicit FormatScope(SceneFormat format) : saved_(t_format) { t_format = format; }
+    ~FormatScope() { t_format = saved_; }
+    FormatScope(const FormatScope&) = delete;
+    FormatScope& operator=(const FormatScope&) = delete;
+
+private:
+    SceneFormat saved_;
+};
+
 // uv de la façade : coordonnées de la mise en page ramenées à 0..1
 glm::vec2 layoutUv(glm::vec2 world) {
-    return {world.x / kSceneWidth, 1.0f - world.y / kSceneHeight};
+    return {world.x / t_format.width, 1.0f - world.y / t_format.height};
 }
 
 // Normale 2D sortante au point i d'un contour tournant dans le sens direct
@@ -274,12 +290,19 @@ MeshData screwHead(glm::vec2 at, float radius) {
 
 PlateMeshes piercedPlate(const std::vector<Opening>& openings, float cornerRadius, float bevel,
                          float thickness, float lipWidth, int segments) {
+    return piercedPlate(openings, cornerRadius, bevel, thickness, lipWidth, segments,
+                        kStandardFormat);
+}
+
+PlateMeshes piercedPlate(const std::vector<Opening>& openings, float cornerRadius, float bevel,
+                         float thickness, float lipWidth, int segments, SceneFormat format) {
+    const FormatScope scope(format);
     PlateMeshes out;
-    const glm::vec2 center(kSceneWidth / 2, kSceneHeight / 2);
+    const glm::vec2 center(format.width / 2, format.height / 2);
     const Outline plate =
-        translated(roundedRect(kSceneWidth, kSceneHeight, cornerRadius, segments), center);
+        translated(roundedRect(format.width, format.height, cornerRadius, segments), center);
     const Outline front = translated(
-        roundedRect(kSceneWidth - 2 * bevel, kSceneHeight - 2 * bevel,
+        roundedRect(format.width - 2 * bevel, format.height - 2 * bevel,
                     std::max(0.5f, cornerRadius - bevel), segments),
         center);
     const auto ring = [&](const Opening& o, float grow) {
@@ -345,9 +368,15 @@ KnobMeshes knobMeshes(float radius, float height, int teeth, int segments) {
 }
 
 MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int segments) {
+    return buildPlayerBody(cornerRadius, thickness, depth, segments, kStandardFormat);
+}
+
+MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int segments,
+                         SceneFormat format) {
+    const FormatScope scope(format);
     const Outline outline = translated(
-        roundedRect(kSceneWidth, kSceneHeight, cornerRadius, segments),
-        {kSceneWidth / 2, kSceneHeight / 2});
+        roundedRect(format.width, format.height, cornerRadius, segments),
+        {format.width / 2, format.height / 2});
     MeshData mesh;
     // Dessus, flancs et dessous : de l'arrière de la façade jusqu'au fond
     addBand(mesh, outline, -std::max(depth, thickness + 1), outline, -thickness,
@@ -365,6 +394,10 @@ MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int s
 }
 
 MeshData equalizerMesh(const Rect& area, int columns, int rows) {
+    return equalizerMesh(area, columns, rows, kStandardFormat);
+}
+
+MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat format) {
     // Mêmes proportions que l'interface 2D
     const float columnGap = 6;
     const float barGap = 2;
@@ -378,7 +411,7 @@ MeshData equalizerMesh(const Rect& area, int columns, int rows) {
         for (int r = 0; r < rows; ++r) {
             const float left = area.x + c * (width + columnGap);
             const float top = area.y + area.h - (r + 1) * (height + barGap) + barGap;
-            const float y0 = kSceneHeight - top - height;
+            const float y0 = format.height - top - height;
             const glm::vec2 id(static_cast<float>(c), static_cast<float>(r));
             const uint16_t a = addVertex(mesh, {left, y0, 0}, {0, 0, 1}, id);
             const uint16_t b = addVertex(mesh, {left + width, y0, 0}, {0, 0, 1}, id);

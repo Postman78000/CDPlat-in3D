@@ -45,7 +45,8 @@ CdTrayDimensions cdTrayDimensions(const CdTrayConfig& config, const Opening& ope
 // `cornerSegments` : le même que la façade, pour que les contours coïncident.
 // uv de la face avant : ceux de la façade à la position fermée. uv des autres
 // surfaces : 0..1 (plan du plateau, ou périmètre et hauteur pour les parois)
-CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int cornerSegments);
+CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int cornerSegments,
+                         SceneFormat format = kStandardFormat);
 
 // Disque audio percé. Origine au centre de sa face inférieure, y suivant son
 // axe ; uv à plat, 0..1 sur le diamètre (le rayon se lit dans les uv)

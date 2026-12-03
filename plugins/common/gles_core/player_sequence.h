@@ -93,7 +93,7 @@ struct ViewRect {
 // Fenêtre entière, bandes latérales comprises, pour un affichage centré à
 // l'échelle `scale` avec les décalages donnés (en pixels)
 ViewRect visibleRect(float scale, float offsetX, float offsetY, int windowWidth,
-                     int windowHeight);
+                     int windowHeight, SceneFormat format = kStandardFormat);
 
 // Sommets à garder à l'écran : boîtier (boutons compris) et tiroir entièrement
 // sorti, en coordonnées du lecteur au repos

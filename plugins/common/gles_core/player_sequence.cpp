@@ -186,7 +186,7 @@ CdTrayPose PlayerSequence::tray(double nowMs) const {
 float playerDepth(const SequenceConfig& config) { return config.depthRatio * kSceneWidth; }
 
 glm::vec3 playerCenter(const SequenceConfig& config) {
-    return {kSceneWidth / 2, kSceneHeight / 2, -playerDepth(config) / 2};
+    return {config.format.width / 2, config.format.height / 2, -playerDepth(config) / 2};
 }
 
 glm::mat4 playerRotation(const SequenceConfig& config, float recoil) {
@@ -207,13 +207,13 @@ glm::mat4 playerModel(const SequenceConfig& config, float recoil, const glm::vec
 }
 
 ViewRect visibleRect(float scale, float offsetX, float offsetY, int windowWidth,
-                     int windowHeight) {
+                     int windowHeight, SceneFormat format) {
     const float inverse = 1.0f / std::max(scale, 1e-6f);
     ViewRect view;
     view.left = -offsetX * inverse;
     view.right = (static_cast<float>(windowWidth) - offsetX) * inverse;
     // offsetY se compte depuis le haut de la fenêtre ; le monde, vers le haut
-    view.top = kSceneHeight + offsetY * inverse;
+    view.top = format.height + offsetY * inverse;
     view.bottom = view.top - static_cast<float>(windowHeight) * inverse;
     return view;
 }
@@ -221,8 +221,8 @@ ViewRect visibleRect(float scale, float offsetX, float offsetY, int windowWidth,
 std::vector<glm::vec3> playerBoundingPoints(const SequenceConfig& config, float frontHeight,
                                             const std::vector<glm::vec3>& trayOpen) {
     std::vector<glm::vec3> points;
-    for (const float x : {0.0f, kSceneWidth}) {
-        for (const float y : {0.0f, kSceneHeight}) {
+    for (const float x : {0.0f, config.format.width}) {
+        for (const float y : {0.0f, config.format.height}) {
             for (const float z : {-playerDepth(config), frontHeight}) {
                 points.push_back({x, y, z});
             }

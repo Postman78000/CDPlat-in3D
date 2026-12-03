@@ -129,7 +129,8 @@ MeshData buildCdDisc(const CdTrayConfig& config, const Opening& opening) {
     return mesh;
 }
 
-CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int cornerSegments) {
+CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int cornerSegments,
+                         SceneFormat format) {
     CdTrayMeshes out;
     const CdTrayDimensions d = cdTrayDimensions(config, opening);
 
@@ -150,7 +151,7 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
     for (MeshData* mesh : {&out.face, &out.faceEdge}) {
         for (Vertex& v : mesh->vertices) {
             const glm::vec2 closed = glm::vec2(v.position) + opening.center;
-            v.uv = {closed.x / kSceneWidth, 1.0f - closed.y / kSceneHeight};
+            v.uv = {closed.x / format.width, 1.0f - closed.y / format.height};
         }
     }
     const glm::vec2 faceOrigin(-width / 2, -height / 2);

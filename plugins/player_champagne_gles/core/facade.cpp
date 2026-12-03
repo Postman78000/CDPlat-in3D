@@ -9,8 +9,9 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
     const FacadeConfig& shape = config.facadeShape;
     const ButtonShape& button = config.buttonShape;
 
-    const auto opening = [](const Rect& r, float radius, float depth, float chamfer) {
-        return Opening{{r.cx(), kSceneHeight - r.cy()}, r.w, r.h, radius, depth, chamfer};
+    const SceneFormat format = config.format;
+    const auto opening = [&format](const Rect& r, float radius, float depth, float chamfer) {
+        return Opening{{r.cx(), format.height - r.cy()}, r.w, r.h, radius, depth, chamfer};
     };
 
     // Cuvettes des boutons : la mise en page définit l'ouverture
@@ -34,11 +35,11 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
     }
 
     // Plaque percée
-    const glm::vec2 center(kSceneWidth / 2, kSceneHeight / 2);
+    const glm::vec2 center(format.width / 2, format.height / 2);
     const Outline plate = translated(
-        roundedRect(kSceneWidth, kSceneHeight, shape.cornerRadius, segments), center);
+        roundedRect(format.width, format.height, shape.cornerRadius, segments), center);
     const Outline plateFront = translated(
-        roundedRect(kSceneWidth - 2 * shape.bevel, kSceneHeight - 2 * shape.bevel,
+        roundedRect(format.width - 2 * shape.bevel, format.height - 2 * shape.bevel,
                     std::max(0.5f, shape.cornerRadius - shape.bevel), segments),
         center);
     std::vector<Outline> holes;
@@ -84,8 +85,11 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
     }
 
     if (shape.screws) {
-        for (const glm::vec2& at : {glm::vec2(30, 574), glm::vec2(994, 574), glm::vec2(30, 35),
-                                    glm::vec2(994, 35)}) {
+        // Aux coins : 30 des bords latéraux, 26 du haut et 35 du bas (574 et 35 en 1024 x 600)
+        const float right = format.width - 30;
+        const float top = format.height - 26;
+        for (const glm::vec2& at : {glm::vec2(30, top), glm::vec2(right, top), glm::vec2(30, 35),
+                                    glm::vec2(right, 35)}) {
             out.screws.append(screwHead(at));
         }
     }

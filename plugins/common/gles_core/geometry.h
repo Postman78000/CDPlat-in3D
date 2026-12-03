@@ -78,6 +78,10 @@ struct PlateMeshes {
 };
 PlateMeshes piercedPlate(const std::vector<Opening>& openings, float cornerRadius, float bevel,
                          float thickness, float lipWidth, int segments);
+// Même plaque pour un autre format de scène ; la version ci-dessus est ce même appel en
+// format standard
+PlateMeshes piercedPlate(const std::vector<Opening>& openings, float cornerRadius, float bevel,
+                         float thickness, float lipWidth, int segments, SceneFormat format);
 
 // Bouton rotatif moleté centré en (0,0), posé en z = 0 : jupe de `teeth` stries
 // jusqu'à `height`, chanfrein, et capuchon légèrement en saillie, uv 0..1 sur
@@ -94,9 +98,12 @@ KnobMeshes knobMeshes(float radius, float height, int teeth, int segments);
 // et de la hauteur de la façade, jusqu'à z = -depth. Même contour qu'elle :
 // `cornerRadius`, `thickness` et `segments` doivent être ceux de la façade
 MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int segments);
+MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int segments,
+                         SceneFormat format);
 
 // Segments de l'égaliseur : uv = (colonne, rangée), normale inutilisée
 MeshData equalizerMesh(const Rect& area, int columns, int rows);
+MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat format);
 
 // Anneau plat (têtes de vis, appui long)
 MeshData disc(float radius, float z, int segments);
