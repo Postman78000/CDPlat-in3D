@@ -437,7 +437,10 @@ struct UsbRenderer::Impl {
         painter.solid({r.x - 3, r.y, 3, r.h}, z, lip, 0.55f);
         painter.solid({r.x + r.w, r.y, 3, r.h}, z, lip, 0.55f);
         painter.matte(portWalls, glm::mat4(1), {0.085f, 0.085f, 0.095f});
-        const float floor = -depth + 0.3f;
+        // Scène compacte : fond de la cavité peu profond, sinon la perspective (l'œil est loin du
+        // port, près du centre de la pile) décale la languette dans l'ouverture
+        const float visible = layout.format.width == cdp3d::kStandardFormat.width ? depth : std::min(depth, 5.0f);
+        const float floor = -visible + 0.3f;
         painter.solid(r, floor, color4(5, 5, 7));
         const Rect inner = r.inset(3.0f);
         // Languette, plus claire que le fond, portant quatre contacts dorés

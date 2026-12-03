@@ -160,6 +160,24 @@ int main(int argc, char* argv[]) {
                         Viewport::fit(w, h, sceneConfig.format), player.clock);
         const ImageData playing = grab(window);
         check(options, left ? "cd_compact_lecture_gauche" : "cd_compact_lecture_droite", playing);
+
+        // Tiroir ouvert : trou de l'axe du moteur et fente de la diode laser
+        Player opening(model, sceneConfig);
+        opening.ui->enqueueInput({Type::PointerDown, "power", 0, false});
+        opening.step(50, "power");
+        opening.ui->enqueueInput({Type::PointerUp, "power", 0, false});
+        opening.step(50);
+        PlayerEvent inserted{PlayerEvent::CD_INSERTED, 0, true, ""};
+        inserted.trackCount = 12;
+        inserted.trackDurations.assign(12, 215);
+        opening.ui->enqueueEvent(inserted);
+        opening.step(100);
+        opening.step(1700);   // tiroir ouvert, avant la dépose du disque
+        Camera above(sceneConfig.camera, sceneConfig.format);
+        above.setAngles(0, 45);   // vue plongeante : le fond du logement devient visible
+        renderer.render(opening.view, opening.animator, above, Viewport::fit(w, h, sceneConfig.format),
+                        opening.clock);
+        check(options, left ? "cd_compact_tiroir_gauche" : "cd_compact_tiroir_droite", grab(window));
     }
     window.destroy();
     GlWindow::quit();

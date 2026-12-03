@@ -18,6 +18,10 @@ struct CdTrayConfig {
     float smallDiscMm{80.0f};
     float discClearanceMm{0.4f};   // jeu : sans lui, disque et paroi se confondent
     bool smallWell{true};          // logement central des CD de 80 mm
+    // Fond du logement : trou de l'axe du moteur et fente du bloc laser, vers l'avant
+    bool spindleHole{false};
+    float spindleMm{8.0f};         // diamètre du trou de l'axe
+    float laserSlotMm{5.0f};       // largeur de la fente de la diode laser
 
     // Chariot
     float plateWidthRatio{0.95f};  // partie interne / largeur de l'ouverture

@@ -237,6 +237,9 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
     trayNumber("well_depth", tray.wellDepth, 1, 40);
     trayNumber("small_well_depth", tray.smallWellDepth, 0, 40);
     tray.smallWell = trayNode.value("small_well", tray.smallWell);
+    tray.spindleHole = trayNode.value("spindle_hole", tray.spindleHole);
+    trayNumber("spindle_mm", tray.spindleMm, 2, 30);
+    trayNumber("laser_slot_mm", tray.laserSlotMm, 2, 20);
     tray.segments = std::clamp(trayNode.value("segments", tray.segments), 12, 256);
     trayNumber("face_thickness", tray.faceThickness, 2, 30);
     trayNumber("face_bevel", tray.faceBevel, 0, 6);

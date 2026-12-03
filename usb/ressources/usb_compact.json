@@ -181,7 +181,7 @@
       "id": "inscription",
       "type": "gravure",
       "rect": [
-        320,
+        294.5,
         98,
         200,
         16
@@ -256,15 +256,15 @@
       "id": "bluetooth",
       "type": "touche",
       "rect": [
-        803,
-        76,
-        34,
-        34
+        795,
+        68,
+        51,
+        51
       ],
       "bloc": "commandes",
       "commande": "bluetooth",
       "icone": "bluetooth",
-      "rayon": 17
+      "rayon": 25.5
     },
     {
       "id": "precedent",

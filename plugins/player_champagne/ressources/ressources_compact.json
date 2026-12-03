@@ -106,13 +106,13 @@
    "widget_type": "button",
    "widget_kind": "toggle",
    "top_left": [
-    803,
-    76
+    795,
+    68
    ],
    "image_on": "bluetooth_on.png",
    "image_off": "bluetooth_off.png",
-   "display_width": 34,
-   "display_height": 34,
+   "display_width": 51,
+   "display_height": 51,
    "icon_scale": 0.62,
    "key_event": "t",
    "long_press_command": "I",
@@ -597,9 +597,10 @@
    202
   ],
   "tray": {
-   "face_gap": 12,
+   "face_gap": 6,
    "plate_top": 18,
-   "plate_thickness": 14
+   "plate_thickness": 14,
+   "spindle_hole": true
   }
  }
 }

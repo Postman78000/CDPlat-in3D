@@ -192,6 +192,27 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
     appendUpright(out.body, wall(plate, -thickness, 0.0f, true), top);
     appendUpright(out.body, flat(plate, {}, -thickness, planOrigin, planSize, true), top);
 
+    // Trou de l'axe du moteur au centre, et fente de la diode laser vers l'avant, dans le fond
+    // le plus bas ; leurs parois descendent jusqu'au dessous du plateau
+    std::vector<Outline> holes;
+    if (config.spindleHole) {
+        const float reach = d.smallRadius > 0 ? d.smallRadius : d.discRadius;
+        const float hub = config.spindleMm / 2 * d.unitsPerMm;
+        const float slotWidth = config.laserSlotMm * d.unitsPerMm;
+        const float slotNear = hub + 8.0f;
+        const float slotFar = reach * 0.88f;
+        holes.push_back(translated(circle(hub, config.segments), {0.0f, depthCenter}));
+        holes.push_back(translated(roundedRect(slotWidth, slotFar - slotNear, slotWidth / 2.2f,
+                                               cornerSegments),
+                                   {0.0f, depthCenter - (slotNear + slotFar) / 2}));
+    }
+    const float lowest = (d.smallRadius > 0 && smallDepth > 0) ? -wellDepth - smallDepth : -wellDepth;
+    std::vector<Outline> reversedHoles;
+    for (const Outline& hole : holes) {
+        reversedHoles.push_back(reversed(hole));
+        appendUpright(out.recess, wall(hole, -thickness, lowest, false), top);
+    }
+
     appendUpright(out.recess, wall(well, -wellDepth, 0.0f, false), top);
     if (d.smallRadius > 0 && smallDepth > 0) {
         const Outline small =
@@ -200,9 +221,9 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
                       flat(well, {reversed(small)}, -wellDepth, planOrigin, planSize), top);
         appendUpright(out.recess, wall(small, -wellDepth - smallDepth, -wellDepth, false), top);
         appendUpright(out.recess,
-                      flat(small, {}, -wellDepth - smallDepth, planOrigin, planSize), top);
+                      flat(small, reversedHoles, -wellDepth - smallDepth, planOrigin, planSize), top);
     } else {
-        appendUpright(out.recess, flat(well, {}, -wellDepth, planOrigin, planSize), top);
+        appendUpright(out.recess, flat(well, reversedHoles, -wellDepth, planOrigin, planSize), top);
     }
     return out;
 }
