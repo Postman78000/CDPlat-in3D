@@ -258,6 +258,14 @@ void UsbController::tick(TimePoint now) {
         if (indexDirty_ && (now_ - lastRefresh_ >= kIndexRefresh || !snapshot_)) {
             refreshSnapshot(false);
         }
+        // Clé ou dossier choisi : la liste des artistes (puis des albums) est proposée dès que
+        // l'index contient des pistes, sauf reprise, popup ou lecture en cours
+        if (offerNavigation_ && key_ && !scanning_ && snapshot_ && snapshot_->trackCount() > 0 &&
+            engineItems_.empty() && !nav_.active && !sourceList_ && !helpOpen_ && !rename_.active &&
+            !keyMenu_.open && resumeUntil_ == TimePoint{}) {
+            offerNavigation_ = false;
+            openNavigation();
+        }
         if (nav_.active && indexDirty_.load() == false && nav_.entries.empty()) {
             navRebuild();
         }
@@ -636,6 +644,8 @@ void UsbController::insertKey(const UsbKey& key) {
     engineItems_.clear();
     scopeItems_.clear();
     playing_ = false;
+    cued_ = false;
+    offerNavigation_ = true;      // la liste des artistes et albums s'affiche une fois l'index prêt
     key_ = key;
     index_.clear();
     snapshot_.reset();
@@ -1040,6 +1050,7 @@ void UsbController::stopPlayback() {
     }
     const EngineStatus status = engine_.status();
     if (status.state == EngineState::Stopped && playing_) {
+        cued_ = false;
         // Second appui : retour au début de la portée (EF-PLY-15)
         engineItems_.clear();
         playing_ = false;
@@ -1098,6 +1109,7 @@ void UsbController::startPlayback(ScopeKind kind, const std::string& value,
     }
     queueOffset_ = 0;
     orderDirty_ = true;
+    cued_ = false;
     playing_ = true;
     currentIndex_ = engineStart;
     engine_.setRepeat(repeat_);
@@ -1106,6 +1118,15 @@ void UsbController::startPlayback(ScopeKind kind, const std::string& value,
     lastSave_ = now_;
     closeNavigation();
     sourceList_ = false;
+}
+
+void UsbController::cuePlayback(ScopeKind kind, const std::string& value) {
+    startPlayback(kind, value, "", 0);
+    if (!playing_ || engineItems_.empty()) {
+        return;
+    }
+    engine_.stop();                 // arrêté sur la première piste : Lecture la joue, puis la suite
+    cued_ = true;
 }
 
 void UsbController::acceptResume() {
@@ -1364,11 +1385,11 @@ void UsbController::navEnter() {
     switch (entry.kind) {
     case NavEntry::Kind::All:
         if (nav_.mode == NavMode::Folders) {
-            startPlayback(ScopeKind::Folder, entry.value, "", 0);
+            cuePlayback(ScopeKind::Folder, entry.value);
         } else if (nav_.level == 0) {
-            startPlayback(ScopeKind::Key, "", "", 0);
+            cuePlayback(ScopeKind::Key, "");
         } else {
-            startPlayback(ScopeKind::Artist, entry.value, "", 0);
+            cuePlayback(ScopeKind::Artist, entry.value);
         }
         break;
     case NavEntry::Kind::Artist:
@@ -1377,9 +1398,10 @@ void UsbController::navEnter() {
         descend();
         break;
     case NavEntry::Kind::Album:
+        // L'album choisi : placé sur sa première piste, sans démarrer. Les pistes restent
+        // accessibles par Préc. et Suiv., la lecture par Lecture
         nav_.albumKey = entry.value;
-        nav_.level = 2;
-        descend();
+        cuePlayback(ScopeKind::Album, entry.value);
         break;
     case NavEntry::Kind::Track:
         startPlayback(ScopeKind::Album, nav_.albumKey, entry.value, 0);
@@ -1628,14 +1650,17 @@ void UsbController::buildView() {
     }
 
     const EngineStatus status = engine_.status();
-    const bool active = status.state != EngineState::Stopped && !engineItems_.empty();
+    if (status.state != EngineState::Stopped) {
+        cued_ = false;              // la lecture a démarré
+    }
+    const bool active = (status.state != EngineState::Stopped || cued_) && !engineItems_.empty();
     if (active && status.index < engineItems_.size()) {
         const ResolvedTrack* track = trackAt(engineItems_[status.index].path);
         v.number = static_cast<int>(status.index) + 1;
         v.total = static_cast<int>(engineItems_.size());
         v.position = status.position;
         v.duration = status.info.duration;
-        v.paused = status.state == EngineState::Paused;
+        v.paused = status.state == EngineState::Paused || cued_;
         v.format = formatLabel(status.info);
         if (track) {
             v.artist = track->artist.value;

@@ -208,6 +208,10 @@ struct Fixture {
         controller->powerOn();
         watcher->emit(DeviceEvent::Type::Arrived, keyInfo);
         CHECK(until([&] { return view().hasKey && !view().scanning && view().trackCount == 5; }));
+        // L'index prêt, la liste des artistes s'affiche d'elle-même ; ces essais partent de l'écran d'arrêt
+        CHECK(until([&] { return view().screen == Screen::Navigation; }));
+        press("stop");
+        CHECK(view().screen == Screen::Stopped);
     }
     void play() {
         press("play");
@@ -243,7 +247,9 @@ void testInsertAndScan() {
     // Le scan va à son terme : toutes les pistes, tous les albums
     CHECK(f.until([&] { return !f.view().scanning && f.view().trackCount == 5; }));
     CHECK(f.view().albumCount == 2);
-    CHECK(f.view().screen == Screen::Stopped && f.view().led == LedState::Steady);
+    // La liste des artistes (puis des albums) est proposée dès que l'index est prêt
+    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
+    CHECK(f.view().navLevel == "ARTISTES" && f.view().led == LedState::Steady);
     CHECK(f.view().totalSeconds > 1.0);
     // L'insertion ne lance pas la lecture (EF-PLY-18)
     CHECK(f.rig.engine->status().state == EngineState::Stopped);
@@ -261,7 +267,7 @@ void testInsertWhileStandby() {
     CHECK(!f.view().power && f.view().hasKey);
     f.controller->powerOn();
     CHECK(f.until([&] { return f.view().trackCount == 5 && !f.view().scanning; }));
-    CHECK(f.view().screen == Screen::Stopped);
+    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
 }
 
 void testPlayback() {
@@ -368,13 +374,17 @@ void testNavigation() {
     f.press("next");
     CHECK(f.view().navEntries[0] == "Kind of Blue (1959)");
     f.press("play");
-    CHECK(f.view().navLevel == "PISTES" && f.view().navCount == 3);
+    // L'album choisi : le lecteur se place sur sa première piste, sans démarrer
+    CHECK(f.view().screen == Screen::Playing && f.view().paused);
+    CHECK(f.view().artist == "Miles Davis" && f.view().number == 1 && f.view().total == 3);
+    CHECK(f.rig.engine->status().state == EngineState::Stopped);
+    // L'utilisateur choisit sa piste, puis lance la lecture, qui suit la file jusqu'à la dernière
     f.press("next");
-    // Lancer une piste : la lecture démarre sur l'album, à partir d'elle (EF-PLY-14)
+    CHECK(f.until([&] { return f.view().number == 2; }));
+    CHECK(f.view().title == "Piste 2" && f.rig.engine->status().state == EngineState::Stopped);
     f.press("play");
-    CHECK(f.until([&] { return f.view().screen == Screen::Playing; }));
-    CHECK(f.view().artist == "Miles Davis" && f.view().title == "Piste 2");
-    CHECK(f.view().total == 3);                                     // la portée est l'album
+    CHECK(f.until([&] { return f.rig.engine->status().state == EngineState::Playing; }));
+    CHECK(f.view().title == "Piste 2" && f.view().total == 3 && !f.view().paused);
 
     // Stop remonte d'un niveau, puis quitte
     f.press("navigate");
@@ -520,8 +530,8 @@ void testLcdClick() {
     click(0);
     CHECK(f.until([&] { return f.view().keyName == music.path().filename().string() && f.view().trackCount == 1; }));
     // Navigation : un clic sur la ligne sélectionnée y entre, sur une suivante la sélectionne
-    f.press("navigate");
-    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "ARTISTES");
+    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
+    CHECK(f.view().navLevel == "ARTISTES");
     click(1);
     CHECK(f.view().navSelected == 1 || f.view().navPosition == 2);
     click(0);
@@ -1050,7 +1060,7 @@ void testNeighbourCovers() {
     f.controller->powerOn();
     f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
     CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 11; }));
-    f.press("navigate");
+    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
     for (int i = 0; i < 4; ++i) {
         f.press("next");                                            // Zed
     }

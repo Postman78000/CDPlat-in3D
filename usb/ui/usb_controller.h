@@ -161,6 +161,9 @@ private:
 
     // Navigation
     void openNavigation();
+    // Choix d'une portée dans la navigation : la file est chargée et le lecteur se place sur sa
+    // première piste, sans démarrer ; la lecture, lancée par l'utilisateur, suit la file
+    void cuePlayback(ScopeKind kind, const std::string& value);
     void cycleNavigation();
     void closeNavigation();
     void navRebuild();
@@ -279,6 +282,8 @@ private:
 
     // Écrans
     Navigation nav_;
+    bool cued_{false};          // file chargée, arrêtée sur sa première piste
+    bool offerNavigation_{false};   // liste des artistes à proposer dès que l'index est prêt
     bool sourceList_{false};
     std::vector<SourceEntryView> sourceEntries_;
     std::vector<UsbKey> sourceKeys_;
