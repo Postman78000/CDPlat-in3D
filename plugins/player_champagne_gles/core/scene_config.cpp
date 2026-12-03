@@ -274,6 +274,7 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
     button.cornerRadius = readNumber(buttonDefaults, "corner_radius", button.cornerRadius, 0, 40);
     button.bevel = readNumber(buttonDefaults, "bevel", button.bevel, 0, 8);
     button.wellDepth = readNumber(buttonDefaults, "well_depth", button.wellDepth, 0, 20);
+    button.margin = readNumber(buttonDefaults, "margin", button.margin, 0, 10);
 
     for (const auto& item : section(scene, "buttons").items()) {
         ButtonStyle style = config.style(item.key());

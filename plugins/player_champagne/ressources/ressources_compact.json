@@ -601,6 +601,14 @@
    "plate_top": 18,
    "plate_thickness": 14,
    "spindle_hole": true
+  },
+  "button_defaults": {
+   "height": 12,
+   "travel": 6,
+   "corner_radius": 9,
+   "bevel": 2.5,
+   "well_depth": 0,
+   "margin": 0
   }
  }
 }

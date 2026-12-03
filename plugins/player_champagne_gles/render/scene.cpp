@@ -588,7 +588,7 @@ struct SceneRenderer::Impl {
                                            : style.icon);
             const bool captioned = captionOf(item.name) != nullptr;
             const float cell = captioned ? std::min(body.h * 0.70f, body.w * 0.30f)
-                                         : std::min(body.h * 0.82f, body.w * 0.82f);
+                                         : std::min(body.h, body.w) * (config.format.width == kStandardFormat.width ? 0.82f : 0.62f);
             button.set("uSize", glm::vec2(body.w, body.h));
             button.set("uIconRect",
                        glm::vec4(static_cast<float>(std::max(icon, 0) % kIconColumns) / kIconColumns,

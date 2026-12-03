@@ -16,6 +16,9 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
 
     // Cuvettes des boutons : la mise en page définit l'ouverture
     for (const ButtonLayout& item : layout.buttons) {
+        if (button.wellDepth <= 0) {
+            continue;   // boutons posés sur la façade, sans cuvette (comme le lecteur USB et le tuner)
+        }
         out.openings.push_back(opening(item.rect, item.round ? item.rect.w / 2 : button.cornerRadius + 2,
                                        button.wellDepth, 2));
     }
