@@ -215,6 +215,28 @@ MeshData extrudedPlate(float width, float height, float radius, float bevel, flo
     return mesh;
 }
 
+MeshData applianceFeet(SceneFormat format, float depth, int segments) {
+    constexpr float kFootWidth = 100.0f;
+    constexpr float kFootInset = 80.0f;
+    constexpr float kFootLength = 70.0f;   // profondeur d'un pied
+    constexpr float kFootSetback = 24.0f;  // retrait par rapport à l'avant et à l'arrière
+    const MeshData foot = extrudedPlate(kFootWidth, kFootHeight, 8.0f, 3.0f, 0.0f, -kFootLength,
+                                        segments);
+    MeshData feet;
+    const float xs[2] = {kFootInset + kFootWidth / 2, format.width - kFootInset - kFootWidth / 2};
+    const float zs[2] = {-kFootSetback, -(depth - kFootSetback - kFootLength)};
+    for (const float x : xs) {
+        for (const float z : zs) {
+            MeshData copy = foot;
+            for (Vertex& v : copy.vertices) {
+                v.position += glm::vec3(x, -kFootHeight / 2, z);
+            }
+            feet.append(copy);
+        }
+    }
+    return feet;
+}
+
 MeshData extrudedPlateWithOpening(float width, float height, float radius, float bevel, float top,
                                   float bottom, const Opening& hole, int segments) {
     MeshData mesh;

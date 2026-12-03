@@ -82,6 +82,7 @@ add_custom_command(
 add_library(cdp_gles_core STATIC
     ${_core}/anim.cpp
     ${_core}/camera.cpp
+    ${_core}/feet.cpp
     ${_core}/finish.cpp
     ${_core}/geometry.cpp
     ${_core}/gfx.cpp

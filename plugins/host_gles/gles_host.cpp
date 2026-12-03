@@ -11,8 +11,10 @@
 #include "plugins/usb_gles/usb_appliance.h"
 #endif
 
+#include "gles_core/feet.h"
 #include "gles_core/gl_window.h"
 #include "gles_core/keymap.h"
+#include "gles_core/pile.h"
 #include "gles_core/quality.h"
 #include "plugins/common/ui_support.h"
 
@@ -89,6 +91,9 @@ public:
             shutdown();
             return false;
         }
+        // Format compact : trois appareils empilés
+        pile_ = cd_->config().format.width != cdp3d::kStandardFormat.width ||
+                cd_->config().format.height != cdp3d::kStandardFormat.height;
         if (!createGraphics()) {
             shutdown();
             return false;
@@ -136,6 +141,12 @@ public:
         }
         usb_.reset();   // enregistre la reprise et libère la sortie audio
 #endif
+        for (std::unique_ptr<cdp3d::FeetRenderer>& feet : feet_) {
+            if (feet) {
+                feet->destroy();
+            }
+        }
+        feet_.clear();
         if (cd_) {
             cd_->destroyGraphics();
         }
@@ -158,9 +169,8 @@ private:
         cd_->connect(requestSwitch, reduceMotion);
         std::vector<cdphost::IAppliance*> appliances{cd_.get()};
         all_ = {cd_.get()};
-        // Format compact (jalon J3) : le lecteur de CD seul ; le tuner et le lecteur USB viendront
-        const bool compact = cd_->config().format.height != cdp3d::kStandardFormat.height ||
-                             cd_->config().format.width != cdp3d::kStandardFormat.width;
+        // Format compact : les trois appareils sont empilés (mode pile)
+        const bool compact = pile_;
 #if CDP_HAS_RADIO
         createRadio(requestSwitch, compact);
         if (radio_) {
@@ -181,6 +191,29 @@ private:
             (stateDir.empty() ? cdp::cacheDir() : cdp::pathFromUtf8(stateDir)) / "source.json",
             environment("CDPLAT_IN3D_SOURCE"));
         runtime_log::infof("[GLES] appareil affiche : %s", switcher_->active().id().c_str());
+        if (pile_) {
+            createFeet();
+        }
+    }
+
+    // Pieds de chaque appareil de la pile (un contexte GL est courant)
+    void createFeet() {
+        feet_.clear();
+        for (size_t i = 0; i < all_.size(); ++i) {
+            auto feet = std::make_unique<cdp3d::FeetRenderer>();
+            std::string error;
+            if (!feet->create(applianceFormat(), cdp3d::playerDepth(cd_->config().sequence), error)) {
+                report("pieds indisponibles : " + error);
+                feet.reset();
+            }
+            feet_.push_back(std::move(feet));
+        }
+    }
+
+    // Format d'un appareil, et de la scène cadrée : l'appareil seul, ou la pile
+    cdp3d::SceneFormat applianceFormat() const { return cd_->config().format; }
+    cdp3d::SceneFormat sceneFormat() const {
+        return pile_ ? cdp3d::pileFormat(applianceFormat()) : applianceFormat();
     }
 
 #if CDP_HAS_RADIO
@@ -224,10 +257,17 @@ private:
 #endif
 
     // Place de chaque appareil dans la pile, de bas en haut : lecteur de CD, tuner, lecteur USB
-    static float stackOffset(const cdphost::IAppliance3d& appliance) {
-        return appliance.id() == "radio" ? cdp3d::kStackStep
-               : appliance.id() == "usb" ? 2 * cdp3d::kStackStep
-                                         : 0.0f;
+    // Rang d'un appareil dans la pile, de bas en haut
+    static int stackIndex(const cdphost::IAppliance3d& appliance) {
+        return appliance.id() == "radio" ? 1 : appliance.id() == "usb" ? 2 : 0;
+    }
+
+    float stackOffset(const cdphost::IAppliance3d& appliance) const {
+        // Mode pile : les appareils sont posés sur leurs pieds, avec des marges
+        if (pile_) {
+            return cdp3d::pileOffset(stackIndex(appliance), applianceFormat());
+        }
+        return stackIndex(appliance) * cdp3d::kStackStep;
     }
 
     // Animation en cours : recul, retour, et hauteur du pivot dans la pile
@@ -249,6 +289,11 @@ private:
         const float from = shown.ownSequenceInPlace() && shown.ownSequence(now, recoil, returning)
                                ? stackOffset(shown)
                                : departureY_;
+        // Mode pile : la pile entière recule et tourne sur place, elle ne change pas de pivot
+        if (pile_) {
+            pivotY = 0;
+            return true;
+        }
         const float travel = cdp3d::stackTravel(returning, recoil);
         pivotY = from + (stackOffset(shown) - from) * travel;
         return true;
@@ -257,6 +302,7 @@ private:
     // Réglages de la pile : ceux du lecteur de CD, avec les angles propres de l'appareil
     cdp3d::SequenceConfig stackConfig(const cdphost::IAppliance3d& shown) const {
         cdp3d::SequenceConfig config = cd_->config().sequence;
+        config.format = sceneFormat();   // la pile tourne autour de son centre
         float yaw = 0, pitch = 0;
         if (shown.ownAngles(yaw, pitch)) {
             config.yawDeg = yaw;
@@ -268,17 +314,28 @@ private:
     void renderStack(const cdphost::IAppliance3d& shown, const cdp3d::Camera& camera, float recoil,
                      float pivotY, double now) {
         std::vector<cdp3d::StackBox> boxes;
-        for (cdphost::IAppliance3d* appliance : all_) {
-            // Séquence sur place : seul l'appareil affiché est cadré
-            const bool framed = !(shown.ownSequenceInPlace() && appliance != &shown);
-            boxes.push_back({stackOffset(*appliance), appliance->boundingPoints(),
-                             [appliance, &camera, now](const cdp3d::StackFrame& frame) {
+        for (size_t i = 0; i < all_.size(); ++i) {
+            cdphost::IAppliance3d* appliance = all_[i];
+            // Séquence sur place : seul l'appareil affiché est cadré ; en mode pile, la pile
+            // entière reste cadrée
+            const bool framed = pile_ || !(shown.ownSequenceInPlace() && appliance != &shown);
+            cdp3d::FeetRenderer* feet = pile_ && i < feet_.size() ? feet_[i].get() : nullptr;
+            std::vector<glm::vec3> points = appliance->boundingPoints();
+            if (feet) {
+                const std::vector<glm::vec3> footPoints = feet->points();
+                points.insert(points.end(), footPoints.begin(), footPoints.end());
+            }
+            boxes.push_back({stackOffset(*appliance), std::move(points),
+                             [appliance, feet, &camera, now](const cdp3d::StackFrame& frame) {
                                  appliance->drawInScene(frame, camera, now);
+                                 if (feet) {
+                                     feet->draw(frame);
+                                 }
                              },
                              framed});
         }
-        cdp3d::renderStack(stackConfig(shown), recoil, pivotY, boxes, camera,
-                           viewport());
+        cdp3d::renderStack(stackConfig(shown), recoil, pivotY, boxes, camera, viewport(),
+                           sceneFormat());
     }
 
     cdphost::IAppliance3d& active() {
@@ -297,16 +354,41 @@ private:
                cdp3d::parseQuality(cd_->config().quality, quality);
     }
 
+    // Crée la fenêtre ; en mode pile, la réduit si elle dépasse l'écran
+    bool createWindow(const cdp3d::WindowOptions& options, std::string& error) {
+        if (!window_.create(options, error)) {
+            return false;
+        }
+        if (pile_ && !options.fullscreen) {
+            SDL_Rect usable{};
+            if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window_.window()), &usable) &&
+                usable.w > 0 && usable.h > 0) {
+                const cdp3d::SceneFormat scene = sceneFormat();
+                const float scale =
+                    std::min({1.0f, 0.95f * static_cast<float>(usable.w) / scene.width,
+                              0.90f * static_cast<float>(usable.h) / scene.height});
+                if (scale < 1.0f) {
+                    SDL_SetWindowSize(window_.window(), static_cast<int>(scene.width * scale),
+                                      static_cast<int>(scene.height * scale));
+                    SDL_SetWindowPosition(window_.window(), SDL_WINDOWPOS_CENTERED,
+                                          SDL_WINDOWPOS_CENTERED);
+                }
+            }
+        }
+        return true;
+    }
+
     bool createGraphics() {
         const bool forced3d = environment("CDPLAT_IN3D_UI") == "3d";
         cdp3d::WindowOptions options;
         options.fullscreen = environmentFlag("CDPLAT_IN3D_FULLSCREEN");
-        // Fenêtre à la taille de la scène (format compact : 1920 x 300)
-        options.width = static_cast<int>(cd_->config().format.width);
-        options.height = static_cast<int>(cd_->config().format.height);
+        // Fenêtre à la taille de la scène (pile : 1920 x 1080) ; réduite ensuite pour tenir sur l'écran
+        const cdp3d::SceneFormat scene = sceneFormat();
+        options.width = static_cast<int>(scene.width);
+        options.height = static_cast<int>(scene.height);
         videoUsed_ = true;
         std::string error;
-        if (!window_.create(options, error)) {
+        if (!createWindow(options, error)) {
             report(error);
             return false;
         }
@@ -314,7 +396,7 @@ private:
         const std::string videoDriver = driver ? driver : "?";
         if (videoDriver == "kmsdrm" && !options.fullscreen) {
             options.fullscreen = true;
-            if (!window_.create(options, error)) {
+            if (!createWindow(options, error)) {
                 report(error);
                 return false;
             }
@@ -330,7 +412,7 @@ private:
         forced_ = forcedQuality(quality);
         if (quality != cdp3d::Quality::Low) {
             options.samples = 4;
-            if (!window_.create(options, error)) {
+            if (!createWindow(options, error)) {
                 report(error);
                 return false;
             }
@@ -422,7 +504,7 @@ private:
     cdp3d::Viewport viewport() const {
         int width = 0, height = 0;
         window_.pixelSize(width, height);
-        return cdp3d::Viewport::fit(width, height, cd_->config().format);
+        return cdp3d::Viewport::fit(width, height, sceneFormat());
     }
 
     int loop() {
@@ -433,13 +515,53 @@ private:
         Quality quality = cd_->quality();
         const CameraConfig& cameraConfig = cd_->config().camera;
 
-        Camera camera(cameraConfig, cd_->config().format);
+        Camera camera(cameraConfig, sceneFormat());
         auto parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
-                                                   quality != Quality::Low,
-                                                   cd_->config().format);
+                                                   quality != Quality::Low, sceneFormat());
         QualityMonitor monitor;
         cdphost::IAppliance3d* shown = &active();
         departureY_ = stackOffset(*shown);
+        // Mode pile : le contact va à l'appareil désigné par sa position (EF-PILE-04), puis,
+        // pendant un appui, toujours au même (capture)
+        cdphost::IAppliance3d* pressed = nullptr;
+        const auto frameCamera = [&](const cdphost::IAppliance3d& appliance) {
+            return pile_ ? camera.forFrame(stackOffset(appliance) + applianceFormat().height)
+                         : camera;
+        };
+        const auto targetAt = [&](Point at) -> cdphost::IAppliance3d* {
+            if (!pile_) {
+                return shown;
+            }
+            const Point plane = camera.unproject(at, 0.0f);
+            const int index = pileIndexAt(camera.format().height - plane.y, applianceFormat());
+            for (cdphost::IAppliance3d* appliance : all_) {
+                if (stackIndex(*appliance) == index) {
+                    return appliance;
+                }
+            }
+            return nullptr;   // pied, jeu entre appareils, marge
+        };
+        // Mode pile, appui sur un appareil qui n'est pas l'actif (EF-PILE-06) : seul son bouton
+        // marche agit. L'actif étant en veille, il devient actif et reçoit l'appui ; sinon la
+        // bascule habituelle (recul, rotation) y mène et il se met en marche à l'arrivée.
+        // Renvoie true si l'appui doit être transmis à `target`
+        const auto adopt = [&](cdphost::IAppliance3d* target, Point at) {
+            if (!pile_ || target == shown) {
+                return true;
+            }
+            if (target->commandAt(at, frameCamera(*target)) != "power") {
+                return false;
+            }
+            if (switcher_->select(target->id())) {
+                shown = &active();
+                departureY_ = stackOffset(*shown);
+                return true;
+            }
+            if (shown->isOn()) {
+                switchTarget_ = target->id();
+            }
+            return false;
+        };
         arrival_.configure(cd_->config().sequence);
         const bool animations = !reduceMotion && cd_->config().tray.enabled;
         bool stacked = false;
@@ -489,20 +611,24 @@ private:
                     case SDL_EVENT_FINGER_DOWN:
                         // Pendant la séquence, la façade n'est plus là où se
                         // trouvent ses zones tactiles : les contacts sont ignorés
-                        if (!fingerDown && !stacked && !shown->contactsBlocked()) {   // premier doigt seulement
-                            fingerDown = true;
-                            finger = event.tfinger.fingerID;
-                            SDL_HideCursor();
-                            parallax->touchUsed();
-                            shown->pointerDown(fingerAt(event.tfinger.x, event.tfinger.y),
-                                               camera);
-                            dirty = true;
+                        if (!fingerDown && !stacked) {   // premier doigt seulement
+                            const Point at = fingerAt(event.tfinger.x, event.tfinger.y);
+                            cdphost::IAppliance3d* target = targetAt(at);
+                            if (target && !target->contactsBlocked() && adopt(target, at)) {
+                                fingerDown = true;
+                                finger = event.tfinger.fingerID;
+                                pressed = target;
+                                SDL_HideCursor();
+                                parallax->touchUsed();
+                                target->pointerDown(at, frameCamera(*target));
+                                dirty = true;
+                            }
                         }
                         break;
                     case SDL_EVENT_FINGER_MOTION:
-                        if (fingerDown && event.tfinger.fingerID == finger) {
-                            shown->pointerMove(fingerAt(event.tfinger.x, event.tfinger.y),
-                                               camera);
+                        if (fingerDown && event.tfinger.fingerID == finger && pressed) {
+                            pressed->pointerMove(fingerAt(event.tfinger.x, event.tfinger.y),
+                                                 frameCamera(*pressed));
                             dirty = true;
                         }
                         break;
@@ -510,12 +636,15 @@ private:
                     case SDL_EVENT_FINGER_CANCELED:
                         if (fingerDown && event.tfinger.fingerID == finger) {
                             fingerDown = false;
-                            if (event.type == SDL_EVENT_FINGER_UP) {
-                                shown->pointerUp(fingerAt(event.tfinger.x, event.tfinger.y),
-                                                 camera);
-                            } else {
-                                shown->pointerCancel();
+                            if (pressed) {
+                                if (event.type == SDL_EVENT_FINGER_UP) {
+                                    pressed->pointerUp(fingerAt(event.tfinger.x, event.tfinger.y),
+                                                       frameCamera(*pressed));
+                                } else {
+                                    pressed->pointerCancel();
+                                }
                             }
+                            pressed = nullptr;
                             dirty = true;
                         }
                         break;
@@ -524,36 +653,56 @@ private:
                             SDL_ShowCursor();
                             const Point at = mouseAt(event.motion.x, event.motion.y);
                             parallax->mouseMoved(at);
-                            shown->pointerMove(at, camera);
-                            dirty = dirty || shown->pointerActive();
+                            cdphost::IAppliance3d* target = pressed ? pressed : targetAt(at);
+                            if (target) {
+                                target->pointerMove(at, frameCamera(*target));
+                                dirty = dirty || target->pointerActive();
+                            }
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_DOWN:
                         if (event.button.which != SDL_TOUCH_MOUSEID &&
-                            event.button.button == SDL_BUTTON_LEFT && !stacked &&
-                            !shown->contactsBlocked()) {
-                            shown->pointerDown(mouseAt(event.button.x, event.button.y), camera);
-                            dirty = true;
+                            event.button.button == SDL_BUTTON_LEFT && !stacked) {
+                            const Point at = mouseAt(event.button.x, event.button.y);
+                            cdphost::IAppliance3d* target = targetAt(at);
+                            if (target && !target->contactsBlocked() && adopt(target, at)) {
+                                pressed = target;
+                                target->pointerDown(at, frameCamera(*target));
+                                dirty = true;
+                            }
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_UP:
                         if (event.button.which != SDL_TOUCH_MOUSEID &&
                             event.button.button == SDL_BUTTON_LEFT) {
-                            shown->pointerUp(mouseAt(event.button.x, event.button.y), camera);
+                            const Point at = mouseAt(event.button.x, event.button.y);
+                            cdphost::IAppliance3d* target = pressed ? pressed : targetAt(at);
+                            if (target) {
+                                target->pointerUp(at, frameCamera(*target));
+                            }
+                            pressed = nullptr;
                             dirty = true;
                         }
                         break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // SDL : y positif quand la molette tourne vers le haut
-                        if (event.wheel.y != 0 && !stacked && !shown->contactsBlocked()) {
-                            shown->wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
-                                         event.wheel.y > 0 ? -1 : 1, camera);
+                        if (event.wheel.y != 0 && !stacked) {
+                            const Point at = mouseAt(event.wheel.mouse_x, event.wheel.mouse_y);
+                            cdphost::IAppliance3d* target = targetAt(at);
+                            if (target && !target->contactsBlocked()) {
+                                target->wheel(at, event.wheel.y > 0 ? -1 : 1, frameCamera(*target));
+                            }
                         }
                         break;
                     case SDL_EVENT_WINDOW_FOCUS_LOST:
-                        if (shown->pointerActive() && !fingerDown) {
-                            shown->pointerCancel();
-                            dirty = true;
+                        if (!fingerDown) {
+                            for (cdphost::IAppliance3d* appliance : all_) {
+                                if (appliance->pointerActive()) {
+                                    appliance->pointerCancel();
+                                    dirty = true;
+                                }
+                            }
+                            pressed = nullptr;
                         }
                         break;
                     case SDL_EVENT_KEY_DOWN:
@@ -570,7 +719,8 @@ private:
             const double now = nowMs();
             // Les deux logiques avancent ; seul l'appareil affiché est dessiné
             for (cdphost::IAppliance3d* appliance : all_) {
-                if (appliance->update(now) && appliance == shown) {
+                // Mode pile : les trois appareils sont à l'écran
+                if (appliance->update(now) && (pile_ || appliance == shown)) {
                     dirty = true;
                 }
             }
@@ -580,7 +730,10 @@ private:
             if (!switchTarget_.empty()) {
                 const std::string target = std::move(switchTarget_);
                 switchTarget_.clear();
-                shown->pointerCancel();
+                for (cdphost::IAppliance3d* appliance : all_) {
+                    appliance->pointerCancel();
+                }
+                pressed = nullptr;
                 const float from = stackOffset(*shown);
                 // Un nouvel appui pendant une animation est ignoré
                 if (!stacked && switcher_->requestSwitch(target)) {
@@ -610,15 +763,21 @@ private:
                 arrival_.stop();
             }
             dirty = dirty || stacked != wasStacked;
-            parallax->setPressed(shown->pointerActive());
+            parallax->setPressed(pressed ? pressed->pointerActive() : shown->pointerActive());
             const bool cameraMoved = parallax->update(now);
             if (cameraMoved) {
                 camera.setAngles(parallax->yawDeg(), parallax->pitchDeg());
             }
 
-            const bool animating = stacked || shown->animating(now);
+            bool animating = stacked || shown->animating(now);
             // Le défilement avance par pas de 1/60 s
-            const bool scrolling = shown->needsFrame(now);
+            bool scrolling = shown->needsFrame(now);
+            if (pile_) {
+                for (cdphost::IAppliance3d* appliance : all_) {
+                    animating = animating || appliance->animating(now);
+                    scrolling = scrolling || appliance->needsFrame(now);
+                }
+            }
             const long long scrollStep = static_cast<long long>(now / (1000.0 / 60));
             const bool scrollDue = scrolling && scrollStep != lastScrollStep;
             if (debugFps && now - lastOverlay >= 500) {
@@ -657,7 +816,7 @@ private:
                 wasAnimating = animating;
                 lastScrollStep = scrollStep;
                 const double start = nowMs();
-                if (stacked) {
+                if (stacked || pile_) {
                     renderStack(*shown, camera, recoil, pivotY, now);
                 } else {
                     shown->render(camera, viewport(), now);
@@ -698,7 +857,7 @@ private:
                         }
                         parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
                                                               quality != Quality::Low,
-                                                              cd_->config().format);
+                                                              sceneFormat());
                         camera.setAngles(0, 0);
                         dirty = true;
                     }
@@ -796,6 +955,8 @@ private:
     cdp3d::WindowOptions options_;
     bool videoUsed_{false};
     bool forced_{false};
+    bool pile_{false};   // trois appareils compacts empilés
+    std::vector<std::unique_ptr<cdp3d::FeetRenderer>> feet_;
     std::unique_ptr<cdp3d::CdAppliance> cd_;
 #if CDP_HAS_RADIO
     std::unique_ptr<radio3d::RadioAppliance> radio_;

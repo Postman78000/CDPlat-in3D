@@ -79,9 +79,16 @@ CdAppliance::CdAppliance(IPlayerEngine& engine, std::function<void()> wake)
 CdAppliance::~CdAppliance() { disconnect(); }
 
 bool CdAppliance::load(std::string& error) {
-    // Format compact (cahier « Format compact et mode pile ») : option de développement du jalon J3,
-    // CDPLAT_IN3D_FORMAT=compact ; le choix par type d'écran viendra avec le mode pile
-    const bool compact = environment("CDPLAT_IN3D_FORMAT") == "compact";
+    // Réglages d'affichage (cahier « Format compact et mode pile ») : écran 16/9 ou 16/10 -> mode
+    // pile, appareils compacts ; écran 4/3 -> format standard. CDPLAT_IN3D_FORMAT=compact force
+    // le format compact (essais)
+    std::vector<std::string> warnings;
+    const cdp::DisplaySettings display = cdp::loadDisplaySettings("", "", warnings);
+    for (const std::string& warning : warnings) {
+        runtime_log::infof("[GLES] affichage : %s", warning.c_str());
+    }
+    const bool compact =
+        environment("CDPLAT_IN3D_FORMAT") == "compact" || display.mode() == cdp::DisplayMode::Stack;
     const std::string resourceFile = compact ? "ressources_compact.json" : "ressources.json";
     const fs::path marker = fs::path("assets") / resourceFile;
     const fs::path root = cdpui::findResourceRoot(marker);
@@ -101,11 +108,6 @@ bool CdAppliance::load(std::string& error) {
     }
     if (compact) {
         // Main gauche : les afficheurs passent à gauche, les commandes à droite
-        std::vector<std::string> warnings;
-        const cdp::DisplaySettings display = cdp::loadDisplaySettings("", "", warnings);
-        for (const std::string& warning : warnings) {
-            runtime_log::infof("[GLES] affichage : %s", warning.c_str());
-        }
         leftHanded_ = display.hand == cdp::Hand::Left;
         if (leftHanded_) {
             swapBlocks(layout_, config_);

@@ -37,6 +37,7 @@ public:
     void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) override;
     void key(const std::string& name, bool ctrl, bool shift) override;
     bool pointerActive() const override;
+    std::string commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const override;
     bool update(double nowMs) override;
     bool animating(double nowMs) const override;
     bool needsFrame(double nowMs) const override;

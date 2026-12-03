@@ -29,6 +29,10 @@ public:
     // Bascule vers l'appareil d'identifiant `target` (« cd », « radio », « usb »).
     // Refusée en veille, pendant une bascule, pour l'appareil déjà actif ou inconnu
     bool requestSwitch(const std::string& target);
+    // Désigne `target` comme appareil actif sans animation, quand l'appareil actif est en
+    // veille (mode pile : appui sur le bouton marche d'un appareil éteint). Refusée si l'actif
+    // est en marche, pendant une bascule, pour l'appareil déjà actif ou inconnu
+    bool select(const std::string& target);
     // Fin de l'animation (immédiatement sans animation)
     void finishSwitch();
     bool switching() const { return switching_; }

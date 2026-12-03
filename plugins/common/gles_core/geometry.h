@@ -61,6 +61,11 @@ void addFlat(MeshData& mesh, const Outline& outer, const std::vector<Outline>& h
 MeshData extrudedPlate(float width, float height, float radius, float bevel, float top,
                        float bottom, int segments);
 
+// Quatre pieds d'un appareil (EF-PILE-03b) : 100 x 40 unités vus de face, à 80 unités de chaque
+// bord, deux à l'avant et deux à l'arrière du boîtier de profondeur `depth`. Repère de
+// l'appareil : y = 0 est son dessous, les pieds occupent y de -40 à 0
+MeshData applianceFeet(SceneFormat format, float depth, int segments);
+
 // Rectangle plat centré en (0,0) en z = 0, uv 0..1 (origine en haut à gauche)
 MeshData quad(float width, float height);
 

@@ -14,6 +14,7 @@ float radians(float degrees) { return degrees * kPi / 180.0f; }
 
 Camera::Camera(const CameraConfig& config, SceneFormat format)
     : format_(format),
+      originY_(format.height),
       distance_((format.height / 2) / std::tan(radians(config.fovDeg) / 2)),
       basePitchDeg_(config.pitchDeg) {
     setAngles(0, 0);
@@ -55,7 +56,7 @@ Camera Camera::damped(float keep) const {
 }
 
 Point Camera::project(Point layout, float z) const {
-    const float worldY = format_.height - layout.y;
+    const float worldY = originY_ - layout.y;
     const float k = distance_ / (distance_ - z);
     const float x = eye_.x + (layout.x - eye_.x) * k;
     const float y = eye_.y + (worldY - eye_.y) * k;
@@ -67,7 +68,7 @@ Point Camera::unproject(Point screen, float z) const {
     const float k = (distance_ - z) / distance_;
     const float x = eye_.x + (screen.x - eye_.x) * k;
     const float y = eye_.y + (worldY - eye_.y) * k;
-    return {x, format_.height - y};
+    return {x, originY_ - y};
 }
 
 std::array<Point, 4> Camera::projectRect(const Rect& r, float z) const {

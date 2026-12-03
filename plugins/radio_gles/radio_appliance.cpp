@@ -84,6 +84,10 @@ void RadioAppliance::send(const Inputs& inputs) {
     }
 }
 
+std::string RadioAppliance::commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const {
+    return interaction_->hitTest(at, view_, CameraProjection(camera));
+}
+
 void RadioAppliance::pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) {
     Inputs out;
     interaction_->pointerDown(at, view_, CameraProjection(camera), out);

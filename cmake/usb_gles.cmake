@@ -70,4 +70,22 @@ if(CDP_BUILD_TESTS AND TARGET cdp_radio_gles_render AND TARGET cdp_cd_gles_rende
                  --output "${CMAKE_BINARY_DIR}/stack3_captures")
         set_tests_properties(test_stack3_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
+
+    # Pile de trois appareils compacts (1920x1080)
+    add_executable(test_stack_compact tests/test_stack_compact.cpp)
+    target_link_libraries(test_stack_compact PRIVATE
+        cdp_usb_gles_render cdp_radio_gles_render cdp_cd_gles_render cdp_ui_core cdp_platform)
+    target_compile_options(test_stack_compact PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_stack_compact PRIVATE
+        CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources_compact.json"
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
+        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_stack_compact player_champagne_gles)
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_stack_compact COMMAND test_stack_compact
+                 --output "${CMAKE_BINARY_DIR}/stack_compact_captures")
+        set_tests_properties(test_stack_compact PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 180)
+    endif()
 endif()

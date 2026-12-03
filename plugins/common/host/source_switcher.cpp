@@ -56,6 +56,21 @@ bool SourceSwitcher::requestSwitch(const std::string& target) {
     return true;
 }
 
+bool SourceSwitcher::select(const std::string& target) {
+    size_t index = appliances_.size();
+    for (size_t i = 0; i < appliances_.size(); ++i) {
+        if (appliances_[i]->id() == target) {
+            index = i;
+        }
+    }
+    if (index == appliances_.size() || index == active_ || switching_ || active().isOn()) {
+        return false;
+    }
+    active_ = index;
+    save();
+    return true;
+}
+
 void SourceSwitcher::finishSwitch() {
     if (!switching_) {
         return;

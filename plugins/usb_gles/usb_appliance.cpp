@@ -84,6 +84,10 @@ void UsbAppliance::send(const usbsurf::Inputs& inputs) {
     }
 }
 
+std::string UsbAppliance::commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const {
+    return interaction_->hitTest(at, view_, CameraProjection(camera));
+}
+
 void UsbAppliance::pointerDown(cdp3d::Point at, const cdp3d::Camera& camera) {
     if (keyShow_.skip(now_)) {
         return;

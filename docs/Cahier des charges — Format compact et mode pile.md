@@ -317,6 +317,7 @@ L'auteur valide l'image à la fin de J3, J4, J5 et J6 avant de continuer.
 | J3 | fait | `ressources_compact.json`, blocs et `swapBlocks`, `test_compact_layout`, `test_compact_render` (références `tests/references/compact`) |
 | J4 | fait | `usb/ressources/usb_compact.json`, `swapBlocks(FacadeLayout)`, `test_usb_compact_layout`, `test_usb_compact_render` |
 | J5 | fait | `radio/ressources/webradio_compact.json` (trois façades), `swapBlocks`, popups compacts (`PopupLayout`), `test_radio_compact_layout`, `test_radio_compact_render` |
+| J6 | fait | mode pile dans `gles_host.cpp` : pile de 1920 × 1080 (`pileFormat`, `pile.h`), pieds (`feet.h`, `applianceFeet`), pointage par appareil (`Camera::forFrame`) avec capture pendant l'appui, `SourceSwitcher::select`, `IAppliance3d::commandAt` ; `test_stack_compact` (références `pile_*`) |
 
 Écarts avec le texte ci-dessus, décidés pendant J3 :
 
@@ -327,7 +328,13 @@ L'auteur valide l'image à la fin de J3, J4, J5 et J6 avant de continuer.
 - J4 et J5 : `Block`, `BlockSpan` et le calcul de l'échange sont partagés (`gles_core/blocks.h`) ; le format courant de dessin passe par `FormatScope` / `currentFormat()` (`gles_core/geometry.h`), ce qui évite de modifier chaque appel de placement ; l'ombre de façade (`facadeOcclusion`) suit ce format (les images du CD compact de J3 ont été régénérées) ;
 - J4 : le port de la clé, la plaque et les touches de mode restent d'un seul tenant, dans le bloc commandes (la plaque ne se coupe pas) ; la clé insérée, qui sort de 40 mm vers l'utilisateur, est masquée dans les images d'un appareil seul (la caméra d'un appareil de 300 unités de haut la rapproche trop) et vue dans l'image `cle_en_place` ;
 - J5 : les fichiers compacts du tuner portent `scene` et `blocs` par façade ; la liste des pays et l'aide du décodeur AAC deviennent un panneau posé sur l'afficheur (6 lignes au lieu de 9) ;
-- le web (pages 2D) reste au format standard.
+- le web (pages 2D) reste au format standard ;
+- J6 : le mode est choisi par les réglages d'affichage (écran 16-9 ou 16-10 : pile ; 4-3 : mode simple) ; `CDPLAT_IN3D_FORMAT=compact` force la pile (essais). L'ancien essai « CD compact seul » disparaît ;
+- J6 : en pile, la pile entière recule et tourne sur place pour la séquence de changement de source (pivot fixe au centre de la pile) ; la séquence de la clé USB fait de même, les trois appareils restant cadrés ;
+- J6 : un appui sur un appareil qui n'est pas l'actif n'agit que sur son bouton marche (EF-PILE-06) : l'actif étant en veille, l'appareil touché devient actif (`SourceSwitcher::select`) et reçoit l'appui ; l'actif étant en marche, la bascule habituelle y mène et l'appareil se met en marche à l'arrivée ;
+- J6 : la fenêtre est réduite pour tenir sur l'écran (95 % de la largeur, 90 % de la hauteur utiles), la pile gardant ses proportions ;
+- J6 : l'ombre de contact des pieds n'est pas dessinée (les pieds sont noirs mats, sans reflet) ; à revoir à J8 si l'image la demande ;
+- J6 : mesure sur la machine de développement, pile au repos, trois appareils éteints : 204 appels de dessin, 8 ms par image avec relecture de l'image (`test_stack_compact`) ; le démarrage mesure toujours le seul lecteur de CD.
 
 ## 15. Questions, hypothèses et risques
 

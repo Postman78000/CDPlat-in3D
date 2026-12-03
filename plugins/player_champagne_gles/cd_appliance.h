@@ -58,6 +58,9 @@ public:
     void wheel(Point at, int direction, const Camera& camera) override;
     void key(const std::string& name, bool ctrl, bool shift) override;
     bool pointerActive() const override { return interaction_->pointerActive(); }
+    std::string commandAt(Point at, const Camera& camera) const override {
+        return interaction_->hitTest(at, view_, camera);
+    }
     bool contactsBlocked() const override;
     bool update(double nowMs) override;
     bool animating(double nowMs) const override;

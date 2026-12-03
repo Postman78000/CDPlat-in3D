@@ -19,6 +19,15 @@ public:
                     SceneFormat format = kStandardFormat);
     SceneFormat format() const { return format_; }
 
+    // Même caméra, mais dont les points de la mise en page (project, unproject, projectRect) sont
+    // ceux d'un appareil posé dans la scène : `originWorldY` est la hauteur monde de son bord
+    // supérieur. Les positions à l'écran restent dans le repère de la scène entière (pile)
+    Camera forFrame(float originWorldY) const {
+        Camera other = *this;
+        other.originY_ = originWorldY;
+        return other;
+    }
+
     // Décalage de parallaxe ajouté à l'inclinaison de base
     void setAngles(float yawDeg, float pitchDeg);
 
@@ -43,6 +52,7 @@ public:
 
 private:
     SceneFormat format_;
+    float originY_;   // hauteur monde du haut du repère de la mise en page
     float distance_;
     float basePitchDeg_;
     glm::vec3 eye_{};

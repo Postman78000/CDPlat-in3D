@@ -77,8 +77,9 @@ struct StackBox {
 };
 
 // Image complète de la pile : efface la fenêtre puis dessine chaque boîtier
+// `frame` : dimensions de la scène cadrée au repos (standard, ou pile de 1920 x 1080)
 void renderStack(const SequenceConfig& config, float recoil, float pivotY,
                  const std::vector<StackBox>& boxes, const Camera& camera,
-                 const Viewport& viewport);
+                 const Viewport& viewport, SceneFormat frame = kStandardFormat);
 
 } // namespace cdp3d

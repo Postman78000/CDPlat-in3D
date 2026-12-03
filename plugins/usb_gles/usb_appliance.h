@@ -40,6 +40,7 @@ public:
     void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) override;
     void key(const std::string& name, bool ctrl, bool shift) override;
     bool pointerActive() const override;
+    std::string commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const override;
     bool ownSequence(double nowMs, float& recoil, bool& returning) const override;
     bool ownSequenceInPlace() const override { return true; }
     bool ownAngles(float& yawDeg, float& pitchDeg) const override;

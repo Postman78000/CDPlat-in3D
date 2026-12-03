@@ -94,6 +94,21 @@ int main() {
         SourceSwitcher single({&cd}, {});
         CHECK(single.other() == nullptr && !single.requestSwitch());
     }
+    {   // Mode pile : un appareil éteint est désigné actif sans animation, l'actif étant en veille
+        cd.on = false;
+        radio.on = false;
+        journal.clear();
+        audioOwner.clear();
+        SourceSwitcher pile({&cd, &radio}, {});
+        CHECK(pile.select("radio") && pile.active().id() == "radio" && !pile.switching());
+        CHECK(journal.empty());                  // la mise en marche est celle de l'appui
+        CHECK(!pile.select("radio"));            // déjà actif
+        CHECK(!pile.select("tourne-disque"));    // inconnu
+        radio.on = true;
+        CHECK(!pile.select("cd"));               // l'actif est en marche : refusée
+        radio.on = false;
+        CHECK(pile.select("cd") && pile.active().id() == "cd");
+    }
     std::filesystem::remove_all(state.parent_path());
     return TEST_RESULT();
 }

@@ -64,7 +64,7 @@ glm::mat4 stackModel(const SequenceConfig& config, float recoil, float pivotY,
 
 void renderStack(const SequenceConfig& config, float recoil, float pivotY,
                  const std::vector<StackBox>& boxes, const Camera& camera,
-                 const Viewport& viewport) {
+                 const Viewport& viewport, SceneFormat frame) {
     gl.Viewport(0, 0, viewport.windowWidth, viewport.windowHeight);
     gl.ClearColor(0, 0, 0, 1);
     gl.DepthMask(GL_TRUE);
@@ -81,7 +81,7 @@ void renderStack(const SequenceConfig& config, float recoil, float pivotY,
     const Camera seen = camera.damped(1.0f - recoil);
     // Recalculé à chaque image : un redimensionnement est pris en compte aussitôt
     const ViewRect window = visibleRect(viewport.scale, viewport.offsetX, viewport.offsetY,
-                                        viewport.windowWidth, viewport.windowHeight);
+                                        viewport.windowWidth, viewport.windowHeight, frame);
     const Camera rest = camera.damped(0.0f);
     const glm::mat4 model =
         stackModel(config, recoil, pivotY, points, rest.eye(), window);
@@ -93,13 +93,13 @@ void renderStack(const SequenceConfig& config, float recoil, float pivotY,
         const std::vector<glm::vec3> shifted = stackPoints(points, -pivotY);
         const glm::vec3 framed = framedCenter(config, shifted, rest.eye(), window);
         const float deepest =
-            framed.z - 2 * kSceneWidth - playerDepth(config);
+            framed.z - 2 * frame.width - playerDepth(config);
         projection = seen.viewProjection(window.left, window.right, window.bottom, window.top,
                                          deepest);
     } else {
         // Au repos : exactement la vue de face, dans le cadre de la scène
-        const int width = static_cast<int>(std::lround(kSceneWidth * viewport.scale));
-        const int height = static_cast<int>(std::lround(kSceneHeight * viewport.scale));
+        const int width = static_cast<int>(std::lround(frame.width * viewport.scale));
+        const int height = static_cast<int>(std::lround(frame.height * viewport.scale));
         gl.Viewport(static_cast<int>(std::lround(viewport.offsetX)),
                     static_cast<int>(std::lround(viewport.windowHeight - viewport.offsetY)) -
                         height,
@@ -109,12 +109,12 @@ void renderStack(const SequenceConfig& config, float recoil, float pivotY,
     for (const StackBox& box : boxes) {
         const glm::mat4 local =
             model * glm::translate(glm::mat4(1), {0.0f, box.offsetY, 0.0f});
-        StackFrame frame;
-        frame.viewProjection = projection * local;
-        frame.eye = glm::vec3(glm::inverse(local) * glm::vec4(seen.eye(), 1.0f));
-        frame.rotation = recoil > 0 ? playerRotation(config, recoil) : glm::mat4(1);
-        frame.pixelScale = std::clamp(viewport.scale, 1.0f, 2.0f);
-        box.draw(frame);
+        StackFrame boxFrame;
+        boxFrame.viewProjection = projection * local;
+        boxFrame.eye = glm::vec3(glm::inverse(local) * glm::vec4(seen.eye(), 1.0f));
+        boxFrame.rotation = recoil > 0 ? playerRotation(config, recoil) : glm::mat4(1);
+        boxFrame.pixelScale = std::clamp(viewport.scale, 1.0f, 2.0f);
+        box.draw(boxFrame);
     }
 }
 

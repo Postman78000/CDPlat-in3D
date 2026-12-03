@@ -26,6 +26,13 @@ public:
     virtual void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) = 0;
     virtual void key(const std::string& name, bool ctrl, bool shift) = 0;
     virtual bool pointerActive() const = 0;
+    // Commande (« power », « play »...) sous ce point de l'écran, sans l'exécuter ; vide : aucune.
+    // Sert, en mode pile, à reconnaître un appui sur le bouton marche d'un appareil en veille
+    virtual std::string commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const {
+        (void)at;
+        (void)camera;
+        return {};
+    }
     // true : la façade n'est pas à sa place (animation) ; contacts ignorés
     virtual bool contactsBlocked() const { return false; }
 
