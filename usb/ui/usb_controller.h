@@ -5,6 +5,7 @@
 // mêmes pour la 3D et la 2D. Sans fenêtre : testable seule, avec un moteur audio
 // sans périphérique
 
+#include "plugins/common/ui_pack/delays.h"
 #include "local_cover.h"
 #include "usb_input.h"
 #include "usb_view.h"
@@ -82,21 +83,11 @@ public:
     void prepareRemoval(const UsbKey& key);
 
     // Durées (EF-PLY-03, 12 ; EF-VOL-01 ; EF-UI-05)
-    static constexpr auto kIdleReturn = std::chrono::milliseconds(8000);
-    static constexpr auto kResumePrompt = std::chrono::milliseconds(5000);
-    static constexpr auto kVolumeShown = std::chrono::milliseconds(2000);
-    static constexpr auto kErrorShown = std::chrono::milliseconds(4000);
-    static constexpr auto kTypedKeep = std::chrono::milliseconds(1500);
-    static constexpr auto kLongPress = std::chrono::milliseconds(600);
-    static constexpr auto kResumeSave = std::chrono::milliseconds(5000);
     // Spectre : 14 colonnes de 12 rangées, comme la mise en page de la façade
     static constexpr int kSpectrumBands = 14;
     static constexpr int kSpectrumRows = 12;
-    static constexpr auto kSpectrumInterval = std::chrono::milliseconds(33);
-    static constexpr auto kIndexRefresh = std::chrono::milliseconds(250);
     static constexpr double kResumeRewind = 2.0;    // EF-PLY-13
     static constexpr int kNavWindow = 5;
-    static constexpr int kVolumeStep = 2;       // flèches et molette, comme le tuner
 
 private:
     struct NavEntry {

@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/delays.h"
 #include "ui_controller.h"
 #include "../common/text_utils.h"
 #include "plugins/common/ui_pack/key_bindings.h"
@@ -128,7 +129,7 @@ void UiController::send(char command) {
 
 void UiController::showMessage(const std::string& text) {
     message_ = toLcdAscii(text);
-    messageUntil_ = now_ + kMessageDuration;
+    messageUntil_ = now_ + cdpack::delays().cd.message;
 }
 
 // ============================================================================
@@ -136,7 +137,7 @@ void UiController::showMessage(const std::string& text) {
 // ============================================================================
 void UiController::runTimers() {
     for (Button& button : buttons_) {
-        if (button.pressed && !button.longPressTriggered && now_ - button.pressStart >= kLongPress) {
+        if (button.pressed && !button.longPressTriggered && now_ - button.pressStart >= cdpack::delays().cd.longPress) {
             button.longPressTriggered = true;
             if (button.spec.name == "bluetooth") {
                 triggerBluetoothInputSelection();
@@ -153,13 +154,13 @@ void UiController::runTimers() {
             applyBluetoothStateAfterFailure();
             pin_ = PinPopup{};
         } else if (now_ >= btNextBlink_) {
-            btNextBlink_ = now_ + kBtBlinkInterval;
+            btNextBlink_ = now_ + cdpack::delays().cd.btBlink;
             btBlinkOn_ = !btBlinkOn_;
             setBluetoothButton(btBlinkOn_);
         }
     }
 
-    if (bt_.visible && bt_.loading && now_ - bt_.loadingSince >= kBtPopupTimeout) {
+    if (bt_.visible && bt_.loading && now_ - bt_.loadingSince >= cdpack::delays().cd.btPopupTimeout) {
         bt_ = BtPopup{};
         if (btListening_) {
             applyBluetoothStateAfterFailure();
@@ -200,7 +201,7 @@ void UiController::handleInput(const UiInput& input) {
             break;
         case UiInput::Type::BtSelect:
             // Garde contre le relâchement qui a ouvert la popup
-            if (bt_.visible && !bt_.loading && now_ - bt_.listShownAt >= kBtListGuard) {
+            if (bt_.visible && !bt_.loading && now_ - bt_.listShownAt >= cdpack::delays().cd.btListGuard) {
                 handleBtSelect(input.index);
             }
             break;
@@ -276,7 +277,7 @@ void UiController::handlePointerUp(const std::string&) {
         return;
     }
     button->pressed = false;
-    const bool shortPress = !button->longPressTriggered && now_ - button->pressStart < kLongPress;
+    const bool shortPress = !button->longPressTriggered && now_ - button->pressStart < cdpack::delays().cd.longPress;
     button->longPressTriggered = false;
     if (shortPress) {
         toggleButton(*button);
@@ -323,7 +324,7 @@ void UiController::toggleButton(Button& button) {
             return;
         }
         button.on = true;
-        button.autoOffAt = now_ + kMomentaryPulse;
+        button.autoOffAt = now_ + cdpack::delays().cd.momentaryPulse;
         return;
     }
     // Play suit uniquement le moteur : la commande part à l'appui, sa réponse
@@ -348,7 +349,7 @@ void UiController::applyPowerState(bool on, bool detectDisc) {
             }
         }
         detectDiscAt_ = TimePoint{};
-        powerOffUntil_ = now_ + kPowerOffCountdown;
+        powerOffUntil_ = now_ + cdpack::delays().cd.powerOffCountdown;
         engine_.enterStandby();
         return;
     }
@@ -519,8 +520,8 @@ void UiController::triggerBluetoothInputSelection() {
 void UiController::startBluetoothListening() {
     btListening_ = true;
     btBlinkOn_ = true;
-    btNextBlink_ = now_ + kBtBlinkInterval;
-    btListenUntil_ = now_ + kBtListenWindow;
+    btNextBlink_ = now_ + cdpack::delays().cd.btBlink;
+    btListenUntil_ = now_ + cdpack::delays().cd.btListenWindow;
     setBluetoothButton(true);
 }
 

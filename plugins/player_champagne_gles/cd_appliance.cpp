@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/delays.h"
 #include "plugins/common/ui_pack/messages.h"
 #include "cd_appliance.h"
 #include "plugins/common/bluetooth/bluetooth_picker.h"
@@ -36,7 +37,6 @@ namespace cdp3d {
 
 namespace {
 
-constexpr auto kSpectrumInterval = std::chrono::milliseconds(50);
 
 std::string environment(const char* name) {
     const char* value = std::getenv(name);
@@ -346,7 +346,7 @@ bool CdAppliance::background() {
         return false;
     }
     const auto now = std::chrono::steady_clock::now();
-    if (now - lastSpectrum_ < kSpectrumInterval) {
+    if (now - lastSpectrum_ < cdpack::delays().cd.spectrum) {
         return false;
     }
     lastSpectrum_ = now;

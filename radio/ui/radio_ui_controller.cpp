@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/delays.h"
 #include "radio_ui_controller.h"
 
 #include "radio/text.h"
@@ -119,7 +120,7 @@ void RadioUiController::flush() {
 
 void RadioUiController::showMessage(const std::string& text) {
     message_ = text;
-    messageUntil_ = now_ + kMessage;
+    messageUntil_ = now_ + cdpack::delays().tuner.message;
     volumeUntil_ = kNever;
 }
 
@@ -130,7 +131,7 @@ void RadioUiController::powerOn(bool resume) {
     }
     power_ = true;
     pressed_.clear();
-    splashUntil_ = now_ + kSplash;
+    splashUntil_ = now_ + cdpack::delays().tuner.splash;
     resumeAfterSplash_ = resume && saved_.autoResume && saved_.lastStation.has_value();
     if (resume && saved_.lastStation) {
         selected_ = saved_.lastStation;
@@ -208,14 +209,14 @@ void RadioUiController::tick(TimePoint now) {
     }
     moveInstruments();
     if (!power_) {
-        if (dirtySince_ != kNever && now_ - dirtySince_ >= kSaveDelay) {
+        if (dirtySince_ != kNever && now_ - dirtySince_ >= cdpack::delays().tuner.save) {
             flush();
         }
         return;
     }
 
     const int preset = presetIndex(pressed_);
-    if (preset >= 0 && !longPressDone_ && now_ - pressedAt_ >= kLongPress) {
+    if (preset >= 0 && !longPressDone_ && now_ - pressedAt_ >= cdpack::delays().tuner.longPress) {
         longPressDone_ = true;
         store(preset);
     }
@@ -229,7 +230,7 @@ void RadioUiController::tick(TimePoint now) {
     if (tuneAt_ != kNever && now_ >= tuneAt_) {
         tune();
     }
-    if (dirtySince_ != kNever && now_ - dirtySince_ >= kSaveDelay) {
+    if (dirtySince_ != kNever && now_ - dirtySince_ >= cdpack::delays().tuner.save) {
         flush();
     }
     snapshot_ = backend_.snapshot();
@@ -522,19 +523,19 @@ void RadioUiController::move(int delta) {
     resumeAfterSplash_ = false;
     // La connexion n'est ouverte qu'après le dernier mouvement ; à l'arrêt, la
     // station est seulement choisie
-    tuneAt_ = wantPlay_ ? now_ + kTuneDelay : kNever;
+    tuneAt_ = wantPlay_ ? now_ + cdpack::delays().tuner.tune : kNever;
 }
 
 void RadioUiController::stationSteps(int notches) {
     const int direction = notches > 0 ? 1 : -1;
-    stationNotches_ = (stationNotches_ + notches) % (360 / kNotchDegrees);
+    stationNotches_ = (stationNotches_ + notches) % (360 / cdpack::delays().tuner.notchDegrees);
     for (int i = 0; i < std::abs(notches); ++i) {
         notches_.push_back(now_);
         while (!notches_.empty() && now_ - notches_.front() > std::chrono::seconds(1)) {
             notches_.pop_front();
         }
         const int step =
-            static_cast<int>(notches_.size()) >= kFastNotches ? kFastStep : 1;
+            static_cast<int>(notches_.size()) >= cdpack::delays().tuner.fastNotches ? cdpack::delays().tuner.fastStep : 1;
         if (popup_.visible) {
             moveCountry(direction * step);
         } else {
@@ -603,7 +604,7 @@ void RadioUiController::changeVolume(int delta) {
         backend_.setMuted(false);
     }
     backend_.setVolume(saved_.volume);
-    volumeUntil_ = now_ + kMessage;
+    volumeUntil_ = now_ + cdpack::delays().tuner.message;
     messageUntil_ = kNever;
     changed();
 }
@@ -631,7 +632,7 @@ void RadioUiController::store(int preset) {
     }
     askThumbnails();
     showMessage("P" + std::to_string(preset + 1) + kLeftArrow + upperText(selected_->name));
-    recordUntil_ = now_ + kRecordLed;
+    recordUntil_ = now_ + cdpack::delays().tuner.recordLed;
     changed();
     flush();   // une mémoire n'attend pas
 }
@@ -772,7 +773,7 @@ RadioView RadioUiController::view() const {
     v.volume = saved_.volume;
     v.muted = saved_.muted;
     v.country = activeCountry();
-    v.stationAngle = stationNotches_ * kNotchDegrees;
+    v.stationAngle = stationNotches_ * cdpack::delays().tuner.notchDegrees;
     v.vuLeftDb = needles_[0].db();
     v.vuRightDb = needles_[1].db();
     v.link = network_.type;
@@ -803,7 +804,7 @@ RadioView RadioUiController::view() const {
         if (pressed_ == name && !longPressDone_) {
             preset.longPress = std::clamp(
                 std::chrono::duration<double>(now_ - pressedAt_).count() /
-                    std::chrono::duration<double>(kLongPress).count(),
+                    std::chrono::duration<double>(cdpack::delays().tuner.longPress).count(),
                 0.0, 1.0);
         }
         v.buttons[name] = {pressed_ == name, preset.active, power_};

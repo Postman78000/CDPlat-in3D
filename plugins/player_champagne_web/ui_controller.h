@@ -3,6 +3,7 @@
 // Machine d'état de l'interface, sans WebView ni pixels.
 // Portage de la logique de LCDInterfacePlugin (plugin framebuffer).
 
+#include "plugins/common/ui_pack/delays.h"
 #include "layout_model.h"
 #include "plugins/common/ui_pack/messages.h"
 #include "../../core/plugin_interface.h"
@@ -88,15 +89,6 @@ private:
     }
     const cdpack::MessageSource* messages_{nullptr};
 
-    static constexpr auto kLongPress = std::chrono::milliseconds(3000);
-    static constexpr auto kMomentaryPulse = std::chrono::milliseconds(1000);
-    static constexpr auto kPowerOffCountdown = std::chrono::milliseconds(5000);
-    static constexpr auto kPowerOnDetectDelay = std::chrono::milliseconds(500);
-    static constexpr auto kBtListenWindow = std::chrono::milliseconds(30000);
-    static constexpr auto kBtBlinkInterval = std::chrono::milliseconds(450);
-    static constexpr auto kBtPopupTimeout = std::chrono::milliseconds(30000);
-    static constexpr auto kBtListGuard = std::chrono::milliseconds(250);
-    static constexpr auto kMessageDuration = std::chrono::milliseconds(3000);
 
     struct Button {
         ButtonSpec spec;
@@ -189,7 +181,7 @@ private:
     // Power
     TimePoint powerOffUntil_{};
     TimePoint detectDiscAt_{};
-    std::chrono::milliseconds detectDelay_{kPowerOnDetectDelay};
+    std::chrono::milliseconds detectDelay_{cdpack::delays().cd.powerOnDetect};
 
     // LCD
     std::string lcdTop_;      // texte d'accueil posé par le constructeur (cd.afficheur.pret_haut)

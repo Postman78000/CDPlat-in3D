@@ -4,6 +4,7 @@
 // appuis longs, minuteries, popups et mémorisation. Ses commandes sont les mêmes
 // pour les trois façades (§2.4). Sans fenêtre ni réseau : testable seul
 
+#include "plugins/common/ui_pack/delays.h"
 #include "radio_view.h"
 #include "vu_ballistics.h"
 #include "radio/radio_backend.h"
@@ -74,17 +75,8 @@ public:
     RadioView view() const;
     bool quitRequested() const { return quit_; }
 
-    static constexpr auto kLongPress = std::chrono::milliseconds(2000);
-    static constexpr auto kTuneDelay = std::chrono::milliseconds(600);
-    static constexpr auto kMessage = std::chrono::milliseconds(2000);
-    static constexpr auto kRecordLed = std::chrono::milliseconds(1000);
-    static constexpr auto kSplash = std::chrono::milliseconds(1500);
-    static constexpr auto kSaveDelay = std::chrono::milliseconds(300);
     // Rotation rapide du bouton STATION : à partir de ce nombre de crans par
-    // seconde, chaque cran avance de kFastStep stations
-    static constexpr int kFastNotches = 6;
-    static constexpr int kFastStep = 4;
-    static constexpr int kNotchDegrees = 15;   // 24 crans par tour
+    // seconde, chaque cran avance de cdpack::delays().tuner.fastStep stations
 
 private:
     void handle(const RadioInput& input);

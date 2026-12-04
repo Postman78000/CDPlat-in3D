@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/delays.h"
 #include "cd_web_appliance.h"
 #include "plugins/common/bluetooth/bluetooth_picker.h"
 
@@ -13,7 +14,6 @@ namespace cdpui {
 namespace {
 
 constexpr const char* kVersion = "3.0.0";
-constexpr auto kSpectrumInterval = std::chrono::milliseconds(50);
 
 bool environmentFlag(const char* name) {
     const char* value = std::getenv(name);
@@ -160,7 +160,7 @@ void CdWebAppliance::update(std::chrono::steady_clock::time_point now, WebBridge
             bridge.pushCover(coverJson_);
         }
     }
-    if (viewModel["power"].get<bool>() && now - lastSpectrum_ >= kSpectrumInterval) {
+    if (viewModel["power"].get<bool>() && now - lastSpectrum_ >= cdpack::delays().cd.spectrum) {
         lastSpectrum_ = now;
         bridge.pushSpectrum(dumpJson(nlohmann::json(engine_.getSpectrumLevels())));
     }

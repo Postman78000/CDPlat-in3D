@@ -1,0 +1,38 @@
+{
+  "_commentaire": "Durées (ms) et pas des contrôleurs des trois appareils, repris des anciennes constantes du code.",
+  "cd": {
+    "appui_long_ms": 3000,
+    "impulsion_ms": 1000,
+    "compte_a_rebours_arret_ms": 5000,
+    "detection_disque_ms": 500,
+    "ecoute_bluetooth_ms": 30000,
+    "clignotement_bluetooth_ms": 450,
+    "delai_popup_bluetooth_ms": 30000,
+    "garde_liste_bluetooth_ms": 250,
+    "message_ms": 3000,
+    "spectre_ms": 50
+  },
+  "tuner": {
+    "appui_long_ms": 2000,
+    "accord_ms": 600,
+    "message_ms": 2000,
+    "voyant_enregistrement_ms": 1000,
+    "accueil_ms": 1500,
+    "sauvegarde_ms": 300,
+    "crans_rapides": 6,
+    "pas_rapide": 4,
+    "degres_cran": 15
+  },
+  "usb": {
+    "retour_repos_ms": 8000,
+    "proposition_reprise_ms": 5000,
+    "volume_affiche_ms": 2000,
+    "erreur_affichee_ms": 4000,
+    "saisie_conservee_ms": 1500,
+    "appui_long_ms": 600,
+    "sauvegarde_reprise_ms": 5000,
+    "spectre_ms": 33,
+    "rafraichissement_index_ms": 250,
+    "pas_volume": 2
+  }
+}

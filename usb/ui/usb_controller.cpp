@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/delays.h"
 #include "usb_controller.h"
 #include "plugins/common/ui_pack/key_bindings.h"
 
@@ -230,14 +231,14 @@ void UsbController::tick(TimePoint now) {
     // Appui long sur Lecture, ou sur le nom dans l'afficheur, devant une clé virtuelle (P16)
     if (power_ && sourceList_ && !keyMenu_.open && !rename_.active && !pressed_.empty() &&
         !longHandled_ && (pressed_ == "play" || pressed_ == "lcd") &&
-        now_ - pressedAt_ >= kLongPress && selectedIsVirtualKey()) {
+        now_ - pressedAt_ >= cdpack::delays().usb.longPress && selectedIsVirtualKey()) {
         longHandled_ = true;
         longMenu_ = true;
         openKeyMenu();
     }
     // Appui long sur Préc. et Suiv. : avance ou retour rapide (EF-PLY-04)
     if (power_ && !pressed_.empty() && !longHandled_ &&
-        (pressed_ == "next" || pressed_ == "previous") && now_ - pressedAt_ >= kLongPress &&
+        (pressed_ == "next" || pressed_ == "previous") && now_ - pressedAt_ >= cdpack::delays().usb.longPress &&
         !nav_.active && !sourceList_ && !engineItems_.empty()) {
         longHandled_ = true;
         scrubbing_ = true;
@@ -248,17 +249,17 @@ void UsbController::tick(TimePoint now) {
             resumeUntil_ = TimePoint{};         // sans réponse : ignorée (P13)
             savedResume_.reset();
         }
-        if ((nav_.active || sourceList_) && now_ - interactionAt_ >= kIdleReturn) {
+        if ((nav_.active || sourceList_) && now_ - interactionAt_ >= cdpack::delays().usb.idleReturn) {
             closeNavigation();
             sourceList_ = false;
         }
-        if (!nav_.typed.empty() && now_ - nav_.typedAt >= kTypedKeep) {
+        if (!nav_.typed.empty() && now_ - nav_.typedAt >= cdpack::delays().usb.typedKeep) {
             nav_.typed.clear();
         }
         if (errorUntil_ != TimePoint{} && now_ >= errorUntil_) {
             errorUntil_ = TimePoint{};
         }
-        if (indexDirty_ && (now_ - lastRefresh_ >= kIndexRefresh || !snapshot_)) {
+        if (indexDirty_ && (now_ - lastRefresh_ >= cdpack::delays().usb.indexRefresh || !snapshot_)) {
             refreshSnapshot(false);
         }
         // Clé ou dossier choisi : la liste des artistes (puis des albums) est proposée dès que
@@ -272,7 +273,7 @@ void UsbController::tick(TimePoint now) {
         if (nav_.active && indexDirty_.load() == false && nav_.entries.empty()) {
             navRebuild();
         }
-        if (engineItems_.size() > 0 && now_ - lastSave_ >= kResumeSave) {
+        if (engineItems_.size() > 0 && now_ - lastSave_ >= cdpack::delays().usb.resumeSave) {
             saveResume();
         }
     }
@@ -585,9 +586,9 @@ void UsbController::key(const UsbInput& input) {
     } else if (action == "suivant") {
         command("next");
     } else if (action == "volume_plus") {
-        setVolume(volume_ + kVolumeStep);
+        setVolume(volume_ + cdpack::delays().usb.volumeStep);
     } else if (action == "volume_moins") {
-        setVolume(volume_ - kVolumeStep);
+        setVolume(volume_ - cdpack::delays().usb.volumeStep);
     } else if (action == "muet") {
         toggleMute();
     } else if (action == "source") {
@@ -613,14 +614,14 @@ void UsbController::setVolume(int volume, bool show) {
     engine_.setVolume(volume_);
     engine_.setMuted(false);
     if (show) {
-        volumeUntil_ = now_ + kVolumeShown;
+        volumeUntil_ = now_ + cdpack::delays().usb.volumeShown;
     }
 }
 
 void UsbController::toggleMute() {
     muted_ = !muted_;
     engine_.setMuted(muted_);
-    volumeUntil_ = now_ + kVolumeShown;
+    volumeUntil_ = now_ + cdpack::delays().usb.volumeShown;
 }
 
 // ---------------------------------------------------------------- sources
@@ -725,7 +726,7 @@ void UsbController::insertKey(const UsbKey& key) {
                 firstDir_ = parentDir(savedResume_->trackPath);
             }
             if (power_) {
-                resumeUntil_ = now_ + kResumePrompt;
+                resumeUntil_ = now_ + cdpack::delays().usb.resumePrompt;
             }
         } else {
             savedResume_.reset();
@@ -1052,7 +1053,7 @@ void UsbController::finishPicker() {
 void UsbController::showError(const std::string& title, const std::string& detail) {
     errorTitle_ = title;
     errorDetail_ = detail;
-    errorUntil_ = now_ + kErrorShown;
+    errorUntil_ = now_ + cdpack::delays().usb.errorShown;
 }
 
 void UsbController::playPause() {
@@ -1484,7 +1485,7 @@ void UsbController::navType(char letter) {
     if (nav_.entries.empty()) {
         return;
     }
-    if (now_ - nav_.typedAt >= kTypedKeep) {
+    if (now_ - nav_.typedAt >= cdpack::delays().usb.typedKeep) {
         nav_.typed.clear();
     }
     nav_.typed += letter;
@@ -1720,7 +1721,7 @@ void UsbController::buildView() {
     v.coverRevision = coverRevision_;
     // Spectre du son réellement entendu, à la cadence de l'afficheur
     if (active && status.state == EngineState::Playing) {
-        if (spectrum_.empty() || now_ - spectrumAt_ >= kSpectrumInterval) {
+        if (spectrum_.empty() || now_ - spectrumAt_ >= cdpack::delays().usb.spectrum) {
             spectrum_ = engine_.spectrum(kSpectrumBands, kSpectrumRows);
             spectrumAt_ = now_;
         }
