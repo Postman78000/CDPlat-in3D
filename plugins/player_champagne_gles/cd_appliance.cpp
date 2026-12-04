@@ -2,6 +2,7 @@
 #include "plugins/common/bluetooth/bluetooth_picker.h"
 
 #include "gles_core/finish.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 #include "plugins/common/ui_support.h"
 
 #include "core/display_settings.h"
@@ -90,17 +91,21 @@ bool CdAppliance::load(std::string& error) {
     }
     const bool compact =
         environment("CDPLAT_IN3D_FORMAT") == "compact" || display.mode() == cdp::DisplayMode::Stack;
-    const std::string resourceFile = compact ? "ressources_compact.json" : "ressources.json";
-    const fs::path marker = fs::path("assets") / resourceFile;
-    const fs::path root = cdpui::findResourceRoot(marker);
+    // Mise en page : lue dans le pack d'interface ; les textures restent dans le dossier web (J3)
+    const std::string resourceFile = compact ? "appareils/cd/compact.json" : "appareils/cd/standard.json";
+    const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
     if (root.empty()) {
-        error = "assets/" + resourceFile + " introuvable (--webroot <dossier>)";
+        error = "assets/ressources.json introuvable (--webroot <dossier>)";
         return false;
     }
-    const std::string text = cdpui::readTextFile(root / marker);
+    const std::string text = cdpack::sharedText(resourceFile);
     std::string detail;
+    if (text.empty()) {
+        error = resourceFile + " introuvable dans le pack d'interface";
+        return false;
+    }
     if (!cdpui::LayoutModel::parse(text, model_)) {
-        error = "assets/" + resourceFile + " invalide";
+        error = resourceFile + " invalide";
         return false;
     }
     if (!parseSceneResources(text, layout_, config_, detail)) {

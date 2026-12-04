@@ -1,6 +1,7 @@
 #include "radio_setup.h"
 
 #include "files.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 #include "core/platform_paths.h"
 #include "src/runtime_log.h"
 
@@ -21,8 +22,8 @@ RadioSetup loadRadioSetup(const std::filesystem::path& webRoot,
     if (const char* server = std::getenv("CDPLAT_IN3D_RADIO_SERVER")) {
         setup.directoryServer = server;
     }
-    std::string content;
-    if (!webRoot.empty() && readFile(webRoot / "assets" / "webradio.json", content)) {
+    const std::string content = cdpack::sharedText("appareils/tuner/standard.json");
+    if (!content.empty()) {
         std::string error;
         if (parseEngineConfig(content, setup.config, error)) {
             setup.layoutJson = content;

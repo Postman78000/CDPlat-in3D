@@ -35,7 +35,7 @@ if(CDP_BUILD_TESTS)
         cdp_radio_gles_render cdp_cd_gles_render cdp_ui_core cdp_platform)
     target_compile_options(test_stack_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_stack_render PRIVATE
-        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/chaine"
         CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
     if(TARGET player_champagne_gles)

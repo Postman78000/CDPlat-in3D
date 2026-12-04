@@ -1,7 +1,6 @@
 #include "usb_layout.h"
 
-#include "usb_compact_embedded.h"
-#include "usb_embedded.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 
 #include <nlohmann/json.hpp>
 
@@ -268,15 +267,11 @@ void swapBlocks(FacadeLayout& layout) {
 }
 
 const std::string& builtInCompactLayoutJson() {
-    static const std::string json(reinterpret_cast<const char*>(embedded::kCompactLayoutJson),
-                                  sizeof(embedded::kCompactLayoutJson));
-    return json;
+    return cdpack::sharedTextRef("appareils/usb/compact.json");
 }
 
 const std::string& builtInLayoutJson() {
-    static const std::string json(reinterpret_cast<const char*>(embedded::kLayoutJson),
-                                  sizeof(embedded::kLayoutJson));
-    return json;
+    return cdpack::sharedTextRef("appareils/usb/standard.json");
 }
 
 } // namespace usbsurf

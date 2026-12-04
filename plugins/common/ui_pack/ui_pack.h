@@ -166,4 +166,20 @@ private:
     mutable std::map<std::string, bool> warned_;
 };
 
+// ---------------------------------------------------------------- service partagé (EF-LOAD-02/03)
+
+// Source de l'interface, par priorité : CDPLAT_IN3D_UI_SOURCE (dossier source, développement),
+// CDPLAT_IN3D_UI_PACK, interface.cdpack à côté de l'exécutable, puis /usr/share/cdplat-in3d.
+// Le pack doit porter la signature de la clé compilée et la version du programme.
+std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors);
+// Service du processus : ouvert une fois par l'hôte (setSharedResources) ou, à défaut, au premier
+// besoin. Nul si la source est introuvable ou invalide ; `errors` est alors renseigné
+std::shared_ptr<UiResources> sharedResources();
+void setSharedResources(std::shared_ptr<UiResources> resources);
+std::vector<std::string> sharedErrors();
+// Contenu textuel d'une ressource du service partagé ; vide si le service ou la ressource manque
+std::string sharedText(std::string_view logicalPath);
+// Même contenu, par référence stable (relu si le service partagé a changé depuis)
+const std::string& sharedTextRef(const std::string& logicalPath);
+
 } // namespace cdpack

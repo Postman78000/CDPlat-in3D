@@ -1,7 +1,6 @@
 #include "radio_layout.h"
 
-#include "radio_compact_embedded.h"
-#include "radio_embedded.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 
 #include <nlohmann/json.hpp>
 
@@ -178,15 +177,11 @@ PopupLayout popupsFor(const FacadeLayout& layout) {
 }
 
 const std::string& builtInCompactLayoutJson() {
-    static const std::string content(reinterpret_cast<const char*>(embedded::kCompactLayoutJson),
-                                     sizeof(embedded::kCompactLayoutJson));
-    return content;
+    return cdpack::sharedTextRef("appareils/tuner/compact.json");
 }
 
 const std::string& builtInLayoutJson() {
-    static const std::string content(reinterpret_cast<const char*>(embedded::kLayoutJson),
-                                     sizeof(embedded::kLayoutJson));
-    return content;
+    return cdpack::sharedTextRef("appareils/tuner/standard.json");
 }
 
 bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,

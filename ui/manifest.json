@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "nom": "CDPlat-in3D",
+  "langues": ["fr"],
+  "langue_par_defaut": "fr",
+  "entrees": {
+    "cd":    {"standard": "appareils/cd/standard.json",    "compact": "appareils/cd/compact.json"},
+    "tuner": {"standard": "appareils/tuner/standard.json", "compact": "appareils/tuner/compact.json"},
+    "usb":   {"standard": "appareils/usb/standard.json",   "compact": "appareils/usb/compact.json"}
+  }
+}

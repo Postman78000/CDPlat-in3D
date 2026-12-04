@@ -458,14 +458,19 @@ endif()
 # Fichiers des interfaces : page web, ressources graphiques et police générée.
 # L'interface 3D lit elle aussi web/assets/ressources.json.
 set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
-set(_resources "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources")
+# Les mises en page et images viennent de ui/ (J2) ; la page web les lit sous leurs anciens noms
+set(_ui_dir "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
-file(GLOB _web_assets CONFIGURE_DEPENDS "${_resources}/*.png" "${_resources}/*.json")
+file(GLOB _web_assets CONFIGURE_DEPENDS "${_ui_dir}/*.png")
+set(_web_renamed
+    "appareils/cd/standard.json=ressources.json"
+    "appareils/cd/compact.json=ressources_compact.json")
 
 if(CDP_BUILD_RADIO)
-    file(GLOB _radio_assets CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources/*.json")
-    list(APPEND _web_assets ${_radio_assets})
+    list(APPEND _web_renamed
+        "appareils/tuner/standard.json=webradio.json"
+        "appareils/tuner/compact.json=webradio_compact.json")
+    list(APPEND _web_assets "${CMAKE_CURRENT_SOURCE_DIR}/radio/ressources/messages_decodeurs.json")
     file(GLOB _radio_web_files CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_web/web/*")
     list(APPEND _web_files ${_radio_web_files})
@@ -482,6 +487,14 @@ endif()
 # Textures des finitions de la façade (interface 3D)
 file(GLOB _finish_textures CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/images/metal_brosse*.png")
+set(_web_rename_commands "")
+foreach(_pair IN LISTS _web_renamed)
+    string(REPLACE "=" ";" _parts "${_pair}")
+    list(GET _parts 0 _from)
+    list(GET _parts 1 _to)
+    list(APPEND _web_rename_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${_ui_dir}/${_from}" "${CMAKE_BINARY_DIR}/web/assets/${_to}")
+endforeach()
 add_custom_target(web_assets ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/textures"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_finish_textures}
@@ -489,6 +502,7 @@ add_custom_target(web_assets ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
+    ${_web_rename_commands}
     COMMAND ${CMAKE_COMMAND}
         "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/core/font5x7.h"
         "-DOUTPUT=${CMAKE_BINARY_DIR}/web/font5x7.js"
@@ -597,7 +611,7 @@ if(CDP_BUILD_TESTS)
     target_include_directories(test_cover_convert SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_ui_controller PRIVATE
-        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json")
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json")
     cdp_add_test(test_discid player_engine)
     cdp_add_test(test_mb_parse player_engine)
     cdp_add_test(test_spectrum player_engine)

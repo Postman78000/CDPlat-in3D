@@ -6,22 +6,11 @@
 set(_usb "${CMAKE_CURRENT_SOURCE_DIR}/usb")
 
 # ---------------------------------------------------------------- textes (ENF-14)
-# usb_messages_fr.json : tous les textes affichés, embarqués dans le programme
-set(_usb_messages_generated "${CMAKE_CURRENT_BINARY_DIR}/usb_messages_generated")
-add_custom_command(
-    OUTPUT "${_usb_messages_generated}/usb_messages_embedded.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_usb_messages_generated}"
-    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_usb}/ressources/usb_messages_fr.json"
-        "-DOUTPUT=${_usb_messages_generated}/usb_messages_embedded.h" -P "${_usb}/messages/embed_messages.cmake"
-    DEPENDS "${_usb}/ressources/usb_messages_fr.json" "${_usb}/messages/embed_messages.cmake"
-    COMMENT "Intégration des textes du lecteur USB"
-    VERBATIM)
+# ui/messages/fr.json : tous les textes affichés, lus dans le pack d'interface
 add_library(cdp_usb_messages STATIC
-    ${_usb}/messages/messages.cpp
-    "${_usb_messages_generated}/usb_messages_embedded.h")
+    ${_usb}/messages/messages.cpp)
 target_include_directories(cdp_usb_messages PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(cdp_usb_messages PRIVATE "${_usb_messages_generated}")
-target_link_libraries(cdp_usb_messages PUBLIC nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_usb_messages PUBLIC nlohmann_json::nlohmann_json cdp_ui_shared)
 set_target_properties(cdp_usb_messages PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_messages PRIVATE ${CDP_WARNING_FLAGS})
 
@@ -142,33 +131,13 @@ target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})
 # ---------------------------------------------------------------- surface
 # Mise en page de la façade, contenu de l'afficheur et contacts, sans GPU : les mêmes
 # règles servent la 3D et la page 2D. La 3D partage ses types géométriques (en-têtes seuls)
-set(_usb_generated "${CMAKE_CURRENT_BINARY_DIR}/usb_generated")
-add_custom_command(
-    OUTPUT "${_usb_generated}/usb_embedded.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_usb_generated}"
-    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_usb}/ressources/usb.json"
-        "-DOUTPUT=${_usb_generated}/usb_embedded.h" -P "${_usb}/surface/embed_layout.cmake"
-    DEPENDS "${_usb}/ressources/usb.json" "${_usb}/surface/embed_layout.cmake"
-    COMMENT "Intégration de la mise en page du lecteur USB"
-    VERBATIM)
-add_custom_command(
-    OUTPUT "${_usb_generated}/usb_compact_embedded.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_usb_generated}"
-    COMMAND ${CMAKE_COMMAND} -DSYMBOL=kCompactLayoutJson "-DINPUT=${_usb}/ressources/usb_compact.json"
-        "-DOUTPUT=${_usb_generated}/usb_compact_embedded.h" -P "${_usb}/surface/embed_layout.cmake"
-    DEPENDS "${_usb}/ressources/usb_compact.json" "${_usb}/surface/embed_layout.cmake"
-    COMMENT "Intégration de la mise en page compacte du lecteur USB"
-    VERBATIM)
 add_library(cdp_usb_surface STATIC
     ${_usb}/surface/key_sequence.cpp
     ${_usb}/surface/usb_interaction.cpp
     ${_usb}/surface/usb_layout.cpp
-    ${_usb}/surface/usb_lcd.cpp
-    "${_usb_generated}/usb_embedded.h"
-    "${_usb_generated}/usb_compact_embedded.h")
+    ${_usb}/surface/usb_lcd.cpp)
 target_include_directories(cdp_usb_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
-target_include_directories(cdp_usb_surface PRIVATE "${_usb_generated}")
-target_link_libraries(cdp_usb_surface PUBLIC cdp_usb_ui cdp_text)
+target_link_libraries(cdp_usb_surface PUBLIC cdp_usb_ui cdp_text cdp_ui_shared)
 set_target_properties(cdp_usb_surface PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_surface PRIVATE ${CDP_WARNING_FLAGS})
 

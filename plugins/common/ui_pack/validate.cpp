@@ -112,6 +112,11 @@ bool hasExtension(const std::string& text, const char* ext) {
 }
 
 bool looksLikeResource(const std::string& text) {
+    // Adresses web, modèles « {mbid} » et simples extensions (« .png ») ne désignent pas une ressource du pack
+    if (text.find("://") != std::string::npos || text.find('{') != std::string::npos || (text[0] == '.' && text.find('/') == std::string::npos) ||
+        text.find("...") != std::string::npos) {
+        return false;
+    }
     return hasExtension(text, ".png") || hasExtension(text, ".webp") || hasExtension(text, ".ttf") ||
            hasExtension(text, ".json");
 }

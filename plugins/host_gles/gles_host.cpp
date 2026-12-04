@@ -16,6 +16,7 @@
 #include "gles_core/keymap.h"
 #include "gles_core/pile.h"
 #include "gles_core/quality.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 #include "plugins/common/ui_support.h"
 
 #include "core/platform.h"
@@ -78,12 +79,33 @@ double nowMs() {
     return static_cast<double>(SDL_GetTicksNS()) / 1.0e6;
 }
 
+// Code de retour : pack d'interface inutilisable (distinct des autres échecs de la 3D)
+constexpr int kExitInterfacePack = 4;
+
 class GlesInterfacePlugin : public IInterfacePlugin {
 public:
     ~GlesInterfacePlugin() override { shutdown(); }
 
+    // Pack d'interface absent, illisible, mal signé ou invalide : arrêt, sans repli sur la 2D
+    // (EF-LOAD-04, EF-LOAD-06). Cette boîte est la seule chaîne d'interface écrite dans le code
+    static void stopForInvalidPack(const std::vector<std::string>& errors) {
+        std::string list;
+        for (const std::string& line : errors) {
+            list += line + "\n";
+        }
+        runtime_log::errorf("[GLES] interface 3D impossible :\n%s", list.c_str());
+        std::fprintf(stderr, "Interface pack unusable / Pack d'interface inutilisable :\n%s", list.c_str());
+        const std::string text = "Le pack d'interface est inutilisable. Réinstallez le programme.\n"
+                                 "The interface pack is unusable. Please reinstall the program.\n\n" + list;
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "CDPlat-in3D", text.c_str(), nullptr);
+        std::exit(kExitInterfacePack);
+    }
+
     bool initialize(IPlayerEngine* engine) override {
         engine_ = engine;
+        if (!cdpack::sharedResources()) {
+            stopForInvalidPack(cdpack::sharedErrors());
+        }
         cd_ = std::make_unique<cdp3d::CdAppliance>(*engine, [this] { wake(); });
         std::string error;
         if (!cd_->load(error)) {

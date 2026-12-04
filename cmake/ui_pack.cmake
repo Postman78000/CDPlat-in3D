@@ -65,6 +65,14 @@ add_custom_target(ui_pack_key DEPENDS "${_ui_key_header}")
 add_library(cdp_ui_pack_key INTERFACE)
 add_dependencies(cdp_ui_pack_key ui_pack_key)
 target_include_directories(cdp_ui_pack_key INTERFACE "${CMAKE_BINARY_DIR}/ui_pack_generated")
+# Service partagé des appareils : clé publique et version du programme compilées. Séparé de
+# cdp_ui_pack, car cdpack produit les clés dont l'en-tête dépend
+add_library(cdp_ui_shared STATIC ${_ui_pack}/shared.cpp)
+set_target_properties(cdp_ui_shared PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(cdp_ui_shared PUBLIC cdp_ui_pack PRIVATE cdp_ui_pack_key)
+add_dependencies(cdp_ui_shared ui_pack_key)
+target_compile_options(cdp_ui_shared PRIVATE ${CDP_WARNING_FLAGS})
+target_compile_definitions(cdp_ui_shared PRIVATE CDP_PROGRAM_VERSION="${PROJECT_VERSION}")
 
 # ---------------------------------------------------------------- cible ui_pack
 # Fabrique interface.cdpack à partir de ui/ (créé au jalon J2) ; un pack invalide fait échouer le build
@@ -82,6 +90,10 @@ endif()
 
 # ---------------------------------------------------------------- tests
 if(CDP_BUILD_TESTS)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/manifest.json")
+        # Le dossier source ui/ est valide (manifeste, JSON, références, messages)
+        add_test(NAME test_ui_source COMMAND cdpack check "${CMAKE_CURRENT_SOURCE_DIR}/ui")
+    endif()
     foreach(_t test_ui_pack_format test_ui_pack_reproductible test_ui_pack_errors)
         cdp_add_test(${_t} cdp_ui_pack)
     endforeach()

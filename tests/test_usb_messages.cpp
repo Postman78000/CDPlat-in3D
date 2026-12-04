@@ -41,7 +41,7 @@ std::vector<fs::path> codeFiles() {
 }
 
 void testFile() {
-    const nlohmann::json root = nlohmann::json::parse(slurp(kRoot / "usb/ressources/usb_messages_fr.json"), nullptr, false);
+    const nlohmann::json root = nlohmann::json::parse(slurp(kRoot / "ui/messages/fr.json"), nullptr, false);
     CHECK(root.is_object());
     std::set<std::string> keys;
     for (auto it = root.begin(); it != root.end(); ++it) {

@@ -24,7 +24,7 @@ add_library(cdp_radio_engine STATIC
     ${_radio}/text.cpp)
 target_include_directories(cdp_radio_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${_radio})
 target_link_libraries(cdp_radio_engine PUBLIC
-    cdp_platform cdp_audio cdp_ffmpeg cdp_aac CURL::libcurl Threads::Threads
+    cdp_platform cdp_audio cdp_ffmpeg cdp_aac cdp_ui_shared CURL::libcurl Threads::Threads
     nlohmann_json::nlohmann_json)
 # Conversion des logos WebP (bibliothèque commune)
 target_link_libraries(cdp_radio_engine PRIVATE cdp_ui_services)
@@ -49,33 +49,12 @@ target_compile_options(cdp_radio_ui PRIVATE ${CDP_WARNING_FLAGS})
 # Mise en page des façades, contacts et contenu de l'afficheur, sans GPU : les
 # mêmes règles servent la 3D et la page 2D. La 3D partage ses types
 # géométriques (en-têtes seuls)
-set(_radio_generated "${CMAKE_CURRENT_BINARY_DIR}/radio_generated")
-add_custom_command(
-    OUTPUT "${_radio_generated}/radio_embedded.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_radio_generated}"
-    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_radio}/ressources/webradio.json"
-        "-DOUTPUT=${_radio_generated}/radio_embedded.h" -P "${_radio}/surface/embed_layout.cmake"
-    DEPENDS "${_radio}/ressources/webradio.json" "${_radio}/surface/embed_layout.cmake"
-    COMMENT "Intégration de la mise en page du tuner"
-    VERBATIM)
-add_custom_command(
-    OUTPUT "${_radio_generated}/radio_compact_embedded.h"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${_radio_generated}"
-    COMMAND ${CMAKE_COMMAND} -DSYMBOL=kCompactLayoutJson "-DINPUT=${_radio}/ressources/webradio_compact.json"
-        "-DOUTPUT=${_radio_generated}/radio_compact_embedded.h" -P "${_radio}/surface/embed_layout.cmake"
-    DEPENDS "${_radio}/ressources/webradio_compact.json" "${_radio}/surface/embed_layout.cmake"
-    COMMENT "Integration de la mise en page compacte du tuner"
-    VERBATIM)
-
 add_library(cdp_radio_surface STATIC
     ${_radio}/surface/lcd_content.cpp
     ${_radio}/surface/radio_interaction.cpp
-    ${_radio}/surface/radio_layout.cpp
-    "${_radio_generated}/radio_embedded.h"
-    "${_radio_generated}/radio_compact_embedded.h")
+    ${_radio}/surface/radio_layout.cpp)
 target_include_directories(cdp_radio_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
-target_include_directories(cdp_radio_surface PRIVATE "${_radio_generated}")
-target_link_libraries(cdp_radio_surface PUBLIC cdp_radio_ui cdp_text)
+target_link_libraries(cdp_radio_surface PUBLIC cdp_radio_ui cdp_text cdp_ui_shared)
 set_target_properties(cdp_radio_surface PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_radio_surface PRIVATE ${CDP_WARNING_FLAGS})
 

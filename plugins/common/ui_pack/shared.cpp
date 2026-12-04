@@ -1,0 +1,105 @@
+// Service de ressources partagé par les appareils (EF-LOAD-02, EF-LOAD-03)
+#include "plugins/common/ui_pack/ui_pack.h"
+
+#include "core/platform_paths.h"
+#include "ui_pack_pubkey.h"
+
+#include <cstdlib>
+#include <map>
+#include <mutex>
+
+#ifndef CDP_PROGRAM_VERSION
+#define CDP_PROGRAM_VERSION ""
+#endif
+
+namespace cdpack {
+
+namespace {
+
+std::mutex sharedMutex;
+std::shared_ptr<UiResources> shared;
+std::vector<std::string> sharedFailures;
+bool attempted = false;
+
+std::string environment(const char* name) {
+    const char* value = std::getenv(name);
+    return value ? value : "";
+}
+
+} // namespace
+
+std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors) {
+    OpenOptions options;
+    options.publicKey = kCompiledPublicKey;
+    options.programVersion = CDP_PROGRAM_VERSION;
+
+    const std::string folder = environment("CDPLAT_IN3D_UI_SOURCE");
+    if (!folder.empty()) {
+        return UiResources::open(cdp::pathFromUtf8(folder), OpenOptions{}, errors);
+    }
+    const std::string chosen = environment("CDPLAT_IN3D_UI_PACK");
+    if (!chosen.empty()) {
+        return UiResources::open(cdp::pathFromUtf8(chosen), options, errors);
+    }
+    std::error_code ec;
+    for (const std::filesystem::path& candidate :
+         {cdp::executableDir() / "interface.cdpack",
+          std::filesystem::path("/usr/share/cdplat-in3d/interface.cdpack")}) {
+        if (std::filesystem::is_regular_file(candidate, ec)) {
+            return UiResources::open(candidate, options, errors);
+        }
+    }
+    errors.push_back("interface.cdpack : introuvable à côté de l'exécutable (" +
+                     cdp::pathToUtf8(cdp::executableDir()) + ")");
+    return nullptr;
+}
+
+std::shared_ptr<UiResources> sharedResources() {
+    std::lock_guard<std::mutex> lock(sharedMutex);
+    if (!shared && !attempted) {
+        attempted = true;
+        sharedFailures.clear();
+        shared = openDefault(sharedFailures);
+    }
+    return shared;
+}
+
+void setSharedResources(std::shared_ptr<UiResources> resources) {
+    std::lock_guard<std::mutex> lock(sharedMutex);
+    shared = std::move(resources);
+    attempted = true;
+}
+
+std::vector<std::string> sharedErrors() {
+    std::lock_guard<std::mutex> lock(sharedMutex);
+    return sharedFailures;
+}
+
+std::string sharedText(std::string_view logicalPath) {
+    const std::shared_ptr<UiResources> resources = sharedResources();
+    Bytes data;
+    std::string error;
+    if (!resources || !resources->bytes(logicalPath, data, error)) {
+        return {};
+    }
+    return std::string(data.begin(), data.end());
+}
+
+const std::string& sharedTextRef(const std::string& logicalPath) {
+    struct Cached {
+        const UiResources* owner{nullptr};
+        std::string text;
+    };
+    static std::mutex cacheMutex;
+    static std::map<std::string, Cached> cache;
+    const std::shared_ptr<UiResources> resources = sharedResources();
+    std::lock_guard<std::mutex> lock(cacheMutex);
+    Cached& entry = cache[logicalPath];
+    if (entry.owner != resources.get()) {
+        entry.owner = resources.get();
+        entry.text = sharedText(logicalPath);
+    }
+    return entry.text;
+}
+
+} // namespace cdpack

@@ -1,7 +1,7 @@
 #pragma once
 
-// Textes du lecteur USB (ENF-14) : tous dans usb/ressources/usb_messages_fr.json, embarqué dans
-// le programme, pour une traduction ultérieure. Aucune chaîne affichée ne figure dans le code.
+// Textes du lecteur USB (ENF-14) : tous dans ui/messages/fr.json, lu dans le pack d'interface
+// (cdpack), pour une traduction ultérieure. Aucune chaîne affichée ne figure dans le code.
 // `{nom}` dans un texte : valeur insérée par l'appelant.
 
 #include <initializer_list>

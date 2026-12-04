@@ -742,8 +742,8 @@ void PlayerEngine::loadBluetoothCommandsFromResources() {
     for (const auto& webRoot : cdp::webRootCandidates()) {
         candidates.push_back(webRoot / "assets" / "ressources.json");
     }
-    candidates.push_back("plugins/player_champagne/ressources/ressources.json");
-    candidates.push_back("../plugins/player_champagne/ressources/ressources.json");
+    candidates.push_back("ui/appareils/cd/standard.json");
+    candidates.push_back("../ui/appareils/cd/standard.json");
 
     for (const auto& path : candidates) {
         std::ifstream in(path);

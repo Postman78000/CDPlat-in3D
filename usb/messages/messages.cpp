@@ -1,6 +1,6 @@
 #include "messages.h"
 
-#include "usb_messages_embedded.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 
 #include <nlohmann/json.hpp>
 
@@ -17,7 +17,7 @@ using Table = std::map<std::string, std::string>;
 bool parse(const std::string& json, Table& out, std::string& error) {
     const nlohmann::json root = nlohmann::json::parse(json, nullptr, false);
     if (!root.is_object()) {
-        error = "usb_messages_fr.json : objet attendu";
+        error = "messages/fr.json : objet attendu";
         return false;
     }
     for (auto it = root.begin(); it != root.end(); ++it) {
@@ -25,7 +25,7 @@ bool parse(const std::string& json, Table& out, std::string& error) {
             continue;                                   // commentaires
         }
         if (!it.value().is_string()) {
-            error = "usb_messages_fr.json : texte attendu pour « " + it.key() + " »";
+            error = "messages/fr.json : texte attendu pour « " + it.key() + " »";
             return false;
         }
         out[it.key()] = it.value().get<std::string>();
@@ -45,8 +45,7 @@ std::shared_ptr<const Table> table() {
     if (!current()) {
         auto loaded = std::make_shared<Table>();
         std::string error;
-        parse(std::string(reinterpret_cast<const char*>(embedded::kMessagesJson), sizeof(embedded::kMessagesJson)),
-              *loaded, error);
+        parse(cdpack::sharedText("messages/fr.json"), *loaded, error);
         current() = loaded;
     }
     return current();

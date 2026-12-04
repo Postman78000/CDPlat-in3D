@@ -121,7 +121,7 @@ target_link_libraries(cdp_cd_gles_render PUBLIC cdp_cd_gles_core)
 # Lecteur de CD dans l'hôte 3D
 add_library(cdp_cd_appliance STATIC ${_gles}/cd_appliance.cpp)
 target_link_libraries(cdp_cd_appliance PUBLIC
-    cdp_cd_gles_render cdp_ui_services cdp_ui_core cdp_host cdp_platform)
+    cdp_cd_gles_render cdp_ui_services cdp_ui_core cdp_host cdp_platform cdp_ui_shared)
 target_include_directories(cdp_cd_appliance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Hôte 3D des deux appareils. Ne lie pas player_engine : il ne voit que
@@ -181,9 +181,9 @@ if(CDP_BUILD_TESTS)
                   test_stack_sequence test_format_baseline test_compact_layout)
         cdp_add_test(${_test} cdp_cd_gles_core cdp_ui_core)
         target_compile_definitions(${_test} PRIVATE
-            CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+            CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
             CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images"
-            CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources_compact.json")
+            CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/compact.json")
     endforeach()
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
@@ -192,7 +192,7 @@ if(CDP_BUILD_TESTS)
         cdp_cd_gles_core cdp_platform SDL3::SDL3 Threads::Threads)
     target_compile_options(test_gles_plugin PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_gles_plugin PRIVATE
-        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
         CDP_TEST_HAS_RADIO=$<BOOL:${CDP_BUILD_RADIO}>)
     add_dependencies(test_gles_plugin player_champagne_gles)
     if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
@@ -207,7 +207,7 @@ if(CDP_BUILD_TESTS)
     target_link_libraries(test_compact_render PRIVATE cdp_cd_gles_render cdp_ui_core cdp_platform)
     target_compile_options(test_compact_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_compact_render PRIVATE
-        CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources_compact.json"
+        CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/compact.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
         CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
     add_dependencies(test_compact_render player_champagne_gles)   # DLL d'ANGLE
@@ -222,7 +222,7 @@ if(CDP_BUILD_TESTS)
     target_link_libraries(test_gles_render PRIVATE cdp_cd_gles_render cdp_ui_core cdp_platform)
     target_compile_options(test_gles_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_gles_render PRIVATE
-        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne/ressources/ressources.json"
+        CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/3d"
         CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
     add_dependencies(test_gles_render player_champagne_gles)
