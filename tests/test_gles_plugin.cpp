@@ -216,7 +216,7 @@ int main(int argc, char* argv[]) {
         expect("p", "touche espace");
         key(SDLK_E);
         expect("e", "touche E");
-        tap({100, 150});          // zone vide
+        tap({500, 25});           // zone vide
         run(300);
         CHECK(engine.take().empty());
 

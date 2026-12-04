@@ -7,6 +7,7 @@
 #include "radio_view.h"
 #include "vu_ballistics.h"
 #include "radio/radio_backend.h"
+#include "plugins/common/bluetooth/bluetooth_picker.h"
 
 #include <chrono>
 #include <deque>
@@ -104,7 +105,11 @@ private:
     void store(int preset);
     void showMessage(const std::string& text);
     void openCountries();
-    void closeCountries() { popup_.visible = false; }
+    void closeCountries();
+    // Liste des enceintes Bluetooth : la popup des pays lui sert de fenêtre
+    void openBluetooth();
+    void syncBluetooth();
+    void closeBluetooth();
     void fillCountries();
     void moveCountry(int lines);
     void moveInstruments();
@@ -147,6 +152,8 @@ private:
     std::vector<Country> countries_;
     bool countriesLoaded_{false};
     CountryPopupView popup_;
+    cdpbt::BluetoothPicker bluetooth_;
+    bool btMode_{false};     // popup_ montre la liste Bluetooth
     bool popupSelectionMoved_{false};
 
     NetworkInfo network_;

@@ -17,7 +17,7 @@ const char* const kLeftArrow = " \xE2\x86\x90 ";   // ←
 constexpr RadioUiController::TimePoint kNever{};
 
 const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous",
-                                 "next",  "play", "stop", "mute"};
+                                 "next",  "play", "stop", "mute",    "bluetooth"};
 
 int presetIndex(const std::string& target) {
     return target.size() == 7 && target.compare(0, 6, "preset") == 0 && target[6] >= '1' &&
@@ -152,6 +152,7 @@ void RadioUiController::powerOff() {
     }
     power_ = false;
     stopPlayback();
+    closeBluetooth();
     popup_.visible = false;
     decoderPopup_ = false;
     pressed_.clear();
@@ -186,6 +187,11 @@ void RadioUiController::askThumbnails() {
 
 void RadioUiController::tick(TimePoint now) {
     now_ = now;
+    bluetooth_.tick(now);
+    syncBluetooth();
+    if (bluetooth_.takeFailure()) {
+        showMessage("Ã" "CHEC CONNEXION BLUETOOTH");
+    }
     askThumbnails();
     for (const RadioEvent& event : backend_.takeEvents()) {
         handle(event);
@@ -379,6 +385,7 @@ void RadioUiController::activate(const std::string& target) {
         return;
     }
     if (target == "cd" || target == "usb") {
+        closeBluetooth();
         popup_.visible = false;
         if (hooks_.switchSource) {
             hooks_.switchSource(target);
@@ -393,9 +400,13 @@ void RadioUiController::activate(const std::string& target) {
             moveCountry(1);
         } else if (target == "play" || target == "ok") {
             chooseCountry(popup_.selected);
-        } else if (target == "stop" || target == "country") {
+        } else if (target == "stop" || target == "country" || target == "bluetooth") {
             closeCountries();
         }
+        return;
+    }
+    if (target == "bluetooth") {
+        openBluetooth();
         return;
     }
     const int preset = presetIndex(target);
@@ -652,7 +663,61 @@ void RadioUiController::openCountries() {
     }
 }
 
+void RadioUiController::closeCountries() {
+    if (btMode_) {
+        bluetooth_.cancel();
+        syncBluetooth();
+    }
+    popup_.visible = false;
+}
+
+void RadioUiController::closeBluetooth() {
+    bluetooth_.close();
+    if (btMode_) {
+        popup_ = {};
+        btMode_ = false;
+    }
+}
+
+void RadioUiController::openBluetooth() {
+    if (!power_ || decoderPopup_) {
+        return;
+    }
+    popup_ = {};
+    btMode_ = false;
+    if (!bluetooth_.open(now_)) {
+        showMessage("BLUETOOTH INDISPONIBLE");
+        return;
+    }
+    syncBluetooth();
+}
+
+void RadioUiController::syncBluetooth() {
+    const cdpbt::PickerView& list = bluetooth_.view();
+    if (!list.visible) {
+        if (btMode_) {
+            popup_ = {};
+            btMode_ = false;
+        }
+        return;
+    }
+    btMode_ = true;
+    popup_.visible = true;
+    popup_.loading = list.loading;
+    popup_.title = "BLUETOOTH";
+    popup_.items.clear();
+    for (const std::string& name : list.names) {
+        popup_.items.push_back({"", name, -1, false});
+    }
+    popup_.selected = list.selected;
+}
+
 void RadioUiController::moveCountry(int lines) {
+    if (btMode_) {
+        bluetooth_.move(lines);
+        syncBluetooth();
+        return;
+    }
     if (popup_.items.empty()) {
         return;
     }
@@ -662,6 +727,9 @@ void RadioUiController::moveCountry(int lines) {
 }
 
 void RadioUiController::jumpToLetter(char letter) {
+    if (btMode_) {
+        return;
+    }
     for (size_t i = 0; i < popup_.items.size(); ++i) {
         const std::string folded = foldForSort(popup_.items[i].name);
         // Les trois premiers pays sont hors de l'ordre alphabétique
@@ -674,6 +742,11 @@ void RadioUiController::jumpToLetter(char letter) {
 }
 
 void RadioUiController::chooseCountry(int index) {
+    if (btMode_) {
+        bluetooth_.choose(index, now_);
+        syncBluetooth();
+        return;
+    }
     if (popup_.loading || index < 0 || index >= static_cast<int>(popup_.items.size())) {
         return;
     }
@@ -811,6 +884,7 @@ RadioView RadioUiController::view() const {
     v.buttons["play"].on = playing || connecting;
     v.buttons["mute"].on = saved_.muted;
     v.countries = popup_;
+    v.bluetooth = bluetooth_.view().connected;
     v.decoder = {decoderPopup_, decoderLines_};
     v.spectrum = spectrum_;
     return v;

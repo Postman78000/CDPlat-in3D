@@ -86,20 +86,20 @@
    "widget_type": "button",
    "widget_kind": "toggle",
    "top_left": [
-    1730,
-    198
+    610,
+    152
    ],
    "icon": "speaker",
    "icon_on": "speaker_off",
-   "display_width": 56,
-   "display_height": 18,
-   "icon_scale": 1.0,
+   "display_width": 90,
+   "display_height": 90,
+   "icon_scale": 0.62,
    "key_event": "",
    "momentary": false,
    "layer": 1,
    "base_image": "bouton.png",
    "disabled": false,
-   "bloc": "afficheurs"
+   "bloc": "commandes"
   },
   {
    "name": "bluetooth",
@@ -128,7 +128,7 @@
    "widget_type": "button",
    "widget_kind": "momentary",
    "top_left": [
-    110,
+    210,
     152
    ],
    "image_on": "previous_on.png",
@@ -149,7 +149,7 @@
    "widget_type": "button",
    "widget_kind": "toggle",
    "top_left": [
-    210,
+    310,
     152
    ],
    "image_on": "play_on.png",
@@ -171,7 +171,7 @@
    "widget_type": "button",
    "widget_kind": "momentary",
    "top_left": [
-    310,
+    410,
     152
    ],
    "image_on": "next_on.png",
@@ -192,7 +192,7 @@
    "widget_type": "button",
    "widget_kind": "momentary",
    "top_left": [
-    410,
+    510,
     152
    ],
    "image_on": "stop_on.png",
@@ -213,7 +213,7 @@
    "widget_type": "button",
    "widget_kind": "momentary",
    "top_left": [
-    510,
+    110,
     152
    ],
    "image_on": "eject_on.png",
@@ -234,7 +234,7 @@
    "widget_type": "button",
    "widget_kind": "power",
    "top_left": [
-    610,
+    730,
     152
    ],
    "image_on": "power_on.png",

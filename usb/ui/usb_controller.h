@@ -17,6 +17,7 @@
 #include "usb/sources/folder_picker.h"
 #include "usb/sources/source_manager.h"
 #include "usb/store/store.h"
+#include "plugins/common/bluetooth/bluetooth_picker.h"
 
 #include <atomic>
 #include <chrono>
@@ -293,6 +294,7 @@ private:
     TimePoint errorUntil_{};
     int volume_{80};
     bool muted_{false};
+    cdpbt::BluetoothPicker bluetooth_;
     TimePoint volumeUntil_{};
     std::shared_ptr<Pending> pending_;
     std::thread pickerThread_;

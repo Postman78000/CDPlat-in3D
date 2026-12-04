@@ -168,6 +168,7 @@ void UsbController::powerOff() {
     scanning_ = false;
     closeNavigation();
     sourceList_ = false;
+    bluetooth_.close();
     pressed_.clear();
     errorUntil_ = TimePoint{};
     resumeUntil_ = TimePoint{};
@@ -199,6 +200,7 @@ void UsbController::prepareRemoval(const UsbKey& removed) {
 
 void UsbController::tick(TimePoint now) {
     now_ = now;
+    bluetooth_.tick(now);
     std::deque<UsbInput> inputs;
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
@@ -301,7 +303,9 @@ void UsbController::handle(const UsbInput& input) {
             break;
         }
         interactionAt_ = now_;
-        if (input.text == "lcd" && (nav_.active || sourceList_)) {
+        if (input.text == "lcd" && bluetooth_.visible()) {
+            bluetooth_.move(input.index > 0 ? 1 : -1);
+        } else if (input.text == "lcd" && (nav_.active || sourceList_)) {
             if (sourceList_) {
                 sourceSelected_ = std::clamp(sourceSelected_ + (input.index > 0 ? 1 : -1), 0,
                                              static_cast<int>(sourceEntries_.size()) - 1);
@@ -347,6 +351,14 @@ void UsbController::lcdClick(int row) {
     if (row < 0 || helpOpen_ || rename_.active || keyMenu_.open) {
         return;
     }
+    if (bluetooth_.visible()) {
+        if (row == 0) {
+            bluetooth_.choose(bluetooth_.view().selected, now_);
+        } else {
+            bluetooth_.move(row);
+        }
+        return;
+    }
     if (sourceList_) {
         if (row == 0) {
             chooseSource();               // la ligne sélectionnée : validée, comme Lecture
@@ -382,6 +394,25 @@ void UsbController::activate(const std::string& target, int row) {
 }
 
 void UsbController::command(const std::string& name) {
+    // Liste des sorties Bluetooth : Lecture valide, Précédent et Suivant parcourent, Stop annule
+    if (bluetooth_.visible()) {
+        if (name == "play") {
+            bluetooth_.choose(bluetooth_.view().selected, now_);
+        } else if (name == "next" || name == "previous") {
+            bluetooth_.move(name == "next" ? 1 : -1);
+        } else if (name == "stop" || name == "bluetooth") {
+            bluetooth_.cancel();
+        }
+        return;
+    }
+    if (name == "bluetooth" && !helpOpen_ && !rename_.active && !keyMenu_.open) {
+        closeNavigation();
+        sourceList_ = false;
+        if (!bluetooth_.open(now_)) {
+            // Pas de Bluetooth dans cette installation : la touche reste sans effet
+        }
+        return;
+    }
     // Popup du décodeur AAC : Lecture ou Stop la ferme
     if (helpOpen_) {
         if (name == "play" || name == "stop") {
@@ -485,6 +516,18 @@ void UsbController::key(const UsbInput& input) {
             keyMenu_ = KeyMenu{};
         } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
             chooseMenuEntry();
+        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+            command("previous");
+        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+            command("next");
+        }
+        return;
+    }
+    if (bluetooth_.visible()) {
+        if (name == "Escape" || name == "MediaStop") {
+            bluetooth_.cancel();
+        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+            command("play");
         } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
             command("previous");
         } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
@@ -1696,7 +1739,6 @@ void UsbController::buildView() {
         b.enabled = power_ || std::string(name) == "power";
         v.buttons[name] = b;
     }
-    v.buttons["bluetooth"].enabled = false;
     v.buttons["shuffle"].on = power_ && shuffle_ != 0;
     v.buttons["repeat"].on = power_ && repeat_ != 0;
     v.buttons["navigate"].on = power_ && nav_.active;
@@ -1722,6 +1764,11 @@ void UsbController::buildView() {
     if (sourceList_) {
         v.sources = sourceEntries_;
         v.sourceSelected = sourceSelected_;
+    }
+    if (bluetooth_.visible()) {
+        v.btEntries = bluetooth_.view().names;
+        v.btSelected = bluetooth_.view().selected;
+        v.btLoading = bluetooth_.view().loading;
     }
 
     if (keyMenu_.open) {
@@ -1763,6 +1810,8 @@ void UsbController::buildView() {
         v.screen = Screen::Rename;
     } else if (keyMenu_.open) {
         v.screen = Screen::SourceMenu;
+    } else if (bluetooth_.visible()) {
+        v.screen = Screen::Bluetooth;
     } else if (sourceList_) {
         v.screen = Screen::SourceSelect;
     } else if (nav_.active) {
@@ -1788,7 +1837,7 @@ void UsbController::buildView() {
     } else {
         v.led = LedState::Steady;
     }
-    v.bluetooth = false;
+    v.bluetooth = bluetooth_.view().connected;
     view_ = std::move(v);
 }
 

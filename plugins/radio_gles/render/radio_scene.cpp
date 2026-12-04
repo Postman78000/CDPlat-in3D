@@ -695,7 +695,8 @@ struct RadioRenderer::Impl {
         const cdp3d::Rect r = e.rect;
         if (e.round()) {
             // Petit bouton rond (Bluetooth) : anneau lumineux autour, recouvert au centre
-            painter.halo(e.center(), 0.25f, e.radius * 1.75f, litInk() * 1.2f, 0.4f);
+            painter.halo(e.center(), 0.25f, e.radius * 1.75f, litInk() * 1.2f,
+                         e.command == "bluetooth" && view.bluetooth && view.power ? 1.0f : 0.4f);
         }
         painter.key(painter.plate(r.w, r.h, e.round() ? e.radius : (memory ? 5.0f : 9.0f),
                                   memory ? 1.5f : 2.5f, height, -3),
@@ -968,7 +969,7 @@ struct RadioRenderer::Impl {
         const float z = kPopupZ + 0.6f;
         line("pays-titre", popups.countryTitle, popups.countryTitle.h / 2, 2.4f, 0,
              popups.countryTitle.w,
-             "PAYS", colour, z, Align::Center, nullptr);
+             popup.title.empty() ? "PAYS" : popup.title, colour, z, Align::Center, nullptr);
         if (popup.loading || popup.items.empty()) {
             const Rect r = popups.line(popups.lines / 2);
             line("pays-attente", r, r.h / 2, 2.4f, 0, r.w, "CHARGEMENT...", colour, z,
@@ -986,11 +987,15 @@ struct RadioRenderer::Impl {
             }
             const glm::vec3 tint = selected ? glm::vec3(1) : colour;
             const std::string id = "pays" + std::to_string(i);
-            line(id, r, r.h / 2, 2.2f, 14, r.w - 130,
-                 item.code + "  " + item.name + (item.preferred ? " (pr\xC3\xA9""f\xC3\xA9r\xC3\xA9)" : ""),
+            const bool station = !item.code.empty();   // liste des pays ; sinon, enceintes Bluetooth
+            line(id, r, r.h / 2, 2.2f, 14, r.w - (station ? 130 : 28),
+                 (station ? item.code + "  " : std::string()) + item.name +
+                     (item.preferred ? " (pr\xC3\xA9""f\xC3\xA9r\xC3\xA9)" : ""),
                  tint, z, Align::Left, nullptr);
-            line(id + "-n", r, r.h / 2, 2.0f, r.w - 110, 96,
-                 webradio::formatCount(item.stationCount), tint, z, Align::Right, nullptr, 0.8f);
+            if (station) {
+                line(id + "-n", r, r.h / 2, 2.0f, r.w - 110, 96,
+                     webradio::formatCount(item.stationCount), tint, z, Align::Right, nullptr, 0.8f);
+            }
         }
     }
 

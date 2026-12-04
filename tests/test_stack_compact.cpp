@@ -85,6 +85,48 @@ void checkGeometry(const SceneLayout& cdLayout) {
 
 } // namespace
 
+// Colonnes de commandes communes aux trois appareils : précédent, lecture, suivant, stop et muet
+// alignés, marche alignée et décalée à droite ; case 0 : répertoire (USB), pays (tuner), éjecter (CD)
+void checkControlColumns(const SceneLayout& cd) {
+    std::string error;
+    const auto cdX = [&cd](const char* name) {
+        const ButtonLayout* button = cd.button(name);
+        CHECK(button != nullptr);
+        return button ? button->rect.x : -1.0f;
+    };
+    usbsurf::FacadeLayout usb;
+    CHECK(usbsurf::parseFacadeLayout(usbsurf::builtInCompactLayoutJson(), usb, error));
+    const auto usbX = [&usb](const char* command) {
+        const usbsurf::Element* key = usb.byCommand(command);
+        CHECK(key != nullptr);
+        return key ? key->rect.x : -1.0f;
+    };
+    CHECK(!usb.slider.hasMute());
+    CHECK(cd.button("mute") && cd.button("mute")->block == Block::Controls);
+    const float slot[] = {110, 210, 310, 410, 510, 610};
+    const char* const names[] = {"", "previous", "play", "next", "stop", "mute"};
+    for (int i = 1; i < 6; ++i) {
+        CHECK(cdX(names[i]) == slot[i] && usbX(names[i]) == slot[i]);
+    }
+    CHECK(cdX("eject") == slot[0] && usbX("source") == slot[0]);
+    const float power = cdX("power");
+    CHECK(power > slot[5] + 90 + 10 && usbX("power") == power);
+    for (int facade = 1; facade <= 3; ++facade) {
+        radio3d::FacadeLayout radio;
+        CHECK(radio3d::parseFacadeLayout(radio3d::builtInCompactLayoutJson(), facade, radio, error));
+        const auto radioX = [&radio](const char* id) {
+            const radio3d::Element* e = radio.find(id);
+            CHECK(e != nullptr);
+            return e ? e->rect.x : -1.0f;
+        };
+        CHECK(radioX("country") == slot[0]);
+        for (int i = 1; i < 6; ++i) {
+            CHECK(radioX(names[i]) == slot[i]);
+        }
+        CHECK(radioX("power") == power);
+    }
+}
+
 int main(int argc, char* argv[]) {
     RenderOptions run = parseRenderOptions(argc, argv, CDP_TEST_REFERENCES);
 
@@ -95,6 +137,7 @@ int main(int argc, char* argv[]) {
     CHECK(parseSceneResources(text, layout, config, error));
     config.textureDir = CDP_TEST_TEXTURES;
     checkGeometry(layout);
+    checkControlColumns(layout);
 
     GlWindow window;
     WindowOptions options;

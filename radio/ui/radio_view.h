@@ -46,6 +46,7 @@ struct CountryPopupView {
     bool loading{false};
     std::vector<CountryItem> items;
     int selected{0};
+    std::string title;       // vide : « PAYS » ; « BLUETOOTH » pour la liste des enceintes
 };
 
 struct DecoderPopupView {
@@ -94,6 +95,7 @@ struct RadioView {
 
     CountryPopupView countries;
     DecoderPopupView decoder;
+    bool bluetooth{false};    // une sortie Bluetooth est connectée
 
     // Logo (façade 1) : image encodée, vide : logo généré à partir du nom
     std::string stationUuid;

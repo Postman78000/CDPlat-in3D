@@ -70,6 +70,7 @@ struct SliderLayout {
     float knobHeight{16};
     Rect mute{926, 144, 56, 18};
     bool present() const { return zone.w > 0; }
+    bool hasMute() const { return mute.w > 0; }
 };
 
 struct FacadeLayout {

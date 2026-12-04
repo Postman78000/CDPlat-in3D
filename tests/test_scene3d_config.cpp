@@ -15,11 +15,11 @@ int main() {
     // Dix boutons, dont la touche muet et les deux touches de bascule (USB puis tuner), à gauche du tiroir
     CHECK(layout.buttons.size() == 10);
     CHECK(layout.button("usb") != nullptr);
-    CHECK(layout.button("usb")->rect.x == 26 && layout.button("usb")->rect.y == 62);
+    CHECK(layout.button("usb")->rect.x == 26 && layout.button("usb")->rect.y == 40);
     CHECK(layout.button("tuner") != nullptr);
-    CHECK(layout.button("tuner")->rect.x == 26 && layout.button("tuner")->rect.y == 110);
+    CHECK(layout.button("tuner")->rect.x == 26 && layout.button("tuner")->rect.y == 78);
     CHECK(layout.button("play") != nullptr);
-    CHECK(layout.button("play")->rect.x == 304 && layout.button("play")->rect.y == 470);
+    CHECK(layout.button("play")->rect.x == 250 && layout.button("play")->rect.y == 470);
     CHECK(layout.lcdFrame.w == 677 && layout.lcdFrame.h == 284);
     CHECK(layout.msg2.x == 350 && layout.msg2.y == 233);
     CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 12);

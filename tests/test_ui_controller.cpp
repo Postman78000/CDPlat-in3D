@@ -629,7 +629,7 @@ void testVolume(const LayoutModel& layout) {
 // Geste du curseur de volume de la page 2D : mêmes règles qu'en 3D
 void testSliderGesture(const LayoutModel& layout) {
     const SliderGeometry& g = layout.slider;
-    CHECK(g.present && g.zoneX == 926 && g.grooveH == 76 && g.muteY == 144);
+    CHECK(g.present && g.zoneX == 926 && g.grooveH == 76 && g.muteY == 470);
     VolumeGesture gesture(g);
     std::vector<UiInput> out;
 

@@ -1,4 +1,5 @@
 #include "cd_web_appliance.h"
+#include "plugins/common/bluetooth/bluetooth_picker.h"
 
 #include "plugins/common/ui_support.h"
 #include "plugins/common/web_core/json_args.h"
@@ -60,8 +61,12 @@ bool CdWebAppliance::load(const std::filesystem::path& webRoot,
 
 void CdWebAppliance::connect() {
     engine_.configureSpectrum(columns_, stereo_, rows_);
-    engine_.setEventCallback(
-        [this](const PlayerEvent& event) { controller_->enqueueEvent(event); });
+    cdpbt::Hub::instance().bind(&engine_);
+    cdpbt::Hub::instance().setPreferredOutput(cdpui::preferredOutputDevice);
+    engine_.setEventCallback([this](const PlayerEvent& event) {
+        controller_->enqueueEvent(event);
+        cdpbt::Hub::instance().publish(event);
+    });
 }
 
 void CdWebAppliance::stop() {

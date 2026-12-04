@@ -1,4 +1,5 @@
 #include "cd_appliance.h"
+#include "plugins/common/bluetooth/bluetooth_picker.h"
 
 #include "gles_core/finish.h"
 #include "plugins/common/ui_support.h"
@@ -179,8 +180,12 @@ void CdAppliance::connect(std::function<void(const std::string&)> requestSwitch,
     // Le callback n'est enregistré qu'une fois l'interface prête : après un
     // échec, le moteur reste utilisable par l'interface 2D
     engine_.configureSpectrum(columns_, stereo_, rows_);
+    // Le Bluetooth du moteur sert aussi au tuner et au lecteur USB (bibliothèque commune)
+    cdpbt::Hub::instance().bind(&engine_);
+    cdpbt::Hub::instance().setPreferredOutput(cdpui::preferredOutputDevice);
     engine_.setEventCallback([this](const PlayerEvent& event) {
         controller_->enqueueEvent(event);
+        cdpbt::Hub::instance().publish(event);
         wake_();
     });
 }

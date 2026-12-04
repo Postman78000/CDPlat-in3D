@@ -726,7 +726,8 @@ struct UsbRenderer::Impl {
         const bool wide = e.rect.w > e.rect.h * 1.6f && e.rect.h < 52;
         KeyPaint paint;
         paint.size = {e.rect.w, e.rect.h};
-        paint.icon = e.icon.empty() ? -1 : cdp3d::usbIconIndex(e.icon);
+        paint.icon = e.icon.empty() ? -1
+                     : cdp3d::usbIconIndex(e.command == "mute" && view.muted && view.power ? "speaker_off" : e.icon);
         paint.iconCenter = {0.5f, 0.5f};
         paint.iconSize = std::min(e.rect.h * 0.62f, e.rect.w * 0.62f);
         if (paint.icon >= 0 && caption && wide) {
@@ -742,6 +743,9 @@ struct UsbRenderer::Impl {
         paint.ledOn = litInk();
         paint.ledOff = look.keyInk;
         paint.led = (view.power && !isPower && !mode && e.command != "bluetooth") ? 1.0f : 0.0f;
+        if (e.command == "mute") {
+            paint.led = view.power && view.muted ? 1.0f : 0.0f;   // allumée seulement quand le son est coupé
+        }
         if (e.command == "bluetooth") {
             paint.led = lit ? 1.0f : 0.0f;
         }
@@ -802,6 +806,9 @@ struct UsbRenderer::Impl {
                       painter.finishTint(0.98f * look.keyTone), false, 0.28f, 0.5f, 0, 0.5f, false);
         painter.solid({knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f, vecColor(look.ink), 0.8f);
         // Touche muet
+        if (!s.hasMute()) {
+            return;
+        }
         const float amount = press("mute", view);
         const Rect r = s.mute;
         const float sink = std::clamp(amount, 0.0f, 1.0f) * 3;

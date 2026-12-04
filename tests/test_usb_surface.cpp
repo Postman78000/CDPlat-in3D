@@ -31,7 +31,7 @@ UsbView powered() {
     v.keyName = "MA CLE";
     v.volume = 50;
     for (const char* name : {"previous", "play", "next", "stop", "source", "power", "shuffle", "repeat",
-                             "navigate", "switch:radio", "switch:cd", "mute"}) {
+                             "navigate", "switch:radio", "switch:cd", "mute", "bluetooth"}) {
         v.buttons[name].enabled = true;
     }
     v.screen = Screen::Stopped;
@@ -41,14 +41,14 @@ UsbView powered() {
 void testLayout() {
     const FacadeLayout layout = builtIn();
     // Les sept touches de la rangée, aux positions du cahier (§9.1)
-    const char* const row[] = {"bluetooth", "precedent", "lecture", "suivant", "stop", "source", "marche"};
-    const float xs[] = {26, 165, 304, 445, 584, 724, 865};
+    const char* const row[] = {"source", "precedent", "lecture", "suivant", "stop", "muet", "marche"};
+    const float xs[] = {26, 138, 250, 362, 474, 586, 720};
     for (size_t i = 0; i < 7; ++i) {
         const Element* e = layout.find(row[i]);
         CHECK(e != nullptr);
         if (e) {
             CHECK(e->kind == Kind::Key);
-            CHECK(e->rect.x == xs[i] && e->rect.y == 470 && e->rect.w == 129 && e->rect.h == 80);
+            CHECK(e->rect.x == xs[i] && e->rect.y == 470 && e->rect.w == 104 && e->rect.h == 80);
         }
     }
     // Touches de bascule : TUNER puis CD (EF-NAV-01), touches de mode
@@ -57,14 +57,16 @@ void testLayout() {
     CHECK(tuner && cd && tuner->command == "switch:radio" && cd->command == "switch:cd");
     CHECK(tuner && cd && tuner->rect.y < cd->rect.y);
     CHECK(layout.byCommand("shuffle") && layout.byCommand("repeat") && layout.byCommand("navigate"));
-    CHECK(layout.controls().size() == 12);                 // 7 + 2 + 3
+    CHECK(layout.controls().size() == 13);                 // 7 + Bluetooth rond + 2 + 3
+    const Element* bluetooth = layout.find("bluetooth");
+    CHECK(bluetooth && bluetooth->radius > 0);
     // Plaque, pochette, afficheur, port, voyant
     CHECK(layout.first(Kind::Plate) && layout.first(Kind::Cover) && layout.first(Kind::Lcd));
     CHECK(layout.first(Kind::Port) && layout.first(Kind::Led));
     // Curseur de volume : zone, rainure, muet (§9.7)
     CHECK(layout.slider.present());
     CHECK(layout.slider.zone.x == 926 && layout.slider.zone.w == 56);
-    CHECK(layout.slider.groove.h == 76 && layout.slider.mute.y == 144);
+    CHECK(layout.slider.groove.h == 76 && !layout.slider.hasMute());
     // Rien ne dépasse de la scène, rien ne recouvre la plaque ou la vis du coin
     for (const Element& e : layout.elements) {
         CHECK(e.rect.x >= 0 && e.rect.y >= 0 && e.rect.x + e.rect.w <= 1024 && e.rect.y + e.rect.h <= 600);
@@ -246,10 +248,11 @@ void testKeys() {
     pad.tap(pad.center("alea"));
     CHECK(pad.out[0].text == "shuffle");
 
-    // La touche Bluetooth n'est qu'un témoin : aucun effet (EF-UI-04)
+    // La touche Bluetooth ouvre le choix de la sortie, comme sur le lecteur de CD
     pad.out.clear();
     pad.tap(pad.center("bluetooth"));
-    CHECK(pad.out.empty());
+    CHECK(pad.out.size() == 2 && pad.out[0].text == "bluetooth");
+    pad.out.clear();
     // Hors de toute touche
     pad.tap({5, 590});
     CHECK(pad.out.empty());
@@ -276,7 +279,7 @@ void testStandby() {
     pad.out.clear();
     const SliderLayout& s = pad.layout.slider;
     pad.tap({s.groove.cx(), s.groove.y + 10});
-    pad.tap(s.mute.cx() > 0 ? Point{s.mute.cx(), s.mute.cy()} : Point{0, 0});
+    pad.tap(pad.center("muet"));
     pad.interaction.wheel({s.groove.cx(), s.groove.y + 10}, 1, pad.view, pad.flat, pad.out);
     CHECK(pad.out.empty());
     // Une touche désactivée n'est pas touchable
@@ -344,7 +347,7 @@ void testSlider() {
 void testMuteAndWheel() {
     Pad pad;
     const SliderLayout& s = pad.layout.slider;
-    pad.tap({s.mute.cx(), s.mute.cy()});
+    pad.tap(pad.center("muet"));
     CHECK(pad.out.size() == 2 && pad.out[0].text == "mute" && pad.out[1].text == "mute");
     // Molette sur le curseur : pas de 2, vers le haut = plus fort (EF-VOL-04)
     pad.out.clear();

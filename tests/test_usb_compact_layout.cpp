@@ -37,6 +37,9 @@ void checkScene(const FacadeLayout& l, const char* what) {
         }
     }
     for (const Rect* r : {&l.slider.zone, &l.slider.groove, &l.slider.mute}) {
+        if (r->w <= 0) {
+            continue;   // touche muet sous le curseur absente en compact
+        }
         CHECK(r->x >= l.displaysSpan.x && r->x + r->w <= l.displaysSpan.x + l.displaysSpan.width);
     }
     for (size_t i = 0; i < l.elements.size(); ++i) {

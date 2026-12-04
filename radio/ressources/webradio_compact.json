@@ -265,7 +265,7 @@
     "power": {
      "type": "touche",
      "rect": [
-      710,
+      730,
       166,
       90,
       90
@@ -619,7 +619,7 @@
     "power": {
      "type": "touche",
      "rect": [
-      710,
+      730,
       166,
       90,
       90
@@ -980,7 +980,7 @@
     "power": {
      "type": "bouton_rond",
      "cercle": [
-      795,
+      775,
       191,
       45
      ],
@@ -992,7 +992,7 @@
     "legende_secteur": {
      "type": "gravure",
      "rect": [
-      745,
+      725,
       240,
       100,
       16

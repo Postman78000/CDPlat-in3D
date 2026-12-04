@@ -15,6 +15,8 @@
   "afficheur.repetition.portee": "REP",
   "afficheur.replaygain": "RG {mode}",
   "afficheur.source.titre": "SOURCE",
+  "afficheur.bluetooth.titre": "BLUETOOTH",
+  "afficheur.bluetooth.recherche": "RECHERCHE...",
   "afficheur.source.ajouter": "+ AJOUTER UN DOSSIER...",
   "afficheur.source.type.usb": "USB",
   "afficheur.source.type.reseau": "RESEAU",

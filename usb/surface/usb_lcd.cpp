@@ -167,6 +167,23 @@ LcdFrame lcdFrame(const UsbView& v) {
         f.bottomRight = std::to_string(v.sourceSelected + 1) + "/" + std::to_string(v.sources.size());
         break;
     }
+    case Screen::Bluetooth: {
+        f.stateLeft = message("afficheur.bluetooth.titre");
+        if (v.btLoading || v.btEntries.empty()) {
+            f.text = message("afficheur.bluetooth.recherche");
+            break;
+        }
+        if (v.btSelected >= 0 && v.btSelected < static_cast<int>(v.btEntries.size())) {
+            f.text = v.btEntries[static_cast<size_t>(v.btSelected)];
+            f.framed = true;
+            f.scrolls = true;
+        }
+        for (size_t i = static_cast<size_t>(std::max(0, v.btSelected + 1)); i < v.btEntries.size(); ++i) {
+            f.list.push_back(v.btEntries[i]);
+        }
+        f.bottomRight = std::to_string(v.btSelected + 1) + "/" + std::to_string(v.btEntries.size());
+        break;
+    }
     case Screen::SourceMenu: {
         f.stateLeft = message("afficheur.menu_cle.titre");
         f.stateRight = v.menuKeyName;

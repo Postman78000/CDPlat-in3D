@@ -61,7 +61,7 @@ int main() {
         CHECK(interaction.hitTest({700, 420}, view, camera) == "lcd_bottom");
         // Zones vides et bords
         CHECK(interaction.hitTest({10, 100}, view, camera).empty());
-        CHECK(interaction.hitTest({296, 510}, view, camera).empty());   // entre deux boutons
+        CHECK(interaction.hitTest({358, 510}, view, camera).empty());   // entre deux boutons
         CHECK(interaction.hitTest({-20, 700}, view, camera).empty());
     }
     camera.setAngles(0, 0);

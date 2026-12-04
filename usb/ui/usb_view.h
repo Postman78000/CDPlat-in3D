@@ -27,7 +27,8 @@ enum class Screen {
     Error,          // message court et détail
     SourceMenu,     // RENOMMER / RETIRER, sur une clé virtuelle (P16)
     Rename,         // saisie du nouveau nom au clavier
-    DecoderHelp     // popup : aucun décodeur AAC (EF-FMT-12)
+    DecoderHelp,    // popup : aucun décodeur AAC (EF-FMT-12)
+    Bluetooth       // choix de la sortie Bluetooth (bibliothèque commune)
 };
 
 // Voyant d'activité du panneau (EF-UI-01)
@@ -101,6 +102,11 @@ struct UsbView {
     // Choix de la source (EF-UI-05)
     std::vector<SourceEntryView> sources;
     int sourceSelected{0};
+
+    // Choix de la sortie Bluetooth : enceintes (« Annuler » en dernier) ; recherche en cours : vide
+    std::vector<std::string> btEntries;
+    int btSelected{0};
+    bool btLoading{false};
 
     // Sous-menu d'une clé virtuelle et saisie de son nom
     std::vector<std::string> menuEntries;

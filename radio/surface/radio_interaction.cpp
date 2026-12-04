@@ -94,10 +94,6 @@ void RadioInteraction::pointerDown(Point screen, const webradio::RadioView& view
     if (target.empty()) {
         return;
     }
-    // Bluetooth : simple témoin, comme sur le lecteur USB
-    if (target == "bluetooth") {
-        return;
-    }
     active_ = true;
     dragged_ = false;
     dragY_ = screen.y;

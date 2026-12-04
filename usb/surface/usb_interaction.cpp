@@ -26,9 +26,6 @@ bool UsbInteraction::commandEnabled(const std::string& command, const UsbView& v
     if (!view.power) {
         return false;                    // en veille, seule la touche Marche répond
     }
-    if (command == "bluetooth") {
-        return false;                    // simple témoin (EF-UI-04)
-    }
     return view.button(command).enabled;
 }
 
@@ -37,7 +34,7 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
     const SliderLayout& s = layout_.slider;
     if (s.present()) {
         // En veille, le curseur et la touche muet ne réagissent pas (EF-VOL-08)
-        const bool onMute = projection.contains(s.mute, height::kMute, screen);
+        const bool onMute = s.hasMute() && projection.contains(s.mute, height::kMute, screen);
         const bool onZone = projection.contains(s.zone, height::kSlider, screen);
         if (onMute || onZone) {
             return !view.power ? std::string() : onMute ? "mute" : "slider";
@@ -66,7 +63,7 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
     // Appui long sur le nom d'une clé dans la liste des sources : sous-menu (P16)
     // et clic sur une ligne de la liste des sources ou de la navigation (une ligne : validée)
     if (target == "lcd" && view.screen != cdpusb::Screen::SourceSelect &&
-        view.screen != cdpusb::Screen::Navigation) {
+        view.screen != cdpusb::Screen::Navigation && view.screen != cdpusb::Screen::Bluetooth) {
         return;
     }
     active_ = true;

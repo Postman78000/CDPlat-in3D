@@ -173,11 +173,11 @@
     const w = e.rect[2], h = e.rect[3];
     const caption = !!e.text && !mode;
     const wide = w > h * 1.6 && h < 52;
-    let lamp = null, label = null;
+    let lamp = null, label = null, glyph = null;
     if (e.icon) {
       let cx = w / 2, size = Math.min(h * 0.62, w * 0.62);
       if (caption && wide) { cx = w * 0.30; size = Math.min(h * 0.70, w * 0.30); }
-      window.CDP_GLYPHS.glyph(node, e.icon, cx, h / 2, size);
+      glyph = window.CDP_GLYPHS.glyph(node, e.icon, cx, h / 2, size);
     }
     if (caption && wide) {
       label = el("div", "label", node);
@@ -196,7 +196,9 @@
       node.classList.toggle("pressed", !!b.pressed);
       node.classList.toggle("disabled", b.enabled === false);
       const isPower = e.command === "power";
-      const lit = s.power && !isPower && e.command !== "bluetooth";
+      const muted = e.command === "mute" && s.muted && s.power;
+      if (glyph && e.command === "mute") glyph.setGlyph(muted ? "speaker_off" : e.icon);
+      const lit = e.command === "mute" ? muted : s.power && !isPower && e.command !== "bluetooth";
       const bluetooth = e.command === "bluetooth" && s.power && s.bluetooth;
       const color = lit || bluetooth || (isPower && s.power) ? litInk() : "var(--key-ink)";
       node.style.color = mode ? "var(--key-ink)" : color;
@@ -215,10 +217,11 @@
     const groove = place(el("div", "groove", zone), [gx - zx, gy - zy, gw, gh]);
     const fill = el("div", "fill-level", groove);
     const knob = place(el("div", "knob", zone), [gx + gw / 2 - zx - sl.knob[0] / 2, 0, sl.knob[0], sl.knob[1]]);
-    // Touche muet
-    const mute = place(el("div", "key"), sl.mute);
-    mute.style.borderRadius = "6px";
-    const glyph = window.CDP_GLYPHS.glyph(mute, "speaker", sl.mute[2] / 2, sl.mute[3] / 2, sl.mute[3] * 0.8);
+    // Touche muet sous le curseur ; absente (largeur nulle) quand elle est dans les commandes
+    const hasMute = sl.mute[2] > 0;
+    const mute = hasMute ? place(el("div", "key"), sl.mute) : null;
+    if (mute) mute.style.borderRadius = "6px";
+    const glyph = mute ? window.CDP_GLYPHS.glyph(mute, "speaker", sl.mute[2] / 2, sl.mute[3] / 2, sl.mute[3] * 0.8) : null;
     return (s) => {
       const level = Math.min(Math.max(s.volume, 0), 100) / 100;
       const centre = gy + gh * (1 - level);
@@ -228,6 +231,7 @@
       fill.style.height = (gh - (centre - gy)) + "px";
       fill.style.background = litInk();
       fill.style.opacity = !s.power ? 0 : s.muted ? 0.35 : 0.9;
+      if (!mute) return;
       mute.classList.toggle("pressed", !!button("mute").pressed);
       glyph.setGlyph(s.muted && s.power ? "speaker_off" : "speaker");
       mute.style.color = s.muted && s.power ? litInk() : "var(--key-ink)";

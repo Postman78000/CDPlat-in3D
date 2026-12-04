@@ -90,12 +90,7 @@
       40,
       16
     ],
-    "muet": [
-      1730,
-      198,
-      56,
-      18
-    ]
+    "muet": null
   },
   "elements": [
     {
@@ -270,7 +265,7 @@
       "id": "precedent",
       "type": "touche",
       "rect": [
-        110,
+        210,
         152,
         90,
         90
@@ -283,7 +278,7 @@
       "id": "lecture",
       "type": "touche",
       "rect": [
-        210,
+        310,
         152,
         90,
         90
@@ -296,7 +291,7 @@
       "id": "suivant",
       "type": "touche",
       "rect": [
-        310,
+        410,
         152,
         90,
         90
@@ -309,7 +304,7 @@
       "id": "stop",
       "type": "touche",
       "rect": [
-        410,
+        510,
         152,
         90,
         90
@@ -322,7 +317,7 @@
       "id": "source",
       "type": "touche",
       "rect": [
-        510,
+        110,
         152,
         90,
         90
@@ -332,10 +327,23 @@
       "icone": "source"
     },
     {
-      "id": "marche",
+      "id": "muet",
       "type": "touche",
       "rect": [
         610,
+        152,
+        90,
+        90
+      ],
+      "bloc": "commandes",
+      "commande": "mute",
+      "icone": "speaker"
+    },
+    {
+      "id": "marche",
+      "type": "touche",
+      "rect": [
+        730,
         152,
         90,
         90

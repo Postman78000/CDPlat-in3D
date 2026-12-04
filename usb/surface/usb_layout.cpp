@@ -165,6 +165,12 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     rectOf(slider, "zone", out.slider.zone, out.format);
     rectOf(slider, "rainure", out.slider.groove, out.format);
     rectOf(slider, "muet", out.slider.mute, out.format);
+    // « muet » : null = pas de touche sous le curseur (format compact : la touche est dans la
+    // rangée des commandes)
+    const auto mute = slider.find("muet");
+    if (mute != slider.end() && mute->is_null()) {
+        out.slider.mute = {0, 0, 0, 0};
+    }
     const auto knob = slider.find("poignee");
     if (knob != slider.end() && knob->is_array() && knob->size() == 2 && (*knob)[0].is_number() &&
         (*knob)[1].is_number()) {
