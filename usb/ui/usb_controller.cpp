@@ -1,4 +1,5 @@
 #include "usb_controller.h"
+#include "plugins/common/ui_pack/key_bindings.h"
 
 #include "core/platform_paths.h"
 #include "plugins/common/aac/decoder_help.h"
@@ -485,12 +486,13 @@ void UsbController::key(const UsbInput& input) {
         name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
     }
     if (input.ctrl) {
-        if (name == "q") {
+        const std::string action = cdpack::keyCommand("usb", "ctrl", name);
+        if (action == "quitter") {
             quit_ = true;
             if (hooks_.quit) {
                 hooks_.quit();
             }
-        } else if (name == "Tab" && power_ && hooks_.switchTo) {
+        } else if (action == "changer_source" && power_ && hooks_.switchTo) {
             hooks_.switchTo("cd");            // CD -> tuner -> USB -> CD
         }
         return;
@@ -500,8 +502,7 @@ void UsbController::key(const UsbInput& input) {
     }
     interactionAt_ = now_;
     if (helpOpen_) {
-        if (name == "Escape" || name == "Enter" || name == " " || name == "MediaPlayPause" ||
-            name == "MediaStop") {
+        if (cdpack::keyCommand("usb", "aide", name) == "fermer") {
             helpOpen_ = false;
             contactPopup_ = false;
         }
@@ -512,93 +513,94 @@ void UsbController::key(const UsbInput& input) {
         return;
     }
     if (keyMenu_.open) {
-        if (name == "Escape" || name == "MediaStop") {
+        const std::string action = cdpack::keyCommand("usb", "menu_cle", name);
+        if (action == "fermer") {
             keyMenu_ = KeyMenu{};
-        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+        } else if (action == "choisir") {
             chooseMenuEntry();
-        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        } else if (action == "precedent") {
             command("previous");
-        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+        } else if (action == "suivant") {
             command("next");
         }
         return;
     }
     if (bluetooth_.visible()) {
-        if (name == "Escape" || name == "MediaStop") {
+        const std::string action = cdpack::keyCommand("usb", "bluetooth", name);
+        if (action == "annuler") {
             bluetooth_.cancel();
-        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+        } else if (action == "lecture") {
             command("play");
-        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        } else if (action == "precedent") {
             command("previous");
-        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+        } else if (action == "suivant") {
             command("next");
         }
         return;
     }
     if (sourceList_) {
-        if (name == "Escape" || name == "MediaStop") {
+        const std::string action = cdpack::keyCommand("usb", "sources", name);
+        if (action == "fermer") {
             sourceList_ = false;
-        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+        } else if (action == "choisir") {
             chooseSource();
-        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        } else if (action == "precedent") {
             command("previous");
-        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+        } else if (action == "suivant") {
             command("next");
         }
         return;
     }
     if (nav_.active) {
         // Les lettres et l'espace servent à la saisie : pas de raccourcis (EF-PLY-02)
-        if (name == "Escape") {
+        const std::string action = cdpack::keyCommand("usb", "navigation", name);
+        if (action == "fermer") {
             closeNavigation();
-        } else if (name == "Backspace" || name == "MediaStop") {
+        } else if (action == "monter") {
             navUp();
-        } else if (name == "Enter" || name == "MediaPlayPause") {
+        } else if (action == "entrer") {
             navEnter();
-        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        } else if (action == "precedent") {
             navMove(-1);
-        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+        } else if (action == "suivant") {
             navMove(1);
-        } else if (name == " ") {
+        } else if (action == "espace") {
             navType(' ');
-        } else if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0]))) {
+        } else if (action == "saisie") {
             navType(name[0]);
         }
         return;
     }
-    if (errorUntil_ != TimePoint{} && (name == "Escape" || name == "Enter")) {
+    if (errorUntil_ != TimePoint{} && cdpack::keyCommand("usb", "erreur", name) == "acquitter") {
         errorUntil_ = TimePoint{};
         return;
     }
-    if (name == " " || name == "MediaPlayPause") {
+    const std::string action = cdpack::keyCommand("usb", "principal", name);
+    if (action == "lecture") {
         command("play");
-    } else if (name == "MediaStop") {
+    } else if (action == "arret") {
         command("stop");
-    } else if (name == "ArrowLeft" || name == "MediaTrackPrevious") {
+    } else if (action == "precedent") {
         command("previous");
-    } else if (name == "ArrowRight" || name == "MediaTrackNext") {
+    } else if (action == "suivant") {
         command("next");
-    } else if (name == "ArrowUp") {
+    } else if (action == "volume_plus") {
         setVolume(volume_ + kVolumeStep);
-    } else if (name == "ArrowDown") {
+    } else if (action == "volume_moins") {
         setVolume(volume_ - kVolumeStep);
-    } else if (name == "+" || name == "=") {
-        setVolume(volume_ + kVolumeStep);
-    } else if (name == "-") {
-        setVolume(volume_ - kVolumeStep);
-    } else if (name == "m") {
+    } else if (action == "muet") {
         toggleMute();
-    } else if (name == "s") {
+    } else if (action == "source") {
         command("source");
-    } else if (name == "n") {
+    } else if (action == "parcourir") {
         command("navigate");
-    } else if (name == "a") {
+    } else if (action == "aleatoire") {
         cycleShuffle();
-    } else if (name == "r") {
+    } else if (action == "repetition") {
         cycleRepeat();
-    } else if (name == "g") {
+    } else if (action == "gain") {
         cycleReplayGain();
-    } else if (name == "Escape") {
+    } else if (action == "reprise_annuler") {
         resumeUntil_ = TimePoint{};
     }
 }

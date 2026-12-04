@@ -1,6 +1,7 @@
 #include "radio_ui_controller.h"
 
 #include "radio/text.h"
+#include "plugins/common/ui_pack/key_bindings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -433,12 +434,13 @@ void RadioUiController::key(const RadioInput& input) {
         name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
     }
     if (input.ctrl) {
-        if (name == "q") {
+        const std::string action = cdpack::keyCommand("tuner", "ctrl", name);
+        if (action == "quitter") {
             quit_ = true;
             if (hooks_.quit) {
                 hooks_.quit();
             }
-        } else if (name == "Tab" && power_) {
+        } else if (action == "changer_source" && power_) {
             activate("usb");             // CD -> tuner -> USB -> CD
         }
         return;
@@ -447,46 +449,48 @@ void RadioUiController::key(const RadioInput& input) {
         return;
     }
     if (decoderPopup_) {
-        if (name == "Escape" || name == "Enter" || name == " ") {
+        if (cdpack::keyCommand("tuner", "decodeur", name) == "fermer") {
             decoderPopup_ = false;
         }
         return;
     }
     if (popup_.visible) {
-        if (name == "Escape" || name == "MediaStop") {
+        const std::string action = cdpack::keyCommand("tuner", "pays", name);
+        if (action == "fermer") {
             closeCountries();
-        } else if (name == "Enter" || name == " " || name == "MediaPlayPause") {
+        } else if (action == "choisir") {
             chooseCountry(popup_.selected);
-        } else if (name == "ArrowUp" || name == "ArrowLeft" || name == "MediaTrackPrevious") {
+        } else if (action == "precedent") {
             moveCountry(-1);
-        } else if (name == "ArrowDown" || name == "ArrowRight" || name == "MediaTrackNext") {
+        } else if (action == "suivant") {
             moveCountry(1);
-        } else if (name.size() == 1 && name[0] >= 'a' && name[0] <= 'z') {
+        } else if (action == "lettre") {
             jumpToLetter(name[0]);
         }
         return;
     }
-    if (name == " " || name == "MediaPlayPause") {
+    const std::string action = cdpack::keyCommand("tuner", "principal", name);
+    if (action == "lecture") {
         playPause();
-    } else if (name == "s" || name == "MediaStop") {
+    } else if (action == "arret") {
         stopPlayback();
-    } else if (name == "ArrowLeft" || name == "MediaTrackPrevious") {
+    } else if (action == "precedent") {
         move(-1);
-    } else if (name == "ArrowRight" || name == "MediaTrackNext") {
+    } else if (action == "suivant") {
         move(1);
-    } else if (name.size() == 1 && name[0] >= '1' && name[0] <= '8') {
+    } else if (action == "memoire") {
         if (input.shift) {
             store(name[0] - '1');
         } else {
             recall(name[0] - '1');
         }
-    } else if (name == "p") {
+    } else if (action == "pays") {
         openCountries();
-    } else if (name == "+" || name == "=") {
+    } else if (action == "volume_plus") {
         changeVolume(2);
-    } else if (name == "-") {
+    } else if (action == "volume_moins") {
         changeVolume(-2);
-    } else if (name == "m") {
+    } else if (action == "muet") {
         toggleMute();
     }
 }

@@ -1,5 +1,6 @@
 #include "ui_controller.h"
 #include "../common/text_utils.h"
+#include "plugins/common/ui_pack/key_bindings.h"
 
 #include <algorithm>
 #include <cctype>
@@ -390,20 +391,22 @@ void UiController::handleKey(const std::string& key, bool ctrl) {
         lower[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(lower[0])));
     }
     if (ctrl) {
-        if (lower == "q") {
+        const std::string action = cdpack::keyCommand("cd", "ctrl", lower);
+        if (action == "quitter") {
             quit_ = true;
-        } else if (key == "Tab" && isPowerOn() && hooks_.switchSource) {
+        } else if (action == "changer_source" && isPowerOn() && hooks_.switchSource) {
             hooks_.switchSource("radio");        // CD -> tuner -> USB -> CD
         }
         return;
     }
 
     if (debugKeys_) {
-        if (lower == "l") {
+        const std::string action = cdpack::keyCommand("cd", "debug", lower);
+        if (action == "masquer_lcd") {
             debugLcdHidden_ = !debugLcdHidden_;
             return;
         }
-        if (lower == "m") {
+        if (action == "popup_bluetooth") {
             if (bt_.visible) {
                 bt_ = BtPopup{};
             } else {
@@ -414,28 +417,29 @@ void UiController::handleKey(const std::string& key, bool ctrl) {
             }
             return;
         }
-        if (lower == "r") {
+        if (action == "apprentissage_ir") {
             engine_.startIrLearning();
             return;
         }
     }
 
     char command = '\0';
-    if (lower == " " || key == "MediaPlayPause") {
+    const std::string action = cdpack::keyCommand("cd", "principal", lower);
+    if (action == "lecture") {
         command = 'p';
-    } else if (key == "MediaTrackNext") {
+    } else if (action == "suivant") {
         command = 'n';
-    } else if (key == "MediaTrackPrevious") {
+    } else if (action == "precedent") {
         command = 'b';
-    } else if (key == "MediaStop") {
+    } else if (action == "arret") {
         command = 's';
-    } else if (lower == "e") {
+    } else if (action == "ejecter") {
         command = 'e';
-    } else if (key == "+" || key == "=" || key == "AudioVolumeUp") {
+    } else if (action == "volume_plus") {
         changeVolume(volume_ + 5);
-    } else if (key == "-" || key == "AudioVolumeDown") {
+    } else if (action == "volume_moins") {
         changeVolume(volume_ - 5);
-    } else if (lower == "m" || key == "AudioVolumeMute") {
+    } else if (action == "muet") {
         toggleMute();
     }
     if (command != '\0') {

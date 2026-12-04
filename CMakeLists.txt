@@ -339,7 +339,7 @@ add_library(cdp_ui_core STATIC
 )
 set_target_properties(cdp_ui_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdp_ui_core PUBLIC cdp_text nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_ui_core PUBLIC cdp_text cdp_ui_shared nlohmann_json::nlohmann_json)
 list(APPEND CDP_TARGETS cdp_ui_core)
 
 # Pack d'interface : bibliothèque, outil cdpack, clés, tests

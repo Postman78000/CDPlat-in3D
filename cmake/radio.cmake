@@ -41,7 +41,7 @@ target_compile_options(cdp_radio_engine PRIVATE ${CDP_WARNING_FLAGS})
 add_library(cdp_radio_ui STATIC
     ${_radio}/ui/radio_ui_controller.cpp
     ${_radio}/ui/radio_view.cpp)
-target_link_libraries(cdp_radio_ui PUBLIC cdp_radio_engine)
+target_link_libraries(cdp_radio_ui PUBLIC cdp_radio_engine cdp_ui_shared)
 set_target_properties(cdp_radio_ui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_radio_ui PRIVATE ${CDP_WARNING_FLAGS})
 

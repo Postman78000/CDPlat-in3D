@@ -3,6 +3,8 @@
 // lecteur USB sont celles de son dessin (EF-SCN-06).
 #include "test_check.h"
 
+#include "plugins/common/ui_pack/key_bindings.h"
+
 #include "gles_core/ui_settings.h"
 #include "../plugins/player_champagne_gles/core/scene_config.h"
 #include "radio/surface/radio_style.h"
@@ -36,5 +38,10 @@ int main() {
     CHECK(usb.keyHeight == 12 && usb.scrollSpeed == 40);
     // Une seule source pour le dessin et le pointage
     CHECK(usbsurf::height::key() == usb.keyHeight && usbsurf::height::modeKey() == usb.modeHeight);
+    // Raccourcis clavier (EF-DIV-02) : touches exactes avant classes, contexte par appareil
+    CHECK(cdpack::keyCommand("cd", "principal", " ") == "lecture" && cdpack::keyCommand("cd", "ctrl", "q") == "quitter");
+    CHECK(cdpack::keyCommand("tuner", "principal", "3") == "memoire" && cdpack::keyCommand("tuner", "pays", "k") == "lettre");
+    CHECK(cdpack::keyCommand("usb", "navigation", " ") == "espace" && cdpack::keyCommand("usb", "navigation", "x") == "saisie");
+    CHECK(cdpack::keyCommand("usb", "principal", "ArrowUp") == "volume_plus" && cdpack::keyCommand("usb", "principal", "z").empty());
     return TEST_RESULT();
 }

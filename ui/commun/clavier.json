@@ -1,0 +1,86 @@
+{
+  "_commentaire": "Raccourcis clavier, par appareil puis par contexte : commande -> touches (noms de KeyboardEvent.key). Classes : @lettre, @alphanum, @chiffre_1_8. La touche Ctrl est traitée à part (contexte ctrl).",
+  "cd": {
+    "ctrl": {"quitter": ["q"], "changer_source": ["Tab"]},
+    "debug": {"masquer_lcd": ["l"], "popup_bluetooth": ["m"], "apprentissage_ir": ["r"]},
+    "principal": {
+      "lecture": [" ", "MediaPlayPause"],
+      "suivant": ["MediaTrackNext"],
+      "precedent": ["MediaTrackPrevious"],
+      "arret": ["MediaStop"],
+      "ejecter": ["e"],
+      "volume_plus": ["+", "=", "AudioVolumeUp"],
+      "volume_moins": ["-", "AudioVolumeDown"],
+      "muet": ["m", "AudioVolumeMute"]
+    }
+  },
+  "tuner": {
+    "ctrl": {"quitter": ["q"], "changer_source": ["Tab"]},
+    "decodeur": {"fermer": ["Escape", "Enter", " "]},
+    "pays": {
+      "fermer": ["Escape", "MediaStop"],
+      "choisir": ["Enter", " ", "MediaPlayPause"],
+      "precedent": ["ArrowUp", "ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowDown", "ArrowRight", "MediaTrackNext"],
+      "lettre": ["@lettre"]
+    },
+    "principal": {
+      "lecture": [" ", "MediaPlayPause"],
+      "arret": ["s", "MediaStop"],
+      "precedent": ["ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowRight", "MediaTrackNext"],
+      "memoire": ["@chiffre_1_8"],
+      "pays": ["p"],
+      "volume_plus": ["+", "="],
+      "volume_moins": ["-"],
+      "muet": ["m"]
+    }
+  },
+  "usb": {
+    "ctrl": {"quitter": ["q"], "changer_source": ["Tab"]},
+    "aide": {"fermer": ["Escape", "Enter", " ", "MediaPlayPause", "MediaStop"]},
+    "menu_cle": {
+      "fermer": ["Escape", "MediaStop"],
+      "choisir": ["Enter", " ", "MediaPlayPause"],
+      "precedent": ["ArrowUp", "ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowDown", "ArrowRight", "MediaTrackNext"]
+    },
+    "bluetooth": {
+      "annuler": ["Escape", "MediaStop"],
+      "lecture": ["Enter", " ", "MediaPlayPause"],
+      "precedent": ["ArrowUp", "ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowDown", "ArrowRight", "MediaTrackNext"]
+    },
+    "sources": {
+      "fermer": ["Escape", "MediaStop"],
+      "choisir": ["Enter", " ", "MediaPlayPause"],
+      "precedent": ["ArrowUp", "ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowDown", "ArrowRight", "MediaTrackNext"]
+    },
+    "navigation": {
+      "fermer": ["Escape"],
+      "monter": ["Backspace", "MediaStop"],
+      "entrer": ["Enter", "MediaPlayPause"],
+      "precedent": ["ArrowUp", "ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowDown", "ArrowRight", "MediaTrackNext"],
+      "espace": [" "],
+      "saisie": ["@alphanum"]
+    },
+    "erreur": {"acquitter": ["Escape", "Enter"]},
+    "principal": {
+      "lecture": [" ", "MediaPlayPause"],
+      "arret": ["MediaStop"],
+      "precedent": ["ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowRight", "MediaTrackNext"],
+      "volume_plus": ["ArrowUp", "+", "="],
+      "volume_moins": ["ArrowDown", "-"],
+      "muet": ["m"],
+      "source": ["s"],
+      "parcourir": ["n"],
+      "aleatoire": ["a"],
+      "repetition": ["r"],
+      "gain": ["g"],
+      "reprise_annuler": ["Escape"]
+    }
+  }
+}

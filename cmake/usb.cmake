@@ -123,7 +123,7 @@ add_library(cdp_usb_ui STATIC
     ${_usb}/ui/usb_setup.cpp
     ${_usb}/ui/usb_view.cpp)
 target_include_directories(cdp_usb_ui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
-target_link_libraries(cdp_usb_ui PUBLIC cdp_usb_audio cdp_usb_library cdp_usb_sources cdp_usb_cover
+target_link_libraries(cdp_usb_ui PUBLIC cdp_ui_shared cdp_usb_audio cdp_usb_library cdp_usb_sources cdp_usb_cover
     nlohmann_json::nlohmann_json)
 set_target_properties(cdp_usb_ui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})
