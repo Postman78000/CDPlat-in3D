@@ -1,3 +1,4 @@
+#include "plugins/common/gles_core/ui_settings.h"
 #include "animator.h"
 
 #include <algorithm>
@@ -8,7 +9,6 @@ namespace cdp3d {
 namespace {
 constexpr float kPi = 3.14159265358979f;
 // L'anneau n'apparaît pas pour un appui bref
-constexpr double kRingDelayMs = 250;
 }
 
 Animator::Animator(const Scene3dConfig& config, bool reduceMotion, bool coverFlip)
@@ -139,7 +139,7 @@ ButtonVisual Animator::button(const std::string& name, double nowMs) const {
     visual.enabled = anim.enabled.value(nowMs);
     if (name == "bluetooth" && anim.held && visual.enabled > 0.5f && !reduceMotion_) {
         const double held = nowMs - anim.heldSince;
-        if (held > kRingDelayMs) {
+        if (held > cdp3d::sceneConstants().ringDelayMs) {
             visual.ring = static_cast<float>(std::min(1.0, held / config_.longPressMs));
         }
     }

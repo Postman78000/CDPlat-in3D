@@ -24,6 +24,7 @@ int main() {
     CHECK(qualitySettings(Quality::Low).cornerSegments == 4 && !qualitySettings(Quality::Low).halo);
     CHECK(qualitySettings(Quality::High).finishSize == 2048 && qualitySettings(Quality::Medium).halo);
     CHECK(finishStyle(Finish::Black).buttonTone == 1.35f && finishStyle(Finish::Champagne).base.r > 0.7f);
+    CHECK(cdp3d::sceneConstants().popupZ == 60 && cdp3d::sceneConstants().ringDelayMs == 250);
     CHECK(settingsErrors().empty());
 
     SceneLayout layout;

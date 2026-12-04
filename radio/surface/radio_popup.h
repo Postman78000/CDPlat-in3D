@@ -3,6 +3,7 @@
 // Disposition des popups du tuner (pays et décodeur AAC), partagée par le dessin
 // et les contacts
 
+#include "plugins/common/gles_core/ui_settings.h"
 #include "gles_core/types.h"
 
 #include <array>
@@ -12,7 +13,6 @@ namespace radio3d {
 using cdp3d::Rect;
 
 // Hauteur des panneaux au-dessus de la façade
-constexpr float kPopupZ = 60.0f;
 
 constexpr int kCountryLines = 9;
 

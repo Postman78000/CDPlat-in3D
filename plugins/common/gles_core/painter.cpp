@@ -1,3 +1,4 @@
+#include "plugins/common/gles_core/ui_settings.h"
 #include "painter.h"
 
 #include "embedded.h"
@@ -14,7 +15,6 @@ namespace cdp3d {
 
 namespace {
 
-constexpr float kBrushTile = 512.0f;
 
 } // namespace
 
@@ -170,7 +170,7 @@ void Painter::useMetal(Program& program, const Texture& brush, float opacity) {
     program.set("uViewProj", viewProjection_);
     program.set("uEye", eye_);
     program.set("uRotation", rotation_);
-    program.set("uTile", kBrushTile);
+    program.set("uTile", cdp3d::sceneConstants().brushTile);
     program.set("uBrush", 0);
     program.set("uMatcap", 1);
     program.set("uOcclusion", 2);

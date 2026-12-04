@@ -1,3 +1,4 @@
+#include "plugins/common/gles_core/ui_settings.h"
 #include "facade.h"
 
 #include <algorithm>
@@ -23,8 +24,8 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
                                        button.wellDepth, 2));
     }
     const size_t buttonOpenings = out.openings.size();
-    out.openings.push_back(opening(layout.lcdFrame, 6, kLcdDepth, 0));
-    out.openings.push_back(opening(layout.coverFrame, 6, kCoverDepth, 0));
+    out.openings.push_back(opening(layout.lcdFrame, 6, cdp3d::sceneConstants().lcdDepth, 0));
+    out.openings.push_back(opening(layout.coverFrame, 6, cdp3d::sceneConstants().coverDepth, 0));
     // Le tiroir est ignoré s'il recouvrirait une autre ouverture
     bool drawer = shape.drawer.w > 20 && shape.drawer.h > 20;
     for (const ButtonLayout& item : layout.buttons) {
@@ -34,7 +35,7 @@ FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config,
                              b.y < a.y + a.h + 4);
     }
     if (drawer) {
-        out.openings.push_back(opening(shape.drawer, 8, kDrawerDepth, 3));
+        out.openings.push_back(opening(shape.drawer, 8, cdp3d::sceneConstants().drawerDepth, 3));
         out.hasDrawer = true;
     }
 

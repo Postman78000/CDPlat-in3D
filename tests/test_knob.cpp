@@ -1,6 +1,7 @@
 // Boutons rotatifs au doigt : trajectoires simulées, caméra inclinée, butées,
 // zone morte, seuil de départ, capture, molette ; contacts des touches et des
 // popups
+#include "plugins/common/gles_core/ui_settings.h"
 #include "test_check.h"
 #include "radio_mock_backend.h"
 
@@ -208,7 +209,7 @@ void testContacts() {
     rig.view.countries.selected = 20;
     rig.view.countries.items.resize(60);
     const auto at = [&](const Rect& r) {
-        return rig.camera.project({r.cx(), r.cy()}, kPopupZ);
+        return rig.camera.project({r.cx(), r.cy()}, cdp3d::sceneConstants().popupZ);
     };
     out.clear();
     touch.wheel(at(countryLine(0)), 1, rig.view, rig.projection, out);

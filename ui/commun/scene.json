@@ -1,0 +1,14 @@
+{
+  "_commentaire": "Profondeurs et réglages de scène communs aux appareils, repris des anciennes constantes du code.",
+  "profondeur_lcd": 8,
+  "profondeur_pochette": 10,
+  "profondeur_tiroir": 7,
+  "popup_z": 60,
+  "popup_epaisseur": 12,
+  "popup_hauteur_touche": 8,
+  "curseur_z": 9,
+  "tuile_brossage": 512,
+  "cadence_defilement_ms": 16.666666666666668,
+  "delai_anneau_ms": 250,
+  "relevement_gorge": 0.4
+}

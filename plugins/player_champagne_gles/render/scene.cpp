@@ -18,8 +18,6 @@ namespace cdp3d {
 
 namespace {
 
-constexpr float kTickMs = 1000.0f / 60;   // cadence de défilement de la v2
-constexpr float kBrushTile = 512.0f;      // unités couvertes par la texture
 const char* const kLoadingText = "Veuillez patienter - Recherche des peripheriques Bluetooth";
 
 glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
@@ -64,7 +62,7 @@ struct Scroll {
             text = value;
             since = nowMs;
         }
-        return static_cast<long long>((nowMs - since) / kTickMs);
+        return static_cast<long long>((nowMs - since) / cdp3d::sceneConstants().tickMs);
     }
     void reset() { since = -1; }
 };
@@ -245,7 +243,7 @@ struct SceneRenderer::Impl {
         }
         const Rect& drawer = config.facadeShape.drawer;
         if (!trayReady && drawer.w > 20 && drawer.h > 20) {
-            drawerFlap.upload(extrudedPlate(drawer.w - 10, drawer.h - 10, 5, 2, -2, -kDrawerDepth,
+            drawerFlap.upload(extrudedPlate(drawer.w - 10, drawer.h - 10, 5, 2, -2, -cdp3d::sceneConstants().drawerDepth,
                                             segmentsPerCorner));
         }
 
@@ -295,7 +293,7 @@ struct SceneRenderer::Impl {
         program.set("uViewProj", viewProjection);
         program.set("uEye", eye);
         program.set("uRotation", rotation);
-        program.set("uTile", kBrushTile);
+        program.set("uTile", cdp3d::sceneConstants().brushTile);
         program.set("uBrush", 0);
         program.set("uMatcap", 1);
         program.set("uOcclusion", 2);
@@ -447,7 +445,7 @@ struct SceneRenderer::Impl {
             return;   // l'intérieur est entièrement caché
         }
         // Masque le fond métallique de l'ouverture, et ce qui est encore rentré
-        solid(glm::mat4(1), config.facadeShape.drawer, -kDrawerDepth + 0.1f, rgba(6, 6, 6), 1,
+        solid(glm::mat4(1), config.facadeShape.drawer, -cdp3d::sceneConstants().drawerDepth + 0.1f, rgba(6, 6, 6), 1,
               dim);
         useMatte();
         matte.set("uModel", trayNode);
@@ -701,9 +699,9 @@ struct SceneRenderer::Impl {
         const glm::vec3 background = vec(config.lcdBackground);
         const glm::vec3 lit = background * (0.62f + 0.55f * light);
         const Rect window = layout.lcdFrame.inset(-1);
-        solid(identity, window, -kLcdDepth, glm::vec4(lit, 1), 1, dim);
+        solid(identity, window, -cdp3d::sceneConstants().lcdDepth, glm::vec4(lit, 1), 1, dim);
 
-        const float contentZ = -kLcdDepth + 0.6f;
+        const float contentZ = -cdp3d::sceneConstants().lcdDepth + 0.6f;
         const float opacity = animator.lcdOpacity(nowMs);
 
         // Deux lignes de texte, aux mêmes positions que l'interface 2D
@@ -765,7 +763,7 @@ struct SceneRenderer::Impl {
 
     void drawCover(const Animator& animator, double nowMs) {
         const Rect frameRect = layout.coverFrame;
-        solid(glm::mat4(1), frameRect.inset(-1), -kCoverDepth, rgba(7, 7, 9), 1, dim);
+        solid(glm::mat4(1), frameRect.inset(-1), -cdp3d::sceneConstants().coverDepth, rgba(7, 7, 9), 1, dim);
 
         const int shownIndex = animator.coverShowsNew(nowMs) ? currentCover : 1 - currentCover;
         const float opacity = animator.coverOpacity(nowMs);
@@ -775,7 +773,7 @@ struct SceneRenderer::Impl {
         const Rect art = frameRect.inset(frameRect.w * 0.075f);
         const float angle = animator.coverAngle(nowMs);
         // La pochette sort de son cadre le temps de pivoter
-        const float z = -kCoverDepth + 0.8f + std::abs(std::sin(angle)) * art.w / 2;
+        const float z = -cdp3d::sceneConstants().coverDepth + 0.8f + std::abs(std::sin(angle)) * art.w / 2;
         glm::mat4 model = glm::translate(glm::mat4(1), worldCenter(art, z));
         model = glm::rotate(model, angle, {0.0f, 1.0f, 0.0f});
         model = glm::scale(model, {art.w, art.h, 1.0f});
@@ -784,7 +782,7 @@ struct SceneRenderer::Impl {
 
     // ------------------------------------------------------------ popups
     glm::mat4 popupTransform(const Rect& panel, float open) const {
-        const glm::vec3 center = worldCenter(panel, kPopupZ);
+        const glm::vec3 center = worldCenter(panel, cdp3d::sceneConstants().popupZ);
         const float s = 0.92f + 0.08f * open;
         glm::mat4 m = glm::translate(glm::mat4(1), center + glm::vec3(0, 0, (open - 1) * 100));
         m = glm::scale(m, {s, s, 1.0f});
@@ -793,16 +791,16 @@ struct SceneRenderer::Impl {
 
     void drawPanel(const glm::mat4& base, const Rect& panel, float opacity) {
         useMetal(metal, brush, opacity, 0);
-        const Mesh& body = plate(panel.w + 10, panel.h + 10, 12, 3, 0, -kPopupDepth);
-        metalMesh(body, glm::translate(base, worldCenter(panel, kPopupZ - 0.2f)),
+        const Mesh& body = plate(panel.w + 10, panel.h + 10, 12, 3, 0, -cdp3d::sceneConstants().popupDepth);
+        metalMesh(body, glm::translate(base, worldCenter(panel, cdp3d::sceneConstants().popupZ - 0.2f)),
                   surfaceColor(0.80f), 0.4f, 0.25f, 0.0f, 0.5f, true);
     }
 
     void drawKey(const glm::mat4& base, const PopupKey& key, float press, float opacity,
                  bool enabled, float size, float spacing) {
         useMetal(metal, brush, opacity, 0);
-        const Mesh& body = plate(key.rect.w, key.rect.h, 7, 2, 0, -kPopupKeyHeight);
-        const float z = kPopupZ + kPopupKeyHeight - press * (kPopupKeyHeight - 2);
+        const Mesh& body = plate(key.rect.w, key.rect.h, 7, 2, 0, -cdp3d::sceneConstants().popupKeyHeight);
+        const float z = cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight - press * (cdp3d::sceneConstants().popupKeyHeight - 2);
         const float tone = 1.0f - 0.18f * std::clamp(press, 0.0f, 1.0f);
         metalMesh(body, glm::translate(base, worldCenter(key.rect, z)),
                   glm::vec3(0.30f, 0.29f, 0.28f) * tone, 0.3f, 0.3f, 0.0f, 0.0f);
@@ -824,7 +822,7 @@ struct SceneRenderer::Impl {
         const BtPopupLayout& layoutBt = popups.bt;
         const glm::mat4 base = popupTransform(layoutBt.panel, open);
         drawPanel(base, layoutBt.panel, open);
-        solid(base, layoutBt.panel.inset(2), kPopupZ, glm::vec4(vec(config.lcdBackground), 1),
+        solid(base, layoutBt.panel.inset(2), cdp3d::sceneConstants().popupZ, glm::vec4(vec(config.lcdBackground), 1),
               open, 0);
 
         lcd::Config cfg;
@@ -845,7 +843,7 @@ struct SceneRenderer::Impl {
                 lcd::renderScroll(text.surface, kLoadingText, ticks, true, cfg);
                 text.commit();
             }
-            label(base, r, kPopupZ + 0.6f, text, open, 0, true);
+            label(base, r, cdp3d::sceneConstants().popupZ + 0.6f, text, open, 0, true);
             return;
         }
 
@@ -857,7 +855,7 @@ struct SceneRenderer::Impl {
             Rect highlight = layoutBt.lines[0];
             highlight.y += std::clamp(position, 0.0f, static_cast<float>(lines - 1)) *
                            layoutBt.lineHeight;
-            solid(base, highlight, kPopupZ + 0.3f, rgba(255, 130, 80, 140.0f / 255), open, 0);
+            solid(base, highlight, cdp3d::sceneConstants().popupZ + 0.3f, rgba(255, 130, 80, 140.0f / 255), open, 0);
         }
         for (int line = 0; line < lines; ++line) {
             const int index = first + line;
@@ -878,7 +876,7 @@ struct SceneRenderer::Impl {
                 lcd::renderLine(text.surface, item.label, item.connected, own);
                 text.commit();
             }
-            label(base, r, kPopupZ + 0.6f, text, open, 0);
+            label(base, r, cdp3d::sceneConstants().popupZ + 0.6f, text, open, 0);
         }
     }
 
@@ -886,9 +884,9 @@ struct SceneRenderer::Impl {
         const PinPopupLayout& pin = popups.pin;
         const glm::mat4 base = popupTransform(pin.panel, open);
         drawPanel(base, pin.panel, open);
-        solid(base, pin.panel.inset(2), kPopupZ, rgba(36, 36, 36), open, 0);
-        solid(base, pin.digits, kPopupZ + 0.2f, rgba(130, 130, 130), open, 0);
-        solid(base, pin.digits.inset(1), kPopupZ + 0.4f, rgba(20, 20, 20), open, 0);
+        solid(base, pin.panel.inset(2), cdp3d::sceneConstants().popupZ, rgba(36, 36, 36), open, 0);
+        solid(base, pin.digits, cdp3d::sceneConstants().popupZ + 0.2f, rgba(130, 130, 130), open, 0);
+        solid(base, pin.digits.inset(1), cdp3d::sceneConstants().popupZ + 0.4f, rgba(20, 20, 20), open, 0);
 
         const Rect area{pin.title.x, pin.title.y, pin.title.w,
                         pin.digits.y + pin.digits.h - pin.title.y};
@@ -900,7 +898,7 @@ struct SceneRenderer::Impl {
                       {120, 220, 255, 255}, 3);
             pinText.commit();
         }
-        label(base, area, kPopupZ + 0.7f, pinText, open, 0);
+        label(base, area, cdp3d::sceneConstants().popupZ + 0.7f, pinText, open, 0);
 
         for (const PopupKey& key : pin.keys) {
             drawKey(base, key, animator.keyPress(key.id, nowMs), open, true, 18, 0);
@@ -911,8 +909,8 @@ struct SceneRenderer::Impl {
         const IrPopupLayout& ir = popups.ir;
         const glm::mat4 base = popupTransform(ir.panel, open);
         drawPanel(base, ir.panel, open);
-        solid(base, ir.panel, kPopupZ, rgba(220, 220, 220), open, 0);
-        solid(base, ir.panel.inset(5), kPopupZ + 0.2f, rgba(28, 28, 28), open, 0);
+        solid(base, ir.panel, cdp3d::sceneConstants().popupZ, rgba(220, 220, 220), open, 0);
+        solid(base, ir.panel.inset(5), cdp3d::sceneConstants().popupZ + 0.2f, rgba(28, 28, 28), open, 0);
 
         struct Row {
             std::string text;
@@ -929,7 +927,7 @@ struct SceneRenderer::Impl {
         for (int i = 0; i < 3; ++i) {
             const Rect& r = ir.rows[static_cast<size_t>(i)];
             if (rows[i].background) {
-                solid(base, r, kPopupZ + 0.4f, rows[i].fill, open, 0);
+                solid(base, r, cdp3d::sceneConstants().popupZ + 0.4f, rows[i].fill, open, 0);
             }
             const std::string key =
                 rows[i].text + (rows[i].scrolling ? std::to_string(ticks) : std::string());
@@ -941,7 +939,7 @@ struct SceneRenderer::Impl {
                 lcd::renderScroll(irRows[i].surface, rows[i].text, ticks, rows[i].scrolling, cfg);
                 irRows[i].commit();
             }
-            label(base, r, kPopupZ + 0.7f, irRows[i], open, 0);
+            label(base, r, cdp3d::sceneConstants().popupZ + 0.7f, irRows[i], open, 0);
         }
         for (const PopupKey& key : ir.keys) {
             const bool enabled = key.id != "ir:validate" || irView.irDecision;

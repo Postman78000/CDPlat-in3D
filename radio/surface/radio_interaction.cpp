@@ -1,3 +1,4 @@
+#include "plugins/common/gles_core/ui_settings.h"
 #include "radio_interaction.h"
 
 #include "radio_popup.h"
@@ -53,7 +54,7 @@ std::string RadioInteraction::hitTest(Point screen, const webradio::RadioView& v
                                       const SurfaceProjection& projection) const {
     const bool popup = view.countries.visible || view.decoder.visible;
     if (popup) {
-        const Point p = projection.toPlane(screen, kPopupZ);
+        const Point p = projection.toPlane(screen, cdp3d::sceneConstants().popupZ);
         const PopupLayout& popups = layout_.popups;
         const Rect panel = view.countries.visible ? popups.countryPanel : popups.decoderPanel;
         if (panel.contains(p)) {

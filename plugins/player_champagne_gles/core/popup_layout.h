@@ -3,6 +3,7 @@
 // Disposition interne des trois popups, partagée par le dessin et les contacts.
 // Mêmes calculs que l'interface 2D (app.js). Coordonnées de ressources.json.
 
+#include "plugins/common/gles_core/ui_settings.h"
 #include "scene_config.h"
 
 #include <string>
@@ -11,9 +12,6 @@
 namespace cdp3d {
 
 // Hauteurs des panneaux et de leurs touches au-dessus de la façade
-constexpr float kPopupZ = 60.0f;
-constexpr float kPopupDepth = 12.0f;
-constexpr float kPopupKeyHeight = 8.0f;
 
 struct PopupKey {
     std::string id;       // "pin:0".."pin:9", "pin:EFF", "pin:OK", "ir:validate", "ir:cancel"

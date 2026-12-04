@@ -1,3 +1,4 @@
+#include "plugins/common/gles_core/ui_settings.h"
 #include "interaction.h"
 
 namespace cdp3d {
@@ -10,7 +11,6 @@ namespace {
 constexpr const char* kBtList = "bt_list";
 constexpr const char* kSlider = "volume_slider";
 // Hauteur de la poignée au-dessus de la façade
-constexpr float kSliderZ = 9.0f;
 // Un appui sur la rainure déplace le volume de 10 au plus vers le point touché
 constexpr int kGrooveStep = 10;
 constexpr int kWheelStep = 2;
@@ -35,25 +35,25 @@ std::string Interaction::hitTest(Point screen, const ViewState& view, const Came
     if (view.irVisible) {
         for (const PopupKey& key : popups_.ir.keys) {
             // VALIDER n'est actif qu'une fois l'apprentissage terminé
-            if (hits(key.rect, kPopupZ + kPopupKeyHeight)) {
+            if (hits(key.rect, cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight)) {
                 return (key.id == "ir:validate" && !view.irDecision) ? kPanel : key.id;
             }
         }
-        if (hits(popups_.ir.panel, kPopupZ)) {
+        if (hits(popups_.ir.panel, cdp3d::sceneConstants().popupZ)) {
             return kPanel;
         }
     }
     if (view.pinVisible) {
         for (const PopupKey& key : popups_.pin.keys) {
-            if (hits(key.rect, kPopupZ + kPopupKeyHeight)) {
+            if (hits(key.rect, cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight)) {
                 return key.id;
             }
         }
-        if (hits(popups_.pin.panel, kPopupZ)) {
+        if (hits(popups_.pin.panel, cdp3d::sceneConstants().popupZ)) {
             return kPanel;
         }
     }
-    if (view.btVisible && hits(popups_.bt.panel, kPopupZ)) {
+    if (view.btVisible && hits(popups_.bt.panel, cdp3d::sceneConstants().popupZ)) {
         return kBtList;
     }
 
@@ -61,7 +61,7 @@ std::string Interaction::hitTest(Point screen, const ViewState& view, const Came
     if (hits(layout_.coverFrame, 0)) {
         return "cover_art";
     }
-    if (layout_.slider.present && hits(layout_.slider.zone, kSliderZ)) {
+    if (layout_.slider.present && hits(layout_.slider.zone, cdp3d::sceneConstants().sliderZ)) {
         return kSlider;
     }
     for (const ButtonLayout& button : layout_.buttons) {
@@ -97,7 +97,7 @@ void Interaction::pointerDown(Point screen, const ViewState& view, const Camera&
             return;
         }
         const VolumeSliderLayout& s = layout_.slider;
-        const Point plane = camera.unproject(screen, kSliderZ);
+        const Point plane = camera.unproject(screen, cdp3d::sceneConstants().sliderZ);
         const float knobY = volumeKnobCenterY(s, view.volume);
         const bool onKnob = std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
                             std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2;
@@ -114,7 +114,7 @@ void Interaction::pointerDown(Point screen, const ViewState& view, const Camera&
         sliderLast_ = volume;
     } else if (target == kBtList) {
         kind_ = Kind::BtList;
-        dragY_ = camera.unproject(screen, kPopupZ).y;
+        dragY_ = camera.unproject(screen, cdp3d::sceneConstants().popupZ).y;
         dragRemainder_ = 0;
         dragMoved_ = false;
     } else if (isPopupKey(target)) {
@@ -132,7 +132,7 @@ void Interaction::pointerDown(Point screen, const ViewState& view, const Camera&
 void Interaction::pointerMove(Point screen, const Camera& camera, std::vector<UiInput>& out) {
     if (active_ && kind_ == Kind::Slider) {
         // Le contact reste saisi, même hors de la zone ; au-delà de la course, 0 ou 100
-        const float y = camera.unproject(screen, kSliderZ).y;
+        const float y = camera.unproject(screen, cdp3d::sceneConstants().sliderZ).y;
         const int volume = volumeFromTravel(layout_.slider, sliderStartVolume_, y - sliderStartY_);
         if (volume != sliderLast_) {
             sliderLast_ = volume;
@@ -143,7 +143,7 @@ void Interaction::pointerMove(Point screen, const Camera& camera, std::vector<Ui
     if (!active_ || kind_ != Kind::BtList) {
         return;
     }
-    const float y = camera.unproject(screen, kPopupZ).y;
+    const float y = camera.unproject(screen, cdp3d::sceneConstants().popupZ).y;
     dragRemainder_ += y - dragY_;
     dragY_ = y;
     const int steps = static_cast<int>(dragRemainder_ / popups_.bt.lineHeight);
@@ -174,7 +174,7 @@ void Interaction::pointerUp(Point screen, const ViewState& view, const Camera& c
             }
         }
     } else if (kind_ == Kind::BtList && !dragMoved_ && view.btVisible && !view.btLoading) {
-        const Point on = camera.unproject(screen, kPopupZ);
+        const Point on = camera.unproject(screen, cdp3d::sceneConstants().popupZ);
         const int lines = static_cast<int>(popups_.bt.lines.size());
         const int count = static_cast<int>(view.btItems.size());
         for (int line = 0; line < lines; ++line) {

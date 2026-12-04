@@ -951,12 +951,12 @@ struct RadioRenderer::Impl {
 
     // ---------------------------------------------------------- popups
     void drawPanel(const Rect& panel) {
-        painter.shadow(panel.inset(-26), kPopupZ - 14, 0.5f);
+        painter.shadow(panel.inset(-26), cdp3d::sceneConstants().popupZ - 14, 0.5f);
         painter.metal(painter.plate(panel.w + 12, panel.h + 12, 14, 4, 0, -12),
                       glm::translate(glm::mat4(1),
-                                     worldPoint({panel.cx(), panel.cy()}, kPopupZ - 0.4f)),
+                                     worldPoint({panel.cx(), panel.cy()}, cdp3d::sceneConstants().popupZ - 0.4f)),
                       painter.surfaceColor(0.82f), true, 0.3f, 0.4f, 0, 0.4f);
-        painter.solid(panel.inset(4), kPopupZ,
+        painter.solid(panel.inset(4), cdp3d::sceneConstants().popupZ,
                       glm::vec4(vec(layout.lcdColor) * 0.03f + glm::vec3(0.02f), 1));
     }
 
@@ -965,7 +965,7 @@ struct RadioRenderer::Impl {
         const glm::vec3 colour = vec(layout.lcdColor);
         const PopupLayout& popups = layout.popups;
         drawPanel(popups.countryPanel);
-        const float z = kPopupZ + 0.6f;
+        const float z = cdp3d::sceneConstants().popupZ + 0.6f;
         line("pays-titre", popups.countryTitle, popups.countryTitle.h / 2, 2.4f, 0,
              popups.countryTitle.w,
              popup.title.empty() ? "PAYS" : popup.title, colour, z, Align::Center, nullptr);
@@ -982,7 +982,7 @@ struct RadioRenderer::Impl {
             const Rect r = popups.line(i);
             const bool selected = first + i == popup.selected;
             if (selected) {
-                painter.solid(r.inset(1), kPopupZ + 0.2f, glm::vec4(colour, 1), 0.26f);
+                painter.solid(r.inset(1), cdp3d::sceneConstants().popupZ + 0.2f, glm::vec4(colour, 1), 0.26f);
             }
             const glm::vec3 tint = selected ? glm::vec3(1) : colour;
             const std::string id = "pays" + std::to_string(i);
@@ -1003,7 +1003,7 @@ struct RadioRenderer::Impl {
         const PopupLayout& popups = layout.popups;
         const Rect& decoderText = popups.decoderText;
         drawPanel(popups.decoderPanel);
-        const float z = kPopupZ + 0.6f;
+        const float z = cdp3d::sceneConstants().popupZ + 0.6f;
         const std::vector<std::string>& lines = view.decoder.lines;
         Label& message = label("decodeur");
         std::string key;
@@ -1027,7 +1027,7 @@ struct RadioRenderer::Impl {
             message.commit();
         }
         painter.image(decoderText, z, message.texture);
-        painter.solid(popups.decoderOk, kPopupZ + 0.3f, glm::vec4(colour, 1), 0.30f);
+        painter.solid(popups.decoderOk, cdp3d::sceneConstants().popupZ + 0.3f, glm::vec4(colour, 1), 0.30f);
         text("decodeur-ok", popups.decoderOk, z, "OK", 24, 3, glm::vec3(1));
     }
 

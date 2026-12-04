@@ -4,6 +4,7 @@
 // partagée : le test et le plugin utilisent la même file d'événements.
 // Code 77 : l'interface 3D ne peut pas démarrer (test ignoré).
 
+#include "plugins/common/gles_core/ui_settings.h"
 #include "../core/platform_env.h"
 #include "../core/platform_paths.h"
 #include "../core/plugin_interface.h"
@@ -230,7 +231,7 @@ int main(int argc, char* argv[]) {
         run(600);                 // ouverture et garde de 250 ms
         // La sélection (élément 0) est au centre : la ligne suivante est l'élément 1
         const Rect& line = popups.bt.lines[popups.bt.lines.size() / 2 + 1];
-        tap(camera.project({line.cx(), line.cy()}, kPopupZ));
+        tap(camera.project({line.cx(), line.cy()}, cdp3d::sceneConstants().popupZ));
         run(300);
         CHECK(engine.selected == 1);
         key(SDLK_ESCAPE);

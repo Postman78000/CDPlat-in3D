@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+#include "plugins/common/ui_pack/scene_constants.h"
+
 namespace cdp3d {
 
 // Pile d'appareils compacts (EF-PILE-01) et pieds de chaque appareil

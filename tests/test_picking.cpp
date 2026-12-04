@@ -1,4 +1,5 @@
 // Caméra, contacts et gestes
+#include "plugins/common/gles_core/ui_settings.h"
 #include "gles_test_data.h"
 #include "test_check.h"
 
@@ -154,7 +155,7 @@ int main() {
         const std::vector<Rect>& lines = touch.popups().bt.lines;
         CHECK(lines.size() == 5 && touch.popups().bt.lineHeight == 48);
         // La sélection est au centre : la ligne 3 montre l'élément 1
-        const Point row = camera.project(center(lines[3]), kPopupZ);
+        const Point row = camera.project(center(lines[3]), cdp3d::sceneConstants().popupZ);
         std::vector<UiInput> out;
         touch.pointerDown(row, view, camera, out);
         touch.pointerUp(row, view, camera, out);
@@ -162,15 +163,15 @@ int main() {
 
         // Les deux premières lignes sont vides
         out.clear();
-        const Point empty = camera.project(center(lines[0]), kPopupZ);
+        const Point empty = camera.project(center(lines[0]), cdp3d::sceneConstants().popupZ);
         touch.pointerDown(empty, view, camera, out);
         touch.pointerUp(empty, view, camera, out);
         CHECK(out.empty());
 
         // Glisser de deux lignes vers le haut : +2, sans sélection
         out.clear();
-        const Point from = camera.project({500, 400}, kPopupZ);
-        const Point to = camera.project({500, 400 - 100}, kPopupZ);
+        const Point from = camera.project({500, 400}, cdp3d::sceneConstants().popupZ);
+        const Point to = camera.project({500, 400 - 100}, cdp3d::sceneConstants().popupZ);
         touch.pointerDown(from, view, camera, out);
         touch.pointerMove(to, camera, out);
         touch.pointerUp(to, view, camera, out);
@@ -199,7 +200,7 @@ int main() {
         const std::vector<PopupKey>& keys = touch.popups().pin.keys;
         CHECK(keys.size() == 12);
         for (const PopupKey& key : keys) {
-            const Point at = camera.project(center(key.rect), kPopupZ + kPopupKeyHeight);
+            const Point at = camera.project(center(key.rect), cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight);
             CHECK(touch.hitTest(at, view, camera) == key.id);
             std::vector<UiInput> out;
             touch.pointerDown(at, view, camera, out);
@@ -208,7 +209,7 @@ int main() {
             CHECK(out.size() == 1 && out[0].type == Type::PinKey && out[0].text == key.label);
         }
         std::vector<UiInput> out;
-        touch.pointerDown(camera.project(center(keys[0].rect), kPopupZ + kPopupKeyHeight), view,
+        touch.pointerDown(camera.project(center(keys[0].rect), cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight), view,
                           camera, out);
         touch.pointerUp({5, 5}, view, camera, out);
         CHECK(out.empty());
@@ -221,8 +222,8 @@ int main() {
         view.irVisible = true;
         const PopupKey& validate = touch.popups().ir.keys[0];
         const PopupKey& cancel = touch.popups().ir.keys[1];
-        const Point ok = camera.project(center(validate.rect), kPopupZ + kPopupKeyHeight);
-        const Point no = camera.project(center(cancel.rect), kPopupZ + kPopupKeyHeight);
+        const Point ok = camera.project(center(validate.rect), cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight);
+        const Point no = camera.project(center(cancel.rect), cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight);
         std::vector<UiInput> out;
         touch.pointerDown(ok, view, camera, out);
         touch.pointerUp(ok, view, camera, out);

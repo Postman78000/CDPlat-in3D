@@ -2,6 +2,7 @@
 
 // Façade du lecteur de CD : ouvertures des boutons, des fenêtres et du tiroir
 
+#include "plugins/common/gles_core/ui_settings.h"
 #include "gles_core/geometry.h"
 #include "scene_config.h"
 
@@ -17,9 +18,6 @@ struct FacadeMeshes {
 };
 
 // Hauteurs des fonds : LCD et pochette
-constexpr float kLcdDepth = 8.0f;
-constexpr float kCoverDepth = 10.0f;
-constexpr float kDrawerDepth = 7.0f;
 
 FacadeMeshes buildFacade(const SceneLayout& layout, const Scene3dConfig& config, int segments);
 

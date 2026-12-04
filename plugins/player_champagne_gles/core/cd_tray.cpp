@@ -1,3 +1,4 @@
+#include "plugins/common/gles_core/ui_settings.h"
 #include "cd_tray.h"
 
 #include "gles_core/anim.h"
@@ -161,13 +162,12 @@ CdTrayMeshes buildCdTray(const CdTrayConfig& config, const Opening& opening, int
     if (gap > 0) {
         // Juste en avant des surfaces métalliques qu'elle recouvre ; l'écart reste
         // lisible par un tampon de profondeur de 16 bits
-        constexpr float kLift = 0.4f;
-        const Outline mouth = roundedRect(opening.width - 2 * kLift,
-                                          opening.height - 2 * kLift, opening.radius,
+        const Outline mouth = roundedRect(opening.width - 2 * cdp3d::sceneConstants().trayLift,
+                                          opening.height - 2 * cdp3d::sceneConstants().trayLift, opening.radius,
                                           cornerSegments);
-        out.groove.append(flat(mouth, {}, -opening.depth + kLift, {-width / 2, -height / 2},
+        out.groove.append(flat(mouth, {}, -opening.depth + cdp3d::sceneConstants().trayLift, {-width / 2, -height / 2},
                                {width, height}));
-        out.groove.append(wall(mouth, -opening.depth + kLift, -opening.chamfer, false));
+        out.groove.append(wall(mouth, -opening.depth + cdp3d::sceneConstants().trayLift, -opening.chamfer, false));
         // Le contour de l'ouverture déborde la face : uv sans objet, mais bornés
         for (Vertex& v : out.groove.vertices) {
             v.uv = glm::clamp(v.uv, glm::vec2(0.0f), glm::vec2(1.0f));
