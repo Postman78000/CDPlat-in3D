@@ -94,8 +94,28 @@ bool kindOf(const std::string& name, Kind& out) {
     return true;
 }
 
-void readLcd(const json& value, LcdLayout& lcd) {
-    lcd.margin = number(value, "marge", lcd.margin, 0, 200);
+// Chaque réglage d'un afficheur ou d'un cadran est obligatoire : le code n'en porte aucun
+bool need(const json& object, const char* key, float& out, float low, float high, const char* where,
+          std::string& error) {
+    const auto it = object.find(key);
+    if (it == object.end() || !it->is_number()) {
+        error = std::string("webradio.json : ") + where + "/" + key + " manquant ou non numérique";
+        return false;
+    }
+    out = std::clamp(it->get<float>(), low, high);
+    return true;
+}
+
+bool readLcd(const json& value, LcdLayout& lcd, std::string& error) {
+    float columns = 0;
+    float rows = 0;
+    if (!need(value, "marge", lcd.margin, 0, 200, "lcd", error) ||
+        !need(value, "colonnes", columns, 1, 32, "lcd", error) ||
+        !need(value, "segments", rows, 1, 32, "lcd", error)) {
+        return false;
+    }
+    lcd.columns = static_cast<int>(columns);
+    lcd.rows = static_cast<int>(rows);
     lcd.state = number(value, "etat", lcd.state);
     lcd.name = number(value, "nom", lcd.name);
     lcd.title = number(value, "titre", lcd.title);
@@ -108,15 +128,36 @@ void readLcd(const json& value, LcdLayout& lcd) {
     if (numbers(value, "signal", 4, r)) {
         lcd.signal = {r[0], r[1], r[2], r[3]};
     }
-    lcd.columns = static_cast<int>(number(value, "colonnes", 20, 1, 32));
-    lcd.rows = static_cast<int>(number(value, "segments", 20, 1, 32));
     const auto dots = value.find("points");
-    if (dots != value.end() && dots->is_object()) {
-        lcd.stateDot = number(*dots, "etat", lcd.stateDot, 0.5f, 12);
-        lcd.nameDot = number(*dots, "nom", lcd.nameDot, 0.5f, 12);
-        lcd.titleDot = number(*dots, "titre", lcd.titleDot, 0.5f, 12);
-        lcd.detailsDot = number(*dots, "details", lcd.detailsDot, 0.5f, 12);
+    const json none = json::object();
+    const json& points = dots != value.end() && dots->is_object() ? *dots : none;
+    // Le point (taille de la grille) d'une ligne est obligatoire quand la ligne existe
+    struct Line { float y; const char* key; float& dot; };
+    for (const Line& line : {Line{lcd.state, "etat", lcd.stateDot}, Line{lcd.name, "nom", lcd.nameDot},
+                             Line{lcd.title, "titre", lcd.titleDot}, Line{lcd.details, "details", lcd.detailsDot}}) {
+        if (line.y >= 0 && !need(points, line.key, line.dot, 0.5f, 12, "lcd/points", error)) {
+            return false;
+        }
     }
+    return true;
+}
+
+bool readDial(const json& value, DialLayout& dial, std::string& error) {
+    float tick[2];
+    float needle[2];
+    if (!need(value, "genres", dial.genres, -1024, 2048, "cadran", error) ||
+        !need(value, "numeros", dial.numbers, -1024, 2048, "cadran", error) ||
+        !numbers(value, "graduation", 2, tick) || !numbers(value, "aiguille", 2, needle)) {
+        if (error.empty()) {
+            error = "webradio.json : cadran/graduation et cadran/aiguille sont obligatoires";
+        }
+        return false;
+    }
+    dial.tickTop = tick[0];
+    dial.tickBottom = tick[1];
+    dial.needleTop = needle[0];
+    dial.needleBottom = needle[1];
+    return true;
 }
 
 } // namespace
@@ -268,20 +309,11 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
         element.block = block == "commandes" ? Block::Controls
                         : block == "afficheurs" ? Block::Displays : Block::None;
         element.segments = static_cast<int>(number(value, "segments", 8, 1, 32));
-        if (element.kind == Kind::Lcd) {
-            readLcd(value, out.lcd);
-        } else if (element.kind == Kind::Dial) {
-            DialLayout& dial = out.dial;
-            dial.genres = number(value, "genres", dial.genres);
-            dial.numbers = number(value, "numeros", dial.numbers);
-            if (numbers(value, "graduation", 2, r)) {
-                dial.tickTop = r[0];
-                dial.tickBottom = r[1];
-            }
-            if (numbers(value, "aiguille", 2, r)) {
-                dial.needleTop = r[0];
-                dial.needleBottom = r[1];
-            }
+        if (element.kind == Kind::Lcd && !readLcd(value, out.lcd, error)) {
+            return false;
+        }
+        if (element.kind == Kind::Dial && !readDial(value, out.dial, error)) {
+            return false;
         }
         out.elements.push_back(std::move(element));
     }

@@ -15,40 +15,41 @@ namespace usbsurf {
 // l'auteur du 2 décembre 2026)
 constexpr float kUnitsPerMm = 1024.0f / 150.0f;
 
-// Constantes de la section « sequence » de usb.json (EF-ANI-05)
+// Constantes des sections « sequence » et « cle » de appareils/usb/*.json (EF-ANI-05), sans valeur
+// par défaut : le pack les fournit, leur absence est une erreur (EF-JSON-06)
 struct KeySequenceConfig {
     // Durées, en millisecondes
-    float recoilMs{600};       // recul et rotation (insertion et retrait)
-    float appearMs{200};       // apparition en fondu
-    float approachMs{500};     // approche, en arc
-    float insertMs{300};       // insertion et « clic »
-    float returnMs{800};       // retour de l'appareil
-    float extractMs{300};      // retrait : extraction du port
-    float awayMs{400};         // retrait : éloignement avec fondu
+    float recoilMs{};       // recul et rotation (insertion et retrait)
+    float appearMs{};       // apparition en fondu
+    float approachMs{};     // approche, en arc
+    float insertMs{};       // insertion et « clic »
+    float returnMs{};       // retour de l'appareil
+    float extractMs{};      // retrait : extraction du port
+    float awayMs{};         // retrait : éloignement avec fondu
 
     // Orientation en fin de recul (la rotation du tiroir CD est de −45° et +30°) [P17]
-    float yawDeg{-25};
-    float pitchDeg{10};
+    float yawDeg{};
+    float pitchDeg{};
 
     // Distances, en millimètres
-    float startDistanceMm{120};     // la clé apparaît à cette distance devant le port
-    float approachDistanceMm{5};    // fin de l'approche, avant l'entrée
-    float insertDepthMm{11.5f};     // enfoncement final de l'extrémité dans le port
-    float overshootMm{0.5f};        // dépassement avant le « clic »
-    float arcMm{6};                 // élévation de l'arc d'approche
-    float clickAt{0.8f};            // part de l'insertion où la clé atteint le fond
+    float startDistanceMm{};     // la clé apparaît à cette distance devant le port
+    float approachDistanceMm{};    // fin de l'approche, avant l'entrée
+    float insertDepthMm{};     // enfoncement final de l'extrémité dans le port
+    float overshootMm{};        // dépassement avant le « clic »
+    float arcMm{};                 // élévation de l'arc d'approche
+    float clickAt{};            // part de l'insertion où la clé atteint le fond
 
     // Modèle de la clé (EF-ANI-01) et du port (EF-ANI-02), en millimètres
-    float bodyLengthMm{40};
-    float bodyWidthMm{16};
-    float bodyThicknessMm{8};
-    float connectorLengthMm{12};
-    float connectorWidthMm{12};
-    float connectorThicknessMm{4.5f};
-    float ledDiameterMm{2};
-    float portWidthMm{12.5f};
-    float portHeightMm{5.1f};
-    float portDepthMm{14};
+    float bodyLengthMm{};
+    float bodyWidthMm{};
+    float bodyThicknessMm{};
+    float connectorLengthMm{};
+    float connectorWidthMm{};
+    float connectorThicknessMm{};
+    float ledDiameterMm{};
+    float portWidthMm{};
+    float portHeightMm{};
+    float portDepthMm{};
 };
 
 enum class KeyMotion { None, Insert, Remove };

@@ -12,11 +12,19 @@ using namespace usbsurf;
 
 namespace {
 
+// Les valeurs viennent du pack (appareils/usb/standard.json), le code n'en porte aucune
+KeySequenceConfig packConfig() {
+    FacadeLayout layout;
+    std::string error;
+    CHECK(parseFacadeLayout(builtInLayoutJson(), layout, error));
+    return layout.sequence;
+}
+
 bool near(float a, float b, float tolerance = 1e-3f) { return std::fabs(a - b) <= tolerance; }
 
 KeySequence make(KeyMotion motion, double at = 0) {
     KeySequence sequence;
-    sequence.configure(KeySequenceConfig());
+    sequence.configure(packConfig());
     sequence.start(motion, at);
     return sequence;
 }
@@ -85,7 +93,7 @@ void testInsertionKey() {
     CHECK(p.ledOn);
     p = s.pose(2000);
     CHECK(near(p.distanceMm, -11.5f));
-    CHECK(near(KeySequenceConfig().connectorLengthMm + p.distanceMm, 0.5f));
+    CHECK(near(packConfig().connectorLengthMm + p.distanceMm, 0.5f));
     CHECK(near(static_cast<float>(s.clickAtMs()), 600 + 200 + 500 + 240.0f));
     // Fin : la clé reste en place
     p = s.pose(5000);
@@ -134,7 +142,7 @@ void testSetting() {
     FacadeLayout layout;
     std::string error;
     CHECK(parseFacadeLayout(builtInLayoutJson(), layout, error));
-    const KeySequenceConfig defaults;
+    const KeySequenceConfig defaults = packConfig();
     CHECK(near(layout.sequence.recoilMs, defaults.recoilMs));
     CHECK(near(layout.sequence.yawDeg, -25.0f));
     CHECK(near(layout.sequence.pitchDeg, 10.0f));
@@ -153,7 +161,7 @@ void testSetting() {
 // Suivi de la clé de la vue (EF-ANI-05 à 07)
 void testShow() {
     KeyShow show;
-    show.configure(KeySequenceConfig());
+    show.configure(packConfig());
     // Une clé arrive, l'appareil étant affiché et en marche : insertion, clic une seule fois
     CHECK(!show.update(0, true, "A", "CLE A", true));
     CHECK(show.running(100));
@@ -195,7 +203,7 @@ void testShow() {
 
 void testShowSkipAndSilent() {
     KeyShow show;
-    show.configure(KeySequenceConfig());
+    show.configure(packConfig());
     CHECK(!show.skip(0));                              // sans séquence : le contact n'est pas consommé
     show.update(0, true, "A", "CLE A", true);
     CHECK(show.skip(500));                             // un contact termine la séquence et est consommé
@@ -204,7 +212,7 @@ void testShowSkipAndSilent() {
     CHECK(!show.skip(600));                            // le contact suivant agit normalement
     // Sans animation (veille, appareil masqué, mouvements réduits) : l'état suit sans séquence
     KeyShow quiet;
-    quiet.configure(KeySequenceConfig());
+    quiet.configure(packConfig());
     CHECK(!quiet.update(0, true, "A", "CLE A", false));
     CHECK(!quiet.running(10));
     CHECK(quiet.shown() && quiet.pose(10).visible);
@@ -212,7 +220,7 @@ void testShowSkipAndSilent() {
     CHECK(!quiet.shown() && !quiet.pose(110).visible);
     // Un changement d'appareil termine la séquence sans attendre
     KeyShow moving;
-    moving.configure(KeySequenceConfig());
+    moving.configure(packConfig());
     moving.update(0, true, "A", "CLE A", true);
     moving.settle();
     CHECK(!moving.running(50));

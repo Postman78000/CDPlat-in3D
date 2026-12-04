@@ -49,26 +49,26 @@ struct Element {
 
 struct LcdLine {
     float y{0};
-    float dot{3};
+    float dot{};
 };
 
 struct LcdLayout {
-    float margin{26};
-    LcdLine state{30, 2.9f};
-    LcdLine text{78, 4.6f};
-    LcdLine bottom{262, 2.3f};
-    Rect bottomZone{26, 112, 625, 120};   // relatif à la fenêtre
-    int columns{14};
-    int rows{12};
+    float margin{};
+    LcdLine state;
+    LcdLine text;
+    LcdLine bottom;
+    Rect bottomZone;   // relatif à la fenêtre
+    int columns{};
+    int rows{};
 };
 
 // Curseur de volume (§9.7)
 struct SliderLayout {
-    Rect zone{926, 48, 56, 96};
-    Rect groove{951, 58, 6, 76};
-    float knobWidth{40};
-    float knobHeight{16};
-    Rect mute{926, 144, 56, 18};
+    Rect zone;
+    Rect groove;
+    float knobWidth{};
+    float knobHeight{};
+    Rect mute;
     bool present() const { return zone.w > 0; }
     bool hasMute() const { return mute.w > 0; }
 };

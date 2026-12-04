@@ -109,11 +109,15 @@ int main() {
     CHECK(!parseFacadeLayout(R"({"facades":{"1":{"elements":{}}}})", 1, layout, error));
     CHECK(parseFacadeLayout(
         R"({"facades":{"1":{"elements":{"lcd":{"type":"lcd","rect":[-50,900,5000,10],
-            "colonnes":999,"points":{"nom":99}}}}}})",
+            "marge":24,"nom":64,"colonnes":999,"segments":20,"points":{"nom":99}}}}}})",
         1, layout, error));
     CHECK(layout.elements[0].rect.x == 0 && layout.elements[0].rect.w == 1024);
     CHECK(layout.elements[0].rect.y == 590);
     CHECK(layout.lcd.columns == 32 && layout.lcd.nameDot == 12);
+    // Aucune valeur par défaut dans le code : un afficheur sans « colonnes » est refusé (EF-JSON-06)
+    CHECK(!parseFacadeLayout(
+        R"({"facades":{"1":{"elements":{"lcd":{"type":"lcd","rect":[0,0,10,10],"marge":24}}}}})", 1, layout,
+        error));
 
     // Graduations du VU-mètre à intervalles égaux
     CHECK(vuFraction(-60) == 0 && vuFraction(-20) == 0 && vuFraction(3) == 1);

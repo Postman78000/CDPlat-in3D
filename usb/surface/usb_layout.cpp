@@ -152,13 +152,26 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     colorOf(root.value("couleurs", json::object()), "erreur", out.error);
 
     const json lcd = root.value("afficheur", json::object());
+    // Le code ne porte aucune valeur par défaut de l'afficheur : tout vient du pack
+    for (const char* name : {"marge", "ligne_etat", "ligne_texte", "ligne_bas", "zone_bas", "colonnes", "rangees"}) {
+        if (!lcd.contains(name)) {
+            error = std::string("usb.json : /afficheur/") + name + " manquant";
+            return false;
+        }
+    }
+    for (const char* name : {"ligne_etat", "ligne_texte", "ligne_bas"}) {
+        if (!lcd[name].is_object() || !lcd[name].contains("y") || !lcd[name].contains("point")) {
+            error = std::string("usb.json : /afficheur/") + name + " : y et point obligatoires";
+            return false;
+        }
+    }
     out.lcd.margin = number(lcd, "marge", out.lcd.margin, 0, 120);
     out.lcd.state = lineOf(lcd, "ligne_etat", out.lcd.state);
     out.lcd.text = lineOf(lcd, "ligne_texte", out.lcd.text);
     out.lcd.bottom = lineOf(lcd, "ligne_bas", out.lcd.bottom);
     rectOf(lcd, "zone_bas", out.lcd.bottomZone);
-    out.lcd.columns = static_cast<int>(number(lcd, "colonnes", 14, 4, 32));
-    out.lcd.rows = static_cast<int>(number(lcd, "rangees", 12, 4, 32));
+    out.lcd.columns = static_cast<int>(number(lcd, "colonnes", 0, 4, 32));
+    out.lcd.rows = static_cast<int>(number(lcd, "rangees", 0, 4, 32));
 
     const json slider = root.value("curseur_volume", json::object());
     rectOf(slider, "zone", out.slider.zone, out.format);
@@ -170,6 +183,10 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     if (mute != slider.end() && mute->is_null()) {
         out.slider.mute = {0, 0, 0, 0};
     }
+    if (out.slider.present() && !slider.contains("poignee")) {
+        error = "usb.json : /curseur_volume/poignee manquant";
+        return false;
+    }
     const auto knob = slider.find("poignee");
     if (knob != slider.end() && knob->is_array() && knob->size() == 2 && (*knob)[0].is_number() &&
         (*knob)[1].is_number()) {
@@ -178,6 +195,25 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     }
 
     const json sequence = root.value("sequence", json::object());
+    const json key = root.value("cle", json::object());
+    // Aucune valeur par défaut dans le code : toute clé manquante est une erreur
+    for (const char* name : {"recul_ms", "apparition_ms", "approche_ms", "insertion_ms", "retour_ms",
+                             "extraction_ms", "eloignement_ms", "rotation_y_deg", "rotation_x_deg",
+                             "distance_depart_mm", "distance_approche_mm", "enfoncement_mm",
+                             "depassement_mm", "arc_mm", "clic"}) {
+        if (!sequence.contains(name)) {
+            error = std::string("usb.json : /sequence/") + name + " manquant";
+            return false;
+        }
+    }
+    for (const char* name : {"longueur_mm", "largeur_mm", "epaisseur_mm", "connecteur_longueur_mm",
+                             "connecteur_largeur_mm", "connecteur_epaisseur_mm", "led_mm",
+                             "port_largeur_mm", "port_hauteur_mm", "port_profondeur_mm"}) {
+        if (!key.contains(name)) {
+            error = std::string("usb.json : /cle/") + name + " manquant";
+            return false;
+        }
+    }
     KeySequenceConfig& s = out.sequence;
     s.recoilMs = number(sequence, "recul_ms", s.recoilMs, 0, 5000);
     s.appearMs = number(sequence, "apparition_ms", s.appearMs, 0, 5000);
@@ -194,7 +230,6 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     s.overshootMm = number(sequence, "depassement_mm", s.overshootMm, 0, 2);
     s.arcMm = number(sequence, "arc_mm", s.arcMm, 0, 40);
     s.clickAt = number(sequence, "clic", s.clickAt, 0.1f, 0.9f);
-    const json key = root.value("cle", json::object());
     s.bodyLengthMm = number(key, "longueur_mm", s.bodyLengthMm, 10, 100);
     s.bodyWidthMm = number(key, "largeur_mm", s.bodyWidthMm, 5, 40);
     s.bodyThicknessMm = number(key, "epaisseur_mm", s.bodyThicknessMm, 3, 20);

@@ -73,22 +73,22 @@ struct Element {
 };
 
 struct LcdLayout {
-    float margin{24};
+    float margin{};
     // Ordonnées des lignes, relatives à la fenêtre ; négative : absente
     float state{-1}, name{-1}, title{-1}, buffer{-1}, details{-1};
     Rect analyzer{0, 0, 0, 0};   // relatif à la fenêtre ; largeur nulle : absent
     Rect signal{0, 0, 0, 0};
-    int columns{20};
-    int rows{20};
-    float stateDot{2.0f}, nameDot{4.6f}, titleDot{2.9f}, detailsDot{1.75f};
+    int columns{};
+    int rows{};
+    float stateDot{}, nameDot{}, titleDot{}, detailsDot{};   // obligatoires pour une ligne utilisée
 };
 
 struct DialLayout {
     // Ordonnées relatives au rectangle du cadran
     float genres{0};
-    float tickTop{13}, tickBottom{28};
-    float numbers{41};
-    float needleTop{-8}, needleBottom{57};
+    float tickTop{}, tickBottom{};
+    float numbers{};
+    float needleTop{}, needleBottom{};
 };
 
 struct FacadeLayout {

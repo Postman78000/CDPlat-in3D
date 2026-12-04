@@ -631,6 +631,8 @@
     },
     "lcd": {
      "type": "lcd",
+     "colonnes": 20,
+     "segments": 20,
      "rect": [
       940,
       49,
@@ -1004,6 +1006,8 @@
     },
     "lcd": {
      "type": "lcd",
+     "colonnes": 20,
+     "segments": 20,
      "rect": [
       940,
       49,
