@@ -2,8 +2,7 @@
 
 #include "embedded.h"
 #include "geometry.h"
-
-#include "../../../core/platform_paths.h"
+#include "ui_assets.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -15,26 +14,6 @@ namespace cdp3d {
 namespace {
 
 constexpr float kBrushTile = 512.0f;
-constexpr uint32_t kSeed = 0x0CD9;
-
-// Rectangle arrondi flou, noir (ombre) ou blanc (lueur)
-ImageData blurred(bool white) {
-    ImageData image;
-    image.resize(64, 64);
-    for (int y = 0; y < 64; ++y) {
-        for (int x = 0; x < 64; ++x) {
-            const float half = white ? 1.0f : 16.0f;
-            const float dx = std::max(std::abs(x + 0.5f - 32) - half, 0.0f);
-            const float dy = std::max(std::abs(y + 0.5f - 32) - half, 0.0f);
-            const float t =
-                std::clamp(1 - std::sqrt(dx * dx + dy * dy) / (white ? 30.0f : 15.0f), 0.0f, 1.0f);
-            uint8_t* p = image.at(x, y);
-            p[0] = p[1] = p[2] = white ? 255 : 0;
-            p[3] = static_cast<uint8_t>(t * t * 255);
-        }
-    }
-    return image;
-}
 
 } // namespace
 
@@ -64,15 +43,20 @@ bool Painter::create(Quality quality, const PainterStyle& style, const ImageData
     iconColumns_ = iconColumns;
     iconRows_ = iconRows;
     finishColors_ = finishStyle(style.finish);
-    font_.load(embedded::kPopupFont);
+    if (!loadPackFont("fenetre", fontData_, error) || !font_.load(fontData_.data())) {
+        if (error.empty()) {
+            error = "commun/polices.json : police « fenetre » illisible";
+        }
+        return false;
+    }
 
     FinishTextures textures;
     mapped_ = false;
     warning_.clear();
     if (!style.textureDir.empty()) {
         const int size = quality == Quality::Low ? 512 : quality == Quality::Medium ? 1024 : 2048;
-        mapped_ = loadFinishTextures(cdp::pathFromUtf8(style.textureDir), style.finish, size,
-                                     quality != Quality::Low, textures, warning_);
+        mapped_ = loadPackFinishTextures(style.textureDir, style.finish, size,
+                                         quality != Quality::Low, textures, warning_);
         if (mapped_) {
             finishAverage_ = {textures.average.r, textures.average.g, textures.average.b};
         }
@@ -94,23 +78,30 @@ bool Painter::create(Quality quality, const PainterStyle& style, const ImageData
         return false;
     }
 
-    const int brushSize = quality == Quality::Low ? 256 : quality == Quality::Medium ? 512 : 1024;
     if (mapped_) {
         finishSurface_.upload(textures.surface, Wrap::Repeat, true);
         if (textures.normals.width > 0) {
             finishNormals_.upload(textures.normals, Wrap::Repeat, true);
         }
     }
-    brush_.upload(brushedMetal(brushSize, false, kSeed), Wrap::Repeat, true);
-    brushRound_.upload(brushedMetal(std::min(brushSize, 512), true, kSeed + 11), Wrap::Clamp,
-                       true);
-    matcap_.upload(matcap(256), Wrap::Clamp, true);
+    // Brossage des touches, matcap, ombre et halo : images du pack (commun/textures.json)
+    struct Named {
+        const char* name;
+        Texture* texture;
+    };
+    for (const Named& item : {Named{"brosse", &brush_}, Named{"brosse_ronde", &brushRound_},
+                              Named{"matcap", &matcap_}, Named{"ombre", &shadow_},
+                              Named{"halo_rect", &glow_}}) {
+        PackTexture loaded;
+        if (!loadPackTexture(item.name, quality, loaded, error)) {
+            return false;
+        }
+        item.texture->upload(loaded.image, loaded.wrap, loaded.mipmaps);
+    }
     occlusion_.upload(occlusion, Wrap::Clamp, true);
     icons_.upload(icons, Wrap::Clamp, true);
     const uint8_t whitePixel[4] = {255, 255, 255, 255};
     white_.upload(1, 1, whitePixel, Wrap::Clamp, false);
-    shadow_.upload(blurred(false), Wrap::Clamp, true);
-    glow_.upload(blurred(true), Wrap::Clamp, true);
     unitQuad_.upload(quad(1, 1));
     return true;
 }

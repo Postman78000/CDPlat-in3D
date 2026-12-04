@@ -1,0 +1,17 @@
+{
+  "_commentaire": "Images d'apparence exportées par tools/export_textures (calcul d'origine, au pixel près). Une variante par niveau de qualité ; répétition : repeter (raccordable) ou bord (bords étirés).",
+  "brosse": {
+    "images": {"basse": "images/textures/brosse_256.png", "moyenne": "images/textures/brosse_512.png", "haute": "images/textures/brosse_1024.png"},
+    "repetition": "repeter",
+    "mipmaps": true
+  },
+  "brosse_ronde": {
+    "images": {"basse": "images/textures/ronde_256.png", "moyenne": "images/textures/ronde_512.png", "haute": "images/textures/ronde_512.png"},
+    "repetition": "bord",
+    "mipmaps": true
+  },
+  "matcap": {"image": "images/effets/matcap.png", "repetition": "bord", "mipmaps": true},
+  "ombre": {"image": "images/effets/ombre.png", "repetition": "bord", "mipmaps": true},
+  "halo_rect": {"image": "images/effets/halo_rect.png", "repetition": "bord", "mipmaps": true},
+  "halo_rond": {"image": "images/effets/halo_rond.png", "repetition": "bord", "mipmaps": true}
+}

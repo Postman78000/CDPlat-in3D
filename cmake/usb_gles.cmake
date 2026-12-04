@@ -25,7 +25,7 @@ if(CDP_BUILD_TESTS)
     target_compile_options(test_usb_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_usb_render PRIVATE
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/usb"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_usb_render player_champagne_gles)   # DLL d'ANGLE
     endif()
@@ -41,7 +41,7 @@ if(CDP_BUILD_TESTS)
     target_compile_options(test_usb_compact_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_usb_compact_render PRIVATE
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_usb_compact_render player_champagne_gles)   # DLL d'ANGLE
     endif()
@@ -61,7 +61,7 @@ if(CDP_BUILD_TESTS AND TARGET cdp_radio_gles_render AND TARGET cdp_cd_gles_rende
     target_compile_definitions(test_stack3_render PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/chaine3"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_stack3_render player_champagne_gles)
     endif()
@@ -79,7 +79,7 @@ if(CDP_BUILD_TESTS AND TARGET cdp_radio_gles_render AND TARGET cdp_cd_gles_rende
     target_compile_definitions(test_stack_compact PRIVATE
         CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/compact.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_stack_compact player_champagne_gles)
     endif()

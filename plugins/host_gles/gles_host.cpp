@@ -247,7 +247,7 @@ private:
             root, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio3d::RadioAppliance>(
-            setup, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch, compact,
+            setup, cdp3d::kFinishTextureFolder, requestSwitch, compact,
             compact && cd_->leftHanded());
         radio->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         std::string error;
@@ -264,7 +264,7 @@ private:
     void createUsb(const std::function<void(const std::string&)>& requestSwitch, bool compact) {
         const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         auto usb = std::make_unique<usb3d::UsbAppliance>(
-            cd_->config().finish, cdp::pathToUtf8(root / "assets" / "textures"), requestSwitch,
+            cd_->config().finish, cdp3d::kFinishTextureFolder, requestSwitch,
             [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"), compact,
             compact && cd_->leftHanded());
         usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);

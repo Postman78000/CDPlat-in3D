@@ -1,21 +1,42 @@
-# Génère font5x7.js à partir de la table kFont5x7 de core/font5x7.h
-# (source unique de la police de l'afficheur à points).
-# Usage : cmake -DINPUT=<font5x7.h> -DOUTPUT=<font5x7.js> -P gen_font_js.cmake
+# Génère font5x7.js à partir de ui/polices/matrice_5x7.json (source unique de la police de
+# l'afficheur à points : sept lignes de cinq cases par caractère, « # » allumée, « . » éteinte).
+# Usage : cmake -DINPUT=<matrice_5x7.json> -DOUTPUT=<font5x7.js> -P gen_font_js.cmake
 if(NOT INPUT OR NOT OUTPUT)
     message(FATAL_ERROR "INPUT et OUTPUT sont obligatoires")
 endif()
 
 file(READ "${INPUT}" _content)
-set(_hex "0x[0-9A-Fa-f][0-9A-Fa-f]")
-string(REGEX MATCHALL
-    "{${_hex},${_hex},${_hex},${_hex},${_hex},${_hex},${_hex}}" _glyphs "${_content}")
-list(LENGTH _glyphs _count)
+string(JSON _count LENGTH "${_content}" glyphes)
 if(NOT _count EQUAL 95)
     message(FATAL_ERROR "95 glyphes attendus dans ${INPUT}, ${_count} trouvés")
 endif()
 
-string(REPLACE "{" "[" _glyphs "${_glyphs}")
-string(REPLACE "}" "]" _glyphs "${_glyphs}")
+set(_glyphs "")
+math(EXPR _last "${_count} - 1")
+foreach(_g RANGE 0 ${_last})
+    set(_rows "")
+    foreach(_r RANGE 0 6)
+        string(JSON _bits GET "${_content}" glyphes ${_g} ${_r})
+        set(_value 0)
+        foreach(_c RANGE 0 4)
+            string(SUBSTRING "${_bits}" ${_c} 1 _cell)
+            math(EXPR _value "${_value} * 2")
+            if(_cell STREQUAL "#")
+                math(EXPR _value "${_value} + 1")
+            endif()
+        endforeach()
+        math(EXPR _hex "${_value}" OUTPUT_FORMAT HEXADECIMAL)
+        string(REGEX REPLACE "^0x" "" _hex "${_hex}")
+        string(TOUPPER "${_hex}" _hex)
+        string(LENGTH "${_hex}" _len)
+        if(_len EQUAL 1)
+            set(_hex "0${_hex}")
+        endif()
+        list(APPEND _rows "0x${_hex}")
+    endforeach()
+    list(JOIN _rows "," _row)
+    list(APPEND _glyphs "[${_row}]")
+endforeach()
 list(JOIN _glyphs ",\n" _body)
 file(WRITE "${OUTPUT}"
 "// Généré par tools/gen_font_js.cmake : ne pas modifier\n\"use strict\";\nwindow.CDP_FONT5X7 = [\n${_body}\n];\n")

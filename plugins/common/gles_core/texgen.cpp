@@ -1,8 +1,10 @@
 #include "texgen.h"
 #include "geometry.h"
+#include "ui_assets.h"
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace cdp3d {
 
@@ -271,14 +273,7 @@ ImageData engravedAtlas(int cellSize, int columns, int rows, Distance distanceOf
 
 } // namespace
 
-int radioIconIndex(const std::string& name) {
-    for (int i = 0; i < static_cast<int>(sizeof(kRadioIcons) / sizeof(kRadioIcons[0])); ++i) {
-        if (name == kRadioIcons[i]) {
-            return i;
-        }
-    }
-    return -1;
-}
+int radioIconIndex(const std::string& name) { return packIconIndex("tuner", name); }
 
 ImageData radioIconAtlas(int cellSize) {
     return engravedAtlas(cellSize, kRadioIconColumns, kRadioIconRows, radioDistance);
@@ -319,17 +314,43 @@ float usbDistance(int index, Vec p) {
 
 } // namespace
 
-int usbIconIndex(const std::string& name) {
-    for (int i = 0; i < static_cast<int>(sizeof(kUsbIcons) / sizeof(kUsbIcons[0])); ++i) {
-        if (name == kUsbIcons[i]) {
-            return i;
-        }
-    }
-    return -1;
-}
+int usbIconIndex(const std::string& name) { return packIconIndex("usb", name); }
 
 ImageData usbIconAtlas(int cellSize) {
     return engravedAtlas(cellSize, kUsbIconColumns, kUsbIconRows, usbDistance);
+}
+
+ImageData blurredRect(bool white) {
+    ImageData image;
+    image.resize(64, 64);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const float half = white ? 1.0f : 16.0f;
+            const float dx = std::max(std::abs(x + 0.5f - 32) - half, 0.0f);
+            const float dy = std::max(std::abs(y + 0.5f - 32) - half, 0.0f);
+            const float t =
+                std::clamp(1 - std::sqrt(dx * dx + dy * dy) / (white ? 30.0f : 15.0f), 0.0f, 1.0f);
+            uint8_t* p = image.at(x, y);
+            p[0] = p[1] = p[2] = white ? 255 : 0;
+            p[3] = static_cast<uint8_t>(t * t * 255);
+        }
+    }
+    return image;
+}
+
+ImageData roundGlow() {
+    ImageData image;
+    image.resize(64, 64);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const float d = std::hypot(x + 0.5f - 32, y + 0.5f - 32) / 32;
+            const float t = std::clamp(1 - d, 0.0f, 1.0f);
+            uint8_t* p = image.at(x, y);
+            p[0] = p[1] = p[2] = 255;
+            p[3] = static_cast<uint8_t>(std::min(1.0f, t * 2.2f) * 255);
+        }
+    }
+    return image;
 }
 
 ImageData brushedMetal(int size, bool concentric, uint32_t seed) {
@@ -439,20 +460,26 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
     return image;
 }
 
-int iconIndex(const std::string& name) {
-    const char* const names[kIconColumns * kIconRows] = {"play",  "stop",  "previous",  "next",
-                                                         "eject", "power", "bluetooth", "tuner",
-                                                         "usb",   "speaker", "speaker_off", "-"};
-    for (int i = 0; i < kIconColumns * kIconRows; ++i) {
-        if (name == names[i]) {
-            return i;
-        }
-    }
-    return -1;
-}
+int iconIndex(const std::string& name) { return packIconIndex("cd", name); }
 
 ImageData iconAtlas(int cellSize) {
     return engravedAtlas(cellSize, kIconColumns, kIconRows, iconDistance);
+}
+
+std::vector<std::string> iconSetNames(const std::string& set) {
+    static const char* const cd[] = {"play",  "stop",  "previous",  "next",
+                                     "eject", "power", "bluetooth", "tuner",
+                                     "usb",   "speaker", "speaker_off", "-"};
+    std::vector<std::string> names;
+    if (set == "cd") {
+        names.assign(std::begin(cd), std::end(cd));
+    } else if (set == "usb") {
+        names.assign(std::begin(kUsbIcons), std::end(kUsbIcons));
+    } else if (set == "tuner") {
+        names.assign(std::begin(kRadioIcons), std::end(kRadioIcons));
+    }
+    names.resize(12, "-");   // la case sans icône est gravée « vide »
+    return names;
 }
 
 } // namespace cdp3d

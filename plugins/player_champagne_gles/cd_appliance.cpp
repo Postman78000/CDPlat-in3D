@@ -91,13 +91,8 @@ bool CdAppliance::load(std::string& error) {
     }
     const bool compact =
         environment("CDPLAT_IN3D_FORMAT") == "compact" || display.mode() == cdp::DisplayMode::Stack;
-    // Mise en page : lue dans le pack d'interface ; les textures restent dans le dossier web (J3)
+    // Mise en page et textures : lues dans le pack d'interface
     const std::string resourceFile = compact ? "appareils/cd/compact.json" : "appareils/cd/standard.json";
-    const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
-    if (root.empty()) {
-        error = "assets/ressources.json introuvable (--webroot <dossier>)";
-        return false;
-    }
     const std::string text = cdpack::sharedText(resourceFile);
     std::string detail;
     if (text.empty()) {
@@ -123,7 +118,7 @@ bool CdAppliance::load(std::string& error) {
     }
     config_.finish = resolveFinish(environment("CDPLAT_IN3D_FINISH"),
                                    installedFinishFile(cdp::executableDir()));
-    config_.textureDir = cdp::pathToUtf8(root / "assets" / "textures");
+    config_.textureDir = kFinishTextureFolder;
     runtime_log::infof("[GLES] finition : %s", finishName(config_.finish));
     columns_ = model_.equalizerColumns;
     rows_ = model_.equalizerRows;

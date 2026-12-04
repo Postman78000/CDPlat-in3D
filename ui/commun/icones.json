@@ -1,0 +1,44 @@
+{
+  "cd": [
+    {"nom": "play", "image": "images/icones/cd_play.png"},
+    {"nom": "stop", "image": "images/icones/cd_stop.png"},
+    {"nom": "previous", "image": "images/icones/cd_previous.png"},
+    {"nom": "next", "image": "images/icones/cd_next.png"},
+    {"nom": "eject", "image": "images/icones/cd_eject.png"},
+    {"nom": "power", "image": "images/icones/cd_power.png"},
+    {"nom": "bluetooth", "image": "images/icones/cd_bluetooth.png"},
+    {"nom": "tuner", "image": "images/icones/cd_tuner.png"},
+    {"nom": "usb", "image": "images/icones/cd_usb.png"},
+    {"nom": "speaker", "image": "images/icones/cd_speaker.png"},
+    {"nom": "speaker_off", "image": "images/icones/cd_speaker_off.png"},
+    {"nom": "-", "image": "images/icones/cd_vide.png"}
+  ],
+  "usb": [
+    {"nom": "previous", "image": "images/icones/usb_previous.png"},
+    {"nom": "next", "image": "images/icones/usb_next.png"},
+    {"nom": "playpause", "image": "images/icones/usb_playpause.png"},
+    {"nom": "stop", "image": "images/icones/usb_stop.png"},
+    {"nom": "source", "image": "images/icones/usb_source.png"},
+    {"nom": "power", "image": "images/icones/usb_power.png"},
+    {"nom": "bluetooth", "image": "images/icones/usb_bluetooth.png"},
+    {"nom": "tuner", "image": "images/icones/usb_tuner.png"},
+    {"nom": "disc", "image": "images/icones/usb_disc.png"},
+    {"nom": "speaker", "image": "images/icones/usb_speaker.png"},
+    {"nom": "speaker_off", "image": "images/icones/usb_speaker_off.png"},
+    {"nom": "-", "image": "images/icones/usb_vide.png"}
+  ],
+  "tuner": [
+    {"nom": "globe", "image": "images/icones/tuner_globe.png"},
+    {"nom": "disc", "image": "images/icones/tuner_disc.png"},
+    {"nom": "previous", "image": "images/icones/tuner_previous.png"},
+    {"nom": "next", "image": "images/icones/tuner_next.png"},
+    {"nom": "playpause", "image": "images/icones/tuner_playpause.png"},
+    {"nom": "play", "image": "images/icones/tuner_play.png"},
+    {"nom": "stop", "image": "images/icones/tuner_stop.png"},
+    {"nom": "speaker", "image": "images/icones/tuner_speaker.png"},
+    {"nom": "speaker_off", "image": "images/icones/tuner_speaker_off.png"},
+    {"nom": "power", "image": "images/icones/tuner_power.png"},
+    {"nom": "usb", "image": "images/icones/tuner_usb.png"},
+    {"nom": "bluetooth", "image": "images/icones/tuner_bluetooth.png"}
+  ]
+}

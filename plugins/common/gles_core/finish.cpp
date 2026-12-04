@@ -1,11 +1,13 @@
 #include "finish.h"
 
 #include "../../../core/platform.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 
 #include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <vector>
 
 // Copie privée du décodeur : le plugin et les tests définissent déjà la leur
@@ -35,22 +37,24 @@ namespace {
 constexpr int kSourceSide = 2048;
 
 // Image carrée de 2048 pixels, en RVBA
-bool readTexture(const fs::path& path, ImageData& image, std::string& error) {
-    std::ifstream in(path, std::ios::binary);
-    const std::string bytes((std::istreambuf_iterator<char>(in)),
-                            std::istreambuf_iterator<char>());
+bool readTexture(const BytesReader& read, const std::string& name, ImageData& image,
+                 std::string& error) {
+    std::string bytes;
+    if (!read(name, bytes)) {
+        bytes.clear();
+    }
     const auto* data = reinterpret_cast<const stbi_uc*>(bytes.data());
     const int length = static_cast<int>(bytes.size());
     int width = 0, height = 0, channels = 0;
     // Dimensions vérifiées avant le décodage
     if (bytes.empty() || !stbi_info_from_memory(data, length, &width, &height, &channels) ||
         width != kSourceSide || height != kSourceSide) {
-        error = "texture absente ou de taille inattendue : " + path.filename().string();
+        error = "texture absente ou de taille inattendue : " + name;
         return false;
     }
     stbi_uc* pixels = stbi_load_from_memory(data, length, &width, &height, &channels, 4);
     if (!pixels) {
-        error = "texture illisible : " + path.filename().string();
+        error = "texture illisible : " + name;
         return false;
     }
     image.resize(width, height);
@@ -155,13 +159,13 @@ FinishStyle finishStyle(Finish finish) {
             Rgb::bytes(70, 48, 20), 150.0f / 255.0f, Rgb::bytes(62, 50, 32), 1.0f, 1.0f};
 }
 
-bool loadFinishTextures(const fs::path& directory, Finish finish, int size, bool withNormals,
+bool loadFinishTextures(const BytesReader& read, Finish finish, int size, bool withNormals,
                         FinishTextures& out, std::string& error) {
     const std::string base = std::string("metal_brosse_") + finishName(finish) + "_2048";
     FinishTextures textures;
     ImageData roughness;
-    if (!readTexture(directory / (base + ".png"), textures.surface, error) ||
-        !readTexture(directory / (base + "_rugosite.png"), roughness, error)) {
+    if (!readTexture(read, base + ".png", textures.surface, error) ||
+        !readTexture(read, base + "_rugosite.png", roughness, error)) {
         return false;
     }
     // La rugosité voyage dans la composante alpha : une texture de moins
@@ -177,13 +181,44 @@ bool loadFinishTextures(const fs::path& directory, Finish finish, int size, bool
                         static_cast<float>(sum[2] / count)};
     shrink(textures.surface, size);
     if (withNormals) {
-        if (!readTexture(directory / "metal_brosse_2048_normales.png", textures.normals, error)) {
+        if (!readTexture(read, "metal_brosse_2048_normales.png", textures.normals, error)) {
             return false;
         }
         shrink(textures.normals, size);
     }
     out = std::move(textures);
     return true;
+}
+
+bool loadFinishTextures(const fs::path& directory, Finish finish, int size, bool withNormals,
+                        FinishTextures& out, std::string& error) {
+    return loadFinishTextures(
+        [&directory](const std::string& name, std::string& bytes) {
+            std::ifstream in(directory / name, std::ios::binary);
+            bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+            return !bytes.empty();
+        },
+        finish, size, withNormals, out, error);
+}
+
+bool loadPackFinishTextures(const std::string& folder, Finish finish, int size, bool withNormals,
+                            FinishTextures& out, std::string& error) {
+    const std::shared_ptr<cdpack::UiResources> resources = cdpack::sharedResources();
+    if (!resources) {
+        error = "pack d'interface indisponible";
+        return false;
+    }
+    return loadFinishTextures(
+        [&](const std::string& name, std::string& bytes) {
+            cdpack::Bytes data;
+            std::string detail;
+            if (!resources->bytes(folder + "/" + name, data, detail)) {
+                return false;
+            }
+            bytes.assign(data.begin(), data.end());
+            return true;
+        },
+        finish, size, withNormals, out, error);
 }
 
 } // namespace cdp3d

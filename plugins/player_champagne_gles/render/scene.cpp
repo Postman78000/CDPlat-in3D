@@ -3,9 +3,9 @@
 #include "../core/cd_tray.h"
 #include "../core/facade.h"
 #include "gles_core/finish.h"
+#include "gles_core/ui_assets.h"
 #include "embedded.h"
 
-#include "../../../core/platform_paths.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -19,7 +19,6 @@ namespace {
 
 constexpr float kTickMs = 1000.0f / 60;   // cadence de défilement de la v2
 constexpr float kBrushTile = 512.0f;      // unités couvertes par la texture
-constexpr uint32_t kSeed = 0x0CD9;
 const char* const kLoadingText = "Veuillez patienter - Recherche des peripheriques Bluetooth";
 
 glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
@@ -69,38 +68,6 @@ struct Scroll {
     void reset() { since = -1; }
 };
 
-// Ombre de contact : rectangle arrondi flou
-ImageData softShadow() {
-    ImageData image;
-    image.resize(64, 64);
-    for (int y = 0; y < 64; ++y) {
-        for (int x = 0; x < 64; ++x) {
-            const float dx = std::max(std::abs(x + 0.5f - 32) - 16, 0.0f);
-            const float dy = std::max(std::abs(y + 0.5f - 32) - 16, 0.0f);
-            const float t = std::clamp(1 - std::sqrt(dx * dx + dy * dy) / 15, 0.0f, 1.0f);
-            uint8_t* p = image.at(x, y);
-            p[3] = static_cast<uint8_t>(t * t * 255);
-        }
-    }
-    return image;
-}
-
-// Halo rond : tache lumineuse circulaire, centre plein
-ImageData glowImage() {
-    ImageData image;
-    image.resize(64, 64);
-    for (int y = 0; y < 64; ++y) {
-        for (int x = 0; x < 64; ++x) {
-            const float d = std::hypot(x + 0.5f - 32, y + 0.5f - 32) / 32;
-            const float t = std::clamp(1 - d, 0.0f, 1.0f);
-            uint8_t* p = image.at(x, y);
-            p[0] = p[1] = p[2] = 255;
-            p[3] = static_cast<uint8_t>(std::min(1.0f, t * 2.2f) * 255);
-        }
-    }
-    return image;
-}
-
 } // namespace
 
 struct SceneRenderer::Impl {
@@ -109,6 +76,7 @@ struct SceneRenderer::Impl {
     PopupLayouts popups;
     Quality quality{Quality::Low};
     TrueTypeFont font;
+    std::vector<unsigned char> fontData;   // octets de la police : vivent autant qu'elle
 
     Program metal, button, textured, halo, equalizer, glass;
     Program trayFace, matte, discShine;
@@ -164,7 +132,6 @@ struct SceneRenderer::Impl {
 
     Impl(const SceneLayout& l, const Scene3dConfig& c) : layout(l), config(c), popups(l) {
         finishColors = finishStyle(config.finish);
-        font.load(embedded::kPopupFont);
         for (size_t i = 0; i < popups.bt.lines.size(); ++i) {
             btLines.push_back(std::make_unique<Label>());
         }
@@ -194,8 +161,8 @@ struct SceneRenderer::Impl {
             return;
         }
         const int size = quality == Quality::Low ? 512 : quality == Quality::Medium ? 1024 : 2048;
-        mapped = loadFinishTextures(cdp::pathFromUtf8(config.textureDir), config.finish, size,
-                                    quality != Quality::Low, finishImages, finishNote);
+        mapped = loadPackFinishTextures(config.textureDir, config.finish, size,
+                                        quality != Quality::Low, finishImages, finishNote);
         if (mapped) {
             finishAverage = vec(finishImages.average);
         }
@@ -231,7 +198,7 @@ struct SceneRenderer::Impl {
                glass.create(embedded::textured_vert, embedded::glass_frag, "", error);
     }
 
-    void createAssets() {
+    bool createAssets(std::string& error) {
         const FormatScope formatScope(config.format);   // uv de la façade, ombres
         const int segmentsPerCorner = quality == Quality::Low ? 4 : 8;
         const FacadeMeshes meshes = buildFacade(layout, config, segmentsPerCorner);
@@ -281,7 +248,6 @@ struct SceneRenderer::Impl {
                                             segmentsPerCorner));
         }
 
-        const int brushSize = quality == Quality::Low ? 256 : quality == Quality::Medium ? 512 : 1024;
         if (mapped) {
             finishSurface.upload(finishImages.surface, Wrap::Repeat, true);
             if (finishImages.normals.width > 0) {
@@ -289,19 +255,33 @@ struct SceneRenderer::Impl {
             }
             finishImages = FinishTextures();
         }
-        brush.upload(brushedMetal(brushSize, false, kSeed), Wrap::Repeat, true);
-        brushRound.upload(brushedMetal(std::min(brushSize, 512), true, kSeed + 11), Wrap::Clamp, true);
-        matcapTexture.upload(matcap(256), Wrap::Clamp, true);
+        // Brossage des touches, matcap, ombre et halo : images du pack (commun/textures.json)
+        struct Named {
+            const char* name;
+            Texture* texture;
+        };
+        for (const Named& item : {Named{"brosse", &brush}, Named{"brosse_ronde", &brushRound},
+                                  Named{"matcap", &matcapTexture}, Named{"ombre", &shadow},
+                                  Named{"halo_rond", &glow}}) {
+            PackTexture loaded;
+            if (!loadPackTexture(item.name, quality, loaded, error)) {
+                return false;
+            }
+            item.texture->upload(loaded.image, loaded.wrap, loaded.mipmaps);
+        }
         const int ao = quality == Quality::Low ? 512 : 1024;
         {
             const FormatScope scope(config.format);
             occlusion.upload(facadeOcclusion(ao, ao / 2, shaded), Wrap::Clamp, true);
         }
-        icons.upload(iconAtlas(128), Wrap::Clamp, true);
+        const ImageData atlas = loadIconAtlas("cd", kIconColumns, kIconRows, error);
+        if (atlas.width == 0) {
+            return false;
+        }
+        icons.upload(atlas, Wrap::Clamp, true);
         const uint8_t whitePixel[4] = {255, 255, 255, 255};
         white.upload(1, 1, whitePixel, Wrap::Clamp, false);
-        shadow.upload(softShadow(), Wrap::Clamp, true);
-        glow.upload(glowImage(), Wrap::Clamp, true);
+        return true;
     }
 
     // Reflets verticaux de la façade : calés sur la scène standard (1024 unités), ils n'ont pas de
@@ -1039,10 +1019,18 @@ bool SceneRenderer::create(Quality quality, std::string& error) {
     impl_->quality = quality;
     impl_->plates.clear();
     impl_->loadFinish();
+    if (!loadPackFont("fenetre", impl_->fontData, error) || !impl_->font.load(impl_->fontData.data())) {
+        if (error.empty()) {
+            error = "commun/polices.json : police « fenetre » illisible";
+        }
+        return false;
+    }
     if (!impl_->createPrograms(error)) {
         return false;
     }
-    impl_->createAssets();
+    if (!impl_->createAssets(error)) {
+        return false;
+    }
     if (gl.GetError() != GL_NO_ERROR) {
         error = "erreur OpenGL pendant la création des ressources";
         return false;

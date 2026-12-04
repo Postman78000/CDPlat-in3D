@@ -61,18 +61,17 @@ if(CDP_OS_WINDOWS)
     endforeach()
 endif()
 
-# Shaders et police des popups embarqués dans le binaire
+# Shaders embarqués dans le binaire (la police et les images viennent du pack d'interface)
 set(_generated "${CMAKE_CURRENT_BINARY_DIR}/gles_generated")
 file(GLOB _shaders CONFIGURE_DEPENDS "${_core}/shaders/*.vert" "${_core}/shaders/*.frag")
-set(_font "${_third}/dejavu/DejaVuSansMono.ttf")
 add_custom_command(
     OUTPUT "${_generated}/embedded.h"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${_generated}"
     COMMAND ${CMAKE_COMMAND}
-        "-DSHADER_DIR=${_core}/shaders" "-DFONT=${_font}" "-DOUTPUT=${_generated}/embedded.h"
+        "-DSHADER_DIR=${_core}/shaders" "-DOUTPUT=${_generated}/embedded.h"
         -P "${_core}/shaders/embed.cmake"
-    DEPENDS ${_shaders} "${_font}" "${_core}/shaders/embed.cmake"
-    COMMENT "Intégration des shaders et de la police"
+    DEPENDS ${_shaders} "${_core}/shaders/embed.cmake"
+    COMMENT "Intégration des shaders"
     VERBATIM)
 
 # ---------------------------------------------------------------- cibles
@@ -95,11 +94,12 @@ add_library(cdp_gles_core STATIC
     ${_core}/stack.cpp
     ${_core}/surface.cpp
     ${_core}/texgen.cpp
+    ${_core}/ui_assets.cpp
     "${_generated}/embedded.h")
 target_include_directories(cdp_gles_core PUBLIC ${_common} "${_generated}")
 target_include_directories(cdp_gles_core SYSTEM PUBLIC
     ${CDP_GLM_INCLUDE_DIR} ${CDP_GLES_INCLUDE_DIR} ${_third}/earcut ${_third}/stb)
-target_link_libraries(cdp_gles_core PUBLIC cdp_platform SDL3::SDL3)
+target_link_libraries(cdp_gles_core PUBLIC cdp_platform cdp_ui_shared SDL3::SDL3)
 
 # Lecteur de CD, sans GPU : mise en page, façade, tiroir, contacts, animations
 add_library(cdp_cd_gles_core STATIC
@@ -182,9 +182,12 @@ if(CDP_BUILD_TESTS)
         cdp_add_test(${_test} cdp_cd_gles_core cdp_ui_core)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
-            CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images"
+            CDP_TEST_TEXTURES="images/textures"
+            CDP_TEST_TEXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui/images/textures"
             CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/compact.json")
     endforeach()
+
+    cdp_add_test(test_ui_textures cdp_gles_core)
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
     add_executable(test_gles_plugin tests/test_gles_plugin.cpp)
@@ -209,7 +212,7 @@ if(CDP_BUILD_TESTS)
     target_compile_definitions(test_compact_render PRIVATE
         CDP_TEST_LAYOUT_COMPACT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/compact.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     add_dependencies(test_compact_render player_champagne_gles)   # DLL d'ANGLE
     if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
         add_test(NAME test_compact_render COMMAND test_compact_render
@@ -224,7 +227,7 @@ if(CDP_BUILD_TESTS)
     target_compile_definitions(test_gles_render PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/3d"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     add_dependencies(test_gles_render player_champagne_gles)
     if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
         add_test(NAME test_gles_render COMMAND test_gles_render
@@ -232,3 +235,8 @@ if(CDP_BUILD_TESTS)
         set_tests_properties(test_gles_render PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 endif()
+
+# Outil d'export des images d'apparence (jalon J3) : produit ui/images/{textures,effets,icones}
+add_executable(export_textures ${CMAKE_CURRENT_SOURCE_DIR}/tools/export_textures.cpp)
+target_link_libraries(export_textures PRIVATE cdp_gles_core)
+target_compile_options(export_textures PRIVATE ${CDP_WARNING_FLAGS})

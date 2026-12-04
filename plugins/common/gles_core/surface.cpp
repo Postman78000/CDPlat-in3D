@@ -1,6 +1,6 @@
 #include "surface.h"
 
-#include "../../../core/font5x7.h"
+#include "ui_assets.h"
 
 #include <algorithm>
 #include <cmath>
@@ -177,7 +177,7 @@ void drawText(Surface& surface, const std::string& text, int x, int y, const Con
     for (const char c : text) {
         const unsigned char code = static_cast<unsigned char>(c);
         if (code >= 0x20 && code <= 0x7e && cursor + glyphWidth(cfg) >= 0 && cursor < limit) {
-            drawPattern(surface, kFont5x7[code - 0x20], 5, cursor, y, cfg, cfg.color);
+            drawPattern(surface, matrixGlyph(code), 5, cursor, y, cfg, cfg.color);
         }
         cursor += glyphWidth(cfg) + cfg.charGap;
         if (cfg.drawSeparators) {
@@ -233,7 +233,7 @@ void drawMatrix(Surface& surface, const std::string& ascii, float x, float y, fl
             continue;
         }
         const unsigned char code = static_cast<unsigned char>(ascii[i]);
-        const uint8_t* rows = code >= 0x20 && code <= 0x7e ? kFont5x7[code - 0x20] : kFont5x7[0];
+        const uint8_t* rows = matrixGlyph(code);
         for (int row = 0; row < 7; ++row) {
             for (int col = 0; col < 5; ++col) {
                 const bool lit = (rows[row] & (1 << (4 - col))) != 0;

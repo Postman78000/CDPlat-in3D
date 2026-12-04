@@ -31,6 +31,11 @@ struct ImageData {
 // de la normale en travers des rayures (128 = plane), B : rugosité
 ImageData brushedMetal(int size, bool concentric, uint32_t seed);
 
+// Ombre (noire) ou lueur (blanche) : rectangle arrondi flou de 64 x 64
+ImageData blurredRect(bool white);
+// Halo rond : tache lumineuse circulaire, centre plein, 64 x 64
+ImageData roundGlow();
+
 // Matcap d'un studio simple. RVB : éclairage diffus, A : reflet
 ImageData matcap(int size);
 
@@ -42,8 +47,11 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
 constexpr int kIconColumns = 4;
 constexpr int kIconRows = 3;
 ImageData iconAtlas(int cellSize);
-// Case de l'icône ; -1 si le nom est inconnu
+// Case de l'icône d'après commun/icones.json ; -1 si le nom est inconnu
 int iconIndex(const std::string& name);
+// Noms des icônes de chaque jeu (« cd », « usb », « tuner ») dans l'ordre des cases, tels que
+// l'outil export_textures les a gravés ; « - » pour une case sans icône
+std::vector<std::string> iconSetNames(const std::string& set);
 
 // Atlas des icônes du lecteur USB, au même format
 constexpr int kUsbIconColumns = 4;

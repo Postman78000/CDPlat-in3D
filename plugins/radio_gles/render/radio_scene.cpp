@@ -6,6 +6,7 @@
 
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
+#include "gles_core/ui_assets.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -216,8 +217,12 @@ struct RadioRenderer::Impl {
         painted.finish = style.finish;
         painted.textureDir = style.textureDir;
         const int occlusionSize = quality == cdp3d::Quality::Low ? 512 : 1024;
-        if (!painter.create(quality, painted, cdp3d::radioIconAtlas(128),
-                            cdp3d::kRadioIconColumns, cdp3d::kRadioIconRows,
+        const cdp3d::ImageData atlas = cdp3d::loadIconAtlas(
+            "tuner", cdp3d::kRadioIconColumns, cdp3d::kRadioIconRows, error);
+        if (atlas.width == 0) {
+            return false;
+        }
+        if (!painter.create(quality, painted, atlas, cdp3d::kRadioIconColumns, cdp3d::kRadioIconRows,
                             cdp3d::facadeOcclusion(occlusionSize, occlusionSize / 2, openings),
                             "", error)) {
             return false;

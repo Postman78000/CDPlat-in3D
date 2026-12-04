@@ -1,14 +1,14 @@
 #pragma once
 
 // Finitions de la façade : métal brossé champagne (par défaut), argenté ou noir.
-// Les textures viennent de resources/images (script brushed_metal.py), copiées
-// dans web/assets/textures. Choix, par priorité : --finish (variable
+// Les textures viennent de ui/images/textures (script brushed_metal.py), lues dans le pack. Choix, par priorité : --finish (variable
 // CDPLAT_IN3D_FINISH), fichier écrit à l'installation, champagne.
 
 #include "texgen.h"
 #include "types.h"
 
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace cdp3d {
@@ -48,5 +48,14 @@ struct FinishTextures {
 // s'applique alors sans inversion. false : `error` précise la cause
 bool loadFinishTextures(const std::filesystem::path& directory, Finish finish, int size,
                         bool withNormals, FinishTextures& out, std::string& error);
+// Lecteur d'octets d'un fichier de texture, par nom (« metal_brosse_noir_2048.png »)
+using BytesReader = std::function<bool(const std::string& name, std::string& bytes)>;
+bool loadFinishTextures(const BytesReader& read, Finish finish, int size, bool withNormals,
+                        FinishTextures& out, std::string& error);
+// Mêmes textures lues dans le pack d'interface, dossier logique `folder` (images/textures)
+bool loadPackFinishTextures(const std::string& folder, Finish finish, int size, bool withNormals,
+                            FinishTextures& out, std::string& error);
+// Dossier des textures de finition dans le pack (EF-TEX-01)
+inline constexpr const char* kFinishTextureFolder = "images/textures";
 
 } // namespace cdp3d

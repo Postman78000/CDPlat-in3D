@@ -37,7 +37,7 @@ if(CDP_BUILD_TESTS)
     target_compile_definitions(test_stack_render PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json"
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/chaine"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_stack_render player_champagne_gles)
     endif()
@@ -53,7 +53,7 @@ if(CDP_BUILD_TESTS)
     target_compile_options(test_radio_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_radio_render PRIVATE
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/radio"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_radio_render player_champagne_gles)   # DLL d'ANGLE
     endif()
@@ -69,7 +69,7 @@ if(CDP_BUILD_TESTS)
     target_compile_options(test_radio_compact_render PRIVATE ${CDP_WARNING_FLAGS})
     target_compile_definitions(test_radio_compact_render PRIVATE
         CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/compact"
-        CDP_TEST_TEXTURES="${CMAKE_CURRENT_SOURCE_DIR}/resources/images")
+        CDP_TEST_TEXTURES="images/textures")
     if(TARGET player_champagne_gles)
         add_dependencies(test_radio_compact_render player_champagne_gles)   # DLL d'ANGLE
     endif()

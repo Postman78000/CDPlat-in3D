@@ -62,7 +62,7 @@ int main() {
     for (const Expected& e : table) {
         FinishTextures textures;
         std::string error;
-        CHECK(loadFinishTextures(CDP_TEST_TEXTURES, e.finish, 512, true, textures, error));
+        CHECK(loadFinishTextures(CDP_TEST_TEXTURE_DIR, e.finish, 512, true, textures, error));
         CHECK(textures.surface.width == 512 && textures.surface.height == 512);
         CHECK(textures.normals.width == 512);
         CHECK(close(textures.average.r, e.r, 4) && close(textures.average.g, e.g, 4) &&
@@ -86,7 +86,7 @@ int main() {
     // Sans normales (qualité basse), ou textures absentes ou abîmées
     FinishTextures textures;
     std::string error;
-    CHECK(loadFinishTextures(CDP_TEST_TEXTURES, Finish::Black, 2048, false, textures, error));
+    CHECK(loadFinishTextures(CDP_TEST_TEXTURE_DIR, Finish::Black, 2048, false, textures, error));
     CHECK(textures.surface.width == 2048 && textures.normals.width == 0);
     CHECK(!loadFinishTextures(root, Finish::Black, 512, true, textures, error));
     CHECK(!error.empty() && textures.surface.width == 2048);   // inchangé

@@ -6,6 +6,7 @@
 
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
+#include "gles_core/ui_assets.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -316,7 +317,12 @@ struct UsbRenderer::Impl {
         painted.finish = style.finish;
         painted.textureDir = style.textureDir;
         const int occlusionSize = quality == cdp3d::Quality::Low ? 512 : 1024;
-        if (!painter.create(quality, painted, cdp3d::usbIconAtlas(128), cdp3d::kUsbIconColumns,
+        const cdp3d::ImageData atlas =
+            cdp3d::loadIconAtlas("usb", cdp3d::kUsbIconColumns, cdp3d::kUsbIconRows, error);
+        if (atlas.width == 0) {
+            return false;
+        }
+        if (!painter.create(quality, painted, atlas, cdp3d::kUsbIconColumns,
                             cdp3d::kUsbIconRows,
                             cdp3d::facadeOcclusion(occlusionSize, occlusionSize / 2, shaded), "",
                             error)) {

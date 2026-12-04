@@ -4,6 +4,7 @@
   "langues": ["fr"],
   "langue_par_defaut": "fr",
   "entrees": {
+    "commun": ["commun/textures.json", "commun/icones.json", "commun/polices.json", "polices/matrice_5x7.json"],
     "cd":    {"standard": "appareils/cd/standard.json",    "compact": "appareils/cd/compact.json"},
     "tuner": {"standard": "appareils/tuner/standard.json", "compact": "appareils/tuner/compact.json"},
     "usb":   {"standard": "appareils/usb/standard.json",   "compact": "appareils/usb/compact.json"}

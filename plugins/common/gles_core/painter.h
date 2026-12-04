@@ -17,12 +17,13 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <vector>
 
 namespace cdp3d {
 
 struct PainterStyle {
     Finish finish{Finish::Champagne};
-    std::string textureDir;     // UTF-8 ; vide : métal brossé calculé
+    std::string textureDir;     // dossier des textures dans le pack ; vide : teinte unie
     float finishTile{1024.0f};
 };
 
@@ -131,6 +132,7 @@ private:
 
     Program metal_, key_, textured_, halo_, equalizer_, glass_, matte_;
     Texture brush_, brushRound_, matcap_, occlusion_, icons_, white_, shadow_, glow_;
+    std::vector<unsigned char> fontData_;   // octets de la police : doivent vivre autant qu'elle
     Texture finishSurface_, finishNormals_;
     Mesh unitQuad_;
     std::map<std::string, std::unique_ptr<Mesh>> plates_;
