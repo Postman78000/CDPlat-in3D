@@ -3,6 +3,8 @@
 
 Usage : python tools/gen_traceability.py          (écrit docs/traceability.md)
         python tools/gen_traceability.py --check  (échoue si le fichier n'est plus à jour)
+        python tools/gen_traceability.py --profile ui [--check]
+            (cahier « Interface définie en JSON et pack binaire » -> docs/traceability_ui_pack.md)
 
 Sources :
 - le cahier des charges : liste des exigences (EF-xxx-nn, ENF-nn) et leur intitulé ;
@@ -21,7 +23,23 @@ OUTPUT = ROOT / "docs" / "traceability.md"
 
 ID = r"(?:ENF-\d+|EF-[A-Z]+-\d+)"
 ID_RE = re.compile(ID)
-TOKEN = re.compile(r"(ENF|EF-[A-Z]+)-(\d+)(?:/(\d+))?|(?<![\w§.])(à)(?![\w])|(?<![\w.§-])(\d+)(?![\w.])")
+TITLE = "Matrice de traçabilité du lecteur USB"
+SCENARIOS = True
+
+
+def configure(profile):
+    """Profil « ui » : cahier du pack d'interface (identifiants ENF-XXXX-nn, sans scénarios manuels)."""
+    global CAHIER, OUTPUT, ID, ID_RE, TITLE, SCENARIOS, NOTES
+    if profile != "ui":
+        return
+    CAHIER = ROOT / "docs" / "Cahier des charges — Interface définie en JSON et pack binaire.md"
+    OUTPUT = ROOT / "docs" / "traceability_ui_pack.md"
+    ID = r"(?:ENF-[A-Z]+-\d+|EF-[A-Z]+-\d+)"
+    ID_RE = re.compile(ID)
+    TITLE = "Matrice de traçabilité du pack d'interface"
+    SCENARIOS = False
+    NOTES = UI_NOTES
+TOKEN = re.compile(r"(ENF(?:-[A-Z]+)?|EF-[A-Z]+)-(\d+)(?:/(\d+))?|(?<![\w§.])(à)(?![\w])|(?<![\w.§-])(\d+)(?![\w.])")
 
 
 def fmt(prefix, number):
@@ -94,6 +112,8 @@ def requirements():
 def scenarios():
     rows = {}
     text = CAHIER.read_text(encoding="utf-8")
+    if not SCENARIOS:
+        return rows
     start = text.index("**Scénarios manuels**")
     for line in text[start:].splitlines():
         match = re.match(r"\|\s*(\d+)\s*\|\s*([^|]+)\|\s*([^|]+)\|\s*([^|]+)\|", line)
@@ -138,6 +158,14 @@ NOTES = {
 }
 
 
+UI_NOTES = {
+    "ENF-PERF-01": "mesuré à J2 et J3 (démarrage), non remesuré depuis",
+    "ENF-PERF-03": "taille du pack ~14 Mo : voir le compte rendu J8",
+    "ENF-PORT-01": "Linux non compilé sur cette machine (WSL) ; chemins en `/` et `cdp::pathFromUtf8` partout",
+    "EF-SIG-08": "chemin officiel de `publish_windows.ps1` à essayer avec la clé de l'auteur",
+}
+
+
 def short(title):
     """Début de l'intitulé : la première phrase, sans dépasser 110 caractères."""
     title = re.sub(r"\s+", " ", title).strip()
@@ -165,7 +193,7 @@ def build():
         return (prefix.startswith("ENF"), prefix, int(number))
 
     lines = [
-        "# Matrice de traçabilité du lecteur USB",
+        f"# {TITLE}",
         "",
         "Exigence → tests automatiques (`ctest`) et scénarios manuels (§12 du cahier des charges).",
         "Fichier généré : `python tools/gen_traceability.py` (ne pas le modifier à la main ;",
@@ -197,7 +225,7 @@ def build():
     ]
     lines += [f"- {identifier} : {short(titles[identifier])}" + (f" — {NOTES[identifier]}" if identifier in NOTES else "")
               for identifier in sorted(uncovered, key=sort_key)] or ["Aucune."]
-    lines += ["", "## Scénarios manuels", ""]
+    lines += ["", "## Scénarios manuels", ""] if SCENARIOS else [""]
     for number in sorted(manual):
         title, ids = manual[number]
         lines.append(f"{number}. {title} — {', '.join(ids)}")
@@ -208,8 +236,10 @@ def build():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--profile", choices=("usb", "ui"), default="usb")
     parser.add_argument("--list-uncovered", action="store_true")
     args = parser.parse_args()
+    configure(args.profile)
     content, uncovered = build()
     if args.list_uncovered:
         print("\n".join(uncovered))
@@ -217,7 +247,7 @@ def main():
     if args.check:
         current = OUTPUT.read_text(encoding="utf-8") if OUTPUT.exists() else ""
         if current.replace("\r\n", "\n") != content:
-            print("docs/traceability.md n'est plus à jour : python tools/gen_traceability.py", file=sys.stderr)
+            print(f"{OUTPUT.relative_to(ROOT)} n'est plus à jour : python tools/gen_traceability.py --profile {args.profile}", file=sys.stderr)
             return 1
         return 0
     OUTPUT.write_text(content, encoding="utf-8", newline="\n")

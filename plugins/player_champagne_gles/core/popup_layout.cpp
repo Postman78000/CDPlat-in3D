@@ -34,9 +34,14 @@ PopupLayouts::PopupLayouts(const SceneLayout& layout) {
     const float gap = 10;
     const float keyWidth = std::max(24.0f, std::floor((p.w - 40 - gap * 2) / 3));
     const float keyHeight = std::max(24.0f, std::floor((p.h - 84 - 16 - gap * 3) / 4));
-    const char* const labels[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "EFF", "0", "OK"};
+    // Identifiants des touches (protocole de l'interface web, partagé avec le contrôleur) et textes affichés
+    const char* const ids[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "EFF", "0", "OK"};
     for (int i = 0; i < 12; ++i) {
-        pin.keys.push_back({std::string("pin:") + labels[i], labels[i],
+        const std::string id = ids[i];
+        const std::string label = id == "EFF"  ? cdpack::text("popup.pin.effacer")
+                                  : id == "OK" ? cdpack::text("popup.pin.valider")
+                                               : id;
+        pin.keys.push_back({"pin:" + id, label,
                             {p.x + 18 + static_cast<float>(i % 3) * (keyWidth + gap),
                              p.y + 82 + static_cast<float>(i / 3) * (keyHeight + gap),
                              keyWidth, keyHeight}});

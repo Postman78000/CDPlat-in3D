@@ -2,6 +2,7 @@
 // langue choisie s'applique avec repli sur le français, les gravures « @clé » existent, et plus aucun
 // texte affiché ne reste dans les sources de la 3D, du tuner, du lecteur de CD et de l'USB
 // (EF-TXT-01 à EF-TXT-05, EF-TXT-08, EF-TXT-09)
+// Exigences couvertes : EF-TXT-01, EF-TXT-02, EF-TXT-03, EF-TXT-04, EF-TXT-05, EF-JSON-04
 #include "test_check.h"
 
 #include "plugins/common/ui_pack/messages.h"

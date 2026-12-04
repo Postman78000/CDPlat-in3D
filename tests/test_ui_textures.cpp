@@ -2,6 +2,7 @@
 // exportées sont identiques au pixel au calcul d'origine (conservé dans texgen.cpp pour l'outil
 // export_textures), à chacun des trois niveaux de qualité (EF-TEX-02, EF-TEX-04, EF-TEX-07,
 // EF-ICO-03, EF-POL-01, EF-POL-02).
+// Exigences couvertes : EF-TEX-01, EF-TEX-03, EF-TEX-05, EF-ICO-01, EF-ICO-02, EF-POL-01, EF-POL-03
 #include "test_check.h"
 
 #include "gles_core/quality.h"

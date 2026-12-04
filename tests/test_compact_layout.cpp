@@ -1,5 +1,6 @@
 // Mise en page compacte du lecteur de CD (1920 x 300) et échange des blocs pour la main gauche
 // (cahier « Format compact et mode pile », §7 et §8)
+// Exigences couvertes : EF-MEP-01, EF-MEP-03
 #include "gles_test_data.h"
 #include "test_check.h"
 

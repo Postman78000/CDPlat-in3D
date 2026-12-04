@@ -1,4 +1,5 @@
 // Pack d'interface (J1) : emballage, index, empreintes, lecture, messages et langues, dossier source.
+// Exigences couvertes : EF-PCK-01, EF-PCK-03, EF-PCK-04, EF-PCK-05, EF-JSON-01, EF-JSON-03, EF-JSON-11, EF-JSON-12
 #include "test_check.h"
 #include "ui_pack_fixture.h"
 

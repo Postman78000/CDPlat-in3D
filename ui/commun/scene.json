@@ -9,5 +9,78 @@
   "curseur_z": 9,
   "cadence_defilement_ms": 16.666666666666668,
   "delai_anneau_ms": 250,
-  "relevement_gorge": 0.4
+  "relevement_gorge": 0.4,
+  "couleurs": {
+    "levres": [
+      0.86,
+      0.84,
+      0.78
+    ],
+    "sillon_bord": [
+      0.047,
+      0.047,
+      0.059
+    ],
+    "sillon": [
+      0.118,
+      0.118,
+      0.137
+    ],
+    "touche_popup": [
+      0.3,
+      0.29,
+      0.28
+    ],
+    "texte_actif": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "texte_inactif": [
+      0.43137254901960786,
+      0.43137254901960786,
+      0.43137254901960786
+    ],
+    "fond_afficheur": [
+      0.012,
+      0.013,
+      0.016
+    ],
+    "voyant_marche": [
+      1.0,
+      0.22,
+      0.16
+    ],
+    "voyant_veille": [
+      0.42,
+      0.1,
+      0.08
+    ],
+    "vu_rouge": [
+      0.95,
+      0.2,
+      0.14
+    ],
+    "vu_orange": [
+      0.98,
+      0.68,
+      0.05
+    ],
+    "vu_vert": [
+      0.16,
+      0.74,
+      0.3
+    ],
+    "vu_eteint": [
+      0.48,
+      0.49,
+      0.52
+    ],
+    "encre_usb": [
+      0.8,
+      0.8,
+      0.83
+    ]
+  },
+  "_couleurs": "Couleurs nommées de la scène (rouge, vert, bleu entre 0 et 1) ; l'usage de chacune est dans le nom."
 }

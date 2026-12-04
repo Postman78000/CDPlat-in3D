@@ -1,5 +1,6 @@
 // Mise en page des trois façades : mêmes commandes, éléments dans la scène,
 // zones de contact sans chevauchement, configuration bornée
+// Exigences couvertes : EF-MEP-01, EF-MEP-02
 #include "test_check.h"
 
 #include "radio/surface/radio_layout.h"

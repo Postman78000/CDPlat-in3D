@@ -5,6 +5,7 @@
 #include "usb/surface/usb_lcd.h"
 
 #include "gles_core/anim.h"
+#include "gles_core/scene_colors.h"
 #include "gles_core/geometry.h"
 #include "gles_core/ui_assets.h"
 #include "usb/surface/usb_style.h"
@@ -259,7 +260,7 @@ struct UsbRenderer::Impl {
             const float w = bl - 60;
             const float h = std::min(bt * 0.5f, 34.0f);
             Label& out = label("cle-3d");
-            const Rgba ink = rgba({0.80f, 0.80f, 0.83f});
+            const Rgba ink = rgba(cdp3d::color3("encre_usb"));
             if (out.begin(keyName, w, h, painter.pixelScale())) {
                 cdp3d::TrueTypeFont& font = painter.font();
                 float fit = h * 0.62f;
@@ -562,7 +563,7 @@ struct UsbRenderer::Impl {
         const usbsurf::LcdLayout& lcd = layout.lcd;
         const LcdFrame frame = usbsurf::lcdFrame(view);
         const glm::vec3 colour = frame.error ? vec(layout.error) : vec(layout.lcdColor);
-        const glm::vec3 background = colour * 0.028f + glm::vec3(0.012f, 0.013f, 0.016f);
+        const glm::vec3 background = colour * 0.028f + cdp3d::color3("fond_afficheur");
         const float floor = -usbsurf::usbStyle().lcdDepth;
         painter.solid(window.inset(-1), floor, glm::vec4(frame.lit ? background : glm::vec3(0.012f), 1));
         if (!frame.lit) {

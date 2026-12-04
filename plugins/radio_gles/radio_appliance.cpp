@@ -174,10 +174,10 @@ void RadioAppliance::drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Ca
 }
 
 std::string RadioAppliance::statistics() const {
-    char line[96];
-    std::snprintf(line, sizeof(line), "%d appels  %.1f Mo", renderer_->stats().drawCalls,
-                  renderer_->gpuBytes() / (1024.0 * 1024.0));
-    return line;
+    char megabytes[16];
+    std::snprintf(megabytes, sizeof(megabytes), "%.1f", renderer_->gpuBytes() / (1024.0 * 1024.0));
+    return cdpack::text("debug.statistiques", {{"appels", std::to_string(renderer_->stats().drawCalls)},
+                                               {"memoire", megabytes}});
 }
 
 bool RadioAppliance::quitRequested() const { return controller_->quitRequested(); }

@@ -1,5 +1,6 @@
 // Mise en page compacte du lecteur USB (1920 x 300) : bornes, recouvrements, blocs et échange
 // main gauche. Mise en page standard intacte.
+// Exigences couvertes : EF-MEP-01
 #include "test_check.h"
 
 #include "usb/surface/usb_layout.h"

@@ -1,6 +1,7 @@
 // Rechargement à chaud de l'interface (J6, EF-LOAD-07) : détection d'une modification du dossier
 // source, relecture, refus d'une source invalide (l'interface en cours est conservée), numéro de
 // génération. Travaille sur une copie de ui/ : le dossier du dépôt n'est jamais modifié
+// Exigences couvertes : EF-LOAD-02, EF-LOAD-03, EF-LOAD-07
 #include "test_check.h"
 
 #include "core/platform_env.h"

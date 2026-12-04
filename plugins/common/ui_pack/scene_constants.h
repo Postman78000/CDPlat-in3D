@@ -19,6 +19,15 @@ struct SceneConstants {
     float trayLift{};         // relèvement de la gorge du tiroir
 };
 
+// Couleur nommée de la scène (commun/scene.json, « couleurs »), composantes de 0 à 1. Nom inconnu :
+// noir et message sur la sortie d'erreur
+struct SceneColor {
+    float r{};
+    float g{};
+    float b{};
+};
+SceneColor sceneColor(const char* name);
+
 // Relues si le service partagé change ; valeurs nulles (et message sur la sortie d'erreur) si le
 // fichier est absent ou incomplet
 const SceneConstants& sceneConstants();

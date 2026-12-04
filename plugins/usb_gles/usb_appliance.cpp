@@ -1,4 +1,5 @@
 #include "usb_appliance.h"
+#include "plugins/common/ui_pack/messages.h"
 
 #include "camera_projection.h"
 #include "src/runtime_log.h"
@@ -218,10 +219,10 @@ void UsbAppliance::drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Came
 }
 
 std::string UsbAppliance::statistics() const {
-    char line[96];
-    std::snprintf(line, sizeof(line), "%d appels  %.1f Mo", renderer_->stats().drawCalls,
-                  renderer_->gpuBytes() / (1024.0 * 1024.0));
-    return line;
+    char megabytes[16];
+    std::snprintf(megabytes, sizeof(megabytes), "%.1f", renderer_->gpuBytes() / (1024.0 * 1024.0));
+    return cdpack::text("debug.statistiques", {{"appels", std::to_string(renderer_->stats().drawCalls)},
+                                               {"memoire", megabytes}});
 }
 
 bool UsbAppliance::quitRequested() const { return runtime_->controller().quitRequested(); }

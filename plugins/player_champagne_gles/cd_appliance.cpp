@@ -331,11 +331,11 @@ bool CdAppliance::ownSequence(double nowMs, float& recoil, bool& returning) cons
 }
 
 std::string CdAppliance::statistics() const {
-    char line[128];
-    std::snprintf(line, sizeof(line), "%d appels  %d sommets  %.1f Mo",
-                  renderer_->stats().drawCalls, renderer_->vertexCount(),
-                  renderer_->gpuBytes() / (1024.0 * 1024.0));
-    return line;
+    char megabytes[16];
+    std::snprintf(megabytes, sizeof(megabytes), "%.1f", renderer_->gpuBytes() / (1024.0 * 1024.0));
+    return cdpack::text("debug.statistiques.cd", {{"appels", std::to_string(renderer_->stats().drawCalls)},
+                                                  {"sommets", std::to_string(renderer_->vertexCount())},
+                                                  {"memoire", megabytes}});
 }
 
 bool CdAppliance::quitRequested() const { return controller_->quitRequested(); }

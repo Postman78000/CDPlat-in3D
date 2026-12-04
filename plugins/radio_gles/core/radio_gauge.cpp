@@ -1,4 +1,5 @@
 #include "radio_gauge.h"
+#include "plugins/common/ui_pack/messages.h"
 
 #include <algorithm>
 #include <array>
@@ -104,7 +105,7 @@ void drawVuFace(Surface& surface, TrueTypeFont& font, bool lit) {
         centred(surface, font, kVuLabels[i], label.first, label.second, 11,
                 kVuMarks[i] > 0 ? red : ink);
     }
-    centred(surface, font, "VU", w / 2, h * 0.72f, 18, ink, 2);
+    centred(surface, font, cdpack::text("tuner.vu.titre"), w / 2, h * 0.72f, 18, ink, 2);
 }
 
 void drawDialBand(Surface& surface, TrueTypeFont& font, const DialLayout& dial, int stations,

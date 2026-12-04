@@ -69,6 +69,23 @@ Description : [CDC_migration_interface_3D.md](CDC_migration_interface_3D.md),
 Debian : `sudo apt-get install libglm-dev libgles-dev libegl-dev libsdl3-dev`.
 Les deux interfaces demandent aussi `libwebp-dev` (pochettes WebP).
 
+### Interface définie en JSON (pack `interface.cdpack`)
+
+Tout l'aspect de l'interface 3D vient du dossier `ui/`, emballé par l'outil `cdpack` (cible CMake `ui_pack`,
+construite avec le reste) en `interface.cdpack` et `interface.cdpack.sha256`. Le pack est installé à
+côté de l'exécutable (Windows) ou dans `share/cdplat-in3d/` (Linux). Un pack absent, mal signé ou invalide
+empêche la 3D de démarrer. Guide du programmeur : [ui/LISEZMOI.md](../ui/LISEZMOI.md).
+
+- **Clés de signature** : `-DCDP_UI_PACK_KEY=developpement` (défaut) produit une clé dans le dossier de
+  build ; `officielle` exige `keys/interface_pack_officielle.pub` (commitée) et la variable
+  `CDPLAT_IN3D_PACK_KEY` (chemin de la clé privée, jamais dans le dépôt). Paire : `cdpack keygen -o <préfixe>`.
+- **Essai sans recompiler** : `cdplayer --ui-source ui` (rechargement à chaud, Ctrl+R).
+- **Langue** : `--lang fr|en`, `CDPLAT_IN3D_LANG`, réglage d'installation, langue du système.
+- **Outil d'export des images** : `-DCDP_BUILD_EXPORT_TOOLS=ON` compile `tools/export_textures`
+  (régénération des images de `ui/images`) ; inutile au build courant.
+- **Tests** : `test_ui_*` (pack, signature, rechargement, textes, installation) et `test_no_hardcoded_ui`
+  (aucun texte, couleur ni constante d'apparence en dur). Traçabilité : `python tools/gen_traceability.py --profile ui`.
+
 ### Finitions de la façade
 
 Métal brossé champagne (par défaut), argenté ou noir. Priorité : option
@@ -218,7 +235,8 @@ publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 - `-ReleasesRepo` choisit un autre dépôt ; `-CreateRepo` le crée, toujours privé.
   Avant de rendre un dépôt public, traiter la licence GPL de FFTW.
 - `-PerUser` produit un setup d'essai sans droits administrateur.
-- Le setup n'est pas signé.
+- Le setup n'est pas signé, mais le pack d'interface l'est : le script exige `keys\interface_pack_officielle.pub`
+  et la variable `CDPLAT_IN3D_PACK_KEY` (clé privée officielle) avant de compiler, puis vérifie la signature du pack livré.
 
 ## Utilisation
 

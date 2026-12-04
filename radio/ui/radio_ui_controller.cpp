@@ -74,13 +74,12 @@ std::string duration(double seconds) {
 }
 
 std::string frequency(int rate) {
-    char text[16];
     if (rate % 1000 == 0) {
-        std::snprintf(text, sizeof(text), "%d kHz", rate / 1000);
+        return cdpack::text("tuner.afficheur.frequence", {{"valeur", std::to_string(rate / 1000)}});
     } else {
-        std::snprintf(text, sizeof(text), "%d,%d kHz", rate / 1000, rate % 1000 / 100);
+        return cdpack::text("tuner.afficheur.frequence_decimale",
+                            {{"entier", std::to_string(rate / 1000)}, {"decimale", std::to_string(rate % 1000 / 100)}});
     }
-    return text;
 }
 
 } // namespace
@@ -631,7 +630,7 @@ void RadioUiController::store(int preset) {
         logos_[selected_->uuid] = std::make_shared<const std::string>(logo_);
     }
     askThumbnails();
-    showMessage("P" + std::to_string(preset + 1) + kLeftArrow + upperText(selected_->name));
+    showMessage(cdpack::text("tuner.afficheur.preselection", {{"numero", std::to_string(preset + 1)}}) + kLeftArrow + upperText(selected_->name));
     recordUntil_ = now_ + cdpack::delays().tuner.recordLed;
     changed();
     flush();   // une mémoire n'attend pas
@@ -822,7 +821,7 @@ RadioView RadioUiController::view() const {
     v.splash = splashUntil_ != kNever;
     const int preset = selected_ ? saved_.presetOf(selected_->uuid) : -1;
     if (preset >= 0) {
-        v.position = "P" + std::to_string(preset + 1);
+        v.position = cdpack::text("tuner.afficheur.preselection", {{"numero", std::to_string(preset + 1)}});
     } else if (v.bandIndex >= 0) {
         v.position = std::to_string(v.bandIndex + 1) + "/" + std::to_string(v.bandSize);
     } else {

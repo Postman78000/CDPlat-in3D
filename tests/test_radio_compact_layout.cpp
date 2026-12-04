@@ -1,5 +1,6 @@
 // Mise en page compacte du tuner (1920 x 300), trois façades : bornes, recouvrements, blocs et
 // échange main gauche. Mise en page standard intacte.
+// Exigences couvertes : EF-MEP-01
 #include "test_check.h"
 
 #include "radio/surface/radio_layout.h"

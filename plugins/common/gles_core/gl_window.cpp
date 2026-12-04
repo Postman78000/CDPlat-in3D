@@ -1,4 +1,5 @@
 #include "gl_window.h"
+#include "plugins/common/ui_pack/messages.h"
 
 // Seul SDL_SetMainReady() est voulu : SDL ne doit pas remplacer main()
 #define SDL_MAIN_HANDLED
@@ -28,7 +29,7 @@ bool GlWindow::create(const WindowOptions& options, std::string& error) {
         // Les signaux restent gérés par l'hôte
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
-            error = std::string("SDL : ") + SDL_GetError();
+            error = cdpack::journalText("journal.hote.sdl", {{"detail", SDL_GetError()}});
             return false;
         }
     }
@@ -68,18 +69,18 @@ bool GlWindow::tryCreate(const WindowOptions& options, int samples, int depthBit
     }
     window_ = SDL_CreateWindow(options.title, options.width, options.height, flags);
     if (!window_) {
-        error = std::string("fenêtre OpenGL ES : ") + SDL_GetError();
+        error = cdpack::journalText("journal.hote.fenetre_gl", {{"detail", SDL_GetError()}});
         return false;
     }
     context_ = SDL_GL_CreateContext(window_);
     if (!context_) {
-        error = std::string("contexte OpenGL ES 2.0 : ") + SDL_GetError();
+        error = cdpack::journalText("journal.hote.contexte_gl", {{"detail", SDL_GetError()}});
         destroy();
         return false;
     }
     std::string missing;
     if (!loadGl(resolve, missing)) {
-        error = "fonction OpenGL ES absente : " + missing;
+        error = cdpack::journalText("journal.hote.fonction_gl", {{"nom", missing}});
         destroy();
         return false;
     }

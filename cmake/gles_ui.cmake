@@ -198,6 +198,8 @@ if(CDP_BUILD_TESTS)
     target_compile_definitions(test_ui_journal PRIVATE CDP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     cdp_add_test(test_ui_reload cdp_ui_shared nlohmann_json::nlohmann_json)
     target_compile_definitions(test_ui_reload PRIVATE CDP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    cdp_add_test(test_no_hardcoded_ui)
+    target_compile_definitions(test_no_hardcoded_ui PRIVATE CDP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
     add_executable(test_gles_plugin tests/test_gles_plugin.cpp)
@@ -246,7 +248,11 @@ if(CDP_BUILD_TESTS)
     endif()
 endif()
 
-# Outil d'export des images d'apparence (jalon J3) : produit ui/images/{textures,effets,icones}
-add_executable(export_textures ${CMAKE_CURRENT_SOURCE_DIR}/tools/export_textures.cpp)
-target_link_libraries(export_textures PRIVATE cdp_gles_core)
-target_compile_options(export_textures PRIVATE ${CDP_WARNING_FLAGS})
+# Outil d'export des images d'apparence (jalon J3) : produit ui/images/{textures,effets,icones}.
+# Isolé du build courant (J8) : les images sont dans ui/ et l'outil ne sert plus qu'à les régénérer
+option(CDP_BUILD_EXPORT_TOOLS "Compiler tools/export_textures (régénération des images de ui/)" OFF)
+if(CDP_BUILD_EXPORT_TOOLS)
+    add_executable(export_textures ${CMAKE_CURRENT_SOURCE_DIR}/tools/export_textures.cpp)
+    target_link_libraries(export_textures PRIVATE cdp_gles_core)
+    target_compile_options(export_textures PRIVATE ${CDP_WARNING_FLAGS})
+endif()

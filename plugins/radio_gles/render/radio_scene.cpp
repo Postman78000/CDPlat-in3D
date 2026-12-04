@@ -1,4 +1,5 @@
 #include "plugins/common/ui_pack/messages.h"
+#include "gles_core/scene_colors.h"
 #include "radio_scene.h"
 
 #include "../core/radio_gauge.h"
@@ -398,7 +399,7 @@ struct RadioRenderer::Impl {
         const Rect window = e.rect;
         const LcdLayout& lcd = layout.lcd;
         const glm::vec3 colour = vec(layout.lcdColor);
-        const glm::vec3 background = colour * 0.028f + glm::vec3(0.012f, 0.013f, 0.016f);
+        const glm::vec3 background = colour * 0.028f + cdp3d::color3("fond_afficheur");
         const float floor = -radioStyle().lcdDepth;
         painter.solid(window.inset(-1), floor,
                       glm::vec4(view.power ? background : glm::vec3(0.012f), 1));
@@ -609,7 +610,7 @@ struct RadioRenderer::Impl {
         painter.metal(painter.plate(3.4f, height, 1.5f, 1.2f, 1.5f, 0),
                       glm::translate(glm::mat4(1),
                                      worldPoint({x, top + height / 2}, z + 1.2f)),
-                      view.power ? glm::vec3(1.0f, 0.22f, 0.16f) : glm::vec3(0.42f, 0.10f, 0.08f),
+                      cdp3d::color3(view.power ? "voyant_marche" : "voyant_veille"),
                       false, 0.25f, 0.05f, 0, 0);
     }
 
@@ -630,13 +631,13 @@ struct RadioRenderer::Impl {
                 const int lit =
                     view.power ? static_cast<int>(std::lround(count * view.quality)) : 0;
                 for (int i = 0; i < count; ++i) {
-                    const glm::vec3 tint = i >= count - 1   ? glm::vec3(0.95f, 0.20f, 0.14f)
-                                           : i >= count - 3 ? glm::vec3(0.98f, 0.68f, 0.05f)
-                                                            : glm::vec3(0.16f, 0.74f, 0.30f);
+                    const glm::vec3 tint = i >= count - 1   ? cdp3d::color3("vu_rouge")
+                                           : i >= count - 3 ? cdp3d::color3("vu_orange")
+                                                            : cdp3d::color3("vu_vert");
                     const Rect r{e.rect.x + i * (width + gap), e.rect.y, width, e.rect.h};
                     painter.solid(r.inset(-1), 0.3f, color4(20, 20, 22), 0.45f);
                     painter.solid(r, 0.6f,
-                                  glm::vec4(i < lit ? tint : glm::vec3(0.48f, 0.49f, 0.52f), 1));
+                                  glm::vec4(i < lit ? tint : cdp3d::color3("vu_eteint"), 1));
                 }
             }
         }
@@ -1030,7 +1031,7 @@ struct RadioRenderer::Impl {
         }
         painter.image(decoderText, z, message.texture);
         painter.solid(popups.decoderOk, cdp3d::sceneConstants().popupZ + 0.3f, glm::vec4(colour, 1), 0.30f);
-        text("decodeur-ok", popups.decoderOk, z, "OK", 24, 3, glm::vec3(1));
+        text("decodeur-ok", popups.decoderOk, z, cdpack::text("tuner.decodeur.ok"), 24, 3, glm::vec3(1));
     }
 
     // ---------------------------------------------------------- image

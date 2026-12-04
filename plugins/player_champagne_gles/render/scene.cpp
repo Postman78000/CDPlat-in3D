@@ -1,4 +1,5 @@
 #include "plugins/common/ui_pack/messages.h"
+#include "gles_core/scene_colors.h"
 #include "scene.h"
 
 #include "../core/cd_tray.h"
@@ -382,7 +383,7 @@ struct SceneRenderer::Impl {
                   true);
         metalMesh(floors, identity, surfaceColor(0.38f), m.brushStrength * 0.5f, 0.7f, 0.8f,
                   0.4f, true);
-        metalMesh(lips, identity, glm::vec3(0.86f, 0.84f, 0.78f), 0.15f, 0.12f, 0.0f, 0.8f);
+        metalMesh(lips, identity, color3("levres"), 0.15f, 0.12f, 0.0f, 0.8f);
         if (config.facadeShape.screws) {
             metalMesh(screws, identity, surfaceColor(0.72f), 0.2f, 0.2f, 0.0f, 0.3f, true);
         }
@@ -643,9 +644,9 @@ struct SceneRenderer::Impl {
         // Niveau bas : budget d'appels de dessin (§7.2), sans liseré, ombre ni repère
         const bool detailed = qualitySettings(quality).details;
         if (detailed) {
-            solid(identity, s.groove.inset(-1.5f), 0.25f, glm::vec4(0.047f, 0.047f, 0.059f, 1), 1, dim);
+            solid(identity, s.groove.inset(-1.5f), 0.25f, glm::vec4(color3("sillon_bord"), 1), 1, dim);
         }
-        solid(identity, s.groove, 0.35f, glm::vec4(0.118f, 0.118f, 0.137f, 1), 1, dim);
+        solid(identity, s.groove, 0.35f, glm::vec4(color3("sillon"), 1), 1, dim);
         const float knobY = volumeKnobCenterY(s, view.volume);
         if (view.volumeEnabled) {
             const glm::vec3 lit = vec(config.style("mute").ledOn) * (view.muted ? 0.35f : 0.9f);
@@ -805,14 +806,14 @@ struct SceneRenderer::Impl {
         const float z = cdp3d::sceneConstants().popupZ + cdp3d::sceneConstants().popupKeyHeight - press * (cdp3d::sceneConstants().popupKeyHeight - 2);
         const float tone = 1.0f - 0.18f * std::clamp(press, 0.0f, 1.0f);
         metalMesh(body, glm::translate(base, worldCenter(key.rect, z)),
-                  glm::vec3(0.30f, 0.29f, 0.28f) * tone, 0.3f, 0.3f, 0.0f, 0.0f);
+                  color3("touche_popup") * tone, 0.3f, 0.3f, 0.0f, 0.0f);
         std::unique_ptr<Label>& slot = keyLabels[key.id];
         if (!slot) {
             slot = std::make_unique<Label>();
         }
         if (slot->begin(key.label + (enabled ? "+" : "-"), key.rect.w, key.rect.h, pixelScale)) {
             const float width = font.textWidth(key.label, size, spacing);
-            const Rgba ink = enabled ? Rgba{255, 255, 255, 255} : Rgba{110, 110, 110, 255};
+            const Rgba ink = color4(enabled ? "texte_actif" : "texte_inactif");
             font.draw(slot->surface, key.label, (key.rect.w - width) / 2, key.rect.h / 2, size,
                       ink, spacing);
             slot->commit();
@@ -1034,7 +1035,7 @@ bool SceneRenderer::create(Quality quality, std::string& error) {
         return false;
     }
     if (gl.GetError() != GL_NO_ERROR) {
-        error = "erreur OpenGL pendant la création des ressources";
+        error = cdpack::journalText("journal.hote.ressources_gl");
         return false;
     }
     return true;

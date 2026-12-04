@@ -1,6 +1,7 @@
 // Réglages d'apparence du pack (J4) : camera, séquences, pile, finitions, qualité et scènes des
 // trois appareils sont lus sans erreur, avec les valeurs d'origine ; les hauteurs de pointage du
 // lecteur USB sont celles de son dessin (EF-SCN-06).
+// Exigences couvertes : EF-DIV-01, EF-DIV-02, EF-DIV-03, EF-FIN-01, EF-FIN-02, EF-FRT-04, EF-SCN-01, EF-SCN-03, EF-SCN-05
 #include "test_check.h"
 
 #include "plugins/common/ui_pack/key_bindings.h"
