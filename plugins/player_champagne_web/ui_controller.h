@@ -4,6 +4,7 @@
 // Portage de la logique de LCDInterfacePlugin (plugin framebuffer).
 
 #include "layout_model.h"
+#include "plugins/common/ui_pack/messages.h"
 #include "../../core/plugin_interface.h"
 
 #include <nlohmann/json.hpp>
@@ -59,6 +60,10 @@ public:
 
     UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks hooks, bool debugKeys = false);
 
+    // Source des textes (EF-TXT-09) : le pack en 3D, les fichiers de messages du web en 2D. Sans
+    // appel, le pack d'interface partagé
+    void setMessages(const cdpack::MessageSource& messages) { messages_ = &messages; }
+
     // Délai entre la mise sous tension et la détection du disque (500 ms par défaut)
     void setDetectDelay(std::chrono::milliseconds delay) { detectDelay_ = delay; }
 
@@ -78,6 +83,11 @@ public:
     bool quitRequested() const { return quit_; }
 
 private:
+    std::string tr(const std::string& key, const cdpack::MessageParams& params = {}) const {
+        return (messages_ ? *messages_ : cdpack::packMessages()).message(key, params);
+    }
+    const cdpack::MessageSource* messages_{nullptr};
+
     static constexpr auto kLongPress = std::chrono::milliseconds(3000);
     static constexpr auto kMomentaryPulse = std::chrono::milliseconds(1000);
     static constexpr auto kPowerOffCountdown = std::chrono::milliseconds(5000);

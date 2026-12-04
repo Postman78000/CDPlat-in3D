@@ -18,9 +18,6 @@ constexpr int kIrFailed = 3;
 constexpr int kIrCancelled = 4;
 
 constexpr const char* kIrDeviceAddress = "__ir_learning__";
-const char* const kIrCommands[] = {"Lecture / Pause", "Stop",     "Suivant",
-                                   "Precedent",       "Ejecter",  "Volume +",
-                                   "Volume -",        "Muet",     "Marche / Arret"};
 constexpr int kIrCommandCount = 9;
 
 template <typename Point>
@@ -46,7 +43,7 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
 }
 
 void UiController::showVolume() {
-    showMessage(muted_ ? "MUET" : "VOLUME " + std::to_string(volume_));
+    showMessage(muted_ ? tr("cd.afficheur.muet") : tr("cd.afficheur.volume", {{"valeur", std::to_string(volume_)}}));
 }
 
 void UiController::changeVolume(int volume) {
@@ -254,7 +251,7 @@ void UiController::handlePointerDown(const std::string& target) {
         return;
     }
     if (button->spec.name == "bluetooth" && !hasCapability(IPlayerEngine::CAP_BLUETOOTH)) {
-        showMessage("BLUETOOTH INDISPONIBLE");
+        showMessage(tr("cd.afficheur.bluetooth_indisponible"));
         return;
     }
     if (!button->pressed) {
@@ -357,8 +354,8 @@ void UiController::applyPowerState(bool on, bool detectDisc) {
     if (detectDisc) {
         // Rien du disque précédent avant la nouvelle lecture
         forgetDisc();
-        lcdTop_ = "CD PLAYER";
-        lcdBottom_ = "READY";
+        lcdTop_ = tr("cd.afficheur.pret_haut");
+        lcdBottom_ = tr("cd.afficheur.pret_bas");
         detectDiscAt_ = now_ + detectDelay_;
     }
 }
@@ -555,9 +552,9 @@ void UiController::showDeviceList(const std::vector<BluetoothDeviceInfo>& device
     bt_.items = devices;
     if (btListening_) {
         // En écoute d'entrée, l'apprentissage IR est proposé en alternative
-        bt_.items.push_back({"Nouvelle telecommande (IR)", kIrDeviceAddress, false, false});
+        bt_.items.push_back({tr("cd.fenetre.bluetooth.nouvelle_telecommande"), kIrDeviceAddress, false, false});
     }
-    bt_.items.push_back({"Annuler", "", false, false});
+    bt_.items.push_back({tr("cd.fenetre.bluetooth.annuler"), "", false, false});
     bt_.selected = 0;
     if (!preferred.empty()) {
         for (size_t i = 0; i < bt_.items.size(); ++i) {
@@ -706,15 +703,15 @@ void UiController::handleEvent(const PlayerEvent& event) {
             // Disque non ouvert : ni pistes ni fiche, seulement la cause
             if (lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_DENIED ||
                 lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_REMOTE) {
-                lcdTop_ = "ACCES CD REFUSE";
+                lcdTop_ = tr("cd.afficheur.acces_refuse");
                 lcdBottom_ = lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_REMOTE
-                                 ? "SESSION A DISTANCE"
-                                 : "REFUSE PAR LE SYSTEME";
+                                 ? tr("cd.afficheur.session_distante")
+                                 : tr("cd.afficheur.refuse_systeme");
                 break;
             }
             if (lookupStatus_ == PlayerEvent::LOOKUP_DRIVE_UNREADABLE) {
-                lcdTop_ = "CD ILLISIBLE";
-                lcdBottom_ = "VERIFIEZ LE DISQUE";
+                lcdTop_ = tr("cd.afficheur.cd_illisible");
+                lcdBottom_ = tr("cd.afficheur.verifier_disque");
                 break;
             }
             // En lecture, l'écran garde la piste : l'état paraîtra à l'arrêt
@@ -727,7 +724,7 @@ void UiController::handleEvent(const PlayerEvent& event) {
 
         case PlayerEvent::CD_EJECTED:
             forgetDisc();
-            lcdTop_ = "NO DISC";
+            lcdTop_ = tr("cd.afficheur.aucun_disque");
             lcdBottom_.clear();
             break;
 
@@ -767,7 +764,7 @@ void UiController::handleEvent(const PlayerEvent& event) {
             if (!event.stringValue.empty() && event.errorDomain != 1) {
                 showMessage(event.stringValue);
             } else if (event.errorDomain == 1) {
-                showMessage("ECHEC CONNEXION BLUETOOTH");
+                showMessage(tr("cd.afficheur.echec_bluetooth"));
             }
             break;
 
@@ -793,9 +790,9 @@ void UiController::handleIrEvent(const PlayerEvent& event) {
             ir_.button = event.irButtonName;
             ir_.step = std::max(0, event.irStepIndex);
             ir_.total = std::max(event.irTotalSteps, kIrCommandCount);
-            ir_.status = "Commande detectee, continuer...";
+            ir_.status = tr("cd.fenetre.ir.detectee");
             if (event.irLearningStage == kIrRequired) {
-                ir_.status = "Appuyez sur les touches de la telecommande";
+                ir_.status = tr("cd.fenetre.ir.appuyer");
             }
             break;
         case kIrCompleted:
@@ -803,12 +800,12 @@ void UiController::handleIrEvent(const PlayerEvent& event) {
             ir_.decision = true;
             ir_.total = std::max(ir_.total, kIrCommandCount);
             ir_.step = ir_.total;
-            ir_.status = "Apprentissage termine. Confirmer ?";
+            ir_.status = tr("cd.fenetre.ir.terminee");
             break;
         case kIrFailed:
             ir_ = IrPopup{};
             if (!hasCapability(IPlayerEngine::CAP_IR)) {
-                showMessage("IR INDISPONIBLE");
+                showMessage(tr("cd.afficheur.ir_indisponible"));
             }
             break;
         case kIrCancelled:
@@ -826,18 +823,18 @@ void UiController::lcdShowDisc() {
     for (int duration : trackDurations_) {
         total += duration;
     }
-    lcdTop_ = std::to_string(trackCount_) + " pistes - " + formatDuration(total);
+    lcdTop_ = tr("cd.afficheur.pistes_duree", {{"n", std::to_string(trackCount_)}, {"duree", formatDuration(total)}});
     if (artist_.empty() && album_.empty()) {
         switch (lookupStatus_) {
-            case PlayerEvent::LOOKUP_SEARCHING: lcdBottom_ = "RECHERCHE EN COURS..."; return;
-            case PlayerEvent::LOOKUP_UNREACHABLE: lcdBottom_ = "SERVEUR LENT, PATIENTEZ..."; return;
-            case PlayerEvent::LOOKUP_UNKNOWN_DISC: lcdBottom_ = "DISQUE INCONNU"; return;
-            case PlayerEvent::LOOKUP_REJECTED: lcdBottom_ = "RECHERCHE REFUSEE"; return;
+            case PlayerEvent::LOOKUP_SEARCHING: lcdBottom_ = tr("cd.afficheur.recherche"); return;
+            case PlayerEvent::LOOKUP_UNREACHABLE: lcdBottom_ = tr("cd.afficheur.serveur_lent"); return;
+            case PlayerEvent::LOOKUP_UNKNOWN_DISC: lcdBottom_ = tr("cd.afficheur.disque_inconnu"); return;
+            case PlayerEvent::LOOKUP_REJECTED: lcdBottom_ = tr("cd.afficheur.recherche_refusee"); return;
             default: break;
         }
     }
-    lcdBottom_ = (artist_.empty() ? std::string("UNKNOWN ARTIST") : artist_) + " - " +
-                 (album_.empty() ? std::string("UNKNOWN ALBUM") : album_);
+    lcdBottom_ = (artist_.empty() ? tr("cd.afficheur.artiste_inconnu") : artist_) + " - " +
+                 (album_.empty() ? tr("cd.afficheur.album_inconnu") : album_);
 }
 
 void UiController::lcdShowPlayback(int track, int seconds) {
@@ -847,8 +844,8 @@ void UiController::lcdShowPlayback(int track, int seconds) {
               formatDuration(seconds) + "/" + formatDuration(duration);
     const std::string title = (track >= 1 && index < trackTitles_.size())
                                   ? trackTitles_[index]
-                                  : "Track " + std::to_string(track);
-    lcdBottom_ = (artist_.empty() ? std::string("UNKNOWN ARTIST") : artist_) + " - " + title;
+                                  : tr("cd.afficheur.piste", {{"n", std::to_string(track)}});
+    lcdBottom_ = (artist_.empty() ? tr("cd.afficheur.artiste_inconnu") : artist_) + " - " + title;
 }
 
 void UiController::requestCover() {
@@ -881,21 +878,21 @@ json UiController::viewModel() const {
                          {"connected", item.connected}});
     }
 
-    std::string question = "APPUYEZ SUR UNE TOUCHE";
-    std::string command = "COMMANDE : INCONNUE";
+    std::string question = tr("cd.fenetre.ir.question");
+    std::string command = tr("cd.fenetre.ir.commande_inconnue");
     if (ir_.decision) {
-        question = "CONFIRMER L APPRENTISSAGE ?";
-        command = "APPRENTISSAGE TERMINE";
+        question = tr("cd.fenetre.ir.confirmer");
+        command = tr("cd.fenetre.ir.apprentissage_termine");
     } else if (!ir_.button.empty()) {
-        question = "APPUYEZ SUR : " + toLcdAscii(ir_.button);
-        command = "COMMANDE : " + toLcdAscii(ir_.button);
+        question = tr("cd.fenetre.ir.appuyer_sur", {{"touche", toLcdAscii(ir_.button)}});
+        command = tr("cd.fenetre.ir.commande", {{"touche", toLcdAscii(ir_.button)}});
     } else if (ir_.visible) {
-        command = "COMMANDE : " +
-                  std::string(kIrCommands[std::clamp(ir_.step, 0, kIrCommandCount - 1)]);
+        command = tr("cd.fenetre.ir.commande",
+                     {{"touche", tr("cd.fenetre.ir.touche." + std::to_string(std::clamp(ir_.step, 0, kIrCommandCount - 1) + 1))}});
     }
     const int total = std::max(1, ir_.total);
-    const std::string progress =
-        "ETAPE " + std::to_string(std::clamp(ir_.step, 0, total)) + " / " + std::to_string(total);
+    const std::string progress = tr("cd.fenetre.ir.etape", {{"n", std::to_string(std::clamp(ir_.step, 0, total))},
+                                                              {"total", std::to_string(total)}});
 
     const int countdown =
         isSet(powerOffUntil_)

@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "core/display_settings.h"
 #include "core/platform.h"
 #include "core/platform_env.h"
@@ -325,6 +326,8 @@ int main(int argc, char* argv[]) {
                   << "  --ui <auto|3d|2d>       3D interface, 2D (WebView), or 3D with 2D fallback\n"
                   << "  --quality <level>       3D quality: auto, low, medium, high\n"
                   << "  --finish <name>         CD front panel: champagne, argent, noir\n"
+                  << "  --lang <code>           Interface language (fr, en); then CDPLAT_IN3D_LANG, install setting, system"
+                  << "\n"
                   << "  --source <cd|radio|usb> Appliance shown at startup\n"
                   << "  --ecran <4-3|16-9|16-10> Screen type (16-9, 16-10: stack of 3 compact units)\n"
                   << "  --main <droite|gauche>  Controls left (droite) or right (gauche) of the displays\n"
