@@ -18,6 +18,7 @@ SetCompressor /SOLID lzma
 !include "LogicLib.nsh"
 !include "usb.nsh"
 !include "finition.nsh"
+!include "langue.nsh"
 !include "tuner.nsh"
 !include "affichage.nsh"
 
@@ -54,6 +55,7 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_COMPONENTS
 ; Après le choix du dossier : une installation précédente propose son réglage
 Page custom FinishPageCreate FinishPageLeave
+Page custom LanguagePageCreate LanguagePageLeave
 Page custom DisplayScreenPageCreate DisplayScreenPageLeave
 Page custom DisplayHandPageCreate DisplayHandPageLeave
 Page custom RadioFacadePageCreate RadioFacadePageLeave
@@ -101,6 +103,7 @@ Function .onInit
   ${EndIf}
   !insertmacro SelectScope
   Call ReadFinishOption
+  Call ReadLanguageOption
   Call ReadDisplayOptions
   Call ReadUsbOption
   Call ReadRadioOptions
@@ -117,6 +120,7 @@ Section "${APPNAME}" SecApp
 
   SetOutPath "$INSTDIR"
   Call WriteFinish
+  Call WriteLanguage
   Call WriteDisplay
   Call WriteUsb
   Call WriteRadio
@@ -169,6 +173,7 @@ Section "Uninstall"
   ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) est conservé.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\finition.txt"
+  Delete "$INSTDIR\langue.txt"
   Delete "$INSTDIR\usb.conf"
   Delete "$INSTDIR\affichage.conf"
   ; Les mémoires de l'utilisateur, dans le cache, sont conservées

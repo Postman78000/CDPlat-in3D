@@ -14,6 +14,13 @@ if [ "$1" = "configure" ]; then
     printf '%s\n' "$finish" > "$conf_dir/finition"
     chmod 644 "$conf_dir/finition"
 
+    # Langue de l'interface (EF-TXT-06) : "auto" (langue du systeme) retire le fichier
+    db_get cdplat-in3d/langue || RET=auto
+    case "$RET" in
+        fr|en) printf '%s\n' "$RET" > "$conf_dir/langue"; chmod 644 "$conf_dir/langue" ;;
+        *) rm -f "$conf_dir/langue" ;;
+    esac
+
     # Type d'ecran et main (format compact, mode pile) : 4-3 et droite sans reponse valide
     db_get cdplat-in3d/ecran || RET=4-3
     case "$RET" in 4-3|16-9|16-10) screen="$RET" ;; *) screen=4-3 ;; esac

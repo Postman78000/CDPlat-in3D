@@ -10,6 +10,20 @@ Description: Finition de la façade (métal brossé) :
  Le choix est enregistré dans /etc/cdplat-in3d/finition. Pour le modifier :
  sudo dpkg-reconfigure cdplat-in3d
 
+Template: cdplat-in3d/langue
+Type: select
+Choices-C: auto, fr, en
+Choices: langue du système, français, English
+Default: auto
+Description: Langue de l'interface :
+ Langue des textes affichés par l'interface 3D. « langue du système » suit
+ les réglages de la session. L'option --lang et la variable
+ CDPLAT_IN3D_LANG l'emportent sur ce choix, qui prend effet au prochain
+ lancement.
+ .
+ Le choix est enregistré dans /etc/cdplat-in3d/langue. Pour le modifier :
+ sudo dpkg-reconfigure cdplat-in3d
+
 Template: cdplat-in3d/ecran
 Type: select
 Choices-C: 4-3, 16-9, 16-10
