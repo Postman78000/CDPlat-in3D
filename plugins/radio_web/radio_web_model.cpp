@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "radio_web_model.h"
 
 #include "radio/surface/lcd_content.h"
@@ -169,7 +170,7 @@ nlohmann::json RadioWebModel::state(const webradio::RadioView& view) const {
         for (const webradio::CountryItem& item : view.countries.items) {
             countryLines.push_back(radio3d::lcdText(
                 item.code + "  " + item.name +
-                (item.preferred ? " (pr\xC3\xA9""f\xC3\xA9r\xC3\xA9)" : "")));
+                (item.preferred ? " " + cdpack::text("tuner.fenetre.pays.prefere") : std::string())));
         }
     }
     out["lcd"] = {{"message", content.message},     {"left", content.stateLeft},

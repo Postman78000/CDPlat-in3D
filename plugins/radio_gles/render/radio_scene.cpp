@@ -316,7 +316,7 @@ struct RadioRenderer::Impl {
                 drawNetwork(e, view, z);
             } else if (e.kind == Kind::StreamFlags) {
                 const bool lit[2] = {view.power && view.stereo, view.power && view.hd};
-                const char* const words[2] = {"ST\xC3\x89R\xC3\x89O", "HD"};
+                const std::string words[2] = {cdpack::text("tuner.afficheur.stereo"), cdpack::text("tuner.afficheur.hd")};
                 const float split = e.rect.w * 0.62f;
                 const Rect parts[2] = {{e.rect.x, e.rect.y, split - 12, e.rect.h},
                                        {e.rect.x + split + 12, e.rect.y, e.rect.w - split - 12,
@@ -991,7 +991,7 @@ struct RadioRenderer::Impl {
             const bool station = !item.code.empty();   // liste des pays ; sinon, enceintes Bluetooth
             line(id, r, r.h / 2, 2.2f, 14, r.w - (station ? 130 : 28),
                  (station ? item.code + "  " : std::string()) + item.name +
-                     (item.preferred ? " (pr\xC3\xA9""f\xC3\xA9r\xC3\xA9)" : ""),
+                     (item.preferred ? " " + cdpack::text("tuner.fenetre.pays.prefere") : std::string()),
                  tint, z, Align::Left, nullptr);
             if (station) {
                 line(id + "-n", r, r.h / 2, 2.0f, r.w - 110, 96,

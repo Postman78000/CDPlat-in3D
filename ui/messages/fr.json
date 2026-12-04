@@ -425,5 +425,7 @@
   "journal.hote.rendu_lent": "rendu trop lent ({mediane} ms par image) : interface 3D abandonnée",
   "journal.hote.contexte_perdu": "contexte graphique perdu : passage à l'interface 2D",
   "journal.hote.capture_impossible": "capture impossible : {chemin}",
-  "journal.cd.pin_non_enregistre": "le code PIN Bluetooth n'a pas pu être enregistré"
+  "journal.cd.pin_non_enregistre": "le code PIN Bluetooth n'a pas pu être enregistré",
+  "tuner.afficheur.hd": "HD",
+  "tuner.fenetre.pays.prefere": "(préféré)"
 }

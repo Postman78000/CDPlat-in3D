@@ -158,6 +158,13 @@ void testNoLiteralLeft() {
             }
             rest = found.suffix();
         }
+        // Lettres accentuées écrites en octets (« \xC3\x89 ») dans un texte affiché
+        const std::regex accented("\\\\xC3\\\\x[89A-Fa-f][0-9A-Fa-f]");
+        std::smatch accent;
+        if (std::regex_search(text, accent, accented)) {
+            std::fprintf(stderr, "  lettre accentuee en dur dans %s\n", file.filename().string().c_str());
+            CHECK(false);
+        }
     }
 }
 

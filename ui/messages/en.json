@@ -425,5 +425,7 @@
   "journal.hote.rendu_lent": "rendering too slow ({mediane} ms per frame): 3D interface abandoned",
   "journal.hote.contexte_perdu": "graphics context lost: switching to the 2D interface",
   "journal.hote.capture_impossible": "cannot save screenshot: {chemin}",
-  "journal.cd.pin_non_enregistre": "the Bluetooth PIN could not be saved"
+  "journal.cd.pin_non_enregistre": "the Bluetooth PIN could not be saved",
+  "tuner.afficheur.hd": "HD",
+  "tuner.fenetre.pays.prefere": "(preferred)"
 }
