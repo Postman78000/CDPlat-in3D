@@ -98,6 +98,9 @@ Report buildPack(const std::filesystem::path& source, const std::filesystem::pat
 
 struct OpenOptions {
     std::string language;                 // vide : langue de l'environnement puis langue par défaut
+    // Langues essayées, sans alerte, quand ni `language` ni CDPLAT_IN3D_LANG ne donnent une langue du
+    // pack : réglage d'installation, puis langue du système (EF-TXT-03). Codes « fr », « en-US »…
+    std::vector<std::string> fallbackLanguages;
     PublicKey publicKey{};                // clé publique attendue
     bool requireSignature{true};          // un pack sans signature valide est refusé (EF-SIG-06)
     std::string programVersion;           // vide : pas de contrôle de version (outils, tests)

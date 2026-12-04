@@ -1,95 +1,47 @@
 #include "messages.h"
 
-#include "plugins/common/ui_pack/ui_pack.h"
+#include "plugins/common/ui_pack/messages.h"
 
 #include <nlohmann/json.hpp>
-
-#include <map>
-#include <memory>
-#include <mutex>
 
 namespace cdpusb {
 
 namespace {
 
-using Table = std::map<std::string, std::string>;
-
-bool parse(const std::string& json, Table& out, std::string& error) {
-    const nlohmann::json root = nlohmann::json::parse(json, nullptr, false);
-    if (!root.is_object()) {
-        error = "messages/fr.json : objet attendu";
-        return false;
-    }
-    for (auto it = root.begin(); it != root.end(); ++it) {
-        if (it.key().empty() || it.key()[0] == '_') {
-            continue;                                   // commentaires
-        }
-        if (!it.value().is_string()) {
-            error = "messages/fr.json : texte attendu pour « " + it.key() + " »";
-            return false;
-        }
-        out[it.key()] = it.value().get<std::string>();
-    }
-    return true;
-}
-
-std::mutex tableMutex;
-
-std::shared_ptr<const Table>& current() {
-    static std::shared_ptr<const Table> table;
-    return table;
-}
-
-std::shared_ptr<const Table> table() {
-    std::lock_guard<std::mutex> lock(tableMutex);
-    if (!current()) {
-        auto loaded = std::make_shared<Table>();
-        std::string error;
-        parse(cdpack::sharedText("messages/fr.json"), *loaded, error);
-        current() = loaded;
-    }
-    return current();
-}
+// Les clés du code sont celles de la zone USB ; dans les fichiers de langue elles portent le préfixe
+// « usb. » (EF-TXT-01, EF-TXT-02)
+std::string packKey(const std::string& key) { return "usb." + key; }
 
 } // namespace
 
 const std::string& message(const std::string& key) {
-    // Les textes vivent autant que le programme : le tableau remplacé est gardé
-    static thread_local std::shared_ptr<const Table> held;
-    held = table();
-    const auto it = held->find(key);
-    if (it != held->end()) {
-        return it->second;
-    }
-    static thread_local std::string missing;
-    missing = key;
-    return missing;
+    // Valable jusqu'au prochain appel du même fil
+    static thread_local std::string held;
+    held = cdpack::text(packKey(key));
+    return held;
 }
 
 std::string message(const std::string& key, MessageArgs args) {
-    std::string text = message(key);
+    cdpack::MessageParams params;
     for (const auto& [name, value] : args) {
-        const std::string token = std::string("{") + name + "}";
-        for (size_t at = text.find(token); at != std::string::npos; at = text.find(token, at + value.size())) {
-            text.replace(at, token.size(), value);
-        }
+        params[name] = value;
     }
-    return text;
+    return cdpack::text(packKey(key), params);
 }
 
 bool loadMessages(const std::string& json, std::string& error) {
-    auto loaded = std::make_shared<Table>();
-    if (!parse(json, *loaded, error)) {
+    nlohmann::json root = nlohmann::json::parse(json, nullptr, false);
+    if (!root.is_object()) {
+        error = "messages : objet attendu";
         return false;
     }
-    std::lock_guard<std::mutex> lock(tableMutex);
-    current() = loaded;
-    return true;
+    nlohmann::json prefixed = nlohmann::json::object();
+    for (auto it = root.begin(); it != root.end(); ++it) {
+        prefixed[it.key().empty() || it.key()[0] == '_' ? it.key() : packKey(it.key())] = it.value();
+    }
+    return cdpack::overrideMessages(prefixed.dump(), error);
 }
 
-void resetMessages() {
-    std::lock_guard<std::mutex> lock(tableMutex);
-    current().reset();
-}
+void resetMessages() { cdpack::clearMessageOverride(); }
 
 } // namespace cdpusb

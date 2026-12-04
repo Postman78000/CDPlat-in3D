@@ -104,6 +104,24 @@ bool UiResources::load(const std::filesystem::path& source, const OpenOptions& o
         }
     }
     const auto& languages = manifest_["langues"];
+    if (language_.empty()) {
+        // Réglage d'installation puis langue du système : « en-US », « fr_FR.UTF-8 » -> « en », « fr »
+        for (const std::string& wanted : options.fallbackLanguages) {
+            std::string code = wanted;
+            const size_t cut = code.find_first_of("-_.@");
+            const std::string base = cut == std::string::npos ? code : code.substr(0, cut);
+            for (const std::string& candidate : {code, base}) {
+                if (!candidate.empty() &&
+                    std::find(languages.begin(), languages.end(), candidate) != languages.end()) {
+                    language_ = candidate;
+                    break;
+                }
+            }
+            if (!language_.empty()) {
+                break;
+            }
+        }
+    }
     if (language_.empty() ||
         std::find(languages.begin(), languages.end(), language_) == languages.end()) {
         if (!language_.empty()) {
@@ -446,7 +464,7 @@ std::string UiResources::message(std::string_view key, const std::map<std::strin
         } else {
             it = fallbackMessages_.find(name);
             const bool known = it != fallbackMessages_.end();
-            if (!warned_[name]) {
+            if (!warned_[name] && name.rfind("journal.", 0) != 0) {   // EF-TXT-07 : sans alerte, pour ne pas boucler
                 warned_[name] = true;
                 warnings_.push_back(known ? "message « " + name + " » absent de la langue « " + language_ +
                                                 "», repli sur « " + defaultLanguage_ + " »"

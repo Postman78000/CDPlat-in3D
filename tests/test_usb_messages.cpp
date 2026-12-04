@@ -45,17 +45,17 @@ void testFile() {
     CHECK(root.is_object());
     std::set<std::string> keys;
     for (auto it = root.begin(); it != root.end(); ++it) {
-        if (it.key()[0] == '_') {
-            continue;
+        if (it.key()[0] == '_' || it.key().rfind("usb.", 0) != 0) {
+            continue;                                    // les autres zones ont leurs propres tests
         }
         CHECK(it.value().is_string() && !it.value().get<std::string>().empty());
-        keys.insert(it.key());
+        keys.insert(it.key().substr(4));                 // le code cite les clés sans le préfixe « usb. »
         // Les placeholders sont des {mots} fermés
         const std::string value = it.value().get<std::string>();
         CHECK(std::count(value.begin(), value.end(), '{') == std::count(value.begin(), value.end(), '}'));
         // Les textes de l'afficheur : ASCII (EF-UI-08)
-        if (it.key().rfind("afficheur.", 0) == 0 || it.key().rfind("navigation.", 0) == 0 ||
-            it.key().rfind("erreur.", 0) == 0) {
+        if (it.key().rfind("usb.afficheur.", 0) == 0 || it.key().rfind("usb.navigation.", 0) == 0 ||
+            it.key().rfind("usb.erreur.", 0) == 0) {
             for (const unsigned char c : value) {
                 CHECK(c >= 0x20 && c < 0x7F);
             }
@@ -87,7 +87,7 @@ void testFile() {
     // Le programme embarque ces mêmes textes
     resetMessages();
     for (const std::string& key : keys) {
-        CHECK(message(key) == root[key].get<std::string>());
+        CHECK(message(key) == root["usb." + key].get<std::string>());
     }
 }
 
@@ -113,14 +113,14 @@ void testApi() {
     CHECK(message("plaque.cle", {{"nom", "MA CLE"}}) == "CLE : MA CLE");
     CHECK(message("afficheur.replaygain", {{"mode", "ALBUM"}, {"inutile", "x"}}) == "RG ALBUM");
     CHECK(message("cle.usb_lettre") == "CLE USB {lettre}");                // argument oublié : visible
-    CHECK(message("cle inconnue") == "cle inconnue");                       // clé absente : la clé elle-même
+    CHECK(message("cle inconnue") == "[usb.cle inconnue]");                // clé absente : visible
     // Une valeur qui contient le marqueur n'est pas réinterprétée
     CHECK(message("plaque.cle", {{"nom", "{nom}"}}) == "CLE : {nom}");
     // Une traduction se charge sans toucher au code
     std::string error;
     CHECK(loadMessages("{\"afficheur.sans_cle\": \"INSERT A KEY\", \"_note\": \"x\"}", error));
     CHECK(message("afficheur.sans_cle") == "INSERT A KEY");
-    CHECK(message("afficheur.muet") == "afficheur.muet");                   // le reste est à fournir
+    CHECK(message("afficheur.muet") == "usb.afficheur.muet");               // le reste est à fournir
     // JSON invalide : refusé, les textes courants restent
     CHECK(!loadMessages("pas du json", error) && !error.empty());
     CHECK(!loadMessages("{\"a\": 3}", error));

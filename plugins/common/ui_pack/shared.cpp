@@ -2,6 +2,7 @@
 #include "plugins/common/ui_pack/ui_pack.h"
 
 #include "core/platform_paths.h"
+#include "plugins/common/ui_pack/messages.h"
 #include "ui_pack_pubkey.h"
 
 #include <cstdlib>
@@ -32,10 +33,16 @@ std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors) {
     OpenOptions options;
     options.publicKey = kCompiledPublicKey;
     options.programVersion = CDP_PROGRAM_VERSION;
+    // Langue : --lang, puis CDPLAT_IN3D_LANG (dans open), puis réglage d'installation, puis système
+    options.language = preferredLanguage();
+    options.fallbackLanguages = {installedLanguage(), systemLanguage()};
 
     const std::string folder = environment("CDPLAT_IN3D_UI_SOURCE");
     if (!folder.empty()) {
-        return UiResources::open(cdp::pathFromUtf8(folder), OpenOptions{}, errors);
+        OpenOptions source;
+        source.language = options.language;
+        source.fallbackLanguages = options.fallbackLanguages;
+        return UiResources::open(cdp::pathFromUtf8(folder), source, errors);
     }
     const std::string chosen = environment("CDPLAT_IN3D_UI_PACK");
     if (!chosen.empty()) {

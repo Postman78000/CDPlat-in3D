@@ -67,7 +67,7 @@ add_dependencies(cdp_ui_pack_key ui_pack_key)
 target_include_directories(cdp_ui_pack_key INTERFACE "${CMAKE_BINARY_DIR}/ui_pack_generated")
 # Service partagé des appareils : clé publique et version du programme compilées. Séparé de
 # cdp_ui_pack, car cdpack produit les clés dont l'en-tête dépend
-add_library(cdp_ui_shared STATIC ${_ui_pack}/shared.cpp ${_ui_pack}/key_bindings.cpp ${_ui_pack}/scene_constants.cpp)
+add_library(cdp_ui_shared STATIC ${_ui_pack}/shared.cpp ${_ui_pack}/key_bindings.cpp ${_ui_pack}/scene_constants.cpp ${_ui_pack}/messages.cpp)
 set_target_properties(cdp_ui_shared PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(cdp_ui_shared PUBLIC cdp_ui_pack PRIVATE cdp_ui_pack_key)
 add_dependencies(cdp_ui_shared ui_pack_key)
