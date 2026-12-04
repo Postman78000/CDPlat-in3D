@@ -1,7 +1,8 @@
 #pragma once
 
-// Mise en page (sections existantes de ressources.json) et paramètres 3D
-// (section facultative "scene3d", cahier des charges §6).
+// Mise en page (sections existantes de standard.json et compact.json) et paramètres 3D. Les valeurs
+// de base viennent de appareils/cd/scene.json (aucune valeur d'apparence par défaut dans le code,
+// EF-JSON-06) ; la section facultative "scene3d" d'une mise en page les surcharge.
 
 #include "cd_tray_config.h"
 #include "gles_core/camera_config.h"
@@ -29,10 +30,10 @@ struct ButtonLayout {
 
 // Curseur de volume : zone touchable, rainure et poignée (mêmes cotes que le lecteur USB)
 struct VolumeSliderLayout {
-    Rect zone{926, 48, 56, 96};
-    Rect groove{951, 58, 6, 76};
-    float knobWidth{40};
-    float knobHeight{16};
+    Rect zone;
+    Rect groove;
+    float knobWidth{};
+    float knobHeight{};
     bool present{false};
 };
 
@@ -49,21 +50,21 @@ struct SceneLayout {
     VolumeSliderLayout slider;
     std::vector<ButtonLayout> buttons;   // boutons désactivés exclus
 
-    Rect lcdFrame{324, 175, 677, 284};
-    Rect lcdTop{324, 175, 677, 134};
-    Point msg1{350, 185};
-    Point msg2{350, 233};
-    Rect lcdBottom{324, 309, 677, 150};
-    Rect equalizer{361, 310, 640, 138};
-    Rect coverFrame{26, 175, 283, 283};
-    int equalizerColumns{14};
-    int equalizerRows{12};
+    Rect lcdFrame;
+    Rect lcdTop;
+    Point msg1;
+    Point msg2;
+    Rect lcdBottom;
+    Rect equalizer;
+    Rect coverFrame;
+    int equalizerColumns{};
+    int equalizerRows{};
     bool equalizerStereo{false};
 
-    Rect btPopup{200, 158, 624, 284};
+    Rect btPopup;
     std::vector<Point> btLines;          // positions msgN_top_left
-    float btZoom{1.0f};
-    Rect irPopup{192, 90, 640, 420};
+    float btZoom{};
+    Rect irPopup;
 
     const ButtonLayout* button(const std::string& name) const;
 };
@@ -71,8 +72,8 @@ struct SceneLayout {
 struct MaterialConfig {
     Rgb color;
     bool concentric{false};   // brossage : concentrique ou horizontal
-    float brushStrength{0.6f};
-    float roughness{0.35f};
+    float brushStrength{};
+    float roughness{};
 };
 
 struct ButtonStyle {
@@ -82,51 +83,51 @@ struct ButtonStyle {
 };
 
 struct FacadeConfig {
-    float thickness{18.0f};
-    float cornerRadius{14.0f};
-    float bevel{3.0f};
-    Rect drawer{142, 49, 758, 104};   // tiroir CD ; largeur nulle = absent
-    bool screws{true};
+    float thickness{};
+    float cornerRadius{};
+    float bevel{};
+    Rect drawer;   // tiroir CD ; largeur nulle = absent
+    bool screws{};
 };
 
 struct ButtonShape {
-    float height{14.0f};
-    float travel{8.0f};
-    float cornerRadius{10.0f};
-    float bevel{2.0f};
-    float wellDepth{6.0f};
-    float margin{3.0f};      // jeu entre le bouton et la zone de la mise en page
+    float height{};
+    float travel{};
+    float cornerRadius{};
+    float bevel{};
+    float wellDepth{};
+    float margin{};      // jeu entre le bouton et la zone de la mise en page
 };
 
 struct AnimationConfig {
-    float pressMs{70};
-    float releaseMs{160};
-    float releaseOvershoot{0.08f};
-    float ledMs{80};
-    float ledDecayMs{250};
-    float blinkMs{60};
-    float longPressMs{3000};
-    float popupOpenMs{180};
-    float popupCloseMs{120};
-    float powerOnMs{400};
-    float eqSweepMs{300};
-    float countdownMs{5000};
-    float selectionMs{100};
-    float coverMs{400};
-    float coverFadeMs{200};
-    float lcdFadeMs{120};
+    float pressMs{};
+    float releaseMs{};
+    float releaseOvershoot{};
+    float ledMs{};
+    float ledDecayMs{};
+    float blinkMs{};
+    float longPressMs{};
+    float popupOpenMs{};
+    float popupCloseMs{};
+    float powerOnMs{};
+    float eqSweepMs{};
+    float countdownMs{};
+    float selectionMs{};
+    float coverMs{};
+    float coverFadeMs{};
+    float lcdFadeMs{};
 };
 
 struct Scene3dConfig {
     // Dimensions de la scène : 1024 x 600 sauf section scene3d.format
-    SceneFormat format{kStandardFormat};
+    SceneFormat format{};
     BlockSpan controlsSpan;
     BlockSpan displaysSpan;
     CameraConfig camera;
     std::string quality{"auto"};
-    MaterialConfig facade{Rgb::bytes(214, 196, 160), false, 0.6f, 0.35f};
-    MaterialConfig button{Rgb::bytes(198, 180, 145), true, 0.5f, 0.30f};
-    Rgb lcdBackground = Rgb::bytes(4, 4, 4);
+    MaterialConfig facade;
+    MaterialConfig button;
+    Rgb lcdBackground;
     FacadeConfig facadeShape;
     CdTrayConfig tray;
     SequenceConfig sequence;
@@ -134,14 +135,15 @@ struct Scene3dConfig {
     // métal brossé calculé par le programme)
     Finish finish{Finish::Champagne};
     std::string textureDir;    // UTF-8
-    float finishTile{1024.0f}; // unités couvertes par une répétition
+    float finishTile{}; // unités couvertes par une répétition
     ButtonShape buttonShape;
     std::map<std::string, ButtonStyle> buttons;
     AnimationConfig animations;
-    float equalizerDecayMs{0};
+    float equalizerDecayMs{};
 
     // Style d'un bouton, avec les valeurs par défaut (icône du même nom)
     ButtonStyle style(const std::string& name) const;
+    ButtonStyle defaultButtonStyle;   // icône du même nom, voyants par défaut (scene.json : button_style)
 };
 
 // Main gauche : échange les deux blocs sans retourner leur contenu (§8). Le bloc de gauche prend
@@ -149,6 +151,10 @@ struct Scene3dConfig {
 // élément à l'intérieur de son bloc ne change pas. Sans blocs, ne fait rien. Appliquée deux fois,
 // redonne la mise en page d'origine.
 void swapBlocks(SceneLayout& layout, Scene3dConfig& config);
+
+// Valeurs de base du pack (appareils/cd/scene.json, commun/camera.json et sequences.json), sans
+// mise en page. false + `error` si un champ manque ou sort de sa plage.
+bool loadSceneBase(SceneLayout& layout, Scene3dConfig& config, std::string& error);
 
 // Lit les deux parties. false si le JSON ou la section scene3d est invalide ;
 // `error` précise alors la cause. Un fichier sans scene3d est valide.

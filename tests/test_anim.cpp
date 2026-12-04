@@ -37,7 +37,10 @@ int main() {
     tween.to(7, 1200, 0);
     CHECK(tween.value(1200) == 7 && !tween.active(1200));
 
-    const Scene3dConfig config;
+    Scene3dConfig config;
+    SceneLayout baseLayout;
+    std::string baseError;
+    CHECK(loadSceneBase(baseLayout, config, baseError));
     ViewState view;
     view.buttons["play"] = {false, true, false};
     view.buttons["bluetooth"] = {false, true, false};

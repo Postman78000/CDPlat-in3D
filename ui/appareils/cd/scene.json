@@ -1,0 +1,43 @@
+{
+  "_commentaire": "Valeurs de base de la scène 3D du lecteur de CD, reprises telles quelles des anciennes valeurs par défaut du code. La section scene3d de standard.json ou compact.json les surcharge.",
+  "quality": "auto",
+  "format": {"width": 1024, "height": 600},
+  "materials": {
+    "facade": {"color": [214, 196, 160], "brush": "horizontal", "brush_strength": 0.6, "roughness": 0.35},
+    "button": {"color": [198, 180, 145], "brush": "concentric", "brush_strength": 0.5, "roughness": 0.30},
+    "finish_tile": 1024,
+    "lcd": {"background": [4, 4, 4]}
+  },
+  "facade": {"thickness": 18, "corner_radius": 14, "bevel": 3, "drawer": [142, 49, 758, 104], "screws": true},
+  "tray": {
+    "enabled": true,
+    "disc_mm": 120, "disc_thickness_mm": 1, "hole_mm": 15, "small_disc_mm": 80, "disc_clearance_mm": 0.4,
+    "small_well": true, "spindle_hole": false, "spindle_mm": 15, "laser_slot_mm": 5,
+    "plate_width_ratio": 0.95, "rim_mm": 1.5, "plate_top": 50, "plate_thickness": 24,
+    "well_depth": 9, "small_well_depth": 5, "segments": 64,
+    "face_thickness": 7, "face_bevel": 2, "face_gap": 5,
+    "travel": 0, "travel_margin": 8
+  },
+  "button_defaults": {"height": 14, "travel": 8, "corner_radius": 10, "bevel": 2, "well_depth": 6, "margin": 3},
+  "button_style": {"led_on": [30, 185, 255], "led_off": [62, 50, 32]},
+  "animations": {
+    "press_ms": 70, "release_ms": 160, "release_overshoot": 0.08, "led_ms": 80, "led_decay_ms": 250,
+    "blink_ms": 60, "long_press_ms": 3000, "popup_open_ms": 180, "popup_close_ms": 120,
+    "power_on_ms": 400, "eq_sweep_ms": 300, "countdown_ms": 5000, "selection_ms": 100,
+    "cover_ms": 400, "cover_fade_ms": 200, "lcd_fade_ms": 120
+  },
+  "equalizer": {"decay_ms": 0, "columns": 14, "rows": 12, "stereo": false},
+  "layout": {
+    "lcd_frame": [324, 175, 677, 284],
+    "lcd_top": [324, 175, 677, 134],
+    "msg1": [350, 185],
+    "msg2": [350, 233],
+    "lcd_bottom": [324, 309, 677, 150],
+    "equalizer": [361, 310, 640, 138],
+    "cover_frame": [26, 175, 283, 283],
+    "bt_popup": [200, 158, 624, 284],
+    "bt_zoom": 1,
+    "ir_popup": [192, 90, 640, 420],
+    "slider": {"zone": [926, 48, 56, 96], "groove": [951, 58, 6, 76], "knob_width": 40, "knob_height": 16}
+  }
+}

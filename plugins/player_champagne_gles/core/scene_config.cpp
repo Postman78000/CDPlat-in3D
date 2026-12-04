@@ -1,6 +1,8 @@
 #include "scene_config.h"
 
+#include "gles_core/ui_assets.h"
 #include "gles_core/ui_settings.h"
+#include "plugins/common/ui_pack/json_fields.h"
 
 #include <nlohmann/json.hpp>
 
@@ -25,8 +27,8 @@ ButtonStyle Scene3dConfig::style(const std::string& name) const {
     if (it != buttons.end()) {
         return it->second;
     }
-    // Teinte des icônes allumées de l'interface 2D
-    return {name, Rgb::bytes(30, 185, 255), Rgb::bytes(62, 50, 32)};
+    // Teinte des icônes allumées de l'interface 2D (scene.json : button_style)
+    return {name, defaultButtonStyle.ledOn, defaultButtonStyle.ledOff};
 }
 
 namespace {
@@ -159,6 +161,156 @@ void readLayout(const json& root, SceneLayout& layout) {
     }
     layout.equalizerColumns = std::clamp(layout.equalizerColumns, 1, 32);
     layout.equalizerRows = std::clamp(layout.equalizerRows, 1, 32);
+}
+
+// ------------------------------------------------------------------ valeurs de base (scene.json)
+
+Rect rectOf(const float (&v)[4]) { return {v[0], v[1], v[2], v[3]}; }
+
+// Lit appareils/cd/scene.json : tous les champs sont obligatoires (EF-JSON-06)
+void readBase(const json& doc, SceneLayout& layout, Scene3dConfig& config,
+              std::vector<std::string>& errors) {
+    const cdpack::Fields root(doc, "appareils/cd/scene.json", "", errors);
+    root.text("quality", config.quality);
+
+    const cdpack::Fields format = root.child("format");
+    format.num("width", config.format.width, 256, kMaxSceneWidth);
+    format.num("height", config.format.height, 100, kMaxStackHeight);
+    config.sequence.format = config.format;
+
+    const cdpack::Fields materials = root.child("materials");
+    const auto material = [&materials](const char* key, MaterialConfig& out) {
+        const cdpack::Fields f = materials.child(key);
+        float color[3] = {0, 0, 0};
+        if (f.numbers("color", color, 3)) {
+            out.color = Rgb::bytes(static_cast<int>(color[0]), static_cast<int>(color[1]),
+                                   static_cast<int>(color[2]));
+        }
+        std::string brush;
+        if (f.text("brush", brush)) {
+            out.concentric = brush == "concentric";
+        }
+        f.num("brush_strength", out.brushStrength, 0, 1);
+        f.num("roughness", out.roughness, 0.05f, 1);
+    };
+    material("facade", config.facade);
+    material("button", config.button);
+    materials.num("finish_tile", config.finishTile, 256, 4096);
+    float lcd[3] = {0, 0, 0};
+    if (materials.child("lcd").numbers("background", lcd, 3)) {
+        config.lcdBackground = Rgb::bytes(static_cast<int>(lcd[0]), static_cast<int>(lcd[1]),
+                                          static_cast<int>(lcd[2]));
+    }
+
+    const cdpack::Fields facade = root.child("facade");
+    facade.num("thickness", config.facadeShape.thickness, 4, 60);
+    facade.num("corner_radius", config.facadeShape.cornerRadius, 0, 60);
+    facade.num("bevel", config.facadeShape.bevel, 0, 10);
+    float drawer[4] = {0, 0, 0, 0};
+    if (facade.numbers("drawer", drawer, 4)) {
+        config.facadeShape.drawer = rectOf(drawer);
+    }
+    facade.flag("screws", config.facadeShape.screws);
+
+    const cdpack::Fields tray = root.child("tray");
+    CdTrayConfig& t = config.tray;
+    tray.flag("enabled", t.enabled);
+    tray.num("disc_mm", t.discMm, 10, 300);
+    tray.num("disc_thickness_mm", t.discThicknessMm, 0.5f, 3);
+    tray.num("hole_mm", t.holeMm, 1, 40);
+    tray.num("small_disc_mm", t.smallDiscMm, 10, 300);
+    tray.num("disc_clearance_mm", t.discClearanceMm, 0, 5);
+    tray.flag("small_well", t.smallWell);
+    tray.flag("spindle_hole", t.spindleHole);
+    tray.num("spindle_mm", t.spindleMm, 2, 30);
+    tray.num("laser_slot_mm", t.laserSlotMm, 2, 20);
+    tray.num("plate_width_ratio", t.plateWidthRatio, 0.5f, 0.99f);
+    tray.num("rim_mm", t.rimMm, 0.5f, 20);
+    tray.num("plate_top", t.plateTop, -60, 60);
+    tray.num("plate_thickness", t.plateThickness, 6, 80);
+    tray.num("well_depth", t.wellDepth, 1, 40);
+    tray.num("small_well_depth", t.smallWellDepth, 0, 40);
+    tray.integer("segments", t.segments, 12, 256);
+    tray.num("face_thickness", t.faceThickness, 2, 30);
+    tray.num("face_bevel", t.faceBevel, 0, 6);
+    tray.num("face_gap", t.faceGap, 0, 20);
+    tray.num("travel", t.travel, 0, 1200);
+    tray.num("travel_margin", t.travelMargin, 0, 100);
+
+    const cdpack::Fields button = root.child("button_defaults");
+    ButtonShape& b = config.buttonShape;
+    button.num("height", b.height, 2, 40);
+    button.num("travel", b.travel, 0, 40);
+    button.num("corner_radius", b.cornerRadius, 0, 40);
+    button.num("bevel", b.bevel, 0, 8);
+    button.num("well_depth", b.wellDepth, 0, 20);
+    button.num("margin", b.margin, 0, 10);
+
+    const cdpack::Fields style = root.child("button_style");
+    float on[3] = {0, 0, 0}, off[3] = {0, 0, 0};
+    if (style.numbers("led_on", on, 3) && style.numbers("led_off", off, 3)) {
+        config.defaultButtonStyle.ledOn =
+            Rgb::bytes(static_cast<int>(on[0]), static_cast<int>(on[1]), static_cast<int>(on[2]));
+        config.defaultButtonStyle.ledOff =
+            Rgb::bytes(static_cast<int>(off[0]), static_cast<int>(off[1]), static_cast<int>(off[2]));
+    }
+
+    const cdpack::Fields anim = root.child("animations");
+    AnimationConfig& a = config.animations;
+    anim.num("press_ms", a.pressMs, 0, 2000);
+    anim.num("release_ms", a.releaseMs, 0, 2000);
+    anim.num("release_overshoot", a.releaseOvershoot, 0, 0.5f);
+    anim.num("led_ms", a.ledMs, 0, 2000);
+    anim.num("led_decay_ms", a.ledDecayMs, 0, 5000);
+    anim.num("blink_ms", a.blinkMs, 0, 2000);
+    anim.num("long_press_ms", a.longPressMs, 0, 20000);
+    anim.num("popup_open_ms", a.popupOpenMs, 0, 2000);
+    anim.num("popup_close_ms", a.popupCloseMs, 0, 2000);
+    anim.num("power_on_ms", a.powerOnMs, 0, 5000);
+    anim.num("eq_sweep_ms", a.eqSweepMs, 0, 5000);
+    anim.num("countdown_ms", a.countdownMs, 0, 60000);
+    anim.num("selection_ms", a.selectionMs, 0, 2000);
+    anim.num("cover_ms", a.coverMs, 0, 5000);
+    anim.num("cover_fade_ms", a.coverFadeMs, 0, 5000);
+    anim.num("lcd_fade_ms", a.lcdFadeMs, 0, 2000);
+
+    const cdpack::Fields eq = root.child("equalizer");
+    eq.num("decay_ms", config.equalizerDecayMs, 0, 5000);
+    eq.integer("columns", layout.equalizerColumns, 1, 32);
+    eq.integer("rows", layout.equalizerRows, 1, 32);
+    eq.flag("stereo", layout.equalizerStereo);
+
+    const cdpack::Fields place = root.child("layout");
+    const auto rect = [&place](const char* key, Rect& out) {
+        float v[4] = {0, 0, 0, 0};
+        if (place.numbers(key, v, 4)) {
+            out = rectOf(v);
+        }
+    };
+    const auto point = [&place](const char* key, Point& out) {
+        float v[2] = {0, 0};
+        if (place.numbers(key, v, 2)) {
+            out = {v[0], v[1]};
+        }
+    };
+    rect("lcd_frame", layout.lcdFrame);
+    rect("lcd_top", layout.lcdTop);
+    point("msg1", layout.msg1);
+    point("msg2", layout.msg2);
+    rect("lcd_bottom", layout.lcdBottom);
+    rect("equalizer", layout.equalizer);
+    rect("cover_frame", layout.coverFrame);
+    rect("bt_popup", layout.btPopup);
+    place.num("bt_zoom", layout.btZoom, 0.1f, 10);
+    rect("ir_popup", layout.irPopup);
+    const cdpack::Fields slider = place.child("slider");
+    float zone[4] = {0, 0, 0, 0}, groove[4] = {0, 0, 0, 0};
+    if (slider.numbers("zone", zone, 4) && slider.numbers("groove", groove, 4)) {
+        layout.slider.zone = rectOf(zone);
+        layout.slider.groove = rectOf(groove);
+    }
+    slider.num("knob_width", layout.slider.knobWidth, 1, 200);
+    slider.num("knob_height", layout.slider.knobHeight, 1, 200);
 }
 
 void readMaterial(const json& node, MaterialConfig& material) {
@@ -335,6 +487,29 @@ void swapBlocks(SceneLayout& layout, Scene3dConfig& config) {
     config.displaysSpan = plan.displays;
 }
 
+bool loadSceneBase(SceneLayout& layout, Scene3dConfig& config, std::string& error) {
+    SceneLayout newLayout;
+    Scene3dConfig newConfig;
+    newConfig.camera = packCamera();       // réglages communs du pack, surchargés par scene3d
+    newConfig.sequence = packSequence();
+    json base;
+    std::vector<std::string> problems;
+    if (!readPackJson("appareils/cd/scene.json", base, error)) {
+        return false;
+    }
+    readBase(base, newLayout, newConfig, problems);
+    if (!problems.empty()) {
+        error = problems.front();
+        for (size_t i = 1; i < problems.size(); ++i) {
+            error += '\n' + problems[i];
+        }
+        return false;
+    }
+    layout = std::move(newLayout);
+    config = std::move(newConfig);
+    return true;
+}
+
 bool parseSceneResources(const std::string& jsonText, SceneLayout& layout, Scene3dConfig& config,
                          std::string& error) {
     const json root = json::parse(jsonText, nullptr, false);
@@ -344,8 +519,9 @@ bool parseSceneResources(const std::string& jsonText, SceneLayout& layout, Scene
     }
     SceneLayout newLayout;
     Scene3dConfig newConfig;
-    newConfig.camera = packCamera();       // réglages communs du pack, surchargés par scene3d
-    newConfig.sequence = packSequence();
+    if (!loadSceneBase(newLayout, newConfig, error)) {
+        return false;
+    }
     try {
         readLayout(root, newLayout);
         readScene3d(section(root, "scene3d"), newConfig);
