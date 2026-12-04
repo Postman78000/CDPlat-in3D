@@ -426,7 +426,7 @@ if(CDP_BUILD_WEB_PLUGIN)
     # l'interface IPlayerEngine. Le nom du plugin est conservé pour le programme
     add_library(player_champagne_web MODULE plugins/host_web/web_host.cpp)
     target_link_libraries(player_champagne_web PRIVATE
-        cdp_cd_web cdp_web_core cdp_host cdp_platform Threads::Threads)
+        cdp_cd_web cdp_web_core cdp_host cdp_platform cdp_ui_shared Threads::Threads)
     # webview::core fournit ses réglages d'édition de liens
     target_link_libraries(player_champagne_web PRIVATE webview::core)
     if(CDP_BUILD_RADIO)
@@ -462,6 +462,7 @@ set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
 set(_ui_dir "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
 file(GLOB _web_assets CONFIGURE_DEPENDS "${_ui_dir}/*.png")
+file(GLOB _web_messages CONFIGURE_DEPENDS "${_ui_dir}/messages/*.json")
 set(_web_renamed
     "appareils/cd/standard.json=ressources.json"
     "appareils/cd/compact.json=ressources_compact.json")
@@ -488,6 +489,8 @@ add_custom_target(web_assets ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/messages"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_messages} "${CMAKE_BINARY_DIR}/web/assets/messages"
     ${_web_rename_commands}
     COMMAND ${CMAKE_COMMAND}
         "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/ui/polices/matrice_5x7.json"

@@ -182,7 +182,7 @@
         14
       ],
       "bloc": "afficheurs",
-      "texte": "VOLUME",
+      "texte": "@commun.volume",
       "taille": 10,
       "espacement": 1.5
     },
@@ -196,7 +196,7 @@
         16
       ],
       "bloc": "commandes",
-      "texte": "USB · DIGITAL AUDIO",
+      "texte": "@usb.gravure.digital_audio",
       "taille": 11,
       "espacement": 2.4
     },
@@ -211,7 +211,7 @@
       ],
       "bloc": "commandes",
       "commande": "shuffle",
-      "texte": "ALÉA"
+      "texte": "@usb.gravure.alea"
     },
     {
       "id": "repet",
@@ -224,7 +224,7 @@
       ],
       "bloc": "commandes",
       "commande": "repeat",
-      "texte": "REPET."
+      "texte": "@usb.gravure.repetition"
     },
     {
       "id": "navig",
@@ -237,7 +237,7 @@
       ],
       "bloc": "commandes",
       "commande": "navigate",
-      "texte": "NAVIG."
+      "texte": "@usb.gravure.navigation"
     },
     {
       "id": "pochette",

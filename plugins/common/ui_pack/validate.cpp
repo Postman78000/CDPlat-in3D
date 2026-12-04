@@ -308,6 +308,46 @@ void checkMessages(const nlohmann::json& manifest, const std::map<std::string, n
     }
 }
 
+// Un texte « @clé » d'un JSON de mise en page renvoie à une clé des messages (EF-TXT-01)
+void collectTextReferences(const nlohmann::json& node, const std::string& pointer,
+                       std::vector<std::pair<std::string, std::string>>& out) {
+    if (node.is_string()) {
+        const std::string& value = node.get_ref<const std::string&>();
+        if (value.size() > 1 && value[0] == '@') {
+            out.emplace_back(pointer, value.substr(1));
+        }
+    } else if (node.is_array()) {
+        for (size_t i = 0; i < node.size(); ++i) {
+            collectTextReferences(node[i], pointer + "/" + std::to_string(i), out);
+        }
+    } else if (node.is_object()) {
+        for (const auto& item : node.items()) {
+            collectTextReferences(item.value(), pointer + "/" + item.key(), out);
+        }
+    }
+}
+
+void checkTextReferences(const nlohmann::json& manifest, const std::map<std::string, nlohmann::json>& docs,
+                         Report& report) {
+    if (!manifest.contains("langue_par_defaut") || !manifest["langue_par_defaut"].is_string()) {
+        return;
+    }
+    const auto ref = docs.find("messages/" + manifest["langue_par_defaut"].get<std::string>() + ".json");
+    for (const auto& [name, doc] : docs) {
+        if (name == "manifest.json" || name == "commun/clavier.json" || name.rfind("messages/", 0) == 0 || name.rfind("schemas/", 0) == 0) {
+            continue;
+        }
+        std::vector<std::pair<std::string, std::string>> references;
+        collectTextReferences(doc, "", references);
+        for (const auto& [pointer, key] : references) {
+            if (ref == docs.end() || !ref->second.is_object() || !ref->second.contains(key)) {
+                report.errors.push_back(detail::issue(name, pointer, "@" + key,
+                                                      "une clé présente dans la langue par défaut"));
+            }
+        }
+    }
+}
+
 } // namespace
 
 namespace detail {
@@ -436,6 +476,7 @@ Report validateTree(const std::filesystem::path& source) {
     std::vector<std::string> entries;
     checkManifest(docs[kManifestName], names, report, entries);
     checkMessages(docs[kManifestName], docs, report);
+    checkTextReferences(docs[kManifestName], docs, report);
 
     // Schémas facultatifs : schemas/<chemin sans .json>.schema.json
     std::set<std::string> toSchema(entries.begin(), entries.end());

@@ -62,7 +62,7 @@
       200,
       18
      ],
-     "texte": "INTERNET",
+     "texte": "@tuner.gravure.internet",
      "taille": 13,
      "espacement": 4.5,
      "bloc": "commandes"
@@ -321,7 +321,7 @@
       64,
       14
      ],
-     "texte": "VOLUME",
+     "texte": "@commun.volume",
      "taille": 10,
      "espacement": 1.5,
      "bloc": "afficheurs"
@@ -405,7 +405,7 @@
       260,
       26
      ],
-     "texte": "WEBRADIO · TUNER",
+     "texte": "@tuner.gravure.webradio_tuner",
      "taille": 16,
      "espacement": 3.5,
      "alignement": "gauche",
@@ -420,7 +420,7 @@
      ],
      "role": "wifi",
      "couleur": "#4CE05A",
-     "texte": "WI-FI",
+     "texte": "@tuner.afficheur.reseau.wifi",
      "bloc": "commandes"
     },
     "voyant_flux": {
@@ -432,7 +432,7 @@
      ],
      "role": "flux",
      "couleur": "#FFA528",
-     "texte": "FLUX",
+     "texte": "@tuner.gravure.flux",
      "bloc": "commandes"
     },
     "voyant_enreg": {
@@ -444,7 +444,7 @@
      ],
      "role": "enreg",
      "couleur": "#FF4030",
-     "texte": "ENREG.",
+     "texte": "@tuner.gravure.enregistrer",
      "bloc": "commandes"
     },
     "preset1": {
@@ -688,7 +688,7 @@
       140,
       16
      ],
-     "texte": "◀ STATION ▶",
+     "texte": "@tuner.gravure.legende_station",
      "taille": 11,
      "espacement": 2.5,
      "bloc": "afficheurs"
@@ -715,7 +715,7 @@
       64,
       14
      ],
-     "texte": "VOLUME",
+     "texte": "@commun.volume",
      "taille": 10,
      "espacement": 1.5,
      "bloc": "afficheurs"
@@ -912,7 +912,7 @@
      "icone": "globe",
      "valeur": "pays",
      "bloc": "commandes",
-     "texte": "PAYS"
+     "texte": "@tuner.gravure.pays"
     },
     "previous": {
      "type": "touche",
@@ -925,7 +925,7 @@
      "commande": "previous",
      "icone": "previous",
      "bloc": "commandes",
-     "texte": "PRÉC"
+     "texte": "@tuner.gravure.precedent"
     },
     "play": {
      "type": "touche",
@@ -938,7 +938,7 @@
      "commande": "play",
      "icone": "play",
      "bloc": "commandes",
-     "texte": "LIRE"
+     "texte": "@tuner.gravure.lire"
     },
     "next": {
      "type": "touche",
@@ -951,7 +951,7 @@
      "commande": "next",
      "icone": "next",
      "bloc": "commandes",
-     "texte": "SUIV"
+     "texte": "@tuner.gravure.suivant"
     },
     "stop": {
      "type": "touche",
@@ -964,7 +964,7 @@
      "commande": "stop",
      "icone": "stop",
      "bloc": "commandes",
-     "texte": "STOP"
+     "texte": "@tuner.gravure.stop"
     },
     "mute": {
      "type": "touche",
@@ -977,7 +977,7 @@
      "commande": "mute",
      "icone": "speaker_off",
      "bloc": "commandes",
-     "texte": "MUET"
+     "texte": "@tuner.gravure.muet"
     },
     "power": {
      "type": "bouton_rond",
@@ -999,7 +999,7 @@
       100,
       16
      ],
-     "texte": "SECTEUR",
+     "texte": "@tuner.gravure.secteur",
      "taille": 11,
      "espacement": 2.5,
      "bloc": "commandes"
@@ -1053,7 +1053,7 @@
       200,
       24
      ],
-     "texte": "STREAM·DIAL",
+     "texte": "@tuner.gravure.stream_dial",
      "taille": 15,
      "espacement": 4,
      "alignement": "gauche",
@@ -1067,7 +1067,7 @@
       60,
       14
      ],
-     "texte": "SIGNAL",
+     "texte": "@tuner.gravure.signal",
      "taille": 11,
      "espacement": 2.5,
      "alignement": "gauche",
@@ -1119,7 +1119,7 @@
       80,
       16
      ],
-     "texte": "STATION",
+     "texte": "@tuner.gravure.station",
      "taille": 11,
      "espacement": 2.5,
      "bloc": "afficheurs"
@@ -1132,7 +1132,7 @@
       80,
       16
      ],
-     "texte": "VOLUME",
+     "texte": "@commun.volume",
      "taille": 11,
      "espacement": 2.5,
      "bloc": "afficheurs"

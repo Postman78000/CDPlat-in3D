@@ -1,4 +1,3 @@
-#include "plugins/common/ui_pack/messages.h"
 #include "core/display_settings.h"
 #include "core/platform.h"
 #include "core/platform_env.h"
@@ -239,6 +238,10 @@ int main(int argc, char* argv[]) {
             radioFinishOption = argv[++i];
         } else if (strcmp(argv[i], "--quality") == 0 && i + 1 < argc) {
             qualityOption = argv[++i];
+        } else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+            // Les modules chargés (plugins) ont leurs propres copies des bibliothèques : la langue
+            // passe par l'environnement, que tous lisent (--lang l'emporte sur la variable)
+            cdp::setEnv("CDPLAT_IN3D_LANG", argv[++i]);
         } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot = argv[++i];
         } else if (strcmp(argv[i], "--reduce-motion") == 0) {

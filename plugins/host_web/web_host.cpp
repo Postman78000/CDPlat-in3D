@@ -2,6 +2,7 @@
 // l'appareil actif et bascule. Il ne contient aucune règle d'appareil (§8.4)
 #include "plugins/common/host/appliance_web.h"
 #include "plugins/common/host/source_switcher.h"
+#include "plugins/common/ui_pack/messages.h"
 #include "plugins/common/ui_support.h"
 #include "plugins/common/web_core/json_args.h"
 #include "plugins/player_champagne_web/cd_web_appliance.h"
@@ -23,6 +24,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -60,6 +62,7 @@ public:
             std::lock_guard<std::mutex> lock(switchMutex_);
             switchTarget_ = target;
         };
+        installWebMessages();
         cd_ = std::make_unique<cdpui::CdWebAppliance>(*engine);
         std::string error;
         if (!cd_->load(webRoot_, requestSwitch, error)) {
@@ -176,6 +179,23 @@ public:
     const char* getVersion() const override { return kVersion; }
 
 private:
+    // L'hôte web ne lit pas le pack : les textes viennent de web/assets/messages/<langue>.json,
+    // copiés par le build à partir de ui/messages/ (EF-TXT-09, EF-PCK-09)
+    void installWebMessages() {
+        std::vector<std::string> languages;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator(webRoot_ / "assets" / "messages", ec)) {
+            if (entry.path().extension() == ".json") {
+                languages.push_back(entry.path().stem().string());
+            }
+        }
+        const std::string language = cdpack::chooseLanguage(languages, "fr");
+        const auto read = [&](const std::string& code) {
+            return cdpui::readTextFile(webRoot_ / "assets" / "messages" / (code + ".json"));
+        };
+        cdpack::installMessageSource(cdpack::makeJsonMessages(read(language), read("fr")));
+    }
+
     size_t index(const cdphost::IAppliance& appliance) const {
         for (size_t i = 0; i < all_.size(); ++i) {
             if (all_[i]->id() == appliance.id()) {

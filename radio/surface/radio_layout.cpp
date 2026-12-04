@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "radio_layout.h"
 
 #include "plugins/common/ui_pack/ui_pack.h"
@@ -283,7 +284,7 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
         }
         element.command = text(value, "commande");
         element.icon = text(value, "icone");
-        element.text = text(value, "texte");
+        element.text = cdpack::resolveText(text(value, "texte"));
         element.role = text(value, "role");
         element.value = text(value, "valeur");
         element.size = number(value, "taille", element.size, 4, 80);

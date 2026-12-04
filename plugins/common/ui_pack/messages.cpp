@@ -20,8 +20,8 @@ namespace cdpack {
 namespace {
 
 std::mutex mutex;
-std::string preferred;
 std::shared_ptr<const MessageParams> override_;
+std::shared_ptr<const MessageSource> installed;
 
 std::string replaceParams(std::string text, const MessageParams& params) {
     for (const auto& [name, value] : params) {
@@ -43,6 +43,14 @@ std::string lookup(const std::string& key, const MessageParams& params, bool jou
         const auto it = forced->find(key);
         return replaceParams(it != forced->end() ? it->second : key, params);
     }
+    std::shared_ptr<const MessageSource> external;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        external = installed;
+    }
+    if (external) {
+        return external->message(key, params);
+    }
     const std::shared_ptr<UiResources> resources = sharedResources();
     if (!resources) {
         return journalKey ? key : "[" + key + "]";
@@ -57,7 +65,77 @@ public:
     }
 };
 
+bool readTable(const std::string& json, MessageParams& out) {
+    const nlohmann::json root = nlohmann::json::parse(json, nullptr, false);
+    if (!root.is_object()) {
+        return false;
+    }
+    for (auto it = root.begin(); it != root.end(); ++it) {
+        if (!it.key().empty() && it.key()[0] != '_' && it.value().is_string()) {
+            out[it.key()] = it.value().get<std::string>();
+        }
+    }
+    return true;
+}
+
+class JsonMessages final : public MessageSource {
+public:
+    JsonMessages(MessageParams chosen, MessageParams reference)
+        : chosen_(std::move(chosen)), reference_(std::move(reference)) {}
+    std::string message(const std::string& key, const MessageParams& params) const override {
+        auto it = chosen_.find(key);
+        if (it == chosen_.end()) {
+            it = reference_.find(key);
+            if (it == reference_.end()) {
+                return "[" + key + "]";
+            }
+        }
+        return replaceParams(it->second, params);
+    }
+
+private:
+    MessageParams chosen_;
+    MessageParams reference_;
+};
+
 } // namespace
+
+std::shared_ptr<const MessageSource> makeJsonMessages(const std::string& languageJson,
+                                                      const std::string& referenceJson) {
+    MessageParams chosen;
+    MessageParams reference;
+    readTable(languageJson, chosen);
+    readTable(referenceJson, reference);
+    return std::make_shared<JsonMessages>(std::move(chosen), std::move(reference));
+}
+
+void installMessageSource(std::shared_ptr<const MessageSource> source) {
+    std::lock_guard<std::mutex> lock(mutex);
+    installed = std::move(source);
+}
+
+std::string chooseLanguage(const std::vector<std::string>& available, const std::string& fallback) {
+    const auto pick = [&](const std::string& wanted) -> std::string {
+        const size_t cut = wanted.find_first_of("-_.@");
+        for (const std::string& candidate : {wanted, wanted.substr(0, cut)}) {
+            for (const std::string& language : available) {
+                if (!candidate.empty() && candidate == language) {
+                    return language;
+                }
+            }
+        }
+        return {};
+    };
+    const char* env = std::getenv("CDPLAT_IN3D_LANG");
+    for (const std::string& wanted : {preferredLanguage(), std::string(env ? env : ""), installedLanguage(),
+                                      systemLanguage()}) {
+        const std::string found = pick(wanted);
+        if (!found.empty()) {
+            return found;
+        }
+    }
+    return fallback;
+}
 
 const MessageSource& packMessages() {
     static const PackMessages source;
@@ -65,6 +143,10 @@ const MessageSource& packMessages() {
 }
 
 std::string text(const std::string& key, const MessageParams& params) { return lookup(key, params, false); }
+
+std::string resolveText(const std::string& value) {
+    return value.size() > 1 && value[0] == '@' ? text(value.substr(1)) : value;
+}
 
 std::string journalText(const std::string& key, const MessageParams& params) {
     return lookup(key, params, true);
@@ -74,16 +156,9 @@ void journal(const std::string& key, const MessageParams& params) {
     std::fprintf(stderr, "%s\n", journalText(key, params).c_str());
 }
 
-void setPreferredLanguage(const std::string& code) {
-    std::lock_guard<std::mutex> lock(mutex);
-    preferred = code;
-}
-
 const std::string& preferredLanguage() {
-    static thread_local std::string copy;
-    std::lock_guard<std::mutex> lock(mutex);
-    copy = preferred;
-    return copy;
+    static const std::string none;
+    return none;   // --lang passe par CDPLAT_IN3D_LANG
 }
 
 std::string systemLanguage() {

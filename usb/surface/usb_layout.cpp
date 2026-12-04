@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "usb_layout.h"
 
 #include "plugins/common/ui_pack/ui_pack.h"
@@ -258,7 +259,7 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
         e.radius = number(item, "rayon", 0, 0, 100);
         e.command = text(item, "commande");
         e.icon = text(item, "icone");
-        e.text = text(item, "texte");
+        e.text = cdpack::resolveText(text(item, "texte"));
         e.role = text(item, "role");
         const std::string block = text(item, "bloc");
         e.block = block == "commandes" ? Block::Controls

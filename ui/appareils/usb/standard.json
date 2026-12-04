@@ -60,15 +60,15 @@
     { "id": "nom-cle", "type": "nom_cle", "rect": [156, 90, 296, 20] },
     { "id": "port", "type": "port", "rect": [479, 74, 85, 35] },
     { "id": "voyant", "type": "voyant", "rect": [586, 88, 8, 8], "rayon": 4, "role": "activite" },
-    { "id": "legende_volume", "type": "gravure", "rect": [904, 28, 100, 14], "texte": "VOLUME", "taille": 12, "espacement": 3 },
-    { "id": "inscription", "type": "gravure", "rect": [421, 112, 200, 16], "texte": "USB · DIGITAL AUDIO", "taille": 11, "espacement": 2.4 },
+    { "id": "legende_volume", "type": "gravure", "rect": [904, 28, 100, 14], "texte": "@commun.volume", "taille": 12, "espacement": 3 },
+    { "id": "inscription", "type": "gravure", "rect": [421, 112, 200, 16], "texte": "@usb.gravure.digital_audio", "taille": 11, "espacement": 2.4 },
 
-    { "id": "alea", "type": "touche_mode", "rect": [640, 80, 74, 40], "commande": "shuffle", "texte": "ALÉA" },
-    { "id": "repet", "type": "touche_mode", "rect": [724, 80, 74, 40], "commande": "repeat", "texte": "REPET." },
-    { "id": "navig", "type": "touche_mode", "rect": [808, 80, 74, 40], "commande": "navigate", "texte": "NAVIG." },
+    { "id": "alea", "type": "touche_mode", "rect": [640, 80, 74, 40], "commande": "shuffle", "texte": "@usb.gravure.alea" },
+    { "id": "repet", "type": "touche_mode", "rect": [724, 80, 74, 40], "commande": "repeat", "texte": "@usb.gravure.repetition" },
+    { "id": "navig", "type": "touche_mode", "rect": [808, 80, 74, 40], "commande": "navigate", "texte": "@usb.gravure.navigation" },
 
-    { "id": "bascule-tuner", "type": "touche", "rect": [26, 40, 106, 32], "commande": "switch:radio", "icone": "tuner", "texte": "TUNER" },
-    { "id": "bascule-cd", "type": "touche", "rect": [26, 78, 106, 32], "commande": "switch:cd", "icone": "disc", "texte": "CD" },
+    { "id": "bascule-tuner", "type": "touche", "rect": [26, 40, 106, 32], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
+    { "id": "bascule-cd", "type": "touche", "rect": [26, 78, 106, 32], "commande": "switch:cd", "icone": "disc", "texte": "@commun.legende.cd" },
 
     { "id": "pochette", "type": "pochette", "rect": [26, 175, 283, 283] },
     { "id": "afficheur", "type": "afficheur", "rect": [324, 175, 677, 284] },
