@@ -15,5 +15,14 @@
   "chute_spectre": 40,
   "molette_depart_deg": 4,
   "volume_debattement_deg": 270,
-  "hauteur_ligne_popup": 41.5
+  "hauteur_ligne_popup": 41.5,
+  "instruments": {
+    "_commentaire": "Balistique du VU-mètre (second ordre, §4.4) et de l'aiguille du cadran (amortissement critique, §4.5).",
+    "vu_pas_s": 0.008333333333333333,
+    "vu_amortissement": 0.8127,
+    "vu_pulsation": 13.51,
+    "vu_min_db": -20,
+    "vu_max_db": 3,
+    "cadran_pulsation": 26.6
+  }
 }

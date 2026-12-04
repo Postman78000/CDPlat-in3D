@@ -31,7 +31,7 @@ void response(double frame, double& time99, double& peak, double& atEnd) {
 
 int main() {
     double time99 = 0, peak = 0, atEnd = 0;
-    response(VuNeedle::kStep, time99, peak, atEnd);
+    response(VuNeedle::step(), time99, peak, atEnd);
     std::printf("99 %% en %.0f ms, depassement %.2f %%\n", time99 * 1000, (peak - 1) * 100);
     CHECK(time99 >= 0.270 && time99 <= 0.330);
     CHECK(peak - 1 >= 0.010 && peak - 1 <= 0.015);
