@@ -316,9 +316,9 @@
     "legende_volume": {
      "type": "gravure",
      "rect": [
-      1716,
+      1726,
       56,
-      72,
+      64,
       14
      ],
      "texte": "VOLUME",
@@ -708,9 +708,9 @@
     "legende_volume": {
      "type": "gravure",
      "rect": [
-      1716,
+      1726,
       56,
-      72,
+      64,
       14
      ],
      "texte": "VOLUME",

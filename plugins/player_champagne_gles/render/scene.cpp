@@ -629,6 +629,26 @@ struct SceneRenderer::Impl {
         }
     }
 
+    // Inscription « VOLUME » gravée au-dessus du curseur, centrée sur la rainure, comme sur le
+    // tuner et le lecteur USB
+    Label volumeLabel;
+    void drawVolumeLabel(const VolumeSliderLayout& s) {
+        const bool standard = config.format.width == kStandardFormat.width;
+        const float size = standard ? 12.0f : 10.0f;
+        const float spacing = standard ? 3.0f : 1.5f;
+        const Rect area{s.groove.cx() - 36, s.groove.y - (standard ? 30.0f : 34.0f), 72, 14};
+        if (volumeLabel.begin("volume", area.w, area.h, pixelScale)) {
+            const auto byte = [](float v) { return static_cast<uint8_t>(v * 255.0f + 0.5f); };
+            const Rgba ink{byte(finishColors.ink.r), byte(finishColors.ink.g), byte(finishColors.ink.b),
+                           byte(finishColors.inkAlpha)};
+            const float width = font.textWidth("VOLUME", size, spacing);
+            font.draw(volumeLabel.surface, "VOLUME", (area.w - width) / 2, area.h / 2, size, ink,
+                      spacing);
+            volumeLabel.commit();
+        }
+        label(glm::mat4(1), area, 0.3f, volumeLabel, 1, dim);
+    }
+
     // Curseur de volume : rainure en creux, partie pleine éclairée, poignée en relief
     void drawVolumeSlider(const ViewState& view) {
         const VolumeSliderLayout& s = layout.slider;
@@ -636,6 +656,9 @@ struct SceneRenderer::Impl {
             return;
         }
         const glm::mat4 identity(1);
+        if (quality != Quality::Low) {
+            drawVolumeLabel(s);   // niveau bas : budget d'appels de dessin
+        }
         // Niveau bas : budget d'appels de dessin (§7.2), sans liseré, ombre ni repère
         const bool detailed = quality != Quality::Low;
         if (detailed) {

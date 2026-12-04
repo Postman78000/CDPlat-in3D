@@ -173,6 +173,20 @@
       "role": "activite"
     },
     {
+      "id": "legende_volume",
+      "type": "gravure",
+      "rect": [
+        1726,
+        78,
+        64,
+        14
+      ],
+      "bloc": "afficheurs",
+      "texte": "VOLUME",
+      "taille": 10,
+      "espacement": 1.5
+    },
+    {
       "id": "inscription",
       "type": "gravure",
       "rect": [

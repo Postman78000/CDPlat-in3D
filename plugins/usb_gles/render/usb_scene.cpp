@@ -720,8 +720,14 @@ struct UsbRenderer::Impl {
         const float height = mode ? kModeHeight : kKeyHeight;
         const float travel = mode ? kTravel * 0.5f : kTravel;
         const float sink = std::clamp(amount, -0.2f, 1.0f) * travel;
-        painter.shadow(e.rect.inset(-9).inset(4 * std::max(amount, 0.0f)), base + 0.12f,
-                       0.40f - 0.12f * std::clamp(amount, 0.0f, 1.0f));
+        if (e.radius > 0) {
+            // Petit bouton rond (comme sur le lecteur de CD) : ombre ronde, la tache rectangulaire serait visible
+            painter.halo(e.center(), base + 0.15f, e.radius + 8.0f, glm::vec3(0),
+                         0.5f - 0.15f * std::clamp(amount, 0.0f, 1.0f));
+        } else {
+            painter.shadow(e.rect.inset(-9).inset(4 * std::max(amount, 0.0f)), base + 0.12f,
+                           0.40f - 0.12f * std::clamp(amount, 0.0f, 1.0f));
+        }
         const bool caption = !e.text.empty() && !mode;
         const bool wide = e.rect.w > e.rect.h * 1.6f && e.rect.h < 52;
         KeyPaint paint;
@@ -757,8 +763,8 @@ struct UsbRenderer::Impl {
         const Rect r = e.rect;
         if (e.radius > 0) {
             // Petit bouton rond : anneau lumineux autour, le bouton recouvre le centre du halo
-            painter.halo(e.center(), base + 0.25f, e.radius * 1.75f, litInk() * 1.2f,
-                         e.command == "bluetooth" && lit ? 1.0f : 0.4f);
+            painter.halo(e.center(), base + 0.2f, e.radius * 1.68f, litInk(),
+                         0.35f + 0.65f * (e.command == "bluetooth" && lit ? 1.0f : 0.0f));
         }
         painter.key(painter.plate(r.w, r.h, e.radius > 0 ? e.radius : (mode ? 5.0f : 9.0f),
                                   mode ? 1.5f : 2.5f, height, -3),

@@ -656,8 +656,14 @@ struct RadioRenderer::Impl {
         const float height = memory ? kMemoryHeight : kKeyHeight;
         const float travel = memory ? kTravel * 0.6f : kTravel;
         const float sink = std::clamp(amount, -0.2f, 1.0f) * travel;
-        painter.shadow(e.rect.inset(-9).inset(4 * std::max(amount, 0.0f)), 0.12f,
-                       0.40f - 0.12f * std::clamp(amount, 0.0f, 1.0f));
+        if (e.round()) {
+            // Petit bouton rond (comme sur le lecteur de CD) : ombre ronde, la tache rectangulaire serait visible
+            painter.halo(e.center(), 0.15f, e.radius + 8.0f, glm::vec3(0),
+                         0.5f - 0.15f * std::clamp(amount, 0.0f, 1.0f));
+        } else {
+            painter.shadow(e.rect.inset(-9).inset(4 * std::max(amount, 0.0f)), 0.12f,
+                           0.40f - 0.12f * std::clamp(amount, 0.0f, 1.0f));
+        }
 
         const bool caption = !e.text.empty();
         const bool valued = e.value == "pays";
@@ -695,8 +701,8 @@ struct RadioRenderer::Impl {
         const cdp3d::Rect r = e.rect;
         if (e.round()) {
             // Petit bouton rond (Bluetooth) : anneau lumineux autour, recouvert au centre
-            painter.halo(e.center(), 0.25f, e.radius * 1.75f, litInk() * 1.2f,
-                         e.command == "bluetooth" && view.bluetooth && view.power ? 1.0f : 0.4f);
+            painter.halo(e.center(), 0.2f, e.radius * 1.68f, litInk(),
+                         0.35f + 0.65f * (e.command == "bluetooth" && view.bluetooth && view.power ? 1.0f : 0.0f));
         }
         painter.key(painter.plate(r.w, r.h, e.round() ? e.radius : (memory ? 5.0f : 9.0f),
                                   memory ? 1.5f : 2.5f, height, -3),
