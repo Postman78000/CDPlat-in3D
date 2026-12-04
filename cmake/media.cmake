@@ -54,7 +54,7 @@ add_library(cdp_aac STATIC
     ${_aac}/adts.cpp
     ${_aac}/libav_aac.cpp)
 target_include_directories(cdp_aac PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdp_aac PUBLIC cdp_platform cdp_ffmpeg Threads::Threads nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_aac PUBLIC cdp_platform cdp_ui_shared cdp_ffmpeg Threads::Threads nlohmann_json::nlohmann_json)
 if(CDP_OS_WINDOWS)
     target_sources(cdp_aac PRIVATE ${_aac}/mf_aac.cpp)
     # mfplat.dll est chargée à l'exécution

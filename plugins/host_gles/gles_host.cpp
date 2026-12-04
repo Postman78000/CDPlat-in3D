@@ -265,7 +265,7 @@ private:
         const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         auto usb = std::make_unique<usb3d::UsbAppliance>(
             cd_->config().finish, cdp3d::kFinishTextureFolder, requestSwitch,
-            [this] { wake(); }, cdpui::readTextFile(root / "assets" / "messages_decodeurs.json"), compact,
+            [this] { wake(); }, std::string(), compact,
             compact && cd_->leftHanded());
         usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         usb->setReduceMotion(environmentFlag("CDPLAT_IN3D_REDUCE_MOTION"));

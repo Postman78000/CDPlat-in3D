@@ -1,6 +1,7 @@
 #include "decoder_help.h"
 
 #include "core/platform.h"
+#include "plugins/common/ui_pack/messages.h"
 
 #if CDP_OS_WINDOWS
   #include <windows.h>
@@ -77,22 +78,26 @@ SystemInfo detectSystem() {
 
 namespace {
 
-const char* const kBuiltIn = R"json({
-  "titre": "DÉCODEUR AAC ABSENT",
-  "windows_n": ["Installez le Media Feature Pack de Windows",
-                "(Paramètres › Applications ›",
-                "Fonctionnalités facultatives)."],
-  "windows": ["Installez une version complète de FFmpeg",
-              "(bibliothèques partagées) et indiquez",
-              "son dossier dans webradio.conf",
-              "(ffmpeg_aac_dossier)."],
-  "debian": ["Installez FFmpeg :", "sudo apt install ffmpeg"],
-  "fedora": ["Installez FFmpeg :", "sudo dnf install ffmpeg-free",
-             "ou depuis le dépôt RPM Fusion."],
-  "linux": ["Installez le décodeur AAC de FFmpeg ou", "de GStreamer fourni par votre distribution."],
-  "mention": ["Ces bibliothèques sont soumises à licence ;",
-              "leur installation relève de l'utilisateur."]
-})json";
+// Textes de decodeurs.* des messages : une clé par famille de système, une ligne par retour à la ligne
+nlohmann::json fromMessages() {
+    nlohmann::json out = nlohmann::json::object();
+    out["titre"] = cdpack::text("decodeurs.titre");
+    for (const char* family : {"windows_n", "windows", "debian", "fedora", "linux", "mention"}) {
+        nlohmann::json list = nlohmann::json::array();
+        const std::string text = cdpack::text(std::string("decodeurs.") + family);
+        size_t start = 0;
+        while (start <= text.size()) {
+            const size_t end = text.find('\n', start);
+            list.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end - start));
+            if (end == std::string::npos) {
+                break;
+            }
+            start = end + 1;
+        }
+        out[family] = list;
+    }
+    return out;
+}
 
 std::vector<std::string> lines(const nlohmann::json& root, const char* key) {
     std::vector<std::string> out;
@@ -128,7 +133,7 @@ std::string family(const SystemInfo& system) {
 } // namespace
 
 std::vector<std::string> decoderHelp(const SystemInfo& system, const std::string& messagesJson) {
-    const nlohmann::json builtIn = nlohmann::json::parse(kBuiltIn);
+    const nlohmann::json builtIn = fromMessages();
     const nlohmann::json custom = nlohmann::json::parse(messagesJson, nullptr, false);
     const auto pick = [&](const char* key) {
         if (custom.is_object()) {

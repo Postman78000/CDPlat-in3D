@@ -82,9 +82,7 @@ public:
 #endif
 #if CDP_HAS_USB
         {
-            auto usb = std::make_unique<usb2d::UsbWebAppliance>(
-                requestSwitch, "champagne",
-                cdpui::readTextFile(webRoot_ / "assets" / "messages_decodeurs.json"));
+            auto usb = std::make_unique<usb2d::UsbWebAppliance>(requestSwitch, "champagne");
             std::string usbError;
             if (usb->valid(usbError)) {
                 usb_ = std::move(usb);

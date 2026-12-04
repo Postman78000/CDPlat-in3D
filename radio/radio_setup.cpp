@@ -31,9 +31,6 @@ RadioSetup loadRadioSetup(const std::filesystem::path& webRoot,
             runtime_log::warningf("tuner : %s", error.c_str());
         }
     }
-    if (!webRoot.empty()) {
-        readFile(webRoot / "assets" / "messages_decodeurs.json", setup.decoderMessages);
-    }
     std::string installed;
     if (readFile(installedRadioFile(executableDir), installed)) {
         setup.choices = parseInstallChoices(installed);

@@ -1,99 +1,56 @@
-// Noms français des codes ISO 3166-1 alpha-2. Table utilisée par la popup PAYS
-// et par l'installeur (§7), qui ne dépendent donc pas du réseau
+// Codes ISO 3166-1 alpha-2 des pays connus. Les noms viennent des clés « pays.<code en minuscules> »
+// de messages/<langue>.json (EF-TXT-08) : ils suivent la langue choisie. Table utilisée par la popup
+// PAYS et par l'installeur (§7), qui ne dépendent donc pas du réseau
 #include "band.h"
+
+#include "plugins/common/ui_pack/messages.h"
+#include "plugins/common/ui_pack/ui_pack.h"
+
+#include <cctype>
+#include <mutex>
 
 namespace webradio {
 
 const std::vector<Country>& knownCountries() {
-    static const std::vector<Country> countries = [] {
-        struct Entry {
-            const char* code;
-            const char* name;
-        };
-        static const Entry kEntries[] = {
-            {"AD", "Andorre"}, {"AE", "Émirats arabes unis"}, {"AF", "Afghanistan"},
-            {"AG", "Antigua-et-Barbuda"}, {"AI", "Anguilla"}, {"AL", "Albanie"},
-            {"AM", "Arménie"}, {"AO", "Angola"}, {"AQ", "Antarctique"}, {"AR", "Argentine"},
-            {"AS", "Samoa américaines"}, {"AT", "Autriche"}, {"AU", "Australie"},
-            {"AW", "Aruba"}, {"AX", "Îles Åland"}, {"AZ", "Azerbaïdjan"},
-            {"BA", "Bosnie-Herzégovine"}, {"BB", "Barbade"}, {"BD", "Bangladesh"},
-            {"BE", "Belgique"}, {"BF", "Burkina Faso"}, {"BG", "Bulgarie"}, {"BH", "Bahreïn"},
-            {"BI", "Burundi"}, {"BJ", "Bénin"}, {"BL", "Saint-Barthélemy"}, {"BM", "Bermudes"},
-            {"BN", "Brunei"}, {"BO", "Bolivie"}, {"BQ", "Pays-Bas caribéens"}, {"BR", "Brésil"},
-            {"BS", "Bahamas"}, {"BT", "Bhoutan"}, {"BV", "Île Bouvet"}, {"BW", "Botswana"},
-            {"BY", "Biélorussie"}, {"BZ", "Belize"}, {"CA", "Canada"}, {"CC", "Îles Cocos"},
-            {"CD", "Congo (RDC)"}, {"CF", "République centrafricaine"},
-            {"CG", "Congo"}, {"CH", "Suisse"}, {"CI", "Côte d'Ivoire"}, {"CK", "Îles Cook"},
-            {"CL", "Chili"}, {"CM", "Cameroun"}, {"CN", "Chine"}, {"CO", "Colombie"},
-            {"CR", "Costa Rica"}, {"CU", "Cuba"}, {"CV", "Cap-Vert"}, {"CW", "Curaçao"},
-            {"CX", "Île Christmas"}, {"CY", "Chypre"}, {"CZ", "Tchéquie"}, {"DE", "Allemagne"},
-            {"DJ", "Djibouti"}, {"DK", "Danemark"}, {"DM", "Dominique"},
-            {"DO", "République dominicaine"}, {"DZ", "Algérie"}, {"EC", "Équateur"},
-            {"EE", "Estonie"}, {"EG", "Égypte"}, {"EH", "Sahara occidental"},
-            {"ER", "Érythrée"}, {"ES", "Espagne"}, {"ET", "Éthiopie"}, {"FI", "Finlande"},
-            {"FJ", "Fidji"}, {"FK", "Îles Malouines"}, {"FM", "Micronésie"},
-            {"FO", "Îles Féroé"}, {"FR", "France"}, {"GA", "Gabon"}, {"GB", "Royaume-Uni"},
-            {"GD", "Grenade"}, {"GE", "Géorgie"}, {"GF", "Guyane française"},
-            {"GG", "Guernesey"}, {"GH", "Ghana"}, {"GI", "Gibraltar"}, {"GL", "Groenland"},
-            {"GM", "Gambie"}, {"GN", "Guinée"}, {"GP", "Guadeloupe"},
-            {"GQ", "Guinée équatoriale"}, {"GR", "Grèce"},
-            {"GS", "Géorgie du Sud-et-les îles Sandwich du Sud"}, {"GT", "Guatemala"},
-            {"GU", "Guam"}, {"GW", "Guinée-Bissau"}, {"GY", "Guyana"}, {"HK", "Hong Kong"},
-            {"HM", "Îles Heard-et-MacDonald"}, {"HN", "Honduras"}, {"HR", "Croatie"},
-            {"HT", "Haïti"}, {"HU", "Hongrie"}, {"ID", "Indonésie"}, {"IE", "Irlande"},
-            {"IL", "Israël"}, {"IM", "Île de Man"}, {"IN", "Inde"},
-            {"IO", "Territoire britannique de l'océan Indien"}, {"IQ", "Irak"},
-            {"IR", "Iran"}, {"IS", "Islande"}, {"IT", "Italie"}, {"JE", "Jersey"},
-            {"JM", "Jamaïque"}, {"JO", "Jordanie"}, {"JP", "Japon"}, {"KE", "Kenya"},
-            {"KG", "Kirghizistan"}, {"KH", "Cambodge"}, {"KI", "Kiribati"}, {"KM", "Comores"},
-            {"KN", "Saint-Christophe-et-Niévès"}, {"KP", "Corée du Nord"},
-            {"KR", "Corée du Sud"}, {"KW", "Koweït"}, {"KY", "Îles Caïmans"},
-            {"KZ", "Kazakhstan"}, {"LA", "Laos"}, {"LB", "Liban"}, {"LC", "Sainte-Lucie"},
-            {"LI", "Liechtenstein"}, {"LK", "Sri Lanka"}, {"LR", "Libéria"},
-            {"LS", "Lesotho"}, {"LT", "Lituanie"}, {"LU", "Luxembourg"}, {"LV", "Lettonie"},
-            {"LY", "Libye"}, {"MA", "Maroc"}, {"MC", "Monaco"}, {"MD", "Moldavie"},
-            {"ME", "Monténégro"}, {"MF", "Saint-Martin"}, {"MG", "Madagascar"},
-            {"MH", "Îles Marshall"}, {"MK", "Macédoine du Nord"}, {"ML", "Mali"},
-            {"MM", "Birmanie"}, {"MN", "Mongolie"}, {"MO", "Macao"},
-            {"MP", "Îles Mariannes du Nord"}, {"MQ", "Martinique"}, {"MR", "Mauritanie"},
-            {"MS", "Montserrat"}, {"MT", "Malte"}, {"MU", "Maurice"}, {"MV", "Maldives"},
-            {"MW", "Malawi"}, {"MX", "Mexique"}, {"MY", "Malaisie"}, {"MZ", "Mozambique"},
-            {"NA", "Namibie"}, {"NC", "Nouvelle-Calédonie"}, {"NE", "Niger"},
-            {"NF", "Île Norfolk"}, {"NG", "Nigéria"}, {"NI", "Nicaragua"}, {"NL", "Pays-Bas"},
-            {"NO", "Norvège"}, {"NP", "Népal"}, {"NR", "Nauru"}, {"NU", "Niue"},
-            {"NZ", "Nouvelle-Zélande"}, {"OM", "Oman"}, {"PA", "Panama"}, {"PE", "Pérou"},
-            {"PF", "Polynésie française"}, {"PG", "Papouasie-Nouvelle-Guinée"},
-            {"PH", "Philippines"}, {"PK", "Pakistan"}, {"PL", "Pologne"},
-            {"PM", "Saint-Pierre-et-Miquelon"}, {"PN", "Îles Pitcairn"},
-            {"PR", "Porto Rico"}, {"PS", "Palestine"}, {"PT", "Portugal"}, {"PW", "Palaos"},
-            {"PY", "Paraguay"}, {"QA", "Qatar"}, {"RE", "La Réunion"}, {"RO", "Roumanie"},
-            {"RS", "Serbie"}, {"RU", "Russie"}, {"RW", "Rwanda"}, {"SA", "Arabie saoudite"},
-            {"SB", "Îles Salomon"}, {"SC", "Seychelles"}, {"SD", "Soudan"}, {"SE", "Suède"},
-            {"SG", "Singapour"}, {"SH", "Sainte-Hélène"}, {"SI", "Slovénie"},
-            {"SJ", "Svalbard et Jan Mayen"}, {"SK", "Slovaquie"}, {"SL", "Sierra Leone"},
-            {"SM", "Saint-Marin"}, {"SN", "Sénégal"}, {"SO", "Somalie"}, {"SR", "Suriname"},
-            {"SS", "Soudan du Sud"}, {"ST", "Sao Tomé-et-Principe"}, {"SV", "Salvador"},
-            {"SX", "Saint-Martin (Pays-Bas)"}, {"SY", "Syrie"}, {"SZ", "Eswatini"},
-            {"TC", "Îles Turques-et-Caïques"}, {"TD", "Tchad"},
-            {"TF", "Terres australes françaises"}, {"TG", "Togo"}, {"TH", "Thaïlande"},
-            {"TJ", "Tadjikistan"}, {"TK", "Tokelau"}, {"TL", "Timor oriental"},
-            {"TM", "Turkménistan"}, {"TN", "Tunisie"}, {"TO", "Tonga"}, {"TR", "Turquie"},
-            {"TT", "Trinité-et-Tobago"}, {"TV", "Tuvalu"}, {"TW", "Taïwan"},
-            {"TZ", "Tanzanie"}, {"UA", "Ukraine"}, {"UG", "Ouganda"},
-            {"UM", "Îles mineures éloignées des États-Unis"}, {"US", "États-Unis"},
-            {"UY", "Uruguay"}, {"UZ", "Ouzbékistan"}, {"VA", "Vatican"},
-            {"VC", "Saint-Vincent-et-les-Grenadines"}, {"VE", "Venezuela"},
-            {"VG", "Îles Vierges britanniques"}, {"VI", "Îles Vierges des États-Unis"},
-            {"VN", "Viêt Nam"}, {"VU", "Vanuatu"}, {"WF", "Wallis-et-Futuna"},
-            {"WS", "Samoa"}, {"XK", "Kosovo"}, {"YE", "Yémen"}, {"YT", "Mayotte"},
-            {"ZA", "Afrique du Sud"}, {"ZM", "Zambie"}, {"ZW", "Zimbabwe"},
-        };
-        std::vector<Country> out;
-        for (const Entry& entry : kEntries) {
-            out.push_back({entry.code, entry.name, 0});
+    static const char* const kCodes[] = {
+            "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AQ", "AR", "AS", "AT", "AU", "AW",
+            "AX", "AZ", "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN",
+            "BO", "BQ", "BR", "BS", "BT", "BV", "BW", "BY", "BZ", "CA", "CC", "CD", "CF", "CG",
+            "CH", "CI", "CK", "CL", "CM", "CN", "CO", "CR", "CU", "CV", "CW", "CX", "CY", "CZ",
+            "DE", "DJ", "DK", "DM", "DO", "DZ", "EC", "EE", "EG", "EH", "ER", "ES", "ET", "FI",
+            "FJ", "FK", "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF", "GG", "GH", "GI", "GL",
+            "GM", "GN", "GP", "GQ", "GR", "GS", "GT", "GU", "GW", "GY", "HK", "HM", "HN", "HR",
+            "HT", "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR", "IS", "IT", "JE", "JM",
+            "JO", "JP", "KE", "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA",
+            "LB", "LC", "LI", "LK", "LR", "LS", "LT", "LU", "LV", "LY", "MA", "MC", "MD", "ME",
+            "MF", "MG", "MH", "MK", "ML", "MM", "MN", "MO", "MP", "MQ", "MR", "MS", "MT", "MU",
+            "MV", "MW", "MX", "MY", "MZ", "NA", "NC", "NE", "NF", "NG", "NI", "NL", "NO", "NP",
+            "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL", "PM", "PN", "PR",
+            "PS", "PT", "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW", "SA", "SB", "SC", "SD",
+            "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR", "SS", "ST", "SV",
+            "SX", "SY", "SZ", "TC", "TD", "TF", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO",
+            "TR", "TT", "TV", "TW", "TZ", "UA", "UG", "UM", "US", "UY", "UZ", "VA", "VC", "VE",
+            "VG", "VI", "VN", "VU", "WF", "WS", "XK", "YE", "YT", "ZA", "ZM", "ZW",
+    };
+    // Noms relus quand la langue ou le pack change
+    static std::mutex mutex;
+    static std::vector<Country> countries;
+    static const cdpack::UiResources* owner = nullptr;
+    static bool built = false;
+    const std::shared_ptr<cdpack::UiResources> resources = cdpack::sharedResources();
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!built || owner != resources.get()) {
+        built = true;
+        owner = resources.get();
+        countries.clear();
+        for (const char* code : kCodes) {
+            std::string key = "pays.";
+            for (const char* c = code; *c; ++c) {
+                key.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(*c))));
+            }
+            countries.push_back({code, cdpack::text(key), 0});
         }
-        return out;
-    }();
+    }
     return countries;
 }
 
