@@ -1,6 +1,6 @@
 # Cahier des charges — Interface définie en JSON et pack binaire
 
-4 décembre 2026 · version 1.1 (hypothèses H1 à H9 confirmées ; version du pack, journal traduit et signature du pack décidés), établie à partir du code de CDPlat-in3D 3.3.1 (branche `feature/format-compact`, commit `0a6c3f2`)
+4 décembre 2026 · version 1.2 (jalon J0 terminé : questions Q1 à Q8 du rapport J0 tranchées, §16.4), établie à partir du code de CDPlat-in3D 3.3.1 (branche `feature/format-compact`, commit `0a6c3f2`)
 
 Destinataire : l'agent de développement (Claude Sonnet 5.5) chargé de la réalisation. L'auteur du projet valide les jalons et les rendus.
 
@@ -59,6 +59,7 @@ Objectifs mesurables :
 ### 3.1 Dans le périmètre
 
 - Plugins `player_champagne_gles`, `radio_gles`, `usb_gles`, la bibliothèque `plugins/common/gles_core` et l'hôte `plugins/host_gles`.
+- Les **noms de pays** (`radio/countries_fr.cpp`), qui produisent des textes visibles (Q1).
 - Les parties partagées qui produisent ce que la 3D affiche : surfaces (`radio/surface`, `usb/surface`), vues et contrôleurs (`radio/ui`, `usb/ui`, `plugins/player_champagne_web/ui_controller.*`, utilisé aussi par la 3D). On y externalise les **textes visibles** et les **valeurs d'apparence** ; la **logique** reste dans le code.
 - Le build (CMake), l'installation (`cmake --install`), le setup Windows (NSIS, `publish_windows.ps1`) et le paquet Debian, pour livrer le pack.
 
@@ -131,9 +132,14 @@ Objectifs mesurables :
 - la **liste des types d'éléments** et des **commandes**, et ce que fait chaque commande ;
 - les **seuils techniques** sans effet visuel direct : performance (`kMaxStartupMedianMs`, moniteur de qualité), protocoles, délais réseau, budgets d'appels de dessin vérifiés par les tests ;
 - les **constantes mathématiques** et les conversions d'unités ;
+- les **noms d'états de séquence** (`Idle`, `Recul`, `Ouverture`…), identifiants de journal et de test (Q6) ;
+- les **durées de comportement** des contrôleurs : appui long, délai de syntonisation, délai de sauvegarde, reprise, rafraîchissement, retour au repos, délais Bluetooth (Q3) ;
+- les **seuils de comportement** de la molette du tuner : zone morte, pas d'encoche (Q4) ;
 - les messages **émis avant l'ouverture du pack** ou **sur l'échec de son ouverture** (EF-LOAD-04), seuls textes autorisés dans le code, en français et en anglais.
 
 Les autres messages du journal ne restent **pas** dans le code : ils sont traduits (D9, EF-TXT-07).
+
+**EF-FRT-04** (Q3, Q4) — Vont dans le pack, par appareil, les **durées d'affichage** : message, volume affiché, erreur affichée, écran d'accueil, voyant d'enregistrement, clignotement Bluetooth, frappe affichée (`kMessageDuration`, `kBtBlinkInterval`, `kMessage`, `kRecordLed`, `kSplash`, `kVolumeShown`, `kErrorShown`, `kTypedKeep`), ainsi que l'**angle de départ et le balayage** de la molette du tuner (`kStartDeg`, `kVolumeSweepDeg`), qui dessinent son repère.
 
 **EF-FRT-03** — En cas de doute sur une valeur, appliquer le critère de l'EF-FRT-01 ; si le doute persiste, la mettre dans le pack et le signaler dans le compte rendu du jalon.
 
@@ -155,7 +161,7 @@ ui/
     qualite.json                 effets visuels par niveau de qualité
     polices.json                 polices de texte et police matricielle
     icones.json                  nom d'icône → image
-    clavier.json                 touche → commande (§9.8)
+    clavier.json                 touche → commande, par appareil puis par contexte (EF-DIV-02)
   appareils/
     cd/
       standard.json              ex-ressources.json (partie interface)
@@ -265,7 +271,7 @@ Pour chaque ligne : la donnée est **retirée du code** et lue depuis le pack, s
 
 **EF-MEP-02** — `radio_layout.cpp`, `usb_layout.cpp` et `scene_config.cpp` reçoivent le contenu JSON du **service de ressources** (§11), au lieu d'un tableau incorporé ou d'un fichier cherché sur le disque.
 
-**EF-MEP-03** — Les valeurs par défaut de `scene_config.h` (`lcdFrame`, `coverFrame`, `drawer`, curseur, etc.) passent dans `appareils/cd/scene.json` ou dans les fichiers de mise en page (EF-JSON-06).
+**EF-MEP-03** — **Le lecteur de CD standard n'a aucune section `scene3d`** (rapport J0, §4) : ses formes, animations, façade et tiroir viennent aujourd'hui des seules valeurs par défaut de `scene_config.h` et `cd_tray_config.h`. Le J2 crée `appareils/cd/scene.json` **en reprenant ces valeurs telles quelles** (rendu identique), puis retire les initialiseurs du code (EF-JSON-06). Les valeurs par défaut de `scene_config.h` (`lcdFrame`, `coverFrame`, `drawer`, curseur, etc.) passent dans `appareils/cd/scene.json` ou dans les fichiers de mise en page (EF-JSON-06).
 
 ### 9.2 Formes, matières et animations des scènes
 
@@ -281,6 +287,10 @@ Pour chaque ligne : la donnée est **retirée du code** et lue depuis le pack, s
 | inscription VOLUME `12`, `3`, décalage `30` | élément `gravure` dans la mise en page (EF-SCN-04) |
 
 **EF-SCN-03** — `AnimationConfig` (CD) a un équivalent explicite pour le tuner et l'USB dans leur `scene.json` : appui, relâchement, voyant, clignotement, fondus, défilement, chute du spectre, etc.
+
+**EF-SCN-05** (Q5) — **Pas d'uniformisation** pendant cette migration : le CD, le tuner et l'USB gardent chacun **leurs** valeurs, y compris quand elles diffèrent (`ButtonShape.height 14` et `travel 8` du CD contre `kKeyHeight 12` et `kTravel 6` du tuner et de l'USB ; fond d'afficheur ; rainure du curseur : `0.047/0.118` au CD, `12/30` sur 255 à l'USB). Chaque `scene.json` les porte. Unifier est l'objet d'un autre cahier.
+
+**EF-SCN-06** — **Une seule source** pour les hauteurs de dessin et les hauteurs de pointage : `usb_interaction.h` (`kKey`, `kModeKey`, `kSlider`, `kMute`) et `radio_interaction`/`interaction.cpp` lisent les mêmes champs de `scene.json` que les scènes. Un test vérifie qu'elles ne divergent pas.
 
 **EF-SCN-04** — Une inscription, un libellé ou un repère **dessiné par une fonction dédiée** alors qu'il pourrait être un élément de la mise en page (ex. `drawVolumeLabel`, `drawDrawerLabel` du lecteur de CD) devient un **élément** de type `gravure` (ou équivalent) dans le JSON, s'il existe un type capable de le dessiner à l'identique. Sinon, ses textes et valeurs passent dans le JSON et la fonction reste.
 
@@ -304,6 +314,8 @@ Le code de `brushedMetal()` peut ensuite être retiré du programme et ne rester
 **EF-TEX-04** — `matcap(256)` et `blurred()` (ombre, halo) : même traitement que l'EF-TEX-02. Ce sont des images d'apparence ; elles sont exportées en PNG dans `ui/images/effets/` et chargées depuis le pack. Leurs dimensions et leur mode de répétition (`Wrap`) sont déclarés dans le JSON.
 
 **EF-TEX-05** — Pour chaque texture, le JSON déclare : chemin, répétition (`repeter` / `bord`), mipmaps (oui/non), espace couleur (`srgb` / `lineaire`) et, s'il y a lieu, l'échelle couverte (`kBrushTile = 512`, `finishTile = 1024` aujourd'hui).
+
+**EF-TEX-07** (Q7) — Les images exportées (brossage des touches et concentrique, `matcap`, ombre, halo) sont fournies **à la taille maximale utilisée aujourd'hui** (`brushSize` en qualité haute ; 512 pour le concentrique) et **réduites au chargement** selon la qualité, comme `loadFinishTextures` le fait pour les finitions. Le rendu doit rester identique au pixel **aux trois niveaux de qualité** (basse, moyenne, haute) ; `test_ui_textures` le vérifie niveau par niveau.
 
 **EF-TEX-06** — Formats acceptés : PNG (obligatoire) et WebP (libwebp est déjà une dépendance). La taille des textures envoyées au processeur graphique reste celle que décide le programme selon la qualité (réduction à la puissance de 2, comme `loadFinishTextures`).
 
@@ -337,6 +349,10 @@ Le code de `brushedMetal()` peut ensuite être retiré du programme et ne rester
 
 **EF-TXT-06** — Le réglage de la langue s'ajoute aux réglages d'installation : page NSIS (Windows), question debconf (Linux), fichier `langue` à côté de `finition` (H4). Changer de langue prend effet au **prochain lancement**. Le rechargement à chaud (EF-LOAD-07) suffit en développement.
 
+**EF-TXT-08** (Q1) — **Noms de pays** : une clé `pays.<code ISO 3166-1 alpha-2 en minuscules>` par pays dans chaque fichier de langue ; `radio/countries_fr.cpp` ne garde que la liste des codes et leurs règles (tri, regroupement). Le tri des noms suit la langue choisie.
+
+**EF-TXT-09** (Q2) — **Interface `MessageSource`** : tout contrôleur partagé avec le web 2D (`UiController` du CD ; ceux du tuner et de l'USB s'ils le sont) reçoit ses textes par une interface injectée `MessageSource` (`std::string message(key, params)`), et non par un accès direct au service de ressources. L'hôte 3D la branche sur le pack (`UiResources`). L'hôte web la branche sur une **copie de `fr.json` et des autres langues produite par le build dans `web/assets/messages/`** (EF-PCK-09), lue par du code C++ de l'hôte web : **le JavaScript du web ne change pas**. Le web ne lit toujours pas le pack.
+
 **EF-TXT-07** (D9) — **Journal traduit.** Les messages du journal émis par le code du périmètre (§3.1) passent par des clés `journal.<zone>.<sens>` des mêmes fichiers de langue, dans la langue choisie (EF-TXT-03). Règles :
 - les **valeurs techniques** insérées (chemins, codes d'erreur, noms de fonctions, adresses Bluetooth, valeurs numériques) restent telles quelles, en paramètres `{…}` ;
 - les messages émis **avant** l'ouverture du pack ou **sur son échec** restent dans le code, en français et en anglais (EF-FRT-02, EF-LOAD-04) ;
@@ -347,7 +363,7 @@ Le code de `brushedMetal()` peut ensuite être retiré du programme et ne rester
 
 **EF-DIV-01** — `CameraConfig`, `SequenceConfig` et les réglages de pile (pas entre appareils, pieds, cadrage) sont lus de `commun/camera.json`, `commun/sequences.json` et `commun/pile.json`, sans valeur par défaut dans le code (EF-JSON-06).
 
-**EF-DIV-02** — `commun/clavier.json` associe une touche du clavier à une commande, par appareil, quand cette association existe aujourd'hui dans le code (raccourcis du contrôleur). `keymap.cpp` (nom SDL → nom de touche) reste du code : c'est une conversion technique.
+**EF-DIV-02** (Q8) — `commun/clavier.json` associe une touche du clavier à une commande, **par appareil puis par contexte** (navigation, saisie, choix de source, fenêtre surgissante, écran d'erreur…), pour toutes les associations qui existent aujourd'hui dans le code des contrôleurs (CD : `ui_controller.cpp`, tuner : `radio_ui_controller.cpp`, USB : `usb_controller.cpp`). Les noms de touches sont ceux de `KeyboardEvent.key` (`Escape`, `MediaPlayPause`, `ArrowLeft`…). Le J4 commence par relever les contextes existants dans le code ; le fichier les reprend à l'identique. `keymap.cpp` (nom SDL → nom de touche) reste du code : c'est une conversion technique.
 
 **EF-DIV-03** — `commun/qualite.json` décrit, par niveau (`basse`, `moyenne`, `haute`), les **effets visuels** activés : halo, ombres, liseré du curseur, libellés secondaires, taille maximale des textures. Les **seuils** qui déclenchent un changement de niveau restent dans le code (EF-FRT-02). Le budget de 40 appels de dessin en qualité basse, vérifié par `test_gles_render`, reste une exigence du code. Un JSON qui le dépasse fait échouer ce test, ce qui est le comportement voulu.
 
@@ -398,7 +414,7 @@ Code de retour : 0 si tout va bien, 1 en cas d'erreur de validation, 2 en cas d'
 
 **EF-PCK-08** — Une cible CMake `ui_pack` produit `${CMAKE_BINARY_DIR}/interface.cdpack` à chaque build où un fichier de `ui/` a changé (dépendances `CONFIGURE_DEPENDS` sur `ui/**`). Elle dépend de la cible `cdpack`. Un pack invalide **fait échouer le build**.
 
-**EF-PCK-09** — La cible `web_assets` (`CMakeLists.txt:479`) copie vers `web/assets/` les fichiers dont le web 2D a besoin, **à partir de `ui/`** : mises en page, `messages_decodeurs` (extrait ou copié selon la fusion de l'EF-TXT-01, le web devant retrouver un fichier au même format qu'aujourd'hui), textures. Le web ne voit aucune différence (§3.2).
+**EF-PCK-09** — (voir aussi EF-TXT-09 : les fichiers de messages des langues sont copiés dans `web/assets/messages/`.) La cible `web_assets` (`CMakeLists.txt:479`) copie vers `web/assets/` les fichiers dont le web 2D a besoin, **à partir de `ui/`** : mises en page, `messages_decodeurs` (extrait ou copié selon la fusion de l'EF-TXT-01, le web devant retrouver un fichier au même format qu'aujourd'hui), textures. Le web ne voit aucune différence (§3.2).
 
 **EF-PCK-10** — `install()` installe `interface.cdpack` et `interface.cdpack.sha256` **à côté de l'exécutable** (Windows) et dans `/usr/share/cdplat-in3d/` (Linux).
 
@@ -625,6 +641,21 @@ Chaque jalon se termine par : build complet vert, **tous** les tests verts, réf
 | Taille du setup | PNG stockés sans recompression, mais pas en double dans le pack ; ENF-PERF-03 |
 | Clé privée officielle perdue ou divulguée | sauvegarde par l'auteur hors du dépôt ; en cas de perte ou de fuite : nouvelle paire, nouvelle clé publique, nouvelle version du programme (les anciens programmes n'acceptent plus de nouveau pack, ce qui est voulu) |
 | Journal illisible pour le développeur dans une autre langue | `--lang fr` ou `CDPLAT_IN3D_LANG=fr` pour relire un journal ; les valeurs techniques restent brutes (EF-TXT-07) |
+
+### 16.4 Décisions du jalon J0 (4 décembre 2026)
+
+Le rapport J0 (`docs/Rapport J0 — Inventaire de l'interface en dur.md`) a posé huit questions ; les recommandations ont été **acceptées**.
+
+| # | Sujet | Décision | Exigence |
+|---|---|---|---|
+| Q1 | Noms de pays | dans le périmètre, clés `pays.<code>` | §3.1, EF-TXT-08 |
+| Q2 | Contrôleur partagé avec le web | interface `MessageSource` ; copie des messages dans `web/assets/messages/` | EF-TXT-09, EF-PCK-09 |
+| Q3 | Durées d'affichage des contrôleurs | dans le pack ; durées de comportement dans le code | EF-FRT-02, EF-FRT-04 |
+| Q4 | Molette du tuner | départ et balayage dans le pack ; zone morte et encoche dans le code | EF-FRT-02, EF-FRT-04 |
+| Q5 | Fond d'afficheur, rainure du curseur, formes des touches | une valeur par appareil, reprise telle quelle | EF-SCN-05 |
+| Q6 | Noms d'états de séquence | restent dans le code | EF-FRT-02 |
+| Q7 | Images exportées | taille maximale, réduction au chargement, trois niveaux de qualité vérifiés | EF-TEX-07 |
+| Q8 | Raccourcis clavier | par appareil puis par contexte | EF-DIV-02 |
 
 ## 17. Consignes de travail pour l'agent
 
