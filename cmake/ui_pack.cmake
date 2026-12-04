@@ -54,14 +54,14 @@ else()
 endif()
 # En-tête de la clé publique attendue par le programme (compilée, EF-SIG-03)
 set(_ui_key_header "${CMAKE_BINARY_DIR}/ui_pack_generated/ui_pack_pubkey.h")
-add_custom_command(
-    OUTPUT "${_ui_key_header}"
+# Cible toujours exécutée : le script ne réécrit l'en-tête que si la clé a changé, ce qui évite de
+# se fier aux dates des fichiers (une clé publique remplacée doit toujours être recompilée)
+add_custom_target(ui_pack_key
     COMMAND ${CMAKE_COMMAND} "-DINPUT=${_ui_pub}" "-DOUTPUT=${_ui_key_header}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_pack_key_header.cmake"
-    DEPENDS "${_ui_pub}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_pack_key_header.cmake"
+    BYPRODUCTS "${_ui_key_header}"
     COMMENT "Clé publique du pack d'interface"
     VERBATIM)
-add_custom_target(ui_pack_key DEPENDS "${_ui_key_header}")
 add_library(cdp_ui_pack_key INTERFACE)
 add_dependencies(cdp_ui_pack_key ui_pack_key)
 target_include_directories(cdp_ui_pack_key INTERFACE "${CMAKE_BINARY_DIR}/ui_pack_generated")
