@@ -342,6 +342,9 @@ target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cdp_ui_core PUBLIC cdp_text nlohmann_json::nlohmann_json)
 list(APPEND CDP_TARGETS cdp_ui_core)
 
+# Pack d'interface : bibliothèque, outil cdpack, clés, tests
+include(cmake/ui_pack.cmake)
+
 # libwebp (BSD-3-Clause) : conversion des pochettes WebP en PNG
 find_package(WebP CONFIG QUIET)
 if(TARGET WebP::webp)

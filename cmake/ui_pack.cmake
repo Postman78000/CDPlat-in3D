@@ -1,0 +1,97 @@
+# Pack d'interface (« docs/Cahier des charges — Interface définie en JSON et pack binaire.md », J1) :
+# bibliothèque cdp_ui_pack, outil cdpack, clés de signature, cible ui_pack.
+# Inclus par le CMakeLists.txt racine.
+
+find_package(miniz CONFIG REQUIRED)
+find_package(unofficial-sodium CONFIG REQUIRED)
+find_package(nlohmann_json_schema_validator CONFIG REQUIRED)
+
+set(_ui_pack "${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/ui_pack")
+add_library(cdp_ui_pack STATIC
+    ${_ui_pack}/signature.cpp
+    ${_ui_pack}/validate.cpp
+    ${_ui_pack}/build.cpp
+    ${_ui_pack}/resources.cpp)
+set_target_properties(cdp_ui_pack PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_ui_pack PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cdp_ui_pack PUBLIC
+    cdp_platform nlohmann_json::nlohmann_json miniz::miniz unofficial-sodium::sodium
+    nlohmann_json_schema_validator::validator)
+target_compile_options(cdp_ui_pack PRIVATE ${CDP_WARNING_FLAGS})
+
+add_executable(cdpack tools/cdpack/main.cpp)
+target_link_libraries(cdpack PRIVATE cdp_ui_pack)
+target_compile_options(cdpack PRIVATE ${CDP_WARNING_FLAGS})
+
+# ---------------------------------------------------------------- clés de signature (EF-SIG-02/03)
+# CDP_UI_PACK_KEY=developpement : clé produite au premier build dans le dossier de build, jamais
+# commitée. officielle : clé publique du dépôt (keys/interface_pack_officielle.pub), clé privée chez
+# l'auteur (variable d'environnement CDPLAT_IN3D_PACK_KEY).
+set(CDP_UI_PACK_KEY "developpement" CACHE STRING "Clé de signature du pack : developpement ou officielle")
+set_property(CACHE CDP_UI_PACK_KEY PROPERTY STRINGS developpement officielle)
+set(_ui_keys "${CMAKE_BINARY_DIR}/ui_pack_keys")
+if(CDP_UI_PACK_KEY STREQUAL "officielle")
+    set(_ui_pub "${CMAKE_CURRENT_SOURCE_DIR}/keys/interface_pack_officielle.pub")
+    if(NOT EXISTS "${_ui_pub}")
+        message(FATAL_ERROR "CDP_UI_PACK_KEY=officielle : keys/interface_pack_officielle.pub est absente. "
+            "Produisez la paire avec « cdpack keygen -o <préfixe> », commitez la clé publique et gardez la clé privée hors du dépôt.")
+    endif()
+    if("$ENV{CDPLAT_IN3D_PACK_KEY}" STREQUAL "" OR NOT EXISTS "$ENV{CDPLAT_IN3D_PACK_KEY}")
+        message(FATAL_ERROR "CDP_UI_PACK_KEY=officielle : la variable d'environnement CDPLAT_IN3D_PACK_KEY doit désigner la clé privée officielle.")
+    endif()
+    set(CDP_UI_PACK_SIGNING_KEY "$ENV{CDPLAT_IN3D_PACK_KEY}")
+elseif(CDP_UI_PACK_KEY STREQUAL "developpement")
+    set(_ui_pub "${_ui_keys}/dev.pub")
+    set(CDP_UI_PACK_SIGNING_KEY "${_ui_keys}/dev.key")
+    add_custom_command(
+        OUTPUT "${_ui_keys}/dev.key" "${_ui_keys}/dev.pub"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_ui_keys}"
+        COMMAND cdpack keygen -o "${_ui_keys}/dev"
+        COMMENT "Clé de signature de développement du pack d'interface"
+        VERBATIM)
+else()
+    message(FATAL_ERROR "CDP_UI_PACK_KEY doit valoir developpement ou officielle")
+endif()
+# En-tête de la clé publique attendue par le programme (compilée, EF-SIG-03)
+set(_ui_key_header "${CMAKE_BINARY_DIR}/ui_pack_generated/ui_pack_pubkey.h")
+add_custom_command(
+    OUTPUT "${_ui_key_header}"
+    COMMAND ${CMAKE_COMMAND} "-DINPUT=${_ui_pub}" "-DOUTPUT=${_ui_key_header}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_pack_key_header.cmake"
+    DEPENDS "${_ui_pub}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_pack_key_header.cmake"
+    COMMENT "Clé publique du pack d'interface"
+    VERBATIM)
+add_custom_target(ui_pack_key DEPENDS "${_ui_key_header}")
+add_library(cdp_ui_pack_key INTERFACE)
+add_dependencies(cdp_ui_pack_key ui_pack_key)
+target_include_directories(cdp_ui_pack_key INTERFACE "${CMAKE_BINARY_DIR}/ui_pack_generated")
+
+# ---------------------------------------------------------------- cible ui_pack
+# Fabrique interface.cdpack à partir de ui/ (créé au jalon J2) ; un pack invalide fait échouer le build
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/manifest.json")
+    file(GLOB_RECURSE _ui_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/*")
+    add_custom_command(
+        OUTPUT "${CMAKE_BINARY_DIR}/interface.cdpack"
+        COMMAND cdpack build "${CMAKE_CURRENT_SOURCE_DIR}/ui" -o "${CMAKE_BINARY_DIR}/interface.cdpack"
+            --version "${PROJECT_VERSION}" --key "${CDP_UI_PACK_SIGNING_KEY}"
+        DEPENDS cdpack ${_ui_sources} "${CDP_UI_PACK_SIGNING_KEY}"
+        COMMENT "Pack d'interface"
+        VERBATIM)
+    add_custom_target(ui_pack ALL DEPENDS "${CMAKE_BINARY_DIR}/interface.cdpack")
+endif()
+
+# ---------------------------------------------------------------- tests
+if(CDP_BUILD_TESTS)
+    foreach(_t test_ui_pack_format test_ui_pack_reproductible test_ui_pack_errors)
+        cdp_add_test(${_t} cdp_ui_pack)
+    endforeach()
+    cdp_add_test(test_ui_pack_signature cdp_ui_pack cdp_ui_pack_key)
+    if(CDP_UI_PACK_KEY STREQUAL "developpement")
+        target_compile_definitions(test_ui_pack_signature PRIVATE
+            CDP_UI_PACK_DEV_KEY="${_ui_keys}/dev.key")
+        add_dependencies(test_ui_pack_signature ui_pack_key)
+        # La clé privée de développement doit exister avant le test
+        add_custom_target(ui_pack_dev_key DEPENDS "${_ui_keys}/dev.key" "${_ui_keys}/dev.pub")
+        add_dependencies(test_ui_pack_signature ui_pack_dev_key)
+    endif()
+endif()

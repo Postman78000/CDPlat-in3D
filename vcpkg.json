@@ -26,6 +26,9 @@
     "miniaudio",
     "taglib",
     "sqlite3",
+    "miniz",
+    "libsodium",
+    "json-schema-validator",
     "sdl3",
     "glm",
     {
