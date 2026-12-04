@@ -17,7 +17,7 @@ struct NetworkInfo {
 
 NetworkInfo queryNetwork();
 
-const char* linkName(LinkType type);   // « WI-FI », « ETHERNET », « HORS LIGNE »
+std::string linkName(LinkType type);   // texte de tuner.afficheur.reseau.* ou tuner.afficheur.hors_ligne
 
 // Barres de l'indicateur (0 à 4). `quality` : qualité de réception 0..1, utilisée
 // à défaut d'information sur la liaison

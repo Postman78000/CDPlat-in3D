@@ -122,7 +122,7 @@ int main(int argc, char* argv[]) {
     }
     if (network) {
         const NetworkInfo info = queryNetwork();
-        std::printf("Réseau : %s", linkName(info.type));
+        std::printf("Réseau : %s", linkName(info.type).c_str());
         if (info.wifiPercent >= 0) {
             std::printf(", signal %d %%", info.wifiPercent);
         }

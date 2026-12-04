@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "radio_scene.h"
 
 #include "../core/radio_gauge.h"
@@ -449,9 +450,10 @@ struct RadioRenderer::Impl {
                     const glm::vec3& colour) {
         const LcdLayout& lcd = layout.lcd;
         const float pitch = lcd.stateDot * 0.9f;
-        const float labelWidth = cdp3d::lcd::matrixWidth("TAMPON", pitch);
+        const std::string bufferLabel = cdpack::text("tuner.afficheur.tampon");
+        const float labelWidth = cdp3d::lcd::matrixWidth(bufferLabel, pitch);
         const float percentWidth = cdp3d::lcd::matrixWidth("100 %", pitch);
-        line("lcd-tampon", window, lcd.buffer, pitch, lcd.margin, labelWidth, "TAMPON", colour,
+        line("lcd-tampon", window, lcd.buffer, pitch, lcd.margin, labelWidth, bufferLabel, colour,
              z, Align::Left, nullptr, 0.65f);
         const float left = window.x + lcd.margin + labelWidth + 12;
         const float right = window.x + window.w - lcd.margin - percentWidth - 12;
@@ -968,10 +970,10 @@ struct RadioRenderer::Impl {
         const float z = cdp3d::sceneConstants().popupZ + 0.6f;
         line("pays-titre", popups.countryTitle, popups.countryTitle.h / 2, 2.4f, 0,
              popups.countryTitle.w,
-             popup.title.empty() ? "PAYS" : popup.title, colour, z, Align::Center, nullptr);
+             popup.title.empty() ? cdpack::text("tuner.fenetre.pays.titre") : popup.title, colour, z, Align::Center, nullptr);
         if (popup.loading || popup.items.empty()) {
             const Rect r = popups.line(popups.lines / 2);
-            line("pays-attente", r, r.h / 2, 2.4f, 0, r.w, "CHARGEMENT...", colour, z,
+            line("pays-attente", r, r.h / 2, 2.4f, 0, r.w, cdpack::text("tuner.afficheur.chargement"), colour, z,
                  Align::Center, nullptr);
             return;
         }

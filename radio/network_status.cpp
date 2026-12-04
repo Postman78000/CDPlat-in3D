@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "network_status.h"
 
 #include "files.h"
@@ -22,11 +23,11 @@
 
 namespace webradio {
 
-const char* linkName(LinkType type) {
+std::string linkName(LinkType type) {
     switch (type) {
-        case LinkType::Wifi: return "WI-FI";
-        case LinkType::Ethernet: return "ETHERNET";
-        default: return "HORS LIGNE";
+        case LinkType::Wifi: return cdpack::text("tuner.afficheur.reseau.wifi");
+        case LinkType::Ethernet: return cdpack::text("tuner.afficheur.reseau.ethernet");
+        default: return cdpack::text("tuner.afficheur.hors_ligne");
     }
 }
 

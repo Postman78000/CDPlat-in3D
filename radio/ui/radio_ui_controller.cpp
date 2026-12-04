@@ -1,6 +1,7 @@
 #include "radio_ui_controller.h"
 
 #include "radio/text.h"
+#include "plugins/common/ui_pack/messages.h"
 #include "plugins/common/ui_pack/key_bindings.h"
 
 #include <algorithm>
@@ -191,7 +192,7 @@ void RadioUiController::tick(TimePoint now) {
     bluetooth_.tick(now);
     syncBluetooth();
     if (bluetooth_.takeFailure()) {
-        showMessage("Ã" "CHEC CONNEXION BLUETOOTH");
+        showMessage(cdpack::text("tuner.afficheur.echec_bluetooth"));
     }
     askThumbnails();
     for (const RadioEvent& event : backend_.takeEvents()) {
@@ -610,7 +611,7 @@ void RadioUiController::changeVolume(int delta) {
 // ------------------------------------------------------------------ mémoires
 void RadioUiController::recall(int preset) {
     if (!saved_.presets[preset]) {
-        showMessage("M\xC3\x89MOIRE " + std::to_string(preset + 1) + " VIDE");
+        showMessage(cdpack::text("tuner.afficheur.memoire_vide", {{"n", std::to_string(preset + 1)}}));
         return;
     }
     select(*saved_.presets[preset]);
@@ -620,7 +621,7 @@ void RadioUiController::recall(int preset) {
 
 void RadioUiController::store(int preset) {
     if (!selected_) {
-        showMessage("AUCUNE STATION");
+        showMessage(cdpack::text("tuner.afficheur.aucune_station"));
         return;
     }
     saved_.presets[preset] = *selected_;
@@ -690,7 +691,7 @@ void RadioUiController::openBluetooth() {
     popup_ = {};
     btMode_ = false;
     if (!bluetooth_.open(now_)) {
-        showMessage("BLUETOOTH INDISPONIBLE");
+        showMessage(cdpack::text("tuner.afficheur.bluetooth_indisponible"));
         return;
     }
     syncBluetooth();
@@ -708,7 +709,7 @@ void RadioUiController::syncBluetooth() {
     btMode_ = true;
     popup_.visible = true;
     popup_.loading = list.loading;
-    popup_.title = "BLUETOOTH";
+    popup_.title = cdpack::text("tuner.fenetre.bluetooth.titre");
     popup_.items.clear();
     for (const std::string& name : list.names) {
         popup_.items.push_back({"", name, -1, false});
@@ -830,8 +831,8 @@ RadioView RadioUiController::view() const {
     // Les données du flux ne valent que pour la station qu'il joue
     const bool tuned = selected_ && selected_->uuid == tunedUuid_ && tuneAt_ == kNever;
     if (v.splash) {
-        v.station = "INTERNET RADIO";
-        v.title = "PR\xC3\x8AT";
+        v.station = cdpack::text("tuner.afficheur.titre_radio");
+        v.title = cdpack::text("tuner.afficheur.pret");
     } else if (selected_) {
         v.station = selected_->name;
         v.genre = selected_->genre;
@@ -851,23 +852,23 @@ RadioView RadioUiController::view() const {
         v.stereo = tuned && info_.channels == 2;
         if (tuned && info_.sampleRate > 0) {
             v.details = frequency(info_.sampleRate) + kSeparator +
-                        (info_.channels >= 2 ? "ST\xC3\x89R\xC3\x89O" : "MONO") + kSeparator +
+                        (info_.channels >= 2 ? cdpack::text("tuner.afficheur.stereo") : cdpack::text("tuner.afficheur.mono")) + kSeparator +
                         duration(snapshot_.listenSeconds);
         }
     } else {
-        v.station = "INTERNET RADIO";
+        v.station = cdpack::text("tuner.afficheur.titre_radio");
         v.title = kDash;
     }
 
     if (now_ < messageUntil_) {
         v.message = message_;
     } else if (bandLoading_) {
-        v.message = "CHARGEMENT...";
+        v.message = cdpack::text("tuner.afficheur.chargement");
     } else if (bandOffline_ && state_ == StreamState::Stopped) {
-        v.message = "HORS LIGNE";
+        v.message = cdpack::text("tuner.afficheur.hors_ligne");
     }
     if (now_ < volumeUntil_) {
-        v.volumeMessage = "VOLUME " + std::to_string(saved_.volume);
+        v.volumeMessage = cdpack::text("tuner.afficheur.volume", {{"valeur", std::to_string(saved_.volume)}});
     }
 
     const bool playing = state_ == StreamState::Live;

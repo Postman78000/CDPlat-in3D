@@ -1,6 +1,7 @@
 #include "lcd_content.h"
 
 #include "plugins/common/text_utils.h"
+#include "plugins/common/ui_pack/messages.h"
 
 namespace radio3d {
 
@@ -60,11 +61,11 @@ LcdContent lcdContent(const webradio::RadioView& view, const FacadeLayout& layou
 
 std::string networkLegend(const webradio::RadioView& view, int bars) {
     if (!view.power) {
-        return "WI-FI";
+        return cdpack::text("tuner.afficheur.reseau.wifi");
     }
     std::string legend = webradio::linkName(view.link);
     if (view.link != webradio::LinkType::Offline) {
-        legend += " \xC2\xB7 " + std::to_string(bars) + " BARRES";
+        legend += " \xC2\xB7 " + cdpack::text("tuner.afficheur.reseau.barres", {{"n", std::to_string(bars)}});
     }
     return legend;
 }

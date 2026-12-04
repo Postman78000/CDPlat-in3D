@@ -99,5 +99,22 @@
   "cd.fenetre.ir.touche.6": "Volume +",
   "cd.fenetre.ir.touche.7": "Volume -",
   "cd.fenetre.ir.touche.8": "Muet",
-  "cd.fenetre.ir.touche.9": "Marche / Arret"
+  "cd.fenetre.ir.touche.9": "Marche / Arret",
+  "tuner.afficheur.echec_bluetooth": "ÉCHEC CONNEXION BLUETOOTH",
+  "tuner.afficheur.memoire_vide": "MÉMOIRE {n} VIDE",
+  "tuner.afficheur.aucune_station": "AUCUNE STATION",
+  "tuner.afficheur.bluetooth_indisponible": "BLUETOOTH INDISPONIBLE",
+  "tuner.fenetre.bluetooth.titre": "BLUETOOTH",
+  "tuner.afficheur.titre_radio": "INTERNET RADIO",
+  "tuner.afficheur.pret": "PRÊT",
+  "tuner.afficheur.stereo": "STÉRÉO",
+  "tuner.afficheur.mono": "MONO",
+  "tuner.afficheur.chargement": "CHARGEMENT...",
+  "tuner.afficheur.hors_ligne": "HORS LIGNE",
+  "tuner.afficheur.volume": "VOLUME {valeur}",
+  "tuner.afficheur.reseau.wifi": "WI-FI",
+  "tuner.afficheur.reseau.ethernet": "ETHERNET",
+  "tuner.afficheur.reseau.barres": "{n} BARRES",
+  "tuner.afficheur.tampon": "TAMPON",
+  "tuner.fenetre.pays.titre": "PAYS"
 }
