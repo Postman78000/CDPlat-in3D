@@ -1,0 +1,509 @@
+{
+  "type": "object",
+  "properties": {
+    "quality": {
+      "type": "string"
+    },
+    "format": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "materials": {
+      "type": "object",
+      "properties": {
+        "facade": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3
+            },
+            "brush": {
+              "type": "string"
+            },
+            "brush_strength": {
+              "type": "number"
+            },
+            "roughness": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "color",
+            "brush",
+            "brush_strength",
+            "roughness"
+          ]
+        },
+        "button": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3
+            },
+            "brush": {
+              "type": "string"
+            },
+            "brush_strength": {
+              "type": "number"
+            },
+            "roughness": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "color",
+            "brush",
+            "brush_strength",
+            "roughness"
+          ]
+        },
+        "finish_tile": {
+          "type": "number"
+        },
+        "lcd": {
+          "type": "object",
+          "properties": {
+            "background": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3
+            }
+          },
+          "required": [
+            "background"
+          ]
+        }
+      },
+      "required": [
+        "facade",
+        "button",
+        "finish_tile",
+        "lcd"
+      ]
+    },
+    "facade": {
+      "type": "object",
+      "properties": {
+        "thickness": {
+          "type": "number"
+        },
+        "corner_radius": {
+          "type": "number"
+        },
+        "bevel": {
+          "type": "number"
+        },
+        "drawer": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "screws": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "thickness",
+        "corner_radius",
+        "bevel",
+        "drawer",
+        "screws"
+      ]
+    },
+    "tray": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "disc_mm": {
+          "type": "number"
+        },
+        "disc_thickness_mm": {
+          "type": "number"
+        },
+        "hole_mm": {
+          "type": "number"
+        },
+        "small_disc_mm": {
+          "type": "number"
+        },
+        "disc_clearance_mm": {
+          "type": "number"
+        },
+        "small_well": {
+          "type": "boolean"
+        },
+        "spindle_hole": {
+          "type": "boolean"
+        },
+        "spindle_mm": {
+          "type": "number"
+        },
+        "laser_slot_mm": {
+          "type": "number"
+        },
+        "plate_width_ratio": {
+          "type": "number"
+        },
+        "rim_mm": {
+          "type": "number"
+        },
+        "plate_top": {
+          "type": "number"
+        },
+        "plate_thickness": {
+          "type": "number"
+        },
+        "well_depth": {
+          "type": "number"
+        },
+        "small_well_depth": {
+          "type": "number"
+        },
+        "segments": {
+          "type": "number"
+        },
+        "face_thickness": {
+          "type": "number"
+        },
+        "face_bevel": {
+          "type": "number"
+        },
+        "face_gap": {
+          "type": "number"
+        },
+        "travel": {
+          "type": "number"
+        },
+        "travel_margin": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "enabled",
+        "disc_mm",
+        "disc_thickness_mm",
+        "hole_mm",
+        "small_disc_mm",
+        "disc_clearance_mm",
+        "small_well",
+        "spindle_hole",
+        "spindle_mm",
+        "laser_slot_mm",
+        "plate_width_ratio",
+        "rim_mm",
+        "plate_top",
+        "plate_thickness",
+        "well_depth",
+        "small_well_depth",
+        "segments",
+        "face_thickness",
+        "face_bevel",
+        "face_gap",
+        "travel",
+        "travel_margin"
+      ]
+    },
+    "button_defaults": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "number"
+        },
+        "travel": {
+          "type": "number"
+        },
+        "corner_radius": {
+          "type": "number"
+        },
+        "bevel": {
+          "type": "number"
+        },
+        "well_depth": {
+          "type": "number"
+        },
+        "margin": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "height",
+        "travel",
+        "corner_radius",
+        "bevel",
+        "well_depth",
+        "margin"
+      ]
+    },
+    "button_style": {
+      "type": "object",
+      "properties": {
+        "led_on": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "led_off": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        }
+      },
+      "required": [
+        "led_on",
+        "led_off"
+      ]
+    },
+    "animations": {
+      "type": "object",
+      "properties": {
+        "press_ms": {
+          "type": "number"
+        },
+        "release_ms": {
+          "type": "number"
+        },
+        "release_overshoot": {
+          "type": "number"
+        },
+        "led_ms": {
+          "type": "number"
+        },
+        "led_decay_ms": {
+          "type": "number"
+        },
+        "blink_ms": {
+          "type": "number"
+        },
+        "long_press_ms": {
+          "type": "number"
+        },
+        "popup_open_ms": {
+          "type": "number"
+        },
+        "popup_close_ms": {
+          "type": "number"
+        },
+        "power_on_ms": {
+          "type": "number"
+        },
+        "eq_sweep_ms": {
+          "type": "number"
+        },
+        "countdown_ms": {
+          "type": "number"
+        },
+        "selection_ms": {
+          "type": "number"
+        },
+        "cover_ms": {
+          "type": "number"
+        },
+        "cover_fade_ms": {
+          "type": "number"
+        },
+        "lcd_fade_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "press_ms",
+        "release_ms",
+        "release_overshoot",
+        "led_ms",
+        "led_decay_ms",
+        "blink_ms",
+        "long_press_ms",
+        "popup_open_ms",
+        "popup_close_ms",
+        "power_on_ms",
+        "eq_sweep_ms",
+        "countdown_ms",
+        "selection_ms",
+        "cover_ms",
+        "cover_fade_ms",
+        "lcd_fade_ms"
+      ]
+    },
+    "equalizer": {
+      "type": "object",
+      "properties": {
+        "decay_ms": {
+          "type": "number"
+        },
+        "columns": {
+          "type": "number"
+        },
+        "rows": {
+          "type": "number"
+        },
+        "stereo": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "decay_ms",
+        "columns",
+        "rows",
+        "stereo"
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "lcd_frame": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "lcd_top": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "msg1": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2
+        },
+        "msg2": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2
+        },
+        "lcd_bottom": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "equalizer": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "cover_frame": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "bt_popup": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "bt_zoom": {
+          "type": "number"
+        },
+        "ir_popup": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4
+        },
+        "slider": {
+          "type": "object",
+          "properties": {
+            "zone": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4
+            },
+            "groove": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 4
+            },
+            "knob_width": {
+              "type": "number"
+            },
+            "knob_height": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "zone",
+            "groove",
+            "knob_width",
+            "knob_height"
+          ]
+        }
+      },
+      "required": [
+        "lcd_frame",
+        "lcd_top",
+        "msg1",
+        "msg2",
+        "lcd_bottom",
+        "equalizer",
+        "cover_frame",
+        "bt_popup",
+        "bt_zoom",
+        "ir_popup",
+        "slider"
+      ]
+    }
+  },
+  "required": [
+    "quality",
+    "format",
+    "materials",
+    "facade",
+    "tray",
+    "button_defaults",
+    "button_style",
+    "animations",
+    "equalizer",
+    "layout"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de appareils\\cd\\scene.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

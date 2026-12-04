@@ -1,0 +1,33 @@
+{
+  "type": "object",
+  "properties": {
+    "fenetre": {
+      "type": "object",
+      "properties": {
+        "fichier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fichier"
+      ]
+    },
+    "afficheur_matriciel": {
+      "type": "object",
+      "properties": {
+        "fichier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "fichier"
+      ]
+    }
+  },
+  "required": [
+    "fenetre",
+    "afficheur_matriciel"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\polices.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

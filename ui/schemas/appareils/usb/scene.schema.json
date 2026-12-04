@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "properties": {
+    "epaisseur": {
+      "type": "number"
+    },
+    "coin": {
+      "type": "number"
+    },
+    "profondeur_lcd": {
+      "type": "number"
+    },
+    "profondeur_pochette": {
+      "type": "number"
+    },
+    "hauteur_touche": {
+      "type": "number"
+    },
+    "hauteur_touche_mode": {
+      "type": "number"
+    },
+    "course": {
+      "type": "number"
+    },
+    "hauteur_plaque": {
+      "type": "number"
+    },
+    "hauteur_curseur": {
+      "type": "number"
+    },
+    "hauteur_muet": {
+      "type": "number"
+    },
+    "pause_defilement_ms": {
+      "type": "number"
+    },
+    "vitesse_defilement": {
+      "type": "number"
+    },
+    "chute_spectre": {
+      "type": "number"
+    },
+    "clignotement_voyant_ms": {
+      "type": "number"
+    },
+    "fondu_pochette_ms": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "epaisseur",
+    "coin",
+    "profondeur_lcd",
+    "profondeur_pochette",
+    "hauteur_touche",
+    "hauteur_touche_mode",
+    "course",
+    "hauteur_plaque",
+    "hauteur_curseur",
+    "hauteur_muet",
+    "pause_defilement_ms",
+    "vitesse_defilement",
+    "chute_spectre",
+    "clignotement_voyant_ms",
+    "fondu_pochette_ms"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de appareils\\usb\\scene.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

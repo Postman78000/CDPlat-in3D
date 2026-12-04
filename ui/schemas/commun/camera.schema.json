@@ -1,0 +1,37 @@
+{
+  "type": "object",
+  "properties": {
+    "fov_deg": {
+      "type": "number"
+    },
+    "pitch_deg": {
+      "type": "number"
+    },
+    "parallax": {
+      "type": "boolean"
+    },
+    "parallax_yaw_deg": {
+      "type": "number"
+    },
+    "parallax_pitch_deg": {
+      "type": "number"
+    },
+    "idle_period_s": {
+      "type": "number"
+    },
+    "idle_amplitude_deg": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "fov_deg",
+    "pitch_deg",
+    "parallax",
+    "parallax_yaw_deg",
+    "parallax_pitch_deg",
+    "idle_period_s",
+    "idle_amplitude_deg"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\camera.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

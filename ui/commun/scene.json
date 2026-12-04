@@ -7,7 +7,6 @@
   "popup_epaisseur": 12,
   "popup_hauteur_touche": 8,
   "curseur_z": 9,
-  "tuile_brossage": 512,
   "cadence_defilement_ms": 16.666666666666668,
   "delai_anneau_ms": 250,
   "relevement_gorge": 0.4

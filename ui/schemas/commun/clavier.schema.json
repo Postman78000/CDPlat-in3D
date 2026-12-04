@@ -1,0 +1,417 @@
+{
+  "type": "object",
+  "properties": {
+    "cd": {
+      "type": "object",
+      "properties": {
+        "ctrl": {
+          "type": "object",
+          "properties": {
+            "quitter": {
+              "type": "array"
+            },
+            "changer_source": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "quitter",
+            "changer_source"
+          ]
+        },
+        "debug": {
+          "type": "object",
+          "properties": {
+            "masquer_lcd": {
+              "type": "array"
+            },
+            "popup_bluetooth": {
+              "type": "array"
+            },
+            "apprentissage_ir": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "masquer_lcd",
+            "popup_bluetooth",
+            "apprentissage_ir"
+          ]
+        },
+        "principal": {
+          "type": "object",
+          "properties": {
+            "lecture": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "arret": {
+              "type": "array"
+            },
+            "ejecter": {
+              "type": "array"
+            },
+            "volume_plus": {
+              "type": "array"
+            },
+            "volume_moins": {
+              "type": "array"
+            },
+            "muet": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "lecture",
+            "suivant",
+            "precedent",
+            "arret",
+            "ejecter",
+            "volume_plus",
+            "volume_moins",
+            "muet"
+          ]
+        }
+      },
+      "required": [
+        "ctrl",
+        "debug",
+        "principal"
+      ]
+    },
+    "tuner": {
+      "type": "object",
+      "properties": {
+        "ctrl": {
+          "type": "object",
+          "properties": {
+            "quitter": {
+              "type": "array"
+            },
+            "changer_source": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "quitter",
+            "changer_source"
+          ]
+        },
+        "decodeur": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer"
+          ]
+        },
+        "pays": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            },
+            "choisir": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            },
+            "lettre": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer",
+            "choisir",
+            "precedent",
+            "suivant",
+            "lettre"
+          ]
+        },
+        "principal": {
+          "type": "object",
+          "properties": {
+            "lecture": {
+              "type": "array"
+            },
+            "arret": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            },
+            "memoire": {
+              "type": "array"
+            },
+            "pays": {
+              "type": "array"
+            },
+            "volume_plus": {
+              "type": "array"
+            },
+            "volume_moins": {
+              "type": "array"
+            },
+            "muet": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "lecture",
+            "arret",
+            "precedent",
+            "suivant",
+            "memoire",
+            "pays",
+            "volume_plus",
+            "volume_moins",
+            "muet"
+          ]
+        }
+      },
+      "required": [
+        "ctrl",
+        "decodeur",
+        "pays",
+        "principal"
+      ]
+    },
+    "usb": {
+      "type": "object",
+      "properties": {
+        "ctrl": {
+          "type": "object",
+          "properties": {
+            "quitter": {
+              "type": "array"
+            },
+            "changer_source": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "quitter",
+            "changer_source"
+          ]
+        },
+        "aide": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer"
+          ]
+        },
+        "menu_cle": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            },
+            "choisir": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer",
+            "choisir",
+            "precedent",
+            "suivant"
+          ]
+        },
+        "bluetooth": {
+          "type": "object",
+          "properties": {
+            "annuler": {
+              "type": "array"
+            },
+            "lecture": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "annuler",
+            "lecture",
+            "precedent",
+            "suivant"
+          ]
+        },
+        "sources": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            },
+            "choisir": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer",
+            "choisir",
+            "precedent",
+            "suivant"
+          ]
+        },
+        "navigation": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            },
+            "monter": {
+              "type": "array"
+            },
+            "entrer": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            },
+            "espace": {
+              "type": "array"
+            },
+            "saisie": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer",
+            "monter",
+            "entrer",
+            "precedent",
+            "suivant",
+            "espace",
+            "saisie"
+          ]
+        },
+        "erreur": {
+          "type": "object",
+          "properties": {
+            "acquitter": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "acquitter"
+          ]
+        },
+        "principal": {
+          "type": "object",
+          "properties": {
+            "lecture": {
+              "type": "array"
+            },
+            "arret": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            },
+            "volume_plus": {
+              "type": "array"
+            },
+            "volume_moins": {
+              "type": "array"
+            },
+            "muet": {
+              "type": "array"
+            },
+            "source": {
+              "type": "array"
+            },
+            "parcourir": {
+              "type": "array"
+            },
+            "aleatoire": {
+              "type": "array"
+            },
+            "repetition": {
+              "type": "array"
+            },
+            "gain": {
+              "type": "array"
+            },
+            "reprise_annuler": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "lecture",
+            "arret",
+            "precedent",
+            "suivant",
+            "volume_plus",
+            "volume_moins",
+            "muet",
+            "source",
+            "parcourir",
+            "aleatoire",
+            "repetition",
+            "gain",
+            "reprise_annuler"
+          ]
+        }
+      },
+      "required": [
+        "ctrl",
+        "aide",
+        "menu_cle",
+        "bluetooth",
+        "sources",
+        "navigation",
+        "erreur",
+        "principal"
+      ]
+    }
+  },
+  "required": [
+    "cd",
+    "tuner",
+    "usb"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\clavier.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

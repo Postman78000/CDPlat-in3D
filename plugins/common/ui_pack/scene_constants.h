@@ -14,7 +14,6 @@ struct SceneConstants {
     float popupDepth{};       // épaisseur d'une fenêtre surgissante du lecteur de CD
     float popupKeyHeight{};   // hauteur d'une touche de fenêtre surgissante
     float sliderZ{};          // plan du curseur de volume du lecteur de CD
-    float brushTile{};        // unités couvertes par la texture d'aluminium brossé
     float tickMs{};           // cadence de défilement de l'afficheur du lecteur de CD
     float ringDelayMs{};      // délai avant l'anneau lumineux d'un bouton rond
     float trayLift{};         // relèvement de la gorge du tiroir

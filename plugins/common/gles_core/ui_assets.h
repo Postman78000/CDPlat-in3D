@@ -30,6 +30,10 @@ struct PackTexture {
 // « halo_rect », « halo_rond »), à la variante de la qualité si le JSON en déclare plusieurs
 bool loadPackTexture(const std::string& name, Quality quality, PackTexture& out, std::string& error);
 
+// Unités de la mise en page couvertes par une texture répétée (« echelle » de commun/textures.json,
+// EF-TEX-05) ; 0 si le JSON ne la déclare pas
+float packTextureScale(const std::string& name);
+
 // Atlas des icônes d'un jeu de commun/icones.json (« cd », « usb », « tuner »), cases de `cell`
 // pixels de côté, dans l'ordre du fichier. Image vide + `error` en cas d'échec
 ImageData loadIconAtlas(const std::string& set, int columns, int rows, std::string& error);

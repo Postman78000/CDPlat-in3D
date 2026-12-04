@@ -1,0 +1,149 @@
+{
+  "type": "object",
+  "properties": {
+    "cd": {
+      "type": "object",
+      "properties": {
+        "appui_long_ms": {
+          "type": "number"
+        },
+        "impulsion_ms": {
+          "type": "number"
+        },
+        "compte_a_rebours_arret_ms": {
+          "type": "number"
+        },
+        "detection_disque_ms": {
+          "type": "number"
+        },
+        "ecoute_bluetooth_ms": {
+          "type": "number"
+        },
+        "clignotement_bluetooth_ms": {
+          "type": "number"
+        },
+        "delai_popup_bluetooth_ms": {
+          "type": "number"
+        },
+        "garde_liste_bluetooth_ms": {
+          "type": "number"
+        },
+        "message_ms": {
+          "type": "number"
+        },
+        "spectre_ms": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "appui_long_ms",
+        "impulsion_ms",
+        "compte_a_rebours_arret_ms",
+        "detection_disque_ms",
+        "ecoute_bluetooth_ms",
+        "clignotement_bluetooth_ms",
+        "delai_popup_bluetooth_ms",
+        "garde_liste_bluetooth_ms",
+        "message_ms",
+        "spectre_ms"
+      ]
+    },
+    "tuner": {
+      "type": "object",
+      "properties": {
+        "appui_long_ms": {
+          "type": "number"
+        },
+        "accord_ms": {
+          "type": "number"
+        },
+        "message_ms": {
+          "type": "number"
+        },
+        "voyant_enregistrement_ms": {
+          "type": "number"
+        },
+        "accueil_ms": {
+          "type": "number"
+        },
+        "sauvegarde_ms": {
+          "type": "number"
+        },
+        "crans_rapides": {
+          "type": "number"
+        },
+        "pas_rapide": {
+          "type": "number"
+        },
+        "degres_cran": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "appui_long_ms",
+        "accord_ms",
+        "message_ms",
+        "voyant_enregistrement_ms",
+        "accueil_ms",
+        "sauvegarde_ms",
+        "crans_rapides",
+        "pas_rapide",
+        "degres_cran"
+      ]
+    },
+    "usb": {
+      "type": "object",
+      "properties": {
+        "retour_repos_ms": {
+          "type": "number"
+        },
+        "proposition_reprise_ms": {
+          "type": "number"
+        },
+        "volume_affiche_ms": {
+          "type": "number"
+        },
+        "erreur_affichee_ms": {
+          "type": "number"
+        },
+        "saisie_conservee_ms": {
+          "type": "number"
+        },
+        "appui_long_ms": {
+          "type": "number"
+        },
+        "sauvegarde_reprise_ms": {
+          "type": "number"
+        },
+        "spectre_ms": {
+          "type": "number"
+        },
+        "rafraichissement_index_ms": {
+          "type": "number"
+        },
+        "pas_volume": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "retour_repos_ms",
+        "proposition_reprise_ms",
+        "volume_affiche_ms",
+        "erreur_affichee_ms",
+        "saisie_conservee_ms",
+        "appui_long_ms",
+        "sauvegarde_reprise_ms",
+        "spectre_ms",
+        "rafraichissement_index_ms",
+        "pas_volume"
+      ]
+    }
+  },
+  "required": [
+    "cd",
+    "tuner",
+    "usb"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\delais.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

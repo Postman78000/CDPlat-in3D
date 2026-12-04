@@ -293,7 +293,7 @@ struct SceneRenderer::Impl {
         program.set("uViewProj", viewProjection);
         program.set("uEye", eye);
         program.set("uRotation", rotation);
-        program.set("uTile", cdp3d::sceneConstants().brushTile);
+        program.set("uTile", packTextureScale("brosse"));
         program.set("uBrush", 0);
         program.set("uMatcap", 1);
         program.set("uOcclusion", 2);

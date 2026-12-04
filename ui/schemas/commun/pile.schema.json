@@ -1,0 +1,61 @@
+{
+  "type": "object",
+  "properties": {
+    "marge": {
+      "type": "number"
+    },
+    "hauteur_pied": {
+      "type": "number"
+    },
+    "pause_ms": {
+      "type": "number"
+    },
+    "pied": {
+      "type": "object",
+      "properties": {
+        "largeur": {
+          "type": "number"
+        },
+        "retrait": {
+          "type": "number"
+        },
+        "longueur": {
+          "type": "number"
+        },
+        "recul": {
+          "type": "number"
+        },
+        "coin": {
+          "type": "number"
+        },
+        "biseau": {
+          "type": "number"
+        },
+        "couleur": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        }
+      },
+      "required": [
+        "largeur",
+        "retrait",
+        "longueur",
+        "recul",
+        "coin",
+        "biseau",
+        "couleur"
+      ]
+    }
+  },
+  "required": [
+    "marge",
+    "hauteur_pied",
+    "pause_ms",
+    "pied"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\pile.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

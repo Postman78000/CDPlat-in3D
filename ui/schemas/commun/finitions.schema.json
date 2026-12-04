@@ -1,0 +1,165 @@
+{
+  "type": "object",
+  "properties": {
+    "champagne": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "reflets": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "encre": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "encre_alpha": {
+          "type": "number"
+        },
+        "voyant_eteint": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "ton_bouton": {
+          "type": "number"
+        },
+        "ton_biseau": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "base",
+        "reflets",
+        "encre",
+        "encre_alpha",
+        "voyant_eteint",
+        "ton_bouton",
+        "ton_biseau"
+      ]
+    },
+    "argent": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "reflets": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "encre": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "encre_alpha": {
+          "type": "number"
+        },
+        "voyant_eteint": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "ton_bouton": {
+          "type": "number"
+        },
+        "ton_biseau": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "base",
+        "reflets",
+        "encre",
+        "encre_alpha",
+        "voyant_eteint",
+        "ton_bouton",
+        "ton_biseau"
+      ]
+    },
+    "noir": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "reflets": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "encre": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "encre_alpha": {
+          "type": "number"
+        },
+        "voyant_eteint": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3
+        },
+        "ton_bouton": {
+          "type": "number"
+        },
+        "ton_biseau": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "base",
+        "reflets",
+        "encre",
+        "encre_alpha",
+        "voyant_eteint",
+        "ton_bouton",
+        "ton_biseau"
+      ]
+    }
+  },
+  "required": [
+    "champagne",
+    "argent",
+    "noir"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\finitions.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

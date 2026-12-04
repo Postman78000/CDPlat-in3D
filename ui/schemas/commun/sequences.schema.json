@@ -1,0 +1,69 @@
+{
+  "type": "object",
+  "properties": {
+    "recoil_ms": {
+      "type": "number"
+    },
+    "open_ms": {
+      "type": "number"
+    },
+    "disc_ms": {
+      "type": "number"
+    },
+    "close_ms": {
+      "type": "number"
+    },
+    "return_ms": {
+      "type": "number"
+    },
+    "cover_wait_ms": {
+      "type": "number"
+    },
+    "yaw_deg": {
+      "type": "number"
+    },
+    "pitch_deg": {
+      "type": "number"
+    },
+    "depth_ratio": {
+      "type": "number"
+    },
+    "body_color": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3
+    },
+    "body_roughness": {
+      "type": "number"
+    },
+    "fit_margin": {
+      "type": "number"
+    },
+    "disc_drop_height": {
+      "type": "number"
+    },
+    "disc_turns": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "recoil_ms",
+    "open_ms",
+    "disc_ms",
+    "close_ms",
+    "return_ms",
+    "cover_wait_ms",
+    "yaw_deg",
+    "pitch_deg",
+    "depth_ratio",
+    "body_color",
+    "body_roughness",
+    "fit_margin",
+    "disc_drop_height",
+    "disc_turns"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\sequences.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

@@ -1,0 +1,105 @@
+{
+  "type": "object",
+  "properties": {
+    "epaisseur": {
+      "type": "number"
+    },
+    "coin": {
+      "type": "number"
+    },
+    "profondeur_lcd": {
+      "type": "number"
+    },
+    "profondeur_logo": {
+      "type": "number"
+    },
+    "profondeur_vu": {
+      "type": "number"
+    },
+    "hauteur_touche": {
+      "type": "number"
+    },
+    "hauteur_memoire": {
+      "type": "number"
+    },
+    "hauteur_plaque": {
+      "type": "number"
+    },
+    "course": {
+      "type": "number"
+    },
+    "fondu_logo_ms": {
+      "type": "number"
+    },
+    "pause_defilement_ms": {
+      "type": "number"
+    },
+    "vitesse_defilement": {
+      "type": "number"
+    },
+    "chute_spectre": {
+      "type": "number"
+    },
+    "molette_depart_deg": {
+      "type": "number"
+    },
+    "volume_debattement_deg": {
+      "type": "number"
+    },
+    "hauteur_ligne_popup": {
+      "type": "number"
+    },
+    "instruments": {
+      "type": "object",
+      "properties": {
+        "vu_pas_s": {
+          "type": "number"
+        },
+        "vu_amortissement": {
+          "type": "number"
+        },
+        "vu_pulsation": {
+          "type": "number"
+        },
+        "vu_min_db": {
+          "type": "number"
+        },
+        "vu_max_db": {
+          "type": "number"
+        },
+        "cadran_pulsation": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "vu_pas_s",
+        "vu_amortissement",
+        "vu_pulsation",
+        "vu_min_db",
+        "vu_max_db",
+        "cadran_pulsation"
+      ]
+    }
+  },
+  "required": [
+    "epaisseur",
+    "coin",
+    "profondeur_lcd",
+    "profondeur_logo",
+    "profondeur_vu",
+    "hauteur_touche",
+    "hauteur_memoire",
+    "hauteur_plaque",
+    "course",
+    "fondu_logo_ms",
+    "pause_defilement_ms",
+    "vitesse_defilement",
+    "chute_spectre",
+    "molette_depart_deg",
+    "volume_debattement_deg",
+    "hauteur_ligne_popup",
+    "instruments"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de appareils\\tuner\\scene.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

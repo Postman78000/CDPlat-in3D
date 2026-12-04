@@ -3,11 +3,13 @@
   "brosse": {
     "images": {"basse": "images/textures/brosse_256.png", "moyenne": "images/textures/brosse_512.png", "haute": "images/textures/brosse_1024.png"},
     "repetition": "repeter",
+    "echelle": 512,
     "mipmaps": true
   },
   "brosse_ronde": {
     "images": {"basse": "images/textures/ronde_256.png", "moyenne": "images/textures/ronde_512.png", "haute": "images/textures/ronde_512.png"},
     "repetition": "bord",
+    "echelle": 512,
     "mipmaps": true
   },
   "matcap": {"image": "images/effets/matcap.png", "repetition": "bord", "mipmaps": true},

@@ -157,6 +157,16 @@ bool loadPackTexture(const std::string& name, Quality quality, PackTexture& out,
     return true;
 }
 
+float packTextureScale(const std::string& name) {
+    nlohmann::json doc;
+    std::string error;
+    if (!readPackJson("commun/textures.json", doc, error) || !doc.contains(name) || !doc[name].is_object()) {
+        return 0;
+    }
+    const auto it = doc[name].find("echelle");
+    return it != doc[name].end() && it->is_number() ? it->get<float>() : 0.0f;
+}
+
 ImageData loadIconAtlas(const std::string& set, int columns, int rows, std::string& error) {
     std::lock_guard<std::mutex> lock(setMutex);
     const IconSet& icons = iconSet(set);

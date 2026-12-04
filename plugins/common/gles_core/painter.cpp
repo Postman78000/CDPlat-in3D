@@ -170,7 +170,7 @@ void Painter::useMetal(Program& program, const Texture& brush, float opacity) {
     program.set("uViewProj", viewProjection_);
     program.set("uEye", eye_);
     program.set("uRotation", rotation_);
-    program.set("uTile", cdp3d::sceneConstants().brushTile);
+    program.set("uTile", packTextureScale("brosse"));
     program.set("uBrush", 0);
     program.set("uMatcap", 1);
     program.set("uOcclusion", 2);

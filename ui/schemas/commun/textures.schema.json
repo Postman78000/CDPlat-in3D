@@ -1,0 +1,169 @@
+{
+  "type": "object",
+  "properties": {
+    "brosse": {
+      "type": "object",
+      "properties": {
+        "images": {
+          "type": "object",
+          "properties": {
+            "basse": {
+              "type": "string"
+            },
+            "moyenne": {
+              "type": "string"
+            },
+            "haute": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "basse",
+            "moyenne",
+            "haute"
+          ]
+        },
+        "repetition": {
+          "type": "string"
+        },
+        "echelle": {
+          "type": "number"
+        },
+        "mipmaps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "images",
+        "repetition",
+        "echelle",
+        "mipmaps"
+      ]
+    },
+    "brosse_ronde": {
+      "type": "object",
+      "properties": {
+        "images": {
+          "type": "object",
+          "properties": {
+            "basse": {
+              "type": "string"
+            },
+            "moyenne": {
+              "type": "string"
+            },
+            "haute": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "basse",
+            "moyenne",
+            "haute"
+          ]
+        },
+        "repetition": {
+          "type": "string"
+        },
+        "echelle": {
+          "type": "number"
+        },
+        "mipmaps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "images",
+        "repetition",
+        "echelle",
+        "mipmaps"
+      ]
+    },
+    "matcap": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "repetition": {
+          "type": "string"
+        },
+        "mipmaps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "image",
+        "repetition",
+        "mipmaps"
+      ]
+    },
+    "ombre": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "repetition": {
+          "type": "string"
+        },
+        "mipmaps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "image",
+        "repetition",
+        "mipmaps"
+      ]
+    },
+    "halo_rect": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "repetition": {
+          "type": "string"
+        },
+        "mipmaps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "image",
+        "repetition",
+        "mipmaps"
+      ]
+    },
+    "halo_rond": {
+      "type": "object",
+      "properties": {
+        "image": {
+          "type": "string"
+        },
+        "repetition": {
+          "type": "string"
+        },
+        "mipmaps": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "image",
+        "repetition",
+        "mipmaps"
+      ]
+    }
+  },
+  "required": [
+    "brosse",
+    "brosse_ronde",
+    "matcap",
+    "ombre",
+    "halo_rect",
+    "halo_rond"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\textures.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

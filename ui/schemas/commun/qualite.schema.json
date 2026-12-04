@@ -1,0 +1,129 @@
+{
+  "type": "object",
+  "properties": {
+    "basse": {
+      "type": "object",
+      "properties": {
+        "halo": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "boolean"
+        },
+        "segments_coin": {
+          "type": "number"
+        },
+        "segments_plaque": {
+          "type": "number"
+        },
+        "occlusion": {
+          "type": "number"
+        },
+        "texture_max": {
+          "type": "number"
+        },
+        "normales": {
+          "type": "boolean"
+        },
+        "dents": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "halo",
+        "details",
+        "segments_coin",
+        "segments_plaque",
+        "occlusion",
+        "texture_max",
+        "normales",
+        "dents"
+      ]
+    },
+    "moyenne": {
+      "type": "object",
+      "properties": {
+        "halo": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "boolean"
+        },
+        "segments_coin": {
+          "type": "number"
+        },
+        "segments_plaque": {
+          "type": "number"
+        },
+        "occlusion": {
+          "type": "number"
+        },
+        "texture_max": {
+          "type": "number"
+        },
+        "normales": {
+          "type": "boolean"
+        },
+        "dents": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "halo",
+        "details",
+        "segments_coin",
+        "segments_plaque",
+        "occlusion",
+        "texture_max",
+        "normales",
+        "dents"
+      ]
+    },
+    "haute": {
+      "type": "object",
+      "properties": {
+        "halo": {
+          "type": "boolean"
+        },
+        "details": {
+          "type": "boolean"
+        },
+        "segments_coin": {
+          "type": "number"
+        },
+        "segments_plaque": {
+          "type": "number"
+        },
+        "occlusion": {
+          "type": "number"
+        },
+        "texture_max": {
+          "type": "number"
+        },
+        "normales": {
+          "type": "boolean"
+        },
+        "dents": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "halo",
+        "details",
+        "segments_coin",
+        "segments_plaque",
+        "occlusion",
+        "texture_max",
+        "normales",
+        "dents"
+      ]
+    }
+  },
+  "required": [
+    "basse",
+    "moyenne",
+    "haute"
+  ],
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma de commun\\qualite.json : tous les champs présents sont obligatoires (EF-JSON-06)."
+}

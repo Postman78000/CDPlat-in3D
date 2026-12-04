@@ -16,7 +16,6 @@ void readSceneConstants(const nlohmann::json& doc, SceneConstants& out, std::vec
     f.num("popup_epaisseur", out.popupDepth, 0, 100);
     f.num("popup_hauteur_touche", out.popupKeyHeight, 0, 100);
     f.num("curseur_z", out.sliderZ, 0, 100);
-    f.num("tuile_brossage", out.brushTile, 1, 4096);
     f.num("cadence_defilement_ms", out.tickMs, 1, 1000);
     f.num("delai_anneau_ms", out.ringDelayMs, 0, 5000);
     f.num("relevement_gorge", out.trayLift, 0, 10);
