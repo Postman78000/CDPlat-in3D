@@ -7,6 +7,7 @@
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
 #include "gles_core/ui_assets.h"
+#include "gles_core/ui_settings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -297,7 +298,7 @@ struct UsbRenderer::Impl {
     // ---------------------------------------------------------- création
     bool create(cdp3d::Quality quality, std::string& error) {
         const cdp3d::FormatScope formatScope(layout.format);
-        const int segments = quality == cdp3d::Quality::Low ? 4 : 8;
+        const int segments = cdp3d::qualitySettings(quality).cornerSegments;
         std::vector<cdp3d::Opening> openings;
         const Element* lcd = layout.first(Kind::Lcd);
         const Element* cover = layout.first(Kind::Cover);
@@ -316,7 +317,7 @@ struct UsbRenderer::Impl {
         cdp3d::PainterStyle painted;
         painted.finish = style.finish;
         painted.textureDir = style.textureDir;
-        const int occlusionSize = quality == cdp3d::Quality::Low ? 512 : 1024;
+        const int occlusionSize = cdp3d::qualitySettings(quality).occlusionSize;
         const cdp3d::ImageData atlas =
             cdp3d::loadIconAtlas("usb", cdp3d::kUsbIconColumns, cdp3d::kUsbIconRows, error);
         if (atlas.width == 0) {
@@ -941,7 +942,7 @@ void UsbRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& eye
     if (impl_->bodyDepth != depth) {
         impl_->bodyDepth = depth;
         impl_->body.upload(cdp3d::buildPlayerBody(
-            kCorner, kThickness, depth, impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8,
+            kCorner, kThickness, depth, cdp3d::qualitySettings(impl_->painter.quality()).cornerSegments,
             impl_->layout.format));
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0, std::max(1.0f, impl_->painter.pixelScale()));

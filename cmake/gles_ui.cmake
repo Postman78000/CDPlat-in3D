@@ -95,6 +95,7 @@ add_library(cdp_gles_core STATIC
     ${_core}/surface.cpp
     ${_core}/texgen.cpp
     ${_core}/ui_assets.cpp
+    ${_core}/ui_settings.cpp
     "${_generated}/embedded.h")
 target_include_directories(cdp_gles_core PUBLIC ${_common} "${_generated}")
 target_include_directories(cdp_gles_core SYSTEM PUBLIC

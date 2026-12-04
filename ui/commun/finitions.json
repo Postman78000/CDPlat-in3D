@@ -1,0 +1,6 @@
+{
+  "_commentaire": "Couleurs de chaque finition. base : teinte moyenne ; reflets ; encre : inscription du tiroir ; voyant_eteint : icônes éteintes ; ton_bouton et ton_biseau éclaircissent les boutons et le biseau du tiroir des finitions sombres.",
+  "champagne": {"base": [196, 176, 140], "reflets": [255, 240, 209], "encre": [70, 48, 20], "encre_alpha": 0.5882353, "voyant_eteint": [62, 50, 32], "ton_bouton": 1.0, "ton_biseau": 1.0},
+  "argent":    {"base": [178, 180, 183], "reflets": [248, 250, 255], "encre": [42, 46, 52], "encre_alpha": 0.68, "voyant_eteint": [48, 52, 58], "ton_bouton": 1.0, "ton_biseau": 1.0},
+  "noir":      {"base": [28, 28, 30],    "reflets": [235, 238, 245], "encre": [205, 208, 214], "encre_alpha": 0.72, "voyant_eteint": [176, 180, 188], "ton_bouton": 1.35, "ton_biseau": 3.2}
+}

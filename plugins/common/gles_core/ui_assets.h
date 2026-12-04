@@ -8,10 +8,15 @@
 #include "quality.h"
 #include "texgen.h"
 
+#include <nlohmann/json.hpp>
+
 #include <string>
 #include <vector>
 
 namespace cdp3d {
+
+// JSON du pack (service partagé). false + `error` si le service ou le fichier manque
+bool readPackJson(const std::string& logicalPath, nlohmann::json& out, std::string& error);
 
 // Image PNG du pack, décodée en RVBA
 bool loadPackImage(const std::string& logicalPath, ImageData& out, std::string& error);

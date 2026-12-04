@@ -1,0 +1,6 @@
+{
+  "marge": 30,
+  "hauteur_pied": 40,
+  "pause_ms": 600,
+  "pied": {"largeur": 100, "retrait": 80, "longueur": 70, "recul": 24, "coin": 8, "biseau": 3, "couleur": [0.11, 0.11, 0.12]}
+}

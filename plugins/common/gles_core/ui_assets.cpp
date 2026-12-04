@@ -30,7 +30,7 @@ namespace cdp3d {
 
 namespace {
 
-bool readJson(const std::string& path, nlohmann::json& out, std::string& error) {
+bool readJsonImpl(const std::string& path, nlohmann::json& out, std::string& error) {
     const std::shared_ptr<cdpack::UiResources> resources = cdpack::sharedResources();
     if (!resources) {
         error = "pack d'interface indisponible";
@@ -63,7 +63,7 @@ const IconSet& iconSet(const std::string& name) {
     set = IconSet();
     set.owner = resources.get();
     nlohmann::json doc;
-    if (!readJson("commun/icones.json", doc, set.error)) {
+    if (!readPackJson("commun/icones.json", doc, set.error)) {
         return set;
     }
     if (!doc.contains(name) || !doc[name].is_array()) {
@@ -85,6 +85,10 @@ const IconSet& iconSet(const std::string& name) {
 }
 
 } // namespace
+
+bool readPackJson(const std::string& logicalPath, nlohmann::json& out, std::string& error) {
+    return readJsonImpl(logicalPath, out, error);
+}
 
 bool loadPackImage(const std::string& logicalPath, ImageData& out, std::string& error) {
     const std::shared_ptr<cdpack::UiResources> resources = cdpack::sharedResources();
@@ -111,7 +115,7 @@ bool loadPackImage(const std::string& logicalPath, ImageData& out, std::string& 
 
 bool loadPackTexture(const std::string& name, Quality quality, PackTexture& out, std::string& error) {
     nlohmann::json doc;
-    if (!readJson("commun/textures.json", doc, error)) {
+    if (!readPackJson("commun/textures.json", doc, error)) {
         return false;
     }
     const std::string where = "commun/textures.json : /" + name;
@@ -202,7 +206,7 @@ int packIconIndex(const std::string& set, const std::string& name) {
 
 bool loadPackFont(const std::string& role, std::vector<unsigned char>& data, std::string& error) {
     nlohmann::json doc;
-    if (!readJson("commun/polices.json", doc, error)) {
+    if (!readPackJson("commun/polices.json", doc, error)) {
         return false;
     }
     const auto it = doc.find(role);

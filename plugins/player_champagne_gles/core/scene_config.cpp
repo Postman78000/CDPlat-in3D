@@ -1,5 +1,7 @@
 #include "scene_config.h"
 
+#include "gles_core/ui_settings.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -342,6 +344,8 @@ bool parseSceneResources(const std::string& jsonText, SceneLayout& layout, Scene
     }
     SceneLayout newLayout;
     Scene3dConfig newConfig;
+    newConfig.camera = packCamera();       // réglages communs du pack, surchargés par scene3d
+    newConfig.sequence = packSequence();
     try {
         readLayout(root, newLayout);
         readScene3d(section(root, "scene3d"), newConfig);

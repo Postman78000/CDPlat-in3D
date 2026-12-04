@@ -1,0 +1,9 @@
+{
+  "fov_deg": 20,
+  "pitch_deg": 4,
+  "parallax": true,
+  "parallax_yaw_deg": 3,
+  "parallax_pitch_deg": 2,
+  "idle_period_s": 20,
+  "idle_amplitude_deg": 1.5
+}

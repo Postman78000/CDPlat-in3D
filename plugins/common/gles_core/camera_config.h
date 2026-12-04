@@ -5,13 +5,13 @@
 namespace cdp3d {
 
 struct CameraConfig {
-    float fovDeg{20.0f};
-    float pitchDeg{4.0f};
-    bool parallax{true};
-    float parallaxYawDeg{3.0f};
-    float parallaxPitchDeg{2.0f};
-    float idlePeriodS{20.0f};
-    float idleAmplitudeDeg{1.5f};
+    float fovDeg{};
+    float pitchDeg{};
+    bool parallax{};
+    float parallaxYawDeg{};
+    float parallaxPitchDeg{};
+    float idlePeriodS{};
+    float idleAmplitudeDeg{};
 };
 
 } // namespace cdp3d

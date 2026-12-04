@@ -53,7 +53,7 @@ void checkGeometry(const SceneLayout& cdLayout) {
     // Marge basse, pied, appareil, pied, appareil, pied, appareil, marge haute
     CHECK(pileOffset(0, appliance) == 70 && pileOffset(1, appliance) == 410 &&
           pileOffset(2, appliance) == 750);
-    CHECK(pileOffset(2, appliance) + appliance.height + kPileMargin == pile.height);
+    CHECK(pileOffset(2, appliance) + appliance.height + pileSettings().margin == pile.height);
     // Un pied, un jeu entre appareils ou une marge n'ont pas de destinataire
     CHECK(pileIndexAt(10, appliance) == -1 && pileIndexAt(50, appliance) == -1);
     CHECK(pileIndexAt(70, appliance) == 0 && pileIndexAt(369.9f, appliance) == 0);
@@ -61,7 +61,7 @@ void checkGeometry(const SceneLayout& cdLayout) {
     CHECK(pileIndexAt(800, appliance) == 2 && pileIndexAt(1060, appliance) == -1);
 
     // Pointage : le point de la pile sous un bouton arrive dans le repère de l'appareil
-    const Camera camera(CameraConfig{}, pile);
+    const Camera camera(packCamera(), pile);
     const ButtonLayout* play = cdLayout.button("play");
     CHECK(play != nullptr);
     if (!play) {

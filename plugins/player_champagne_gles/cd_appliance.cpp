@@ -2,6 +2,7 @@
 #include "plugins/common/bluetooth/bluetooth_picker.h"
 
 #include "gles_core/finish.h"
+#include "gles_core/ui_settings.h"
 #include "plugins/common/ui_pack/ui_pack.h"
 #include "plugins/common/ui_support.h"
 
@@ -138,7 +139,7 @@ bool CdAppliance::createGraphics(Quality quality, std::string& error) {
     }
     renderer_->setCover(currentCover_);
     if (animator_) {
-        animator_->setCoverFlip(quality != Quality::Low);
+        animator_->setCoverFlip(qualitySettings(quality).details);
     }
     return true;
 }
@@ -149,7 +150,7 @@ void CdAppliance::connect(std::function<void(const std::string&)> requestSwitch,
                           bool reduceMotion) {
     reduceMotion_ = reduceMotion;
     animator_ = std::make_unique<Animator>(config_, reduceMotion,
-                                           renderer_->quality() != Quality::Low);
+                                           qualitySettings(renderer_->quality()).details);
     cover_ = std::make_unique<cdpui::CoverArtService>([this](const std::string& bytes) {
         // Décodage sur le thread du service, envoi au GPU sur le thread graphique
         ImageData image = bytes.empty() ? ImageData() : decodeCover(bytes);

@@ -1,4 +1,5 @@
 #include "camera.h"
+#include "ui_settings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -11,6 +12,8 @@ namespace {
 constexpr float kPi = 3.14159265358979f;
 float radians(float degrees) { return degrees * kPi / 180.0f; }
 }
+
+Camera::Camera() : Camera(packCamera(), kStandardFormat) {}
 
 Camera::Camera(const CameraConfig& config, SceneFormat format)
     : format_(format),

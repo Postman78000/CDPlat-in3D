@@ -1,0 +1,6 @@
+{
+  "_commentaire": "Effets visuels par niveau de qualité. Les seuils qui font changer de niveau restent dans le code.",
+  "basse":   {"halo": false, "details": false, "segments_coin": 4, "segments_plaque": 4, "occlusion": 512,  "texture_max": 512,  "normales": false, "dents": 36},
+  "moyenne": {"halo": true,  "details": true,  "segments_coin": 8, "segments_plaque": 7, "occlusion": 1024, "texture_max": 1024, "normales": true,  "dents": 72},
+  "haute":   {"halo": true,  "details": true,  "segments_coin": 8, "segments_plaque": 7, "occlusion": 1024, "texture_max": 2048, "normales": true,  "dents": 72}
+}

@@ -2,6 +2,7 @@
 // images de référence. Ignoré (code 77) sans contexte OpenGL ES 2.0.
 //   test_usb_compact_render [--output dossier] [--update]
 #include "test_check.h"
+#include "gles_core/ui_settings.h"
 #include "render_compare.h"
 
 #include "render/usb_scene.h"
@@ -147,7 +148,7 @@ int main(int argc, char* argv[]) {
         if (left) {
             usbsurf::swapBlocks(layout);
         }
-        const Camera camera(CameraConfig{}, layout.format);
+        const Camera camera(packCamera(), layout.format);
         int w = 0, h = 0;
         window.pixelSize(w, h);
         CHECK(w == 1920 && h == 300);

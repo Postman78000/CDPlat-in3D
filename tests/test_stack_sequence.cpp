@@ -1,6 +1,7 @@
 // Mini-chaîne : durées, poses de départ et d'arrivée, cadrage des deux boîtiers,
 // empilement sans jour, et identité avec la séquence à un seul boîtier
 #include "test_check.h"
+#include "gles_core/ui_settings.h"
 
 #include "gles_core/stack.h"
 
@@ -32,7 +33,7 @@ Point onScreen(const Camera& camera, const glm::vec3& world) {
 } // namespace
 
 int main() {
-    const SequenceConfig config;
+    const SequenceConfig config = packSequence();
     StackSequence sequence;
     sequence.configure(config);
     CHECK(!sequence.running(0));

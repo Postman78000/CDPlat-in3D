@@ -4,6 +4,7 @@
 #include "../core/facade.h"
 #include "gles_core/finish.h"
 #include "gles_core/ui_assets.h"
+#include "gles_core/ui_settings.h"
 #include "embedded.h"
 
 
@@ -148,7 +149,7 @@ struct SceneRenderer::Impl {
         if (!slot) {
             slot = std::make_unique<Mesh>();
             slot->upload(extrudedPlate(width, height, radius, bevel, top, bottom,
-                                       quality == Quality::Low ? 4 : 7));
+                                       qualitySettings(quality).plateSegments));
         }
         return *slot;
     }
@@ -160,9 +161,9 @@ struct SceneRenderer::Impl {
         if (config.textureDir.empty()) {
             return;
         }
-        const int size = quality == Quality::Low ? 512 : quality == Quality::Medium ? 1024 : 2048;
-        mapped = loadPackFinishTextures(config.textureDir, config.finish, size,
-                                        quality != Quality::Low, finishImages, finishNote);
+        const QualitySettings& level = qualitySettings(quality);
+        mapped = loadPackFinishTextures(config.textureDir, config.finish, level.finishSize,
+                                        level.finishNormals, finishImages, finishNote);
         if (mapped) {
             finishAverage = vec(finishImages.average);
         }
@@ -180,7 +181,7 @@ struct SceneRenderer::Impl {
     bool createPrograms(std::string& error) {
         const std::string q = "#define QUALITY " + std::to_string(static_cast<int>(quality)) + "\n";
         const std::string m = mapped ? "#define MAPPED\n" : "";
-        const std::string h = quality == Quality::Low ? "" : "#define HALO\n";
+        const std::string h = qualitySettings(quality).halo ? "#define HALO\n" : "";
         if (!trayFace.create(embedded::metal_vert, embedded::metal_frag,
                              q + m + "#define TRAY_FACE\n", error) ||
             !matte.create(embedded::metal_vert, embedded::metal_frag,
@@ -200,7 +201,7 @@ struct SceneRenderer::Impl {
 
     bool createAssets(std::string& error) {
         const FormatScope formatScope(config.format);   // uv de la façade, ombres
-        const int segmentsPerCorner = quality == Quality::Low ? 4 : 8;
+        const int segmentsPerCorner = qualitySettings(quality).cornerSegments;
         const FacadeMeshes meshes = buildFacade(layout, config, segmentsPerCorner);
         face.upload(meshes.face);
         floors.upload(meshes.floors);
@@ -269,7 +270,7 @@ struct SceneRenderer::Impl {
             }
             item.texture->upload(loaded.image, loaded.wrap, loaded.mipmaps);
         }
-        const int ao = quality == Quality::Low ? 512 : 1024;
+        const int ao = qualitySettings(quality).occlusionSize;
         {
             const FormatScope scope(config.format);
             occlusion.upload(facadeOcclusion(ao, ao / 2, shaded), Wrap::Clamp, true);
@@ -358,7 +359,7 @@ struct SceneRenderer::Impl {
         if (!text.texture.valid() || opacity <= 0) {
             return;
         }
-        if (withHalo && quality != Quality::Low) {
+        if (withHalo && qualitySettings(quality).halo) {
             halo.use();
             halo.set("uViewProj", viewProjection);
             halo.set("uModel", place(base, r, z));
@@ -636,11 +637,11 @@ struct SceneRenderer::Impl {
             return;
         }
         const glm::mat4 identity(1);
-        if (quality != Quality::Low) {
+        if (qualitySettings(quality).details) {
             drawVolumeLabel(s);   // niveau bas : budget d'appels de dessin
         }
         // Niveau bas : budget d'appels de dessin (§7.2), sans liseré, ombre ni repère
-        const bool detailed = quality != Quality::Low;
+        const bool detailed = qualitySettings(quality).details;
         if (detailed) {
             solid(identity, s.groove.inset(-1.5f), 0.25f, glm::vec4(0.047f, 0.047f, 0.059f, 1), 1, dim);
         }

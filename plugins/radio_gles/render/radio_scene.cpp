@@ -7,6 +7,7 @@
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
 #include "gles_core/ui_assets.h"
+#include "gles_core/ui_settings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -197,7 +198,7 @@ struct RadioRenderer::Impl {
     // ---------------------------------------------------------- création
     bool create(cdp3d::Quality quality, std::string& error) {
         const cdp3d::FormatScope formatScope(layout.format);
-        const int segments = quality == cdp3d::Quality::Low ? 4 : 8;
+        const int segments = cdp3d::qualitySettings(quality).cornerSegments;
         std::vector<cdp3d::Opening> openings;
         for (const Element& e : layout.elements) {
             float depth = 0;
@@ -216,7 +217,7 @@ struct RadioRenderer::Impl {
         cdp3d::PainterStyle painted;
         painted.finish = style.finish;
         painted.textureDir = style.textureDir;
-        const int occlusionSize = quality == cdp3d::Quality::Low ? 512 : 1024;
+        const int occlusionSize = cdp3d::qualitySettings(quality).occlusionSize;
         const cdp3d::ImageData atlas = cdp3d::loadIconAtlas(
             "tuner", cdp3d::kRadioIconColumns, cdp3d::kRadioIconRows, error);
         if (atlas.width == 0) {
@@ -252,7 +253,7 @@ struct RadioRenderer::Impl {
             if (e.kind != Kind::Knob) {
                 continue;
             }
-            const int teeth = quality == cdp3d::Quality::Low ? 36 : 72;
+            const int teeth = cdp3d::qualitySettings(quality).teeth;
             const cdp3d::KnobMeshes knob =
                 cdp3d::knobMeshes(e.radius, e.height, e.radius < 40 ? teeth / 2 : teeth,
                                   segments);
@@ -613,7 +614,7 @@ struct RadioRenderer::Impl {
         const float top = area.y + layout.dial.needleTop;
         const float height = layout.dial.needleBottom - layout.dial.needleTop;
         painter.solid({x + 3, top + 3, 2.5f, height}, z + 0.2f, color4(0, 0, 0), 0.4f);
-        if (view.power && painter.quality() != cdp3d::Quality::Low) {
+        if (view.power && cdp3d::qualitySettings(painter.quality()).halo) {
             painter.solid({x - 4, top, 8, height}, z + 1.0f, color4(255, 60, 44), 0.14f);
         }
         painter.metal(painter.plate(3.4f, height, 1.5f, 1.2f, 1.5f, 0),
@@ -772,7 +773,7 @@ struct RadioRenderer::Impl {
             const Rect bar{r.x + r.w * 0.16f, r.y + r.h - 3.5f, r.w * 0.68f, 3};
             painter.solid(bar, z, glm::vec4(preset.active ? lamp : look.ink * 0.5f, 1),
                           preset.active ? 1.0f : 0.25f);
-            if (preset.active && painter.quality() != cdp3d::Quality::Low) {
+            if (preset.active && cdp3d::qualitySettings(painter.quality()).halo) {
                 painter.solid(bar.inset(-2.5f), z + 0.05f, glm::vec4(lamp, 1), 0.22f);
             }
         }
@@ -846,7 +847,7 @@ struct RadioRenderer::Impl {
         const Rect bar{r.x + r.w * 0.20f, r.y + r.h - 5.0f, r.w * 0.60f, 3};
         painter.solid(bar, z, glm::vec4(preset.active ? lamp : look.ink * 0.5f, 1),
                       preset.active ? 1.0f : 0.25f);
-        if (preset.active && painter.quality() != cdp3d::Quality::Low) {
+        if (preset.active && cdp3d::qualitySettings(painter.quality()).halo) {
             painter.solid(bar.inset(-2.5f), z + 0.05f, glm::vec4(lamp, 1), 0.22f);
         }
     }
@@ -919,7 +920,7 @@ struct RadioRenderer::Impl {
         const bool glowing = e.emissive && view.power;
         painter.quadMesh(glm::scale(m, {width, to - from, 1.0f}),
                          glm::vec4(e.emissive && !view.power ? tint * 0.35f : tint, 1));
-        if (glowing && painter.quality() != cdp3d::Quality::Low) {
+        if (glowing && cdp3d::qualitySettings(painter.quality()).halo) {
             painter.quadMesh(glm::scale(m, {width * 2.8f, to - from + 4, 1.0f}),
                              glm::vec4(tint, 1), 0.18f);
         }
@@ -1149,7 +1150,7 @@ void RadioRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& e
         impl_->bodyDepth = depth;
         impl_->body.upload(cdp3d::buildPlayerBody(
             kCorner, kThickness, depth,
-            impl_->painter.quality() == cdp3d::Quality::Low ? 4 : 8, impl_->layout.format));
+            cdp3d::qualitySettings(impl_->painter.quality()).cornerSegments, impl_->layout.format));
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0,
                          std::max(1.0f, impl_->painter.pixelScale()));

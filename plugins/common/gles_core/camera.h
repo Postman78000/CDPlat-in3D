@@ -15,8 +15,9 @@ namespace cdp3d {
 
 class Camera {
 public:
-    explicit Camera(const CameraConfig& config = CameraConfig(),
-                    SceneFormat format = kStandardFormat);
+    // Caméra des réglages communs du pack (commun/camera.json), scène standard
+    Camera();
+    explicit Camera(const CameraConfig& config, SceneFormat format = kStandardFormat);
     SceneFormat format() const { return format_; }
 
     // Même caméra, mais dont les points de la mise en page (project, unproject, projectRect) sont

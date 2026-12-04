@@ -18,7 +18,7 @@ StackSequence::State StackSequence::state(double nowMs) const {
     if (elapsed < config_.recoilMs) {
         return State::Recoil;
     }
-    if (elapsed < config_.recoilMs + kStackPauseMs) {
+    if (elapsed < config_.recoilMs + pileSettings().pauseMs) {
         return State::Pause;
     }
     return elapsed < durationMs() ? State::Return : State::Idle;
@@ -34,7 +34,7 @@ float StackSequence::recoil(double nowMs) const {
             return 1.0f;
         case State::Return:
             return 1.0f - easeCubicInOut(static_cast<float>(
-                              (elapsed - config_.recoilMs - kStackPauseMs) / config_.returnMs));
+                              (elapsed - config_.recoilMs - pileSettings().pauseMs) / config_.returnMs));
         case State::Idle:
             break;
     }

@@ -5,6 +5,7 @@
 #include "radio_scenario.h"
 #include "render_compare.h"
 
+#include "gles_core/ui_settings.h"
 #include "radio/surface/radio_layout.h"
 #include "render/radio_scene.h"
 
@@ -43,7 +44,7 @@ int main(int argc, char* argv[]) {
             if (left) {
                 radio3d::swapBlocks(layout);
             }
-            const Camera camera(CameraConfig{}, layout.format);
+            const Camera camera(packCamera(), layout.format);
             int w = 0, h = 0;
             window.pixelSize(w, h);
             CHECK(w == 1920 && h == 300);

@@ -46,19 +46,9 @@ constexpr float kMaxStackHeight = 1080.0f;
 static_assert(kStandardFormat.width <= kMaxSceneWidth && kCompactFormat.width <= kMaxSceneWidth,
               "largeur de scène au-delà du plafond Full HD");
 
-// Pile de trois appareils compacts (EF-PILE-01) : marge basse 30, puis trois fois « pied 40 +
-// appareil 300 », puis marge haute 30 = 1080 unités
+// Pile d'appareils compacts (EF-PILE-01) : trois appareils ; marges, pieds et hauteur de la pile
+// viennent de commun/pile.json (ui_settings.h)
 constexpr int kPileCount = 3;
-constexpr float kPileMargin = 30.0f;
-constexpr float kFootHeight = 40.0f;
-// Format de la pile d'appareils de format `appliance`
-constexpr SceneFormat pileFormat(SceneFormat appliance) {
-    return {appliance.width,
-            2 * kPileMargin + kPileCount * (appliance.height + kFootHeight)};
-}
-static_assert(pileFormat(kCompactFormat).width <= kMaxSceneWidth &&
-                  pileFormat(kCompactFormat).height <= kMaxStackHeight,
-              "pile au-delà du plafond Full HD");
 
 // Alias du format standard, conservés pour le code qui n'est pas encore paramétré
 constexpr float kSceneWidth = kStandardFormat.width;

@@ -3,6 +3,7 @@
 #include "embedded.h"
 #include "geometry.h"
 #include "ui_assets.h"
+#include "ui_settings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -54,9 +55,9 @@ bool Painter::create(Quality quality, const PainterStyle& style, const ImageData
     mapped_ = false;
     warning_.clear();
     if (!style.textureDir.empty()) {
-        const int size = quality == Quality::Low ? 512 : quality == Quality::Medium ? 1024 : 2048;
-        mapped_ = loadPackFinishTextures(style.textureDir, style.finish, size,
-                                         quality != Quality::Low, textures, warning_);
+        const QualitySettings& level = qualitySettings(quality);
+        mapped_ = loadPackFinishTextures(style.textureDir, style.finish, level.finishSize,
+                                         level.finishNormals, textures, warning_);
         if (mapped_) {
             finishAverage_ = {textures.average.r, textures.average.g, textures.average.b};
         }
@@ -65,7 +66,7 @@ bool Painter::create(Quality quality, const PainterStyle& style, const ImageData
     const std::string q =
         "#define QUALITY " + std::to_string(static_cast<int>(quality)) + "\n" + defines;
     const std::string m = mapped_ ? "#define MAPPED\n" : "";
-    const std::string h = quality == Quality::Low ? "" : "#define HALO\n";
+    const std::string h = qualitySettings(quality).halo ? "#define HALO\n" : "";
     if (!metal_.create(embedded::metal_vert, embedded::metal_frag, q + m, error) ||
         !key_.create(embedded::metal_vert, embedded::metal_frag, q + "#define BUTTON\n", error) ||
         !matte_.create(embedded::metal_vert, embedded::metal_frag, q + "#define MATTE\n",
@@ -159,7 +160,7 @@ const Mesh& Painter::plate(float width, float height, float radius, float bevel,
     if (!slot) {
         slot = std::make_unique<Mesh>();
         slot->upload(extrudedPlate(width, height, radius, bevel, top, bottom,
-                                   quality_ == Quality::Low ? 4 : 8));
+                                   qualitySettings(quality_).cornerSegments));
     }
     return *slot;
 }
@@ -253,7 +254,7 @@ void Painter::image(const Rect& r, float z, const Texture& texture, float opacit
     if (!texture.valid() || opacity <= 0) {
         return;
     }
-    const bool glowing = halo && quality_ != Quality::Low;
+    const bool glowing = halo && qualitySettings(quality_).halo;
     Program& program = glowing ? halo_ : textured_;
     program.use();
     program.set("uViewProj", viewProjection_);
@@ -308,7 +309,7 @@ void Painter::led(Point center, float z, float radius, glm::vec3 color, float in
     image(lens, z + radius * 0.55f, glow_, 1, false, base,
           glm::vec4(glm::min(body * 1.35f, glm::vec3(1)), 1));
     solid(dot.inset(radius * 0.5f), z + radius * 0.6f, glm::vec4(body, 1), 0.9f, base);
-    if (intensity > 0 && quality_ != Quality::Low) {
+    if (intensity > 0 && qualitySettings(quality_).halo) {
         image(dot.inset(-radius * 2.2f), z + radius * 0.65f, glow_, 0.55f * intensity, false,
               base, glm::vec4(color, 1));
     }

@@ -2,6 +2,7 @@
 
 #include "embedded.h"
 #include "geometry.h"
+#include "ui_settings.h"
 
 namespace cdp3d {
 
@@ -32,7 +33,8 @@ void FeetRenderer::draw(const StackFrame& frame) {
     program_.set("uRotation", frame.rotation);
     program_.set("uEye", frame.eye);
     program_.set("uModel", glm::mat4(1));
-    program_.set("uColor", glm::vec3(0.11f, 0.11f, 0.12f));
+    const PileSettings& pile = pileSettings();
+    program_.set("uColor", glm::vec3(pile.footColor[0], pile.footColor[1], pile.footColor[2]));
     program_.set("uOpacity", 1.0f);
     program_.set("uDim", 0.0f);
     feet_.draw(stats_);
@@ -40,9 +42,10 @@ void FeetRenderer::draw(const StackFrame& frame) {
 
 std::vector<glm::vec3> FeetRenderer::points() const {
     std::vector<glm::vec3> out;
-    for (const float x : {80.0f, format_.width - 80.0f}) {
-        for (const float z : {-24.0f, -(depth_ - 24.0f)}) {
-            out.push_back({x, -kFootHeight, z});
+    const PileSettings& pile = pileSettings();
+    for (const float x : {pile.footInset, format_.width - pile.footInset}) {
+        for (const float z : {-pile.footSetback, -(depth_ - pile.footSetback)}) {
+            out.push_back({x, -pile.footHeight, z});
         }
     }
     return out;

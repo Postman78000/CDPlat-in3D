@@ -7,6 +7,7 @@
 
 #include "camera.h"
 #include "player_sequence.h"
+#include "ui_settings.h"
 
 #include <glm/glm.hpp>
 
@@ -20,7 +21,6 @@ constexpr float kStackStep = kSceneHeight;
 
 // Durée de la pause, pile vue de trois quarts, quand l'appareil d'arrivée n'a
 // pas de séquence propre
-constexpr float kStackPauseMs = 600.0f;
 
 // Séquence d'une arrivée sans tiroir : recul, pause, retour
 class StackSequence {
@@ -37,7 +37,7 @@ public:
     bool running(double nowMs) const { return state(nowMs) != State::Idle; }
     float recoil(double nowMs) const;   // 0 : de face ; 1 : reculé et tourné
     double durationMs() const {
-        return config_.recoilMs + kStackPauseMs + config_.returnMs;
+        return config_.recoilMs + pileSettings().pauseMs + config_.returnMs;
     }
 
 private:
