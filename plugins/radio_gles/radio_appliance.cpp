@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "radio_appliance.h"
 
 #include "camera_projection.h"
@@ -28,8 +29,10 @@ RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::str
         style.finish = cdp3d::Finish::Champagne;
     }
     style.textureDir = textureDir;
-    runtime_log::infof("[GLES] tuner : facade %d, finition %s", setup.choices.facade,
-                       cdp3d::finishName(style.finish));
+    runtime_log::infof("[GLES] %s", cdpack::journalText("journal.tuner.facade_finition",
+                                                         {{"facade", std::to_string(setup.choices.facade)},
+                                                          {"finition", cdp3d::finishName(style.finish)}})
+                                        .c_str());
     renderer_ = std::make_unique<RadioRenderer>(layout_, style);
     interaction_ = std::make_unique<RadioInteraction>(layout_);
     engine_ = webradio::makeRadioEngine(setup);
@@ -62,7 +65,7 @@ void RadioAppliance::deactivate() {
     controller_->powerOff();
     // La sortie audio est rendue avant que l'autre appareil ne l'ouvre
     if (!engine_->release(3000)) {
-        runtime_log::warningf("[GLES] tuner : sortie audio non liberee a temps");
+        runtime_log::warningf("[GLES] %s", cdpack::journalText("journal.tuner.sortie_audio").c_str());
     }
 }
 

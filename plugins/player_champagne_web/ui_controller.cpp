@@ -621,7 +621,7 @@ void UiController::handlePinKey(const std::string& key) {
         }
         if (!hooks_.savePin || !hooks_.savePin(pin_.digits)) {
             if (hooks_.log) {
-                hooks_.log("Failed to persist bluetooth input PIN");
+                hooks_.log(cdpack::journalText("journal.cd.pin_non_enregistre"));
             }
             return;
         }

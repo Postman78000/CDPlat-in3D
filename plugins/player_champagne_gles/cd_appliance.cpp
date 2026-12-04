@@ -89,7 +89,7 @@ bool CdAppliance::load(std::string& error) {
     std::vector<std::string> warnings;
     const cdp::DisplaySettings display = cdp::loadDisplaySettings("", "", warnings);
     for (const std::string& warning : warnings) {
-        runtime_log::infof("[GLES] affichage : %s", warning.c_str());
+        runtime_log::infof("[GLES] %s", cdpack::journalText("journal.cd.affichage", {{"detail", warning}}).c_str());
     }
     const bool compact =
         environment("CDPLAT_IN3D_FORMAT") == "compact" || display.mode() == cdp::DisplayMode::Stack;
@@ -115,13 +115,17 @@ bool CdAppliance::load(std::string& error) {
         if (leftHanded_) {
             swapBlocks(layout_, config_);
         }
-        runtime_log::infof("[GLES] format compact %gx%g, main %s", config_.format.width,
-                           config_.format.height, cdp::toString(display.hand));
+        runtime_log::infof("[GLES] %s",
+                           cdpack::journalText("journal.cd.format_compact",
+                                               {{"largeur", std::to_string(static_cast<int>(config_.format.width))},
+                                                {"hauteur", std::to_string(static_cast<int>(config_.format.height))},
+                                                {"main", cdp::toString(display.hand)}})
+                               .c_str());
     }
     config_.finish = resolveFinish(environment("CDPLAT_IN3D_FINISH"),
                                    installedFinishFile(cdp::executableDir()));
     config_.textureDir = kFinishTextureFolder;
-    runtime_log::infof("[GLES] finition : %s", finishName(config_.finish));
+    runtime_log::infof("[GLES] %s", cdpack::journalText("journal.cd.finition", {{"nom", finishName(config_.finish)}}).c_str());
     columns_ = model_.equalizerColumns;
     rows_ = model_.equalizerRows;
     stereo_ = model_.equalizerStereo;

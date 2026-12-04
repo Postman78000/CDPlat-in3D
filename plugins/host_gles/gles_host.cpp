@@ -1,6 +1,7 @@
 // Hôte 3D natif (SDL3 + OpenGL ES 2.0) : fenêtre, caméra, bascule entre les
 // appareils de la mini-chaîne. Chaque appareil dessine sa façade et traite ses
 // contacts ; l'hôte ne contient aucune de leurs règles (§8.4)
+#include "plugins/common/ui_pack/messages.h"
 #include "plugins/common/host/appliance3d.h"
 #include "plugins/common/host/source_switcher.h"
 #include "plugins/player_champagne_gles/cd_appliance.h"
@@ -212,7 +213,7 @@ private:
             appliances,
             (stateDir.empty() ? cdp::cacheDir() : cdp::pathFromUtf8(stateDir)) / "source.json",
             environment("CDPLAT_IN3D_SOURCE"));
-        runtime_log::infof("[GLES] appareil affiche : %s", switcher_->active().id().c_str());
+        runtime_log::infof("[GLES] %s", cdpack::journalText("journal.hote.appareil_affiche", {{"id", switcher_->active().id()}}).c_str());
         if (pile_) {
             createFeet();
         }
@@ -225,7 +226,7 @@ private:
             auto feet = std::make_unique<cdp3d::FeetRenderer>();
             std::string error;
             if (!feet->create(applianceFormat(), cdp3d::playerDepth(cd_->config().sequence), error)) {
-                report("pieds indisponibles : " + error);
+                report(cdpack::journalText("journal.hote.pieds_indisponibles", {{"detail", error}}));
                 feet.reset();
             }
             feet_.push_back(std::move(feet));
@@ -252,7 +253,7 @@ private:
         radio->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
         std::string error;
         if (!radio->valid(error) || !radio->createGraphics(cd_->quality(), error)) {
-            report("tuner indisponible : " + error);
+            report(cdpack::journalText("journal.hote.tuner_indisponible", {{"detail", error}}));
             return;
         }
         radio_ = std::move(radio);
@@ -271,7 +272,7 @@ private:
         usb->setReduceMotion(environmentFlag("CDPLAT_IN3D_REDUCE_MOTION"));
         std::string error;
         if (!usb->valid(error) || !usb->createGraphics(cd_->quality(), error)) {
-            report("lecteur USB indisponible : " + error);
+            report(cdpack::journalText("journal.hote.usb_indisponible", {{"detail", error}}));
             return;
         }
         usb_ = std::move(usb);
@@ -426,7 +427,7 @@ private:
 
         const std::string renderer = window_.glString(GL_RENDERER);
         if (cdp3d::isSoftwareRenderer(renderer) && !forced3d) {
-            report("rendu logiciel (" + renderer + ") : interface 3D abandonnée");
+            report(cdpack::journalText("journal.hote.rendu_logiciel", {{"rendu", renderer}}));
             return false;
         }
 
@@ -447,10 +448,11 @@ private:
             return false;
         }
         if (cd_->renderer().finishMapped()) {
-            runtime_log::infof("[GLES] textures de finition chargees");
+            runtime_log::infof("[GLES] %s", cdpack::journalText("journal.hote.textures_chargees").c_str());
         } else {
-            runtime_log::warningf("[GLES] textures de finition absentes, metal genere : %s",
-                                  cd_->renderer().finishWarning().c_str());
+            runtime_log::warningf("[GLES] %s", cdpack::journalText("journal.hote.textures_absentes",
+                                                                   {{"detail", cd_->renderer().finishWarning()}})
+                                                   .c_str());
         }
         const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_.window()));
         const char* platform = SDL_GetPlatform();
@@ -496,8 +498,13 @@ private:
             }
         }
         const double median = cdp3d::percentile(times, 0.5);
-        runtime_log::infof("[GLES] mesure de demarrage : mediane %.1f ms, p95 %.1f ms", median,
-                           cdp3d::percentile(times, 0.95));
+        char medianText[32];
+        char p95Text[32];
+        std::snprintf(medianText, sizeof(medianText), "%.1f", median);
+        std::snprintf(p95Text, sizeof(p95Text), "%.1f", cdp3d::percentile(times, 0.95));
+        runtime_log::infof("[GLES] %s", cdpack::journalText("journal.hote.mesure_demarrage",
+                                                            {{"mediane", medianText}, {"p95", p95Text}})
+                                            .c_str());
         // La mesure porte sur le niveau retenu ; un niveau trop lourd est abaissé
         if (median > cdp3d::kMaxStartupMedianMs) {
             if (!forced_ && cd_->quality() != cdp3d::Quality::Low) {
@@ -507,8 +514,7 @@ private:
                 }
                 report(error);
             }
-            report("rendu trop lent (" + std::to_string(static_cast<int>(median)) +
-                   " ms par image) : interface 3D abandonnée");
+            report(cdpack::journalText("journal.hote.rendu_lent", {{"mediane", std::to_string(static_cast<int>(median))}}));
             return false;
         }
         return true;
@@ -856,13 +862,15 @@ private:
                 // EGL_CONTEXT_LOST (ANGLE, veille) : tout est reconstruit par le code
                 if (glError == 0x0507) {
                     if (++contextLosses > 1 || !rebuild(quality)) {
-                        report("contexte graphique perdu : passage à l'interface 2D");
+                        report(cdpack::journalText("journal.hote.contexte_perdu"));
                         return kExitFallback;
                     }
                     dirty = true;
                 } else if (glError != GL_NO_ERROR) {
 #ifndef NDEBUG
-                    runtime_log::errorf("[GLES] erreur OpenGL 0x%04x", glError);
+                    char code[16];
+                    std::snprintf(code, sizeof(code), "0x%04x", glError);
+                    runtime_log::errorf("[GLES] %s", cdpack::journalText("journal.hote.erreur_opengl", {{"code", code}}).c_str());
 #endif
                 }
 
@@ -872,8 +880,9 @@ private:
                     intervals.push_back(interval);
                     if (!forced_ && quality != Quality::Low && monitor.addFrame(after, interval)) {
                         quality = static_cast<Quality>(static_cast<int>(quality) - 1);
-                        runtime_log::warningf("[GLES] images trop lentes : qualite abaissee (%s)",
-                                              qualityName(quality));
+                        runtime_log::warningf("[GLES] %s", cdpack::journalText("journal.hote.qualite_abaissee",
+                                                                               {{"niveau", qualityName(quality)}})
+                                                               .c_str());
                         if (!rebuild(quality)) {
                             return kExitFallback;
                         }
@@ -965,7 +974,7 @@ private:
         FILE* file = std::fopen(target.c_str(), "wb");
 #endif
         if (!file) {
-            report("capture impossible : " + path);
+            report(cdpack::journalText("journal.hote.capture_impossible", {{"chemin", path}}));
             return;
         }
         std::fwrite(png.data(), 1, png.size(), file);
