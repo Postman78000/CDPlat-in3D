@@ -1,6 +1,7 @@
 #include "radio_interaction.h"
 
 #include "radio_popup.h"
+#include "radio_style.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,6 @@ namespace {
 using Type = webradio::RadioInput::Type;
 
 constexpr float kPi = 3.14159265358979f;
-constexpr float kLineHeight = 41.5f;
 
 // Hauteur du dessus d'une commande au-dessus de la façade
 float topOf(const Element& e) {
@@ -176,7 +176,7 @@ void RadioInteraction::turn(float degrees, Inputs& out) {
         }
     } else {
         // Butées : l'excédent est ignoré, et revenir en arrière agit aussitôt
-        volume_ = std::clamp(volume_ + degrees * 100.0f / kVolumeSweepDeg, 0.0f, 100.0f);
+        volume_ = std::clamp(volume_ + degrees * 100.0f / radioStyle().volumeSweepDeg, 0.0f, 100.0f);
         const int rounded = static_cast<int>(std::lround(volume_));
         if (rounded != sentVolume_) {
             out.push_back(input(Type::VolumeDelta, "volume", rounded - sentVolume_));
@@ -198,9 +198,9 @@ void RadioInteraction::pointerMove(Point screen, const webradio::RadioView& view
         dragged_ = true;
         dragY_ = screen.y;
         dragRest_ += delta;
-        const int lines = static_cast<int>(dragRest_ / kLineHeight);
+        const int lines = static_cast<int>(dragRest_ / radioStyle().lineHeight);
         if (lines != 0) {
-            dragRest_ -= lines * kLineHeight;
+            dragRest_ -= lines * radioStyle().lineHeight;
             out.push_back(input(Type::ListScroll, {}, lines));
         }
         return;
@@ -232,7 +232,7 @@ void RadioInteraction::pointerMove(Point screen, const webradio::RadioView& view
         lastAngle_ = angle;
         if (!turning_) {
             pending_ += delta;
-            if (std::abs(pending_) < kStartDeg) {
+            if (std::abs(pending_) < radioStyle().knobStartDeg) {
                 return;
             }
             turning_ = true;

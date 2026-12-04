@@ -1,0 +1,19 @@
+{
+  "_commentaire": "Apparence de la scène 3D du tuner, reprise des anciennes constantes de radio_scene.cpp.",
+  "epaisseur": 18,
+  "coin": 14,
+  "profondeur_lcd": 8,
+  "profondeur_logo": 10,
+  "profondeur_vu": 6,
+  "hauteur_touche": 12,
+  "hauteur_memoire": 7,
+  "hauteur_plaque": 6,
+  "course": 6,
+  "fondu_logo_ms": 300,
+  "pause_defilement_ms": 1500,
+  "vitesse_defilement": 40,
+  "chute_spectre": 40,
+  "molette_depart_deg": 4,
+  "volume_debattement_deg": 270,
+  "hauteur_ligne_popup": 41.5
+}

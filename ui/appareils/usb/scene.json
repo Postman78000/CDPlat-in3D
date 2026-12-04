@@ -1,0 +1,18 @@
+{
+  "_commentaire": "Apparence de la scène 3D du lecteur USB, reprise des anciennes constantes de usb_scene.cpp et usb_interaction.h. Les hauteurs de touche servent au dessin et au pointage.",
+  "epaisseur": 18,
+  "coin": 14,
+  "profondeur_lcd": 8,
+  "profondeur_pochette": 6,
+  "hauteur_touche": 12,
+  "hauteur_touche_mode": 5,
+  "course": 6,
+  "hauteur_plaque": 6,
+  "hauteur_curseur": 9,
+  "hauteur_muet": 5,
+  "pause_defilement_ms": 1500,
+  "vitesse_defilement": 40,
+  "chute_spectre": 40,
+  "clignotement_voyant_ms": 250,
+  "fondu_pochette_ms": 300
+}

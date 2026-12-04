@@ -134,6 +134,7 @@ target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})
 add_library(cdp_usb_surface STATIC
     ${_usb}/surface/key_sequence.cpp
     ${_usb}/surface/usb_interaction.cpp
+    ${_usb}/surface/usb_style.cpp
     ${_usb}/surface/usb_layout.cpp
     ${_usb}/surface/usb_lcd.cpp)
 target_include_directories(cdp_usb_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)

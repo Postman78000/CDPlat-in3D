@@ -34,9 +34,7 @@ public:
 class RadioInteraction {
 public:
     static constexpr float kDeadZone = 0.25f;      // fraction du rayon
-    static constexpr float kStartDeg = 4.0f;       // rotation avant effet
     static constexpr float kNotchDeg = 15.0f;      // un cran de STATION
-    static constexpr float kVolumeSweepDeg = 270.0f;
     static constexpr float kDragStart = 8.0f;      // glisser de la liste
 
     explicit RadioInteraction(const FacadeLayout& layout) : layout_(layout) {}

@@ -189,6 +189,9 @@ if(CDP_BUILD_TESTS)
     endforeach()
 
     cdp_add_test(test_ui_textures cdp_gles_core)
+    if(CDP_BUILD_RADIO AND CDP_BUILD_USB)
+        cdp_add_test(test_ui_settings cdp_cd_gles_core cdp_radio_surface cdp_usb_surface)
+    endif()
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
     add_executable(test_gles_plugin tests/test_gles_plugin.cpp)

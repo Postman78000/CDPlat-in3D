@@ -7,6 +7,7 @@
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
 #include "gles_core/ui_assets.h"
+#include "usb/surface/usb_style.h"
 #include "gles_core/ui_settings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -34,20 +35,6 @@ using cdpusb::UsbView;
 
 namespace {
 
-constexpr float kThickness = 18.0f;
-constexpr float kCorner = 14.0f;
-constexpr float kLcdDepth = 8.0f;
-constexpr float kCoverDepth = 6.0f;
-constexpr float kKeyHeight = 12.0f;
-constexpr float kModeHeight = 5.0f;
-constexpr float kTravel = 6.0f;
-constexpr float kPlateHeight = 6.0f;
-constexpr double kScrollPauseMs = 1500;
-constexpr float kScrollSpeed = 40.0f;      // unités par seconde
-constexpr float kSpectrumFall = 40.0f;     // segments par seconde
-constexpr double kBlinkLedMs = 250;        // 2 Hz
-constexpr double kCoverFadeMs = 300;       // EF-COV-08
-
 glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
 
 Rgba rgba(glm::vec3 c, float alpha = 1.0f) {
@@ -63,12 +50,12 @@ float scrollOffset(float overflow, double elapsedMs) {
     if (overflow <= 0) {
         return 0;
     }
-    const double travel = overflow / kScrollSpeed * 1000.0;
-    const double phase = std::fmod(elapsedMs, 2 * kScrollPauseMs + travel);
-    if (phase < kScrollPauseMs) {
+    const double travel = overflow / usbsurf::usbStyle().scrollSpeed * 1000.0;
+    const double phase = std::fmod(elapsedMs, 2 * usbsurf::usbStyle().scrollPauseMs + travel);
+    if (phase < usbsurf::usbStyle().scrollPauseMs) {
         return 0;
     }
-    return static_cast<float>(std::min(phase - kScrollPauseMs, travel) / 1000.0 * kScrollSpeed);
+    return static_cast<float>(std::min(phase - usbsurf::usbStyle().scrollPauseMs, travel) / 1000.0 * usbsurf::usbStyle().scrollSpeed);
 }
 
 struct Scroll {
@@ -303,9 +290,9 @@ struct UsbRenderer::Impl {
         const Element* lcd = layout.first(Kind::Lcd);
         const Element* cover = layout.first(Kind::Cover);
         openings.push_back({{lcd->rect.cx(), layout.format.height - lcd->rect.cy()}, lcd->rect.w,
-                            lcd->rect.h, 6, kLcdDepth, 0});
+                            lcd->rect.h, 6, usbsurf::usbStyle().lcdDepth, 0});
         openings.push_back({{cover->rect.cx(), layout.format.height - cover->rect.cy()}, cover->rect.w,
-                            cover->rect.h, 6, kCoverDepth, 0});
+                            cover->rect.h, 6, usbsurf::usbStyle().coverDepth, 0});
         // Port : l'ombre portée autour de l'ouverture est calculée avec une profondeur modeste, la
         // cavité réelle (14 mm) étant dessinée à part
         const Element* port = layout.first(Kind::Port);
@@ -335,7 +322,7 @@ struct UsbRenderer::Impl {
             cdp3d::Opening hole = portOpening;
             hole.depth = 0.01f;
             cdp3d::PlateMeshes withPort = cdp3d::piercedPlate(
-                {openings[0], openings[1], hole}, kCorner, 3, kThickness, 5, segments, layout.format);
+                {openings[0], openings[1], hole}, usbsurf::usbStyle().corner, 3, usbsurf::usbStyle().thickness, 5, segments, layout.format);
             face.upload(withPort.face);
             lips.upload(withPort.lips);
             const Element* plateElement = nullptr;
@@ -351,10 +338,10 @@ struct UsbRenderer::Impl {
                 local.center = {port->rect.cx() - plateElement->rect.cx(),
                                 plateElement->rect.cy() - port->rect.cy()};
                 topPlate.upload(cdp3d::extrudedPlateWithOpening(plateElement->rect.w, plateElement->rect.h,
-                                                                8, 4, kPlateHeight, -1, local, segments));
+                                                                8, 4, usbsurf::usbStyle().plateHeight, -1, local, segments));
                 portPlateId = plateElement->id;
             }
-            portWalls.upload(cdp3d::openingWalls(portOpening, kPlateHeight, -portDepth, segments));
+            portWalls.upload(cdp3d::openingWalls(portOpening, usbsurf::usbStyle().plateHeight, -portDepth, segments));
         }
         buildKey(segments);
         cdp3d::MeshData heads;
@@ -419,7 +406,7 @@ struct UsbRenderer::Impl {
             }
             painter.shadow(e.rect.inset(-9), 0.15f, 0.34f);
             const bool pierced = e.id == portPlateId && topPlate.vertexCount() > 0;
-            painter.metal(pierced ? topPlate : painter.plate(e.rect.w, e.rect.h, 8, 4, kPlateHeight, -1),
+            painter.metal(pierced ? topPlate : painter.plate(e.rect.w, e.rect.h, 8, 4, usbsurf::usbStyle().plateHeight, -1),
                           glm::translate(glm::mat4(1), worldPoint({e.rect.cx(), e.rect.cy()}, 0)),
                           painter.surfaceColor(0.97f), true, 0.35f, 0.6f, 0, 0.9f);
         }
@@ -434,7 +421,7 @@ struct UsbRenderer::Impl {
     // Port USB-A : vraie cavité de 12,5 x 5,1 mm et 14 mm de profondeur (EF-ANI-02), la plaque
     // étant percée. Parois sombres, fond et languette portant quatre contacts dorés au fond
     void drawPort(const Element& e) {
-        const float z = kPlateHeight + 0.15f;
+        const float z = usbsurf::usbStyle().plateHeight + 0.15f;
         const Rect r = e.rect;
         const float depth = keyUnit(layout.sequence.portDepthMm);
         painter.shadow(r.inset(-8), z - 0.05f, 0.30f);
@@ -472,7 +459,7 @@ struct UsbRenderer::Impl {
                 break;
             case cdpusb::LedState::Blink: {
                 blinking = true;
-                intensity = std::fmod(now, 2 * kBlinkLedMs) < kBlinkLedMs ? 1.0f : 0.0f;
+                intensity = std::fmod(now, 2 * usbsurf::usbStyle().blinkLedMs) < usbsurf::usbStyle().blinkLedMs ? 1.0f : 0.0f;
                 break;
             }
             case cdpusb::LedState::Error:
@@ -480,7 +467,7 @@ struct UsbRenderer::Impl {
                 intensity = 1;
                 break;
         }
-        painter.led(e.center(), kPlateHeight + 0.6f, e.radius, color, view.power ? intensity : 0.0f);
+        painter.led(e.center(), usbsurf::usbStyle().plateHeight + 0.6f, e.radius, color, view.power ? intensity : 0.0f);
     }
 
     // Texte en matrice de points sur la plaque : « CLE : MUSIQUE-NAS »
@@ -505,13 +492,13 @@ struct UsbRenderer::Impl {
             out.commit();
         }
         const Rect back = e.rect.inset(-4);
-        painter.solid(back, kPlateHeight + 0.2f, color4(6, 6, 9), 1);
-        painter.image(e.rect, kPlateHeight + 0.6f, out.texture, 1, true);
+        painter.solid(back, usbsurf::usbStyle().plateHeight + 0.2f, color4(6, 6, 9), 1);
+        painter.image(e.rect, usbsurf::usbStyle().plateHeight + 0.6f, out.texture, 1, true);
     }
 
     void drawMarkings(const UsbView& view) {
         for (const Element& e : layout.elements) {
-            const float z = kPlateHeight + 0.4f;
+            const float z = usbsurf::usbStyle().plateHeight + 0.4f;
             if (e.kind == Kind::Engraving) {
                 text(e.id, e.rect, z, e.text, e.size, e.spacing, look.ink, Align::Center, 0.92f);
             } else if (e.kind == Kind::Port) {
@@ -564,7 +551,7 @@ struct UsbRenderer::Impl {
             if (view.power && !view.spectrum.empty()) {
                 target = static_cast<float>(view.spectrum[i * view.spectrum.size() / columns]);
             }
-            const float falling = levels[i] - kSpectrumFall * static_cast<float>(elapsed / 1000.0);
+            const float falling = levels[i] - usbsurf::usbStyle().spectrumFall * static_cast<float>(elapsed / 1000.0);
             levels[i] = view.power ? std::max(target, falling) : 0.0f;
         }
     }
@@ -576,7 +563,7 @@ struct UsbRenderer::Impl {
         const LcdFrame frame = usbsurf::lcdFrame(view);
         const glm::vec3 colour = frame.error ? vec(layout.error) : vec(layout.lcdColor);
         const glm::vec3 background = colour * 0.028f + glm::vec3(0.012f, 0.013f, 0.016f);
-        const float floor = -kLcdDepth;
+        const float floor = -usbsurf::usbStyle().lcdDepth;
         painter.solid(window.inset(-1), floor, glm::vec4(frame.lit ? background : glm::vec3(0.012f), 1));
         if (!frame.lit) {
             return;
@@ -675,7 +662,7 @@ struct UsbRenderer::Impl {
     void drawCover(const UsbView& view) {
         const Element& e = *layout.first(Kind::Cover);
         const Rect window = e.rect;
-        const float floor = -kCoverDepth;
+        const float floor = -usbsurf::usbStyle().coverDepth;
         painter.solid(window.inset(-1), floor, view.power ? color4(14, 14, 17) : color4(8, 8, 8));
         if (view.coverRevision != coverRevision) {
             coverRevision = view.coverRevision;
@@ -692,7 +679,7 @@ struct UsbRenderer::Impl {
         if (!view.power) {
             return;
         }
-        const float fade = static_cast<float>(std::clamp((now - coverSince) / kCoverFadeMs, 0.0, 1.0));
+        const float fade = static_cast<float>(std::clamp((now - coverSince) / usbsurf::usbStyle().coverFadeMs, 0.0, 1.0));
         animating = animating || fade < 1;
         if (coverImage) {
             const float scale = std::min(window.w / coverWidth, window.h / coverHeight);
@@ -722,10 +709,10 @@ struct UsbRenderer::Impl {
     void drawKey(const Element& e, const UsbView& view) {
         const bool mode = e.kind == Kind::ModeKey;
         // Les touches de mode sont posées sur la plaque en relief
-        const float base = mode ? kPlateHeight : 0.0f;
+        const float base = mode ? usbsurf::usbStyle().plateHeight : 0.0f;
         const float amount = press(e.command, view);
-        const float height = mode ? kModeHeight : kKeyHeight;
-        const float travel = mode ? kTravel * 0.5f : kTravel;
+        const float height = mode ? usbsurf::usbStyle().modeHeight : usbsurf::usbStyle().keyHeight;
+        const float travel = mode ? usbsurf::usbStyle().travel * 0.5f : usbsurf::usbStyle().travel;
         const float sink = std::clamp(amount, -0.2f, 1.0f) * travel;
         if (e.radius > 0) {
             // Petit bouton rond (comme sur le lecteur de CD) : ombre ronde, la tache rectangulaire serait visible
@@ -942,7 +929,7 @@ void UsbRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& eye
     if (impl_->bodyDepth != depth) {
         impl_->bodyDepth = depth;
         impl_->body.upload(cdp3d::buildPlayerBody(
-            kCorner, kThickness, depth, cdp3d::qualitySettings(impl_->painter.quality()).cornerSegments,
+            usbsurf::usbStyle().corner, usbsurf::usbStyle().thickness, depth, cdp3d::qualitySettings(impl_->painter.quality()).cornerSegments,
             impl_->layout.format));
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0, std::max(1.0f, impl_->painter.pixelScale()));

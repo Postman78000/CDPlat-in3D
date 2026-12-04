@@ -52,6 +52,7 @@ target_compile_options(cdp_radio_ui PRIVATE ${CDP_WARNING_FLAGS})
 add_library(cdp_radio_surface STATIC
     ${_radio}/surface/lcd_content.cpp
     ${_radio}/surface/radio_interaction.cpp
+    ${_radio}/surface/radio_style.cpp
     ${_radio}/surface/radio_layout.cpp)
 target_include_directories(cdp_radio_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
 target_link_libraries(cdp_radio_surface PUBLIC cdp_radio_ui cdp_text cdp_ui_shared)

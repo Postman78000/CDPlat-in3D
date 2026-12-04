@@ -7,6 +7,7 @@
 #include "gles_core/anim.h"
 #include "gles_core/geometry.h"
 #include "gles_core/ui_assets.h"
+#include "radio/surface/radio_style.h"
 #include "gles_core/ui_settings.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -48,20 +49,6 @@ using webradio::StreamState;
 
 namespace {
 
-constexpr float kThickness = 18.0f;
-constexpr float kCorner = 14.0f;
-constexpr float kLcdDepth = 8.0f;
-constexpr float kLogoDepth = 10.0f;
-constexpr float kVuDepth = 6.0f;
-constexpr float kKeyHeight = 12.0f;
-constexpr float kMemoryHeight = 7.0f;
-constexpr float kPlaqueHeight = 6.0f;
-constexpr float kTravel = 6.0f;
-constexpr double kLogoFadeMs = 300;
-constexpr double kScrollPauseMs = 1500;
-constexpr float kScrollSpeed = 40.0f;     // unités par seconde
-constexpr float kEqualizerFall = 40.0f;   // segments par seconde
-
 glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
 
 Rgba rgba(glm::vec3 c, float alpha = 1.0f) {
@@ -80,13 +67,13 @@ float scrollOffset(float overflow, double elapsedMs) {
     if (overflow <= 0) {
         return 0;
     }
-    const double travel = overflow / kScrollSpeed * 1000.0;
-    const double phase = std::fmod(elapsedMs, 2 * kScrollPauseMs + travel);
-    if (phase < kScrollPauseMs) {
+    const double travel = overflow / radioStyle().scrollSpeed * 1000.0;
+    const double phase = std::fmod(elapsedMs, 2 * radioStyle().scrollPauseMs + travel);
+    if (phase < radioStyle().scrollPauseMs) {
         return 0;
     }
     return static_cast<float>(
-        std::min(phase - kScrollPauseMs, travel) / 1000.0 * kScrollSpeed);
+        std::min(phase - radioStyle().scrollPauseMs, travel) / 1000.0 * radioStyle().scrollSpeed);
 }
 
 struct Scroll {
@@ -203,11 +190,11 @@ struct RadioRenderer::Impl {
         for (const Element& e : layout.elements) {
             float depth = 0;
             if (e.kind == Kind::Lcd) {
-                depth = kLcdDepth;
+                depth = radioStyle().lcdDepth;
             } else if (e.kind == Kind::Logo) {
-                depth = kLogoDepth;
+                depth = radioStyle().logoDepth;
             } else if (e.kind == Kind::VuMeter) {
-                depth = kVuDepth;
+                depth = radioStyle().vuDepth;
             } else {
                 continue;
             }
@@ -229,7 +216,7 @@ struct RadioRenderer::Impl {
             return false;
         }
         const cdp3d::PlateMeshes plate =
-            cdp3d::piercedPlate(openings, kCorner, 3, kThickness, 5, segments, layout.format);
+            cdp3d::piercedPlate(openings, radioStyle().corner, 3, radioStyle().thickness, 5, segments, layout.format);
         face.upload(plate.face);
         lips.upload(plate.lips);
         cdp3d::MeshData heads;
@@ -310,14 +297,14 @@ struct RadioRenderer::Impl {
                 continue;
             }
             painter.shadow(e.rect.inset(-9), 0.15f, 0.34f);
-            painter.metal(painter.plate(e.rect.w, e.rect.h, 8, 4, kPlaqueHeight, -1),
+            painter.metal(painter.plate(e.rect.w, e.rect.h, 8, 4, radioStyle().plaqueHeight, -1),
                           glm::translate(glm::mat4(1),
                                          worldPoint({e.rect.cx(), e.rect.cy()}, 0)),
                           painter.surfaceColor(0.97f), true, 0.35f, 0.6f, 0, 0.9f);
         }
     }
 
-    float layerZ(const Element& e) const { return e.layer > 0 ? kPlaqueHeight + 0.4f : 0.3f; }
+    float layerZ(const Element& e) const { return e.layer > 0 ? radioStyle().plaqueHeight + 0.4f : 0.3f; }
 
     void drawMarkings(const RadioView& view) {
         for (const Element& e : layout.elements) {
@@ -411,7 +398,7 @@ struct RadioRenderer::Impl {
         const LcdLayout& lcd = layout.lcd;
         const glm::vec3 colour = vec(layout.lcdColor);
         const glm::vec3 background = colour * 0.028f + glm::vec3(0.012f, 0.013f, 0.016f);
-        const float floor = -kLcdDepth;
+        const float floor = -radioStyle().lcdDepth;
         painter.solid(window.inset(-1), floor,
                       glm::vec4(view.power ? background : glm::vec3(0.012f), 1));
         const float z = floor + 0.6f;
@@ -486,7 +473,7 @@ struct RadioRenderer::Impl {
             return;
         }
         const Rect window = e->rect;
-        const float floor = -kLogoDepth;
+        const float floor = -radioStyle().logoDepth;
         painter.solid(window.inset(-1), floor,
                       view.power ? color4(26, 22, 18) : color4(8, 8, 8));
         if (!view.power || view.splash || view.stationUuid.empty()) {
@@ -522,7 +509,7 @@ struct RadioRenderer::Impl {
                 }
             }
         }
-        const float fade = static_cast<float>(std::clamp((now - logoSince) / kLogoFadeMs, 0.0, 1.0));
+        const float fade = static_cast<float>(std::clamp((now - logoSince) / radioStyle().logoFadeMs, 0.0, 1.0));
         animating = animating || fade < 1;
         if (logoImage) {
             const Rect room = window.inset(window.w * 0.09f);
@@ -559,7 +546,7 @@ struct RadioRenderer::Impl {
                 drawVuFace(faceLabel.surface, painter.font(), view.power);
                 faceLabel.commit();
             }
-            const float floor = -kVuDepth;
+            const float floor = -radioStyle().vuDepth;
             painter.image(window.inset(-1), floor + 0.5f, faceLabel.texture);
             const VuGeometry geometry = vuGeometry(window.w, window.h);
             const double db = e.role == "droite" ? view.vuRightDb : view.vuLeftDb;
@@ -607,7 +594,7 @@ struct RadioRenderer::Impl {
                          view.power ? view.genre : std::string(), view.power);
             band.commit();
         }
-        const float z = -kLcdDepth + 1.0f;
+        const float z = -radioStyle().lcdDepth + 1.0f;
         painter.image(area, z, band.texture);
         // Aiguille : tige rouge devant la graduation, avec son ombre
         const float x = area.x + 8 + (area.w - 16) * static_cast<float>(view.dialPosition);
@@ -659,8 +646,8 @@ struct RadioRenderer::Impl {
     void drawKey(const Element& e, const RadioView& view) {
         const bool memory = e.kind == Kind::PresetKey;
         const float amount = press(e.command, view);
-        const float height = memory ? kMemoryHeight : kKeyHeight;
-        const float travel = memory ? kTravel * 0.6f : kTravel;
+        const float height = memory ? radioStyle().memoryHeight : radioStyle().keyHeight;
+        const float travel = memory ? radioStyle().travel * 0.6f : radioStyle().travel;
         const float sink = std::clamp(amount, -0.2f, 1.0f) * travel;
         if (e.round()) {
             // Petit bouton rond (comme sur le lecteur de CD) : ombre ronde, la tache rectangulaire serait visible
@@ -779,7 +766,7 @@ struct RadioRenderer::Impl {
         }
         // Progression de l'appui long, le long du bord inférieur
         if (preset.longPress > 0) {
-            painter.solid({r.x + 4, r.y + r.h + 1.5f - kTravel * 0.2f * pressed,
+            painter.solid({r.x + 4, r.y + r.h + 1.5f - radioStyle().travel * 0.2f * pressed,
                            (r.w - 8) * static_cast<float>(preset.longPress), 3.5f},
                           z + 0.2f, glm::vec4(accent, 1));
         }
@@ -1053,7 +1040,7 @@ struct RadioRenderer::Impl {
                                      ? static_cast<float>(view.spectrum[i])
                                      : 0.0f;
             const float falling =
-                levels[i] - kEqualizerFall * static_cast<float>(elapsed / 1000.0);
+                levels[i] - radioStyle().equalizerFall * static_cast<float>(elapsed / 1000.0);
             levels[i] = view.power ? std::max(target, falling) : 0.0f;
         }
     }
@@ -1149,7 +1136,7 @@ void RadioRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& e
     if (impl_->bodyDepth != depth) {
         impl_->bodyDepth = depth;
         impl_->body.upload(cdp3d::buildPlayerBody(
-            kCorner, kThickness, depth,
+            radioStyle().corner, radioStyle().thickness, depth,
             cdp3d::qualitySettings(impl_->painter.quality()).cornerSegments, impl_->layout.format));
     }
     impl_->painter.begin(viewProjection, eye, rotation, 0,

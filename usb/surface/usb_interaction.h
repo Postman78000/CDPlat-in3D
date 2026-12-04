@@ -7,6 +7,8 @@
 #include "usb/ui/usb_view.h"
 #include "usb_layout.h"
 
+#include "usb_style.h"
+
 #include <string>
 #include <vector>
 
@@ -15,12 +17,12 @@ namespace usbsurf {
 using Inputs = std::vector<cdpusb::UsbInput>;
 
 // Hauteurs au-dessus de la façade des pièces touchables : les contacts sont testés
-// à la hauteur de leur dessus (parallaxe)
+// à la hauteur de leur dessus (parallaxe). Mêmes champs que le dessin (appareils/usb/scene.json)
 namespace height {
-constexpr float kKey = 12.0f;
-constexpr float kModeKey = 5.0f;
-constexpr float kSlider = 9.0f;
-constexpr float kMute = 5.0f;
+inline float key() { return usbStyle().keyHeight; }
+inline float modeKey() { return usbStyle().modeHeight; }
+inline float slider() { return usbStyle().sliderHeight; }
+inline float mute() { return usbStyle().muteHeight; }
 } // namespace height
 
 // Passage de l'écran au plan de la façade : par la caméra en 3D, direct en 2D

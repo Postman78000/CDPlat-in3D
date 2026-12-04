@@ -34,14 +34,14 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
     const SliderLayout& s = layout_.slider;
     if (s.present()) {
         // En veille, le curseur et la touche muet ne réagissent pas (EF-VOL-08)
-        const bool onMute = s.hasMute() && projection.contains(s.mute, height::kMute, screen);
-        const bool onZone = projection.contains(s.zone, height::kSlider, screen);
+        const bool onMute = s.hasMute() && projection.contains(s.mute, height::mute(), screen);
+        const bool onZone = projection.contains(s.zone, height::slider(), screen);
         if (onMute || onZone) {
             return !view.power ? std::string() : onMute ? "mute" : "slider";
         }
     }
     for (const Element* e : layout_.controls()) {
-        const float z = e->kind == Kind::ModeKey ? height::kModeKey : height::kKey;
+        const float z = e->kind == Kind::ModeKey ? height::modeKey() : height::key();
         if (!e->command.empty() && projection.contains(e->rect, z, screen)) {
             return commandEnabled(e->command, view) ? e->command : std::string();
         }
@@ -73,7 +73,7 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
             return;                      // le curseur ne réagit pas en veille
         }
         const SliderLayout& s = layout_.slider;
-        const Point plane = projection.toPlane(screen, height::kSlider);
+        const Point plane = projection.toPlane(screen, height::slider());
         const float knobY = sliderKnobCenterY(s, view.volume);
         const bool onKnob = std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
                             std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2;
@@ -101,7 +101,7 @@ void UsbInteraction::pointerMove(Point screen, const UsbView& view,
     }
     if (sliderHeld_) {
         // Le contact reste saisi, même hors de la zone ; au-delà de la course, 0 ou 100
-        const Point plane = projection.toPlane(screen, height::kSlider);
+        const Point plane = projection.toPlane(screen, height::slider());
         const int volume =
             volumeFromTravel(layout_.slider, dragStartVolume_, plane.y - dragStartY_);
         if (volume != view.volume) {
