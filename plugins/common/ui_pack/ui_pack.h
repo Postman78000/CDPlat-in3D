@@ -104,6 +104,7 @@ struct OpenOptions {
     PublicKey publicKey{};                // clé publique attendue
     bool requireSignature{true};          // un pack sans signature valide est refusé (EF-SIG-06)
     std::string programVersion;           // vide : pas de contrôle de version (outils, tests)
+    uint64_t generation{1};               // numéro de la première lecture (rechargement : précédent + 1)
 };
 
 struct IndexEntry {
@@ -142,6 +143,12 @@ public:
     std::vector<std::string> takeWarnings() const;
     // Augmente à chaque rechargement du dossier source (rechargement à chaud, J6)
     uint64_t generation() const { return generation_; }
+    // Dossier source (développement) : vrai ; pack : faux
+    bool isSource() const { return !pack_; }
+    // Empreinte (chemins, tailles, dates) des fichiers du dossier source tel qu'il est maintenant.
+    // Vide pour un pack. Comparée à loadedStamp() pour détecter une modification (J6, EF-LOAD-07)
+    std::string sourceStamp() const;
+    const std::string& loadedStamp() const { return loadedStamp_; }
 
 private:
     UiResources() = default;
@@ -162,6 +169,7 @@ private:
     std::map<std::string, std::string> messages_;
     std::map<std::string, std::string> fallbackMessages_;
     uint64_t generation_{1};
+    std::string loadedStamp_;
     std::unique_ptr<Archive> archive_;
     mutable std::mutex mutex_;
     mutable std::map<std::string, nlohmann::json> jsonCache_;
@@ -174,11 +182,17 @@ private:
 // Source de l'interface, par priorité : CDPLAT_IN3D_UI_SOURCE (dossier source, développement),
 // CDPLAT_IN3D_UI_PACK, interface.cdpack à côté de l'exécutable, puis /usr/share/cdplat-in3d.
 // Le pack doit porter la signature de la clé compilée et la version du programme.
-std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors);
+std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors,
+                                         const OpenOptions* base = nullptr);
 // Service du processus : ouvert une fois par l'hôte (setSharedResources) ou, à défaut, au premier
 // besoin. Nul si la source est introuvable ou invalide ; `errors` est alors renseigné
 std::shared_ptr<UiResources> sharedResources();
 void setSharedResources(std::shared_ptr<UiResources> resources);
+// Relit la source du service partagé (dossier source ou pack, comme à l'ouverture). Réussite : le
+// nouveau service remplace l'ancien, qui reste valide pour ceux qui le tiennent encore, et les
+// caches indexés par le service se reconstruisent. Échec : l'ancien est conservé, `errors` dit
+// pourquoi (EF-LOAD-07)
+bool reloadSharedResources(std::vector<std::string>& errors);
 std::vector<std::string> sharedErrors();
 // Contenu textuel d'une ressource du service partagé ; vide si le service ou la ressource manque
 std::string sharedText(std::string_view logicalPath);

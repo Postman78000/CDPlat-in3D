@@ -70,9 +70,11 @@ std::unique_ptr<UiResources> UiResources::open(const std::filesystem::path& sour
 bool UiResources::load(const std::filesystem::path& source, const OpenOptions& options,
                        std::vector<std::string>& errors) {
     path_ = source;
+    generation_ = options.generation;
     std::error_code ec;
     if (std::filesystem::is_directory(source, ec)) {
         pack_ = false;
+        loadedStamp_ = sourceStamp();   // avant la lecture : une modification en cours la fera relire
         if (!loadSource(errors)) {
             return false;
         }
@@ -134,6 +136,21 @@ bool UiResources::load(const std::filesystem::path& source, const OpenOptions& o
 }
 
 // --------------------------------------------------------------------------- dossier source
+
+std::string UiResources::sourceStamp() const {
+    if (pack_) {
+        return {};
+    }
+    std::vector<std::string> ignored;
+    std::string stamp;
+    for (const auto& file : detail::listSource(path_, ignored)) {
+        std::error_code ec;
+        const auto time = std::filesystem::last_write_time(file.absolute, ec);
+        stamp += file.path + '|' + std::to_string(std::filesystem::file_size(file.absolute, ec)) + '|' +
+                 std::to_string(ec ? 0 : time.time_since_epoch().count()) + '\n';
+    }
+    return stamp;
+}
 
 bool UiResources::loadSource(std::vector<std::string>& errors) {
     const Report report = validateTree(path_);

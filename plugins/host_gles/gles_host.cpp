@@ -185,11 +185,13 @@ public:
     const char* getVersion() const override { return kVersion; }
 
 private:
-    void createAppliances() {
+    void createAppliances(bool firstTime = true) {
         const bool reduceMotion = environmentFlag("CDPLAT_IN3D_REDUCE_MOTION");
         // Chaque touche de bascule demande un appareil précis (EF-NAV-03)
         const auto requestSwitch = [this](const std::string& target) { switchTarget_ = target; };
-        cd_->connect(requestSwitch, reduceMotion);
+        if (firstTime) {
+            cd_->connect(requestSwitch, reduceMotion);
+        }
         std::vector<cdphost::IAppliance*> appliances{cd_.get()};
         all_ = {cd_.get()};
         // Format compact : les trois appareils sont empilés (mode pile)
@@ -744,6 +746,23 @@ private:
                 pending = SDL_PollEvent(&event);
             }
 
+            if (watchInterface(nowMs()) || reloadRequested_) {
+                reloadRequested_ = false;
+                pressed = nullptr;
+                fingerDown = false;
+                if (reloadInterface()) {
+                    shown = &active();
+                    departureY_ = stackOffset(*shown);
+                    camera = Camera(cameraConfig, sceneFormat());
+                    parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
+                                                          quality != Quality::Low, sceneFormat());
+                    arrival_.configure(cd_->config().sequence);
+                    stacked = false;
+                } else if (const auto current = cdpack::sharedResources()) {
+                    refusedStamp_ = current->sourceStamp();   // pas de nouvel essai avant une autre modification
+                }
+                dirty = true;
+            }
             const double now = nowMs();
             // Les deux logiques avancent ; seul l'appareil affiché est dessiné
             for (cdphost::IAppliance3d* appliance : all_) {
@@ -912,6 +931,92 @@ private:
         return 0;
     }
 
+    // Surveille le dossier source : une modification stable pendant 300 ms déclenche le rechargement
+    // (EF-LOAD-07). Sans effet quand l'interface vient d'un pack
+    bool watchInterface(double now) {
+        if (now < nextWatch_) {
+            return false;
+        }
+        nextWatch_ = now + 250;
+        const std::shared_ptr<cdpack::UiResources> resources = cdpack::sharedResources();
+        if (!resources || !resources->isSource()) {
+            return false;
+        }
+        const std::string stamp = resources->sourceStamp();
+        if (stamp == resources->loadedStamp() || stamp == refusedStamp_) {
+            pendingStamp_.clear();
+            return false;
+        }
+        if (stamp != pendingStamp_) {
+            pendingStamp_ = stamp;   // encore en train de changer
+            pendingSince_ = now;
+            return false;
+        }
+        if (now - pendingSince_ < 300) {
+            return false;
+        }
+        pendingStamp_.clear();
+        return true;
+    }
+
+    // Relit l'interface et reconstruit les appareils. Une source invalide est refusée : l'interface
+    // en cours reste affichée et l'erreur est journalisée. Le lecteur de CD garde son état ; le tuner
+    // et le lecteur USB sont recréés (lecture arrêtée, reprise enregistrée)
+    bool reloadInterface() {
+        const std::shared_ptr<cdpack::UiResources> previous = cdpack::sharedResources();
+        std::vector<std::string> errors;
+        if (!cdpack::reloadSharedResources(errors)) {
+            for (const std::string& line : errors) {
+                report(cdpack::journalText("journal.hote.rechargement_refuse", {{"detail", line}}));
+            }
+            return false;
+        }
+        std::string error;
+        if (!applyInterface(error)) {
+            report(cdpack::journalText("journal.hote.rechargement_refuse", {{"detail", error}}));
+            cdpack::setSharedResources(previous);   // retour à l'interface qui marchait
+            std::string again;
+            if (!applyInterface(again)) {
+                report(again);
+            }
+            return false;
+        }
+        runtime_log::infof("[GLES] %s",
+                           cdpack::journalText("journal.hote.interface_rechargee",
+                                               {{"generation", std::to_string(cdpack::sharedResources()->generation())}})
+                               .c_str());
+        return true;
+    }
+
+    bool applyInterface(std::string& error) {
+        const cdp3d::Quality quality = cd_->quality();
+        switcher_.reset();
+#if CDP_HAS_RADIO
+        if (radio_) {
+            radio_->destroyGraphics();
+        }
+        radio_.reset();
+#endif
+#if CDP_HAS_USB
+        if (usb_) {
+            usb_->destroyGraphics();
+        }
+        usb_.reset();
+#endif
+        for (std::unique_ptr<cdp3d::FeetRenderer>& feet : feet_) {
+            if (feet) {
+                feet->destroy();
+            }
+        }
+        feet_.clear();
+        cd_->destroyGraphics();
+        if (!cd_->load(error) || !cd_->createGraphics(quality, error)) {
+            return false;
+        }
+        createAppliances(false);
+        return true;
+    }
+
     void handleKey(const SDL_KeyboardEvent& key, cdphost::IAppliance3d& target) {
         const bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0;
         const bool shift = (key.mod & SDL_KMOD_SHIFT) != 0;
@@ -922,6 +1027,12 @@ private:
             name = std::string(1, static_cast<char>('1' + (key.scancode - SDL_SCANCODE_1)));
         }
         if (name.empty()) {
+            return;
+        }
+        // Ctrl+R : relire l'interface (dossier source ou pack) sans quitter (EF-LOAD-07)
+        if (ctrl && (name == "r" || name == "R")) {
+            reloadRequested_ = true;
+            wake();
             return;
         }
         if (!ctrl && (name == "f" || name == "F")) {
@@ -1003,6 +1114,11 @@ private:
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};
+    std::atomic<bool> reloadRequested_{false};
+    double nextWatch_{0};
+    double pendingSince_{0};
+    std::string pendingStamp_;
+    std::string refusedStamp_;
     std::atomic<bool> wakePending_{false};
 };
 

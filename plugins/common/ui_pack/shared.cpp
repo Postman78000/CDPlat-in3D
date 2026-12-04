@@ -20,6 +20,7 @@ namespace {
 std::mutex sharedMutex;
 std::shared_ptr<UiResources> shared;
 std::vector<std::string> sharedFailures;
+std::vector<std::shared_ptr<UiResources>> retired;
 bool attempted = false;
 
 std::string environment(const char* name) {
@@ -29,8 +30,11 @@ std::string environment(const char* name) {
 
 } // namespace
 
-std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors) {
+std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors, const OpenOptions* base) {
     OpenOptions options;
+    if (base) {
+        options.generation = base->generation;
+    }
     options.publicKey = kCompiledPublicKey;
     options.programVersion = CDP_PROGRAM_VERSION;
     // Langue : --lang, puis CDPLAT_IN3D_LANG (dans open), puis réglage d'installation, puis système
@@ -42,6 +46,7 @@ std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors) {
         OpenOptions source;
         source.language = options.language;
         source.fallbackLanguages = options.fallbackLanguages;
+        source.generation = options.generation;
         return UiResources::open(cdp::pathFromUtf8(folder), source, errors);
     }
     const std::string chosen = environment("CDPLAT_IN3D_UI_PACK");
@@ -75,6 +80,32 @@ void setSharedResources(std::shared_ptr<UiResources> resources) {
     std::lock_guard<std::mutex> lock(sharedMutex);
     shared = std::move(resources);
     attempted = true;
+}
+
+bool reloadSharedResources(std::vector<std::string>& errors) {
+    uint64_t generation = 1;
+    {
+        std::lock_guard<std::mutex> lock(sharedMutex);
+        if (shared) {
+            generation = shared->generation() + 1;
+        }
+    }
+    OpenOptions overrides;
+    overrides.generation = generation;
+    std::shared_ptr<UiResources> fresh = openDefault(errors, &overrides);
+    if (!fresh) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(sharedMutex);
+    // L'ancien service n'est jamais libéré : un nouveau ne peut pas prendre sa place en mémoire et se
+    // faire passer pour lui dans les caches indexés par adresse (usage de développement, quelques Ko)
+    if (shared) {
+        retired.push_back(shared);
+    }
+    shared = std::move(fresh);
+    attempted = true;
+    sharedFailures.clear();
+    return true;
 }
 
 std::vector<std::string> sharedErrors() {

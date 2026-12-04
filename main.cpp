@@ -2,6 +2,7 @@
 #include "core/platform.h"
 #include "core/platform_env.h"
 #include "core/platform_paths.h"
+#include <filesystem>
 #include "core/player_engine.h"
 #include "core/plugin_interface.h"
 #include "core/plugin_loader.h"
@@ -193,6 +194,7 @@ int main(int argc, char* argv[]) {
     const char* webRoot = nullptr;
     const char* uiOption = nullptr;
     const char* qualityOption = nullptr;
+    const char* uiSourceOption = nullptr;
     const char* finishOption = nullptr;
     const char* sourceOption = nullptr;
     const char* screenOption = nullptr;
@@ -242,6 +244,10 @@ int main(int argc, char* argv[]) {
             // Les modules chargés (plugins) ont leurs propres copies des bibliothèques : la langue
             // passe par l'environnement, que tous lisent (--lang l'emporte sur la variable)
             cdp::setEnv("CDPLAT_IN3D_LANG", argv[++i]);
+        } else if (strcmp(argv[i], "--ui-source") == 0 && i + 1 < argc) {
+            // Dossier source de l'interface (développement) : lu à la place du pack, rechargé
+            // à chaud (EF-LOAD-07). Passe par l'environnement, comme --lang
+            uiSourceOption = argv[++i];
         } else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             screenshot = argv[++i];
         } else if (strcmp(argv[i], "--reduce-motion") == 0) {
@@ -257,6 +263,15 @@ int main(int argc, char* argv[]) {
     if (ui != "auto" && ui != "3d" && ui != "2d") {
         std::cerr << "--ui : auto, 3d ou 2d attendu (recu : " << ui << ")\n";
         return 2;
+    }
+
+    if (uiSourceOption) {
+        std::error_code sourceError;
+        if (!std::filesystem::is_directory(cdp::pathFromUtf8(uiSourceOption), sourceError)) {
+            std::cerr << "--ui-source : dossier introuvable (" << uiSourceOption << ")\n";
+            return 2;
+        }
+        cdp::setEnv("CDPLAT_IN3D_UI_SOURCE", uiSourceOption);
     }
 
     if (finishOption && strcmp(finishOption, "champagne") != 0 &&
@@ -329,6 +344,7 @@ int main(int argc, char* argv[]) {
                   << "  --ui <auto|3d|2d>       3D interface, 2D (WebView), or 3D with 2D fallback\n"
                   << "  --quality <level>       3D quality: auto, low, medium, high\n"
                   << "  --finish <name>         CD front panel: champagne, argent, noir\n"
+                  << "  --ui-source <folder>    Read the interface from a source folder (development), reloaded on change and with Ctrl+R'+bs+'n"
                   << "  --lang <code>           Interface language (fr, en); then CDPLAT_IN3D_LANG, install setting, system"
                   << "\n"
                   << "  --source <cd|radio|usb> Appliance shown at startup\n"

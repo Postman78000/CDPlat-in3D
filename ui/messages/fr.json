@@ -414,6 +414,8 @@
   "journal.tuner.sortie_audio": "tuner : sortie audio non libérée à temps",
   "journal.hote.appareil_affiche": "appareil affiché : {id}",
   "journal.hote.textures_chargees": "textures de finition chargées",
+  "journal.hote.rechargement_refuse": "rechargement de l'interface refusé, l'interface en cours est conservée : {detail}",
+  "journal.hote.interface_rechargee": "interface rechargée (génération {generation})",
   "journal.hote.textures_absentes": "textures de finition absentes, métal généré : {detail}",
   "journal.hote.mesure_demarrage": "mesure de démarrage : médiane {mediane} ms, p95 {p95} ms",
   "journal.hote.erreur_opengl": "erreur OpenGL {code}",

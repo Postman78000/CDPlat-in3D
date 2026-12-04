@@ -414,6 +414,8 @@
   "journal.tuner.sortie_audio": "tuner: audio output not released in time",
   "journal.hote.appareil_affiche": "appliance shown: {id}",
   "journal.hote.textures_chargees": "finish textures loaded",
+  "journal.hote.rechargement_refuse": "interface reload refused, the current interface is kept: {detail}",
+  "journal.hote.interface_rechargee": "interface reloaded (generation {generation})",
   "journal.hote.textures_absentes": "finish textures missing, metal generated: {detail}",
   "journal.hote.mesure_demarrage": "startup measurement: median {mediane} ms, p95 {p95} ms",
   "journal.hote.erreur_opengl": "OpenGL error {code}",
