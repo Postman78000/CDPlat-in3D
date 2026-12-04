@@ -116,5 +116,16 @@
   "tuner.afficheur.reseau.ethernet": "ETHERNET",
   "tuner.afficheur.reseau.barres": "{n} BARRES",
   "tuner.afficheur.tampon": "TAMPON",
-  "tuner.fenetre.pays.titre": "PAYS"
+  "tuner.fenetre.pays.titre": "PAYS",
+  "cd.gravure.compact": "COMPACT",
+  "commun.legende.tuner": "TUNER",
+  "commun.legende.usb": "USB",
+  "commun.volume": "VOLUME",
+  "cd.fenetre.pin.titre": "Code Bluetooth (6 chiffres)",
+  "cd.fenetre.ir.titre": "LEARN RC",
+  "cd.fenetre.bluetooth.chargement": "Veuillez patienter - Recherche des peripheriques Bluetooth",
+  "cd.fenetre.ir.valider": "VALIDER",
+  "cd.fenetre.ir.annuler": "ANNULER",
+  "cd.fenetre.ir.choisir": "CHOISISSEZ VALIDER OU ANNULER",
+  "cd.fenetre.ir.commande_demandee": "APPUYEZ SUR LA COMMANDE DEMANDEE"
 }

@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "popup_layout.h"
 
 #include <algorithm>
@@ -52,9 +53,9 @@ PopupLayouts::PopupLayouts(const SceneLayout& layout) {
     }
     const float boxWidth = std::max(160.0f, std::floor((r.w - 60) / 2));
     const float startX = std::floor((r.w - (boxWidth * 2 + 20)) / 2);
-    ir.keys.push_back({"ir:validate", "VALIDER", {r.x + startX, r.y + r.h - 80, boxWidth, 70}});
+    ir.keys.push_back({"ir:validate", cdpack::text("cd.fenetre.ir.valider"), {r.x + startX, r.y + r.h - 80, boxWidth, 70}});
     ir.keys.push_back(
-        {"ir:cancel", "ANNULER", {r.x + startX + boxWidth + 20, r.y + r.h - 80, boxWidth, 70}});
+        {"ir:cancel", cdpack::text("cd.fenetre.ir.annuler"), {r.x + startX + boxWidth + 20, r.y + r.h - 80, boxWidth, 70}});
 }
 
 } // namespace cdp3d

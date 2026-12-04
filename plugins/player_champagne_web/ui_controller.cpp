@@ -931,8 +931,8 @@ json UiController::viewModel() const {
             {"question", question},
             {"progress", progress},
             {"command", command},
-            {"status", ir_.decision ? "CHOISISSEZ VALIDER OU ANNULER"
-                                    : "APPUYEZ SUR LA COMMANDE DEMANDEE"}}}}},
+            {"status", ir_.decision ? tr("cd.fenetre.ir.choisir")
+                                    : tr("cd.fenetre.ir.commande_demandee")}}}}},
         {"caps",
          {{"bluetooth", hasCapability(IPlayerEngine::CAP_BLUETOOTH)},
           {"ir", hasCapability(IPlayerEngine::CAP_IR)}}},

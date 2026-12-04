@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "scene.h"
 
 #include "../core/cd_tray.h"
@@ -18,7 +19,6 @@ namespace cdp3d {
 
 namespace {
 
-const char* const kLoadingText = "Veuillez patienter - Recherche des peripheriques Bluetooth";
 
 glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
 glm::vec4 rgba(float r, float g, float b, float a = 1) {
@@ -483,11 +483,11 @@ struct SceneRenderer::Impl {
             const auto byte = [](float v) { return static_cast<uint8_t>(v * 255.0f + 0.5f); };
             const Rgba ink{byte(finishColors.ink.r), byte(finishColors.ink.g), byte(finishColors.ink.b),
                            byte(finishColors.inkAlpha)};
-            const auto centred = [&](const char* text, float y, float size, float spacing) {
+            const auto centred = [&](const std::string& text, float y, float size, float spacing) {
                 const float width = font.textWidth(text, size, spacing);
-                font.draw(drawerLabel.surface, text, (area.w - width) / 2, y, size, ink, spacing);
+                font.draw(drawerLabel.surface, text.c_str(), (area.w - width) / 2, y, size, ink, spacing);
             };
-            centred("COMPACT", 14, 15, 1.5f);
+            centred(cdpack::text("cd.gravure.compact"), 14, 15, 1.5f);
             centred("disc", 37, 31, 0);
             drawerLabel.commit();
         }
@@ -503,15 +503,16 @@ struct SceneRenderer::Impl {
 
     // Touches de bascule vers les autres appareils : icône à gauche et libellé, comme sur le
     // lecteur USB et le tuner (EF-NAV-02)
-    static const char* captionOf(const std::string& name) {
-        return name == "tuner" ? "TUNER" : name == "usb" ? "USB" : nullptr;
+    static std::string captionOf(const std::string& name) {
+        return name == "tuner" ? cdpack::text("commun.legende.tuner")
+               : name == "usb" ? cdpack::text("commun.legende.usb") : std::string();
     }
 
     void drawButtonCaptions(const Animator& animator, double nowMs) {
         const ButtonShape& shape = config.buttonShape;
         for (const ButtonLayout& item : layout.buttons) {
-            const char* caption = captionOf(item.name);
-            if (!caption) {
+            const std::string caption = captionOf(item.name);
+            if (caption.empty()) {
                 continue;
             }
             const ButtonStyle style = config.style(item.name);
@@ -565,7 +566,7 @@ struct SceneRenderer::Impl {
             const int icon = iconIndex(item.name == "mute"
                                            ? (view.muted && view.volumeEnabled ? "speaker_off" : "speaker")
                                            : style.icon);
-            const bool captioned = captionOf(item.name) != nullptr;
+            const bool captioned = !captionOf(item.name).empty();
             const float cell = captioned ? std::min(body.h * 0.70f, body.w * 0.30f)
                                          : std::min(body.h, body.w) * (config.format.width == kStandardFormat.width ? 0.82f : 0.62f);
             button.set("uSize", glm::vec2(body.w, body.h));
@@ -620,8 +621,9 @@ struct SceneRenderer::Impl {
             const auto byte = [](float v) { return static_cast<uint8_t>(v * 255.0f + 0.5f); };
             const Rgba ink{byte(finishColors.ink.r), byte(finishColors.ink.g), byte(finishColors.ink.b),
                            byte(finishColors.inkAlpha)};
-            const float width = font.textWidth("VOLUME", size, spacing);
-            font.draw(volumeLabel.surface, "VOLUME", (area.w - width) / 2, area.h / 2, size, ink,
+            const std::string volumeText = cdpack::text("commun.volume");
+            const float width = font.textWidth(volumeText, size, spacing);
+            font.draw(volumeLabel.surface, volumeText.c_str(), (area.w - width) / 2, area.h / 2, size, ink,
                       spacing);
             volumeLabel.commit();
         }
@@ -838,9 +840,10 @@ struct SceneRenderer::Impl {
             const int middle = lines / 2;
             const Rect& r = layoutBt.lines[static_cast<size_t>(middle)];
             Label& text = *btLines[static_cast<size_t>(middle)];
-            const long long ticks = loadingScroll.ticks(kLoadingText, nowMs);
+            const std::string loadingText = cdpack::text("cd.fenetre.bluetooth.chargement");
+            const long long ticks = loadingScroll.ticks(loadingText, nowMs);
             if (text.begin("load" + std::to_string(ticks), r.w, r.h, pixelScale)) {
-                lcd::renderScroll(text.surface, kLoadingText, ticks, true, cfg);
+                lcd::renderScroll(text.surface, loadingText, ticks, true, cfg);
                 text.commit();
             }
             label(base, r, cdp3d::sceneConstants().popupZ + 0.6f, text, open, 0, true);
@@ -892,7 +895,7 @@ struct SceneRenderer::Impl {
                         pin.digits.y + pin.digits.h - pin.title.y};
         const std::string digits = (pinView.pinDigits + "______").substr(0, 6);
         if (pinText.begin(digits, area.w, area.h, pixelScale)) {
-            font.draw(pinText.surface, "Code Bluetooth (6 chiffres)", 0, pin.title.h / 2, 15,
+            font.draw(pinText.surface, cdpack::text("cd.fenetre.pin.titre").c_str(), 0, pin.title.h / 2, 15,
                       {255, 255, 255, 255});
             font.draw(pinText.surface, digits, 10, pin.digits.y - area.y + pin.digits.h / 2, 18,
                       {120, 220, 255, 255}, 3);
@@ -920,7 +923,7 @@ struct SceneRenderer::Impl {
             bool scrolling;
         };
         const Row rows[3] = {
-            {"LEARN RC", {255, 255, 255, 255}, true, rgba(20, 20, 20, 0.86f), false},
+            {cdpack::text("cd.fenetre.ir.titre"), {255, 255, 255, 255}, true, rgba(20, 20, 20, 0.86f), false},
             {irView.irQuestion, {255, 255, 255, 255}, true, rgba(220, 90, 25, 0.86f), true},
             {irView.irStatus, {210, 255, 210, 255}, false, glm::vec4(0), false}};
         const long long ticks = irScroll.ticks(irView.irQuestion, nowMs);
@@ -976,8 +979,8 @@ struct SceneRenderer::Impl {
             // L'identification est peut-être déjà faite : l'écran ne la montre
             // pas encore
             ViewState waiting = view;
-            waiting.lcdTop = "CD PLAYER";
-            waiting.lcdBottom = "READY";
+            waiting.lcdTop = cdpack::text("cd.afficheur.pret_haut");
+            waiting.lcdBottom = cdpack::text("cd.afficheur.pret_bas");
             waiting.lcdMessage = false;
             drawDisplays(waiting, animator, camera, nowMs);
         } else {

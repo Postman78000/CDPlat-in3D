@@ -1,3 +1,4 @@
+#include "plugins/common/ui_pack/messages.h"
 #include "cd_appliance.h"
 #include "plugins/common/bluetooth/bluetooth_picker.h"
 
@@ -214,8 +215,8 @@ void CdAppliance::renderBenchmarkFrame(const Camera& camera, const Viewport& vie
         view.buttons[button.name] = {false, true, false};
     }
     view.power = view.lcdEnabled = view.eqEnabled = true;
-    view.lcdTop = "CD PLAYER";
-    view.lcdBottom = "READY";
+    view.lcdTop = cdpack::text("cd.afficheur.pret_haut");
+    view.lcdBottom = cdpack::text("cd.afficheur.pret_bas");
     animator.update(view, "", 0);
     renderer_->render(view, animator, camera, viewport, nowMs);
 }
