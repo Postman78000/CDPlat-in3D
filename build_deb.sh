@@ -38,7 +38,20 @@ STAGE_DIR="$(mktemp -d /tmp/cdplat-in3d-deb.XXXXXX)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 chmod 755 "$STAGE_DIR"
 
+# Le paquet publié embarque un pack signé par la clé officielle (EF-SIG-08)
+if ! grep -qE '^CDP_UI_PACK_KEY:STRING=officielle$' "$BUILD_DIR/CMakeCache.txt"; then
+    echo "Erreur : build non signé avec la clé officielle ; configurez avec -DCDP_UI_PACK_KEY=officielle" >&2
+    echo "(clé publique keys/interface_pack_officielle.pub, clé privée désignée par CDPLAT_IN3D_PACK_KEY)." >&2
+    exit 1
+fi
+[ -f "$BUILD_DIR/interface.cdpack" ] || { echo "Erreur : $BUILD_DIR/interface.cdpack introuvable" >&2; exit 1; }
+
 DESTDIR="$STAGE_DIR" cmake --install "$BUILD_DIR" --prefix /usr/local >/dev/null
+
+# Contrôle de la signature quand l'outil tourne ici (pas en compilation croisée)
+if "$BUILD_DIR/cdpack" --help >/dev/null 2>&1 || [ $? -eq 2 ]; then
+    "$BUILD_DIR/cdpack" check "$STAGE_DIR/usr/local/share/cdplat-in3d/interface.cdpack"         --pub "$ROOT_DIR/keys/interface_pack_officielle.pub" --version "$VERSION" >/dev/null         || { echo "Erreur : pack d'interface non conforme (signature officielle ou version)" >&2; exit 1; }
+fi
 
 # Dépendances d'exécution, d'après les bibliothèques liées par le build
 DEPS="libc6, libstdc++6, debconf (>= 0.5) | debconf-2.0"

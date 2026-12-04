@@ -56,7 +56,9 @@ std::shared_ptr<UiResources> openDefault(std::vector<std::string>& errors, const
     std::error_code ec;
     for (const std::filesystem::path& candidate :
          {cdp::executableDir() / "interface.cdpack",
-          std::filesystem::path("/usr/share/cdplat-in3d/interface.cdpack")}) {
+          // Linux installé : <préfixe>/bin/cdplayer et <préfixe>/share/cdplat-in3d/ (paquet Debian : /usr/local)
+         cdp::executableDir().parent_path() / "share" / "cdplat-in3d" / "interface.cdpack",
+         std::filesystem::path("/usr/share/cdplat-in3d/interface.cdpack")}) {
         if (std::filesystem::is_regular_file(candidate, ec)) {
             return UiResources::open(candidate, options, errors);
         }

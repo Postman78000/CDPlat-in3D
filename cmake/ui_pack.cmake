@@ -93,6 +93,12 @@ if(CDP_BUILD_TESTS)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/manifest.json")
         # Le dossier source ui/ est valide (manifeste, JSON, références, messages)
         add_test(NAME test_ui_source COMMAND cdpack check "${CMAKE_CURRENT_SOURCE_DIR}/ui")
+        # Le pack installé est celui du build, signé par la clé compilée (EF-PCK-10)
+        add_test(NAME test_ui_pack_install COMMAND ${CMAKE_COMMAND}
+            "-DBUILD_DIR=${CMAKE_BINARY_DIR}" "-DCDPACK=$<TARGET_FILE:cdpack>"
+            "-DPUBLIC_KEY=${_ui_pub}" "-DVERSION=${PROJECT_VERSION}"
+            "-DPREFIX=${CMAKE_BINARY_DIR}/ui_pack_install_test" "-DWINDOWS=${CDP_OS_WINDOWS}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/test_ui_pack_install.cmake")
     endif()
     foreach(_t test_ui_pack_format test_ui_pack_reproductible test_ui_pack_errors)
         cdp_add_test(${_t} cdp_ui_pack)

@@ -217,10 +217,19 @@ $tag = "v$Version"
 Push-Location $root
 try {
     Write-Step "CDPlat-in3D $Version (commit $($commit.Substring(0,7)))"
+    # Signature officielle du pack d'interface (EF-SIG-08) : contrôle avant toute compilation.
+    # Le chemin de la clé privée n'est écrit nulle part (ni journal, ni fichier livré)
+    $officialPublicKey = Join-Path $root 'keys\interface_pack_officielle.pub'
+    if (-not (Test-Path $officialPublicKey)) {
+        throw "keys\interface_pack_officielle.pub est absente. Produisez la paire avec « cdpack keygen -o <préfixe> », commitez la clé publique et gardez la clé privée hors du dépôt."
+    }
+    if (-not $env:CDPLAT_IN3D_PACK_KEY -or -not (Test-Path $env:CDPLAT_IN3D_PACK_KEY)) {
+        throw 'La variable d''environnement CDPLAT_IN3D_PACK_KEY doit désigner la clé privée officielle de signature du pack d''interface.'
+    }
     Import-VisualStudio
     if (-not $SkipBuild) {
         Write-Step 'Compilation Release'
-        Invoke-Tool cmake @('--preset', $preset)
+        Invoke-Tool cmake @('--preset', $preset, '-DCDP_UI_PACK_KEY=officielle')
         Invoke-Tool cmake @('--build', '--preset', $preset)
     }
 
@@ -245,9 +254,13 @@ try {
                           'usb_probe.exe', 'web\usb.html', 'web\usb.js', 'web\usb.css',
                           'tag.dll', 'sqlite3.dll',
                           'web\assets\webradio.json', 'web\assets\messages_decodeurs.json',
-                          'LICENSE-FFmpeg.txt') {
+                          'LICENSE-FFmpeg.txt', 'interface.cdpack', 'interface.cdpack.sha256') {
         if (-not (Test-Path (Join-Path $stage $required))) { throw "Fichier manquant dans le paquet : $required" }
     }
+
+    Write-Step 'Contrôle de la signature du pack d''interface'
+    Invoke-Tool (Join-Path $buildDir 'cdpack.exe') @('check', (Join-Path $stage 'interface.cdpack'),
+                                                     '--pub', $officialPublicKey, '--version', $Version)
 
     Write-Step 'Contrôle des codecs fournis (aucun AAC)'
     foreach ($library in 'avformat-*.dll', 'avcodec-*.dll', 'avutil-*.dll', 'swresample-*.dll') {

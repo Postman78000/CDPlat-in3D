@@ -731,13 +731,20 @@ if(CDP_OS_WINDOWS)
     set(CDP_INSTALL_BINDIR ".")
     set(CDP_INSTALL_PLUGINDIR "plugins")
     set(CDP_INSTALL_WEBDIR "web")
+    set(CDP_INSTALL_PACKDIR ".")
 else()
     set(CDP_INSTALL_BINDIR "bin")
     set(CDP_INSTALL_PLUGINDIR "lib/cdplat-in3d/plugins")
     set(CDP_INSTALL_WEBDIR "share/cdplat-in3d/web")
+    set(CDP_INSTALL_PACKDIR "share/cdplat-in3d")
 endif()
 
 install(TARGETS cdplayer cd_probe RUNTIME DESTINATION ${CDP_INSTALL_BINDIR})
+# Pack d'interface et son empreinte, à côté de l'exécutable (Windows) ou dans share/ (EF-PCK-10)
+if(TARGET ui_pack)
+    install(FILES "${CMAKE_BINARY_DIR}/interface.cdpack" "${CMAKE_BINARY_DIR}/interface.cdpack.sha256"
+        DESTINATION ${CDP_INSTALL_PACKDIR})
+endif()
 if(TARGET player_champagne_web)
     install(TARGETS player_champagne_web
         LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
