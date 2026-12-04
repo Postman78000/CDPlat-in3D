@@ -71,7 +71,7 @@ std::string networkLegend(const webradio::RadioView& view, int bars) {
 }
 
 std::string presetLegend(const std::string& genre) {
-    return genre.size() > 8 && genre.compare(0, 5, "CLASS") == 0 ? std::string("CLASS.")
+    return genre.size() > 8 && genre.compare(0, 5, "CLASS") == 0 ? cdpack::text("tuner.afficheur.classique")
                                                                   : genre;
 }
 

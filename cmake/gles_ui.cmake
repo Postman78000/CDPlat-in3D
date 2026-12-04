@@ -192,6 +192,8 @@ if(CDP_BUILD_TESTS)
     if(CDP_BUILD_RADIO AND CDP_BUILD_USB)
         cdp_add_test(test_ui_settings cdp_cd_gles_core cdp_radio_surface cdp_usb_surface)
     endif()
+    cdp_add_test(test_ui_messages cdp_ui_shared nlohmann_json::nlohmann_json)
+    target_compile_definitions(test_ui_messages PRIVATE CDP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
     # Plugin chargé comme par cdplayer, événements SDL injectés
     add_executable(test_gles_plugin tests/test_gles_plugin.cpp)

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "nom": "CDPlat-in3D",
-  "langues": ["fr"],
+  "langues": ["fr", "en"],
   "langue_par_defaut": "fr",
   "entrees": {
     "commun": ["commun/textures.json", "commun/icones.json", "commun/polices.json", "polices/matrice_5x7.json",

@@ -253,6 +253,31 @@ void checkManifest(const nlohmann::json& m, const std::set<std::string>& files, 
     }
 }
 
+// Lettres latines accentuées (U+00C0 à U+017F) et signes d'usage courant
+bool isTransliterable(const std::string& utf8) {
+    for (size_t i = 0; i < utf8.size();) {
+        const unsigned char c = static_cast<unsigned char>(utf8[i]);
+        uint32_t code = c;
+        size_t length = 1;
+        if (c >= 0xF0) { length = 4; code = c & 0x07; }
+        else if (c >= 0xE0) { length = 3; code = c & 0x0F; }
+        else if (c >= 0xC0) { length = 2; code = c & 0x1F; }
+        if (i + length > utf8.size()) {
+            return false;
+        }
+        for (size_t k = 1; k < length; ++k) {
+            code = (code << 6) | (static_cast<unsigned char>(utf8[i + k]) & 0x3F);
+        }
+        const bool ok = code < 0x80 || (code >= 0xC0 && code <= 0x17F && code != 0xD7 && code != 0xF7) ||
+                        code == 0xB7 || code == 0x2014 || code == 0x2013 || code == 0x2026 || code == 0x2019;
+        if (!ok) {
+            return false;
+        }
+        i += length;
+    }
+    return true;
+}
+
 void checkMessages(const nlohmann::json& manifest, const std::map<std::string, nlohmann::json>& docs,
                    Report& report) {
     if (!manifest.contains("langues") || !manifest["langues"].is_array() ||
@@ -282,6 +307,14 @@ void checkMessages(const nlohmann::json& manifest, const std::map<std::string, n
             }
             if (!item.value().is_string()) {
                 report.errors.push_back(detail::issue(file, "/" + item.key(), shortValue(item.value()), "un texte"));
+                continue;
+            }
+            // EF-TXT-04 : un texte d'afficheur matriciel doit se translittérer (ASCII, lettres latines
+            // accentuées, quelques signes) ; sinon la langue est refusée à l'emballage
+            if (item.key().find(".afficheur.") != std::string::npos &&
+                !isTransliterable(item.value().get<std::string>())) {
+                report.errors.push_back(detail::issue(file, "/" + item.key(), item.value().get<std::string>(),
+                                                      "des caractères translittérables pour un afficheur matriciel"));
                 continue;
             }
             if (refIt == docs.end() || file == refFile || !refIt->second.is_object()) {

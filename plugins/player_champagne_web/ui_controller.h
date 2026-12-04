@@ -192,8 +192,8 @@ private:
     std::chrono::milliseconds detectDelay_{kPowerOnDetectDelay};
 
     // LCD
-    std::string lcdTop_{"CD PLAYER"};
-    std::string lcdBottom_{"READY"};
+    std::string lcdTop_;      // texte d'accueil posé par le constructeur (cd.afficheur.pret_haut)
+    std::string lcdBottom_;
     std::string message_;
     TimePoint messageUntil_{};
     bool debugLcdHidden_{false};

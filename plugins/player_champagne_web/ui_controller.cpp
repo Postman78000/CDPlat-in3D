@@ -28,6 +28,8 @@ bool isSet(const Point& point) {
 
 UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks hooks, bool debugKeys)
     : engine_(engine), layout_(std::move(layout)), hooks_(std::move(hooks)), debugKeys_(debugKeys) {
+    lcdTop_ = tr("cd.afficheur.pret_haut");
+    lcdBottom_ = tr("cd.afficheur.pret_bas");
     for (const ButtonSpec& spec : layout_.buttons) {
         if (spec.disabled) {
             continue;
