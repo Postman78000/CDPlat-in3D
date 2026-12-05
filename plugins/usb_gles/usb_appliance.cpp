@@ -13,13 +13,13 @@ namespace usb3d {
 UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
                            std::function<void(const std::string&)> requestSwitch,
                            std::function<void()> wake, const std::string& decoderMessages,
-                           cdp3d::LayoutShape shape, bool leftHanded)
-    : finish_(finish), textureDir_(textureDir), leftHanded_(leftHanded) {
+                           const cdp3d::LayoutRequest& request)
+    : finish_(finish), textureDir_(textureDir) {
     usbsurf::FacadeLayout layout;
-    if (!readLayout(shape, layout, layoutError_)) {
+    if (!readLayout(request, layout, layoutError_)) {
         return;
     }
-    useLayout(std::move(layout), shape);
+    useLayout(std::move(layout), request);
     keyShow_.configure(layout_.sequence);
     runtime_ = cdpusb::UsbRuntime::create(runtimeError_, decoderMessages);
     if (!runtime_) {
@@ -44,24 +44,32 @@ bool UsbAppliance::valid(std::string& error) const {
     return runtime_ != nullptr && renderer_ != nullptr;
 }
 
-bool UsbAppliance::readLayout(cdp3d::LayoutShape shape, usbsurf::FacadeLayout& out,
+bool UsbAppliance::readLayout(const cdp3d::LayoutRequest& request, usbsurf::FacadeLayout& out,
                               std::string& error) const {
+    const cdp3d::LayoutShape shape = request.shape;
     // Format compact (cahier « Format compact et mode pile ») : 1920 x 300, blocs échangés pour
     // un utilisateur gaucher ; format portrait (cahier Android) : 600 x 1024
     const std::string& layoutJson = shape == cdp3d::LayoutShape::Compact    ? usbsurf::builtInCompactLayoutJson()
                                     : shape == cdp3d::LayoutShape::Portrait ? usbsurf::builtInPortraitLayoutJson()
+                                    : shape == cdp3d::LayoutShape::Wide     ? usbsurf::builtInWideLayoutJson()
                                                                             : usbsurf::builtInLayoutJson();
     if (!usbsurf::parseFacadeLayout(layoutJson, out, error)) {
         return false;
     }
-    if (shape == cdp3d::LayoutShape::Compact && leftHanded_) {
+    if (shape == cdp3d::LayoutShape::Compact && request.leftHanded) {
         usbsurf::swapBlocks(out);
     }
+    // Sans lecteur de CD (Android), la touche de bascule vers le CD n'existe pas
+    if (!request.disc) {
+        out.removeCommands({"switch:cd"});
+    }
     usbsurf::applyFinishControls(out, cdp3d::finishName(finish_));
+    // Écran de proportion quelconque : la mise en page est étendue, sans rien déformer
+    out.fitTo(request.target);
     return true;
 }
 
-void UsbAppliance::useLayout(usbsurf::FacadeLayout layout, cdp3d::LayoutShape shape) {
+void UsbAppliance::useLayout(usbsurf::FacadeLayout layout, const cdp3d::LayoutRequest& request) {
     UsbStyle style;
     style.finish = finish_;
     style.textureDir = textureDir_;
@@ -69,18 +77,22 @@ void UsbAppliance::useLayout(usbsurf::FacadeLayout layout, cdp3d::LayoutShape sh
     interaction_.reset();
     renderer_.reset();
     layout_ = std::move(layout);
-    shape_ = shape;
+    request_ = request;
     renderer_ = std::make_unique<UsbRenderer>(layout_, style);
     interaction_ = std::make_unique<usbsurf::UsbInteraction>(layout_);
     signature_.clear();
 }
 
-bool UsbAppliance::setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, std::string& error) {
-    if (!renderer_ || shape == shape_) {
+bool UsbAppliance::setLayout(const cdp3d::LayoutRequest& request, cdp3d::Quality quality,
+                             std::string& error) {
+    const cdp3d::LayoutRequest& now = request_;
+    if (!renderer_ || (request.shape == now.shape && request.target.width == now.target.width &&
+                       request.target.height == now.target.height && request.disc == now.disc &&
+                       request.leftHanded == now.leftHanded)) {
         return true;
     }
     usbsurf::FacadeLayout layout;
-    if (!readLayout(shape, layout, error)) {
+    if (!readLayout(request, layout, error)) {
         return false;
     }
     usbsurf::Inputs dropped;   // l'appui en cours portait sur l'ancienne façade
@@ -89,7 +101,7 @@ bool UsbAppliance::setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, st
         send(dropped);
     }
     renderer_->destroy();
-    useLayout(std::move(layout), shape);
+    useLayout(std::move(layout), request);
     return renderer_->create(quality, error);
 }
 

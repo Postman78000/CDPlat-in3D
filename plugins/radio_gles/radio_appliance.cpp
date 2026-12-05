@@ -11,14 +11,14 @@ namespace radio3d {
 
 RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
                                std::function<void(const std::string&)> requestSwitch,
-                               cdp3d::LayoutShape shape, bool leftHanded)
-    : setup_(setup), textureDir_(textureDir), leftHanded_(leftHanded) {
+                               const cdp3d::LayoutRequest& request)
+    : setup_(setup), textureDir_(textureDir) {
     FacadeLayout layout;
-    if (!readLayout(shape, layout, layoutError_)) {
+    if (!readLayout(request, layout, layoutError_)) {
         return;
     }
     layoutError_.clear();
-    useLayout(std::move(layout), shape);
+    useLayout(std::move(layout), request);
     engine_ = webradio::makeRadioEngine(setup);
     webradio::RadioHooks hooks;
     hooks.switchSource = std::move(requestSwitch);
@@ -32,11 +32,14 @@ RadioAppliance::~RadioAppliance() {
     engine_.reset();
 }
 
-bool RadioAppliance::readLayout(cdp3d::LayoutShape shape, FacadeLayout& out, std::string& error) const {
+bool RadioAppliance::readLayout(const cdp3d::LayoutRequest& request, FacadeLayout& out,
+                                std::string& error) const {
+    const cdp3d::LayoutShape shape = request.shape;
     // Formats compact (1920 x 300) et portrait (600 x 1024) : mise en page intégrée, la mise en
     // page installée étant au format standard
     const std::string& builtIn = shape == cdp3d::LayoutShape::Compact    ? builtInCompactLayoutJson()
                                  : shape == cdp3d::LayoutShape::Portrait ? builtInPortraitLayoutJson()
+                                 : shape == cdp3d::LayoutShape::Wide     ? builtInWideLayoutJson()
                                                                          : builtInLayoutJson();
     const std::string& source =
         shape != cdp3d::LayoutShape::Standard || setup_.layoutJson.empty() ? builtIn : setup_.layoutJson;
@@ -44,13 +47,19 @@ bool RadioAppliance::readLayout(cdp3d::LayoutShape shape, FacadeLayout& out, std
         !parseFacadeLayout(builtIn, setup_.choices.facade, out, error)) {
         return false;
     }
-    if (shape == cdp3d::LayoutShape::Compact && leftHanded_) {
+    if (shape == cdp3d::LayoutShape::Compact && request.leftHanded) {
         swapBlocks(out);
     }
+    // Sans lecteur de CD (Android), la touche CD n'existe pas
+    if (!request.disc) {
+        out.removeCommands({"cd"});
+    }
+    // Écran de proportion quelconque : la mise en page est étendue, sans rien déformer
+    out.fitTo(request.target);
     return true;
 }
 
-void RadioAppliance::useLayout(FacadeLayout layout, cdp3d::LayoutShape shape) {
+void RadioAppliance::useLayout(FacadeLayout layout, const cdp3d::LayoutRequest& request) {
     RadioStyle style;
     if (!cdp3d::parseFinish(setup_.choices.finish, style.finish)) {
         style.finish = cdp3d::Finish::Champagne;
@@ -64,25 +73,29 @@ void RadioAppliance::useLayout(FacadeLayout layout, cdp3d::LayoutShape shape) {
     interaction_.reset();
     renderer_.reset();
     layout_ = std::move(layout);
-    shape_ = shape;
+    request_ = request;
     renderer_ = std::make_unique<RadioRenderer>(layout_, style);
     interaction_ = std::make_unique<RadioInteraction>(layout_);
     signature_.clear();
 }
 
-bool RadioAppliance::setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, std::string& error) {
-    if (!renderer_ || shape == shape_) {
+bool RadioAppliance::setLayout(const cdp3d::LayoutRequest& request, cdp3d::Quality quality,
+                               std::string& error) {
+    const cdp3d::LayoutRequest& now = request_;
+    if (!renderer_ || (request.shape == now.shape && request.target.width == now.target.width &&
+                       request.target.height == now.target.height && request.disc == now.disc &&
+                       request.leftHanded == now.leftHanded)) {
         return true;
     }
     FacadeLayout layout;
-    if (!readLayout(shape, layout, error)) {
+    if (!readLayout(request, layout, error)) {
         return false;
     }
     Inputs dropped;   // l'appui en cours portait sur l'ancienne façade
     interaction_->pointerCancel(dropped);
     send(dropped);
     renderer_->destroy();
-    useLayout(std::move(layout), shape);
+    useLayout(std::move(layout), request);
     return renderer_->create(quality, error);
 }
 

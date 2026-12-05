@@ -1,5 +1,7 @@
 #include "http.h"
 
+#include "core/curl_certificates.h"
+
 #include <curl/curl.h>
 
 #include <mutex>
@@ -48,6 +50,7 @@ public:
         if (!request.accept.empty()) {
             headers = curl_slist_append(headers, ("Accept: " + request.accept).c_str());
         }
+        cdp::useSystemCertificates(curl);
         curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
         curl_easy_setopt(curl, CURLOPT_USERAGENT, request.userAgent.c_str());
         curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);

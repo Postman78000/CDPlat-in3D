@@ -5,6 +5,7 @@
 #include "runtime_log.h"
 #include "../plugins/common/online/request_gate.h"
 
+#include "../core/curl_certificates.h"
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
@@ -158,6 +159,7 @@ long httpGet(const std::string& url, std::string& body, const std::atomic<bool>*
     const char* agent = (agentOverride && agentOverride[0] != '\0') ? agentOverride : kDefaultUserAgent;
 
     curl_slist* headers = curl_slist_append(nullptr, "Accept: application/json");
+    cdp::useSystemCertificates(curl);
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_USERAGENT, agent);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);

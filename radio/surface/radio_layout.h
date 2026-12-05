@@ -109,6 +109,11 @@ struct FacadeLayout {
     const Element* first(Kind kind) const;
     // Éléments touchables : touches et boutons
     std::vector<const Element*> controls() const;
+    // Étend la mise en page à `target` (écran de proportion quelconque, layout_fit.h) sans
+    // déformer aucun élément ; sans effet si `target` n'est pas plus grand que la scène actuelle
+    void fitTo(cdp3d::SceneFormat target);
+    // Retire les éléments portant l'une de ces commandes (touche CD sans lecteur de CD)
+    void removeCommands(const std::vector<std::string>& commands);
 };
 
 // Façade 1 à 3 de webradio.json. Les valeurs hors de la scène sont bornées.
@@ -126,5 +131,7 @@ const std::string& builtInLayoutJson();
 const std::string& builtInCompactLayoutJson();
 // portrait.json : trois façades de 600 x 1024, téléphone tenu droit (cahier Android, EF-AND-30)
 const std::string& builtInPortraitLayoutJson();
+// wide.json : trois façades de 1080 x 480, téléphone tenu en travers (cahier Android, EF-AND-30)
+const std::string& builtInWideLayoutJson();
 
 } // namespace radio3d

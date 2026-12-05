@@ -40,16 +40,25 @@ public:
 
     void render(const Viewport& viewport, SceneFormat format);
 
+    enum Button { Flat, Enable, Styles, Load, Save, Close, ButtonCount };
     // Géométrie, publique pour les tests : tout est relatif au rectangle de la fenêtre
     struct Layout {
         Rect panel;
         Rect title;
-        Rect sliders;          // zone des 31 curseurs, échelle des dB exclue
+        Rect sliders;          // zone visible des 31 curseurs, échelle des dB exclue
+        float content{0};      // largeur totale des 31 colonnes ; plus que sliders.w : défilement
+        float scroll{0};       // décalage horizontal courant des colonnes
+        Rect strip;            // bande de défilement sous les curseurs (portrait) ; w nulle : absente
         Rect scale;            // échelle des dB, à gauche
-        std::array<Rect, 5> buttons;   // plat, actif, lecture, enregistrer, fermer
+        std::array<Rect, ButtonCount> buttons;   // plat, actif, styles, lecture, enregistrer, fermer
+        Rect styleList;        // liste des styles de musique (sur les curseurs) ; ouverte par « Styles »
     };
     static Layout layoutFor(SceneFormat format);
-    enum Button { Flat, Enable, Load, Save, Close, ButtonCount };
+    static float maxScroll(const Layout& layout);
+    static bool scrolls(const Layout& layout) { return layout.content > layout.sliders.w + 0.5f; }
+    // Rectangle d'une ligne de la liste des styles
+    static Rect styleRow(const Layout& layout, int style);
+    static int styleAt(const Layout& layout, Point at);
     // Rectangle de la colonne d'une bande ; piste : partie où glisse le curseur
     static Rect column(const Layout& layout, int band);
     static Rect track(const Layout& layout, int band);
@@ -61,6 +70,7 @@ public:
 private:
     void paint(Surface& surface, const Layout& layout);
     void setBand(int band, float db);
+    void showFocus();
     void press(int button);
     void say(const std::string& text);
 
@@ -72,6 +82,11 @@ private:
     int focus_{15};
     int pressedButton_{-1};
     bool dragging_{false};
+    bool styleListOpen_{false};
+    bool scrolling_{false};      // doigt sur la bande de défilement
+    float scrollStartX_{0};
+    float scrollStart_{0};
+    float scroll_{0};            // décalage horizontal des colonnes (portrait)
     bool changed_{false};
     std::string message_;
     double messageUntil_{0};

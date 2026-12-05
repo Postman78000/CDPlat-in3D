@@ -18,15 +18,15 @@ class RadioAppliance : public cdphost::IAppliance3d {
 public:
     RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
                    std::function<void(const std::string&)> requestSwitch,
-                   cdp3d::LayoutShape shape = cdp3d::LayoutShape::Standard, bool leftHanded = false);
+                   const cdp3d::LayoutRequest& layout = {});
     ~RadioAppliance() override;
     // false : mise en page illisible
     bool valid(std::string& error) const;
     // Change de mise en page (rotation du téléphone, cahier Android EF-AND-30) sans toucher au
     // moteur : la station continue. Un contexte GL est courant. false : l'ancienne mise en page
     // reste en place, ou, si son dessin ne peut être recréé, l'appareil est inutilisable
-    bool setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, std::string& error);
-    cdp3d::LayoutShape shape() const { return shape_; }
+    bool setLayout(const cdp3d::LayoutRequest& request, cdp3d::Quality quality, std::string& error);
+    const cdp3d::LayoutRequest& layoutRequest() const { return request_; }
 
     std::string id() const override { return "radio"; }
     bool isOn() const override;
@@ -69,14 +69,13 @@ public:
 private:
     void send(const Inputs& inputs);
     // Lit la mise en page de `shape` dans `out`
-    bool readLayout(cdp3d::LayoutShape shape, FacadeLayout& out, std::string& error) const;
+    bool readLayout(const cdp3d::LayoutRequest& request, FacadeLayout& out, std::string& error) const;
     // Installe `layout` avec un dessin et des contacts neufs (graphismes à créer)
-    void useLayout(FacadeLayout layout, cdp3d::LayoutShape shape);
+    void useLayout(FacadeLayout layout, const cdp3d::LayoutRequest& request);
 
     webradio::RadioSetup setup_;
     std::string textureDir_;
-    bool leftHanded_{false};
-    cdp3d::LayoutShape shape_{cdp3d::LayoutShape::Standard};
+    cdp3d::LayoutRequest request_;
     FacadeLayout layout_;
     std::string layoutError_;
     std::unique_ptr<webradio::RadioEngine> engine_;

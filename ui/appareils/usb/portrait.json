@@ -63,23 +63,23 @@
     { "id": "inscription", "type": "gravure", "rect": [200, 159, 200, 16], "texte": "@usb.gravure.digital_audio", "taille": 11, "espacement": 2.4 },
     { "id": "legende_volume", "type": "gravure", "rect": [498, 210, 100, 14], "texte": "@commun.volume", "taille": 12, "espacement": 3 },
 
-    { "id": "alea", "type": "touche_mode", "rect": [24, 230, 74, 40], "commande": "shuffle", "texte": "@usb.gravure.alea" },
-    { "id": "repet", "type": "touche_mode", "rect": [108, 230, 74, 40], "commande": "repeat", "texte": "@usb.gravure.repetition" },
-    { "id": "navig", "type": "touche_mode", "rect": [192, 230, 74, 40], "commande": "navigate", "texte": "@usb.gravure.navigation" },
+    { "id": "alea", "type": "touche_mode", "rect": [24, 226, 130, 56], "commande": "shuffle", "texte": "@usb.gravure.alea" },
+    { "id": "repet", "type": "touche_mode", "rect": [164, 226, 130, 56], "commande": "repeat", "texte": "@usb.gravure.repetition" },
+    { "id": "navig", "type": "touche_mode", "rect": [304, 226, 130, 56], "commande": "navigate", "texte": "@usb.gravure.navigation" },
 
-    { "id": "bascule-tuner", "type": "touche", "rect": [24, 40, 106, 32], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
+    { "id": "bascule-tuner", "type": "touche", "rect": [24, 36, 140, 48], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
     { "id": "bluetooth", "type": "touche", "rect": [525, 30, 51, 51], "commande": "bluetooth", "icone": "bluetooth", "rayon": 25.5 },
-    { "id": "egaliseur", "type": "touche", "rect": [520, 334, 56, 30], "commande": "eq", "texte": "@commun.legende.egaliseur" },
+    { "id": "egaliseur", "type": "touche", "rect": [24, 294, 130, 44], "commande": "eq", "texte": "@commun.legende.egaliseur" },
 
-    { "id": "afficheur", "type": "afficheur", "rect": [24, 380, 552, 202] },
-    { "id": "pochette", "type": "pochette", "rect": [210, 600, 180, 180] },
+    { "id": "afficheur", "type": "afficheur", "rect": [24, 356, 552, 202] },
+    { "id": "pochette", "type": "pochette", "rect": [200, 574, 200, 200] },
 
-    { "id": "precedent", "type": "touche", "rect": [93, 800, 90, 90], "commande": "previous", "icone": "previous" },
-    { "id": "lecture", "type": "touche", "rect": [201, 800, 90, 90], "commande": "play", "icone": "playpause" },
-    { "id": "suivant", "type": "touche", "rect": [309, 800, 90, 90], "commande": "next", "icone": "next" },
-    { "id": "stop", "type": "touche", "rect": [417, 800, 90, 90], "commande": "stop", "icone": "stop" },
-    { "id": "source", "type": "touche", "rect": [93, 900, 90, 90], "commande": "source", "icone": "source" },
-    { "id": "muet", "type": "touche", "rect": [201, 900, 90, 90], "commande": "mute", "icone": "speaker" },
-    { "id": "marche", "type": "touche", "rect": [417, 900, 90, 90], "commande": "power", "icone": "power" }
+    { "id": "precedent", "type": "touche", "rect": [24, 790, 120, 92], "commande": "previous", "icone": "previous" },
+    { "id": "lecture", "type": "touche", "rect": [168, 790, 120, 92], "commande": "play", "icone": "playpause" },
+    { "id": "suivant", "type": "touche", "rect": [312, 790, 120, 92], "commande": "next", "icone": "next" },
+    { "id": "stop", "type": "touche", "rect": [456, 790, 120, 92], "commande": "stop", "icone": "stop" },
+    { "id": "source", "type": "touche", "rect": [24, 894, 120, 92], "commande": "source", "icone": "source" },
+    { "id": "muet", "type": "touche", "rect": [168, 894, 120, 92], "commande": "mute", "icone": "speaker" },
+    { "id": "marche", "type": "touche", "rect": [312, 894, 120, 92], "commande": "power", "icone": "power" }
   ]
 }

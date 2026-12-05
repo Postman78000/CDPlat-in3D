@@ -52,10 +52,16 @@ std::vector<std::string> settingsErrors();
 // Couleurs d'une finition (commun/finitions.json)
 FinishStyle packFinishStyle(Finish finish);
 
-// Hauteur de la pile de `count` appareils de format `appliance`
-inline SceneFormat pileFormat(SceneFormat appliance) {
+// Hauteur de la pile de `count` appareils de format `appliance` (trois sur bureau ; deux sur Android,
+// sans lecteur de CD)
+inline SceneFormat pileFormat(SceneFormat appliance, int count = kPileCount) {
     const PileSettings& pile = pileSettings();
-    return {appliance.width, 2 * pile.margin + kPileCount * (appliance.height + pile.footHeight)};
+    return {appliance.width, 2 * pile.margin + static_cast<float>(count) * (appliance.height + pile.footHeight)};
+}
+// Hauteur d'un appareil de la pile qui remplit une scène de hauteur `sceneHeight`
+inline float pileApplianceHeight(float sceneHeight, int count = kPileCount) {
+    const PileSettings& pile = pileSettings();
+    return (sceneHeight - 2 * pile.margin) / static_cast<float>(count) - pile.footHeight;
 }
 // Hauteur monde du dessous de l'appareil `index` (0 : en bas, 2 : en haut)
 inline float pileOffset(int index, SceneFormat appliance) {
@@ -63,8 +69,8 @@ inline float pileOffset(int index, SceneFormat appliance) {
     return pile.margin + pile.footHeight + static_cast<float>(index) * (appliance.height + pile.footHeight);
 }
 // Appareil dont la façade contient la hauteur monde `worldY`, ou -1
-inline int pileIndexAt(float worldY, SceneFormat appliance) {
-    for (int i = 0; i < kPileCount; ++i) {
+inline int pileIndexAt(float worldY, SceneFormat appliance, int count = kPileCount) {
+    for (int i = 0; i < count; ++i) {
         const float bottom = pileOffset(i, appliance);
         if (worldY >= bottom && worldY < bottom + appliance.height) {
             return i;

@@ -18,6 +18,9 @@ namespace {
 
 constexpr float kMargin = 14.0f;
 constexpr float kScaleWidth = 38.0f;
+// Format portrait : colonnes assez larges pour le doigt, le reste défile horizontalement
+constexpr float kScrollColumn = 46.0f;
+constexpr float kScrollStrip = 44.0f;
 constexpr float kMessageMs = 2500.0;
 
 Rgba rgba(glm::vec3 color, float alpha = 1.0f) {
@@ -47,7 +50,8 @@ EqOverlay::Layout EqOverlay::layoutFor(SceneFormat format) {
     const bool tight = height < 320.0f;
     const float titleHeight = tight ? 26.0f : 34.0f;
     const float buttonHeight = tight ? 30.0f : 40.0f;
-    const float labelHeight = tight ? 14.0f : 18.0f;
+    const bool portrait = format.height > format.width;
+    const float labelHeight = tight ? 14.0f : (portrait ? kScrollStrip : 18.0f);
     const Rect inner = l.panel.inset(kMargin);
     l.title = {inner.x, inner.y, inner.w, titleHeight};
     const float buttonTop = inner.y + inner.h - buttonHeight;
@@ -55,7 +59,14 @@ EqOverlay::Layout EqOverlay::layoutFor(SceneFormat format) {
     const float slidersBottom = buttonTop - 8 - labelHeight;
     l.scale = {inner.x, slidersTop, kScaleWidth, slidersBottom - slidersTop};
     l.sliders = {inner.x + kScaleWidth, slidersTop, inner.w - kScaleWidth, slidersBottom - slidersTop};
-    const float gap = 10.0f;
+    l.content = l.sliders.w;
+    if (portrait) {
+        l.content = std::max(l.sliders.w, kScrollColumn * static_cast<float>(cdp::kEqBands));
+        l.strip = {l.sliders.x, slidersBottom, l.sliders.w, buttonTop - slidersBottom};
+    }
+    l.styleList = {inner.x + kScaleWidth, slidersTop, inner.w - kScaleWidth,
+                   slidersBottom - slidersTop + (portrait ? 0.0f : labelHeight)};
+    const float gap = portrait ? 6.0f : 10.0f;
     const float each = std::min(190.0f, (inner.w - gap * (ButtonCount - 1)) / ButtonCount);
     const float total = each * ButtonCount + gap * (ButtonCount - 1);
     float x = inner.x + (inner.w - total) / 2;
@@ -66,9 +77,14 @@ EqOverlay::Layout EqOverlay::layoutFor(SceneFormat format) {
     return l;
 }
 
+float EqOverlay::maxScroll(const Layout& layout) {
+    return std::max(0.0f, layout.content - layout.sliders.w);
+}
+
 Rect EqOverlay::column(const Layout& layout, int band) {
-    const float w = layout.sliders.w / static_cast<float>(cdp::kEqBands);
-    return {layout.sliders.x + w * static_cast<float>(band), layout.sliders.y, w, layout.sliders.h};
+    const float w = layout.content / static_cast<float>(cdp::kEqBands);
+    return {layout.sliders.x + w * static_cast<float>(band) - layout.scroll, layout.sliders.y, w,
+            layout.sliders.h};
 }
 
 Rect EqOverlay::track(const Layout& layout, int band) {
@@ -87,8 +103,23 @@ int EqOverlay::bandAt(const Layout& layout, Point at) {
         at.y < layout.sliders.y - 4 || at.y > layout.sliders.y + layout.sliders.h + 4) {
         return -1;
     }
-    const float w = layout.sliders.w / static_cast<float>(cdp::kEqBands);
-    return std::clamp(static_cast<int>((at.x - layout.sliders.x) / w), 0, cdp::kEqBands - 1);
+    const float w = layout.content / static_cast<float>(cdp::kEqBands);
+    return std::clamp(static_cast<int>((at.x - layout.sliders.x + layout.scroll) / w), 0,
+                      cdp::kEqBands - 1);
+}
+
+Rect EqOverlay::styleRow(const Layout& layout, int style) {
+    const float h = layout.styleList.h / static_cast<float>(cdp::kEqStyleCount);
+    return {layout.styleList.x, layout.styleList.y + h * static_cast<float>(style), layout.styleList.w, h};
+}
+
+int EqOverlay::styleAt(const Layout& layout, Point at) {
+    for (int i = 0; i < cdp::kEqStyleCount; ++i) {
+        if (styleRow(layout, i).contains(at)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 int EqOverlay::buttonAt(const Layout& layout, Point at) {
@@ -142,9 +173,34 @@ void EqOverlay::open(glm::vec3 ink) {
     dragBand_ = -1;
     pressedButton_ = -1;
     dragging_ = false;
+    scrolling_ = false;
     changed_ = false;
     message_.clear();
+    styleListOpen_ = false;
     label_.key.clear();
+    // Portrait : la bande suivie est au milieu de la zone visible
+    layout_ = layoutFor(format_);
+    scroll_ = 0;
+    if (scrolls(layout_)) {
+        scroll_ = std::clamp(column(layout_, focus_).cx() - layout_.sliders.x - layout_.sliders.w / 2,
+                             0.0f, maxScroll(layout_));
+    }
+}
+
+void EqOverlay::showFocus() {
+    layout_ = layoutFor(format_);
+    if (!scrolls(layout_)) {
+        scroll_ = 0;
+        return;
+    }
+    const float w = layout_.content / static_cast<float>(cdp::kEqBands);
+    const float left = w * static_cast<float>(focus_);
+    if (left < scroll_) {
+        scroll_ = left;
+    } else if (left + w > scroll_ + layout_.sliders.w) {
+        scroll_ = left + w - layout_.sliders.w;
+    }
+    scroll_ = std::clamp(scroll_, 0.0f, maxScroll(layout_));
 }
 
 void EqOverlay::close() {
@@ -197,6 +253,9 @@ void EqOverlay::press(int button) {
             say(cdp::savePreset() ? cdpack::text("egaliseur.enregistre")
                                   : cdpack::text("egaliseur.erreur"));
             break;
+        case Styles:
+            styleListOpen_ = !styleListOpen_;
+            break;
         case Load:
             if (!cdp::presetExists()) {
                 say(cdpack::text("egaliseur.preset_absent"));
@@ -220,11 +279,29 @@ bool EqOverlay::pointerDown(Point at) {
         return false;
     }
     layout_ = layoutFor(format_);
+    layout_.scroll = scroll_;
     if (!layout_.panel.contains(at)) {
         close();   // un contact hors de la fenêtre la referme
         return true;
     }
+    if (styleListOpen_ && layout_.styleList.contains(at)) {
+        const int style = styleAt(layout_, at);
+        if (style >= 0) {
+            cdp::equalizerSettings().setGains(cdp::eqStyleGains(style));
+            cdp::equalizerSettings().setEnabled(true);
+            cdp::saveEqualizerToDisk();
+            say(cdpack::text("egaliseur.style." + std::string(cdp::eqStyleId(style))));
+        }
+        styleListOpen_ = false;
+        return true;
+    }
     pressedButton_ = buttonAt(layout_, at);
+    if (pressedButton_ < 0 && layout_.strip.w > 0 && layout_.strip.contains(at)) {
+        scrolling_ = true;   // la bande sous les curseurs fait défiler les colonnes
+        scrollStartX_ = at.x;
+        scrollStart_ = scroll_;
+        return true;
+    }
     const int band = bandAt(layout_, at);
     if (pressedButton_ < 0 && band >= 0) {
         dragging_ = true;
@@ -237,6 +314,11 @@ bool EqOverlay::pointerDown(Point at) {
 bool EqOverlay::pointerMove(Point at) {
     if (!open_) {
         return false;
+    }
+    if (scrolling_) {
+        scroll_ = std::clamp(scrollStart_ - (at.x - scrollStartX_), 0.0f, maxScroll(layout_));
+        layout_.scroll = scroll_;
+        return true;
     }
     if (dragging_) {
         const int band = bandAt(layout_, {at.x, layout_.sliders.y + 1});
@@ -257,6 +339,7 @@ bool EqOverlay::pointerUp(Point at) {
         press(pressedButton_);
     }
     pressedButton_ = -1;
+    scrolling_ = false;
     if (dragging_ && changed_) {
         cdp::saveEqualizerToDisk();
         changed_ = false;
@@ -267,6 +350,7 @@ bool EqOverlay::pointerUp(Point at) {
 }
 
 void EqOverlay::pointerCancel() {
+    scrolling_ = false;
     pressedButton_ = -1;
     dragging_ = false;
     dragBand_ = -1;
@@ -276,7 +360,8 @@ bool EqOverlay::wheel(Point at, int direction) {
     if (!open_) {
         return false;
     }
-    const Layout layout = layoutFor(format_);
+    Layout layout = layoutFor(format_);
+    layout.scroll = scroll_;
     const int band = bandAt(layout, at);
     if (band >= 0) {
         // Vers le haut (direction < 0) : le curseur monte
@@ -293,12 +378,16 @@ bool EqOverlay::key(const std::string& name) {
     }
     cdp::EqualizerSettings& settings = cdp::equalizerSettings();
     const std::string action = cdpack::keyCommand("egaliseur", "fenetre", name);
-    if (action == "fermer") {
+    if (styleListOpen_ && action == "fermer") {
+        styleListOpen_ = false;   // la liste des styles se ferme avant la fenêtre
+    } else if (action == "fermer") {
         close();
     } else if (action == "precedent") {
         focus_ = std::max(0, focus_ - 1);
+        showFocus();
     } else if (action == "suivant") {
         focus_ = std::min(cdp::kEqBands - 1, focus_ + 1);
+        showFocus();
     } else if (action == "plus" || action == "moins") {
         setBand(focus_, settings.gain(focus_) + (action == "plus" ? 1 : -1) * cdp::kEqStepDb);
         cdp::saveEqualizerToDisk();
@@ -377,9 +466,13 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
         font_.draw(surface, label, scale.x + scale.w - font_.textWidth(label, size) - 4, y, size, mid);
     }
 
-    // Curseurs
+    // Curseurs ; en portrait, seules les colonnes dont le centre est dans la zone visible
+    const bool scrollable = scrolls(layout);
     for (int band = 0; band < cdp::kEqBands; ++band) {
         const Rect col = at(column(layout, band));
+        if (scrollable && (col.cx() < sliders.x || col.cx() > sliders.x + sliders.w)) {
+            continue;
+        }
         const Rect trk = at(track(layout, band));
         const float gain = settings.gain(band);
         const bool selected = band == focus_ || band == dragBand_;
@@ -388,23 +481,45 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
         const float zero = trk.y + trk.h / 2;
         // Remplissage entre le zéro et le curseur
         surface.fillRect(trk.x, std::min(knobY, zero), trk.w, std::fabs(knobY - zero), mid, 2);
-        const float knobW = std::min(col.w - 3.0f, 22.0f);
-        const float knobH = std::min(14.0f, trk.h / 10);
+        const float knobW = std::min(col.w - 3.0f, scrollable ? 38.0f : 22.0f);
+        const float knobH = std::min(scrollable ? 24.0f : 14.0f, trk.h / 10);
         surface.fillRect(col.cx() - knobW / 2, knobY - knobH / 2, knobW, knobH,
                          selected ? rgba(glm::vec3(1), live) : strong, 3);
         surface.fillRect(col.cx() - knobW / 2 + 2, knobY - 0.75f, knobW - 4, 1.5f,
                          rgba(ink * 0.3f, 0.9f), 0);
         // Étiquette de fréquence
         const std::string label = cdp::eqBandLabel(band);
-        const float size = std::min(10.5f, col.w * 0.52f);
+        const float size = scrollable ? 15.0f : std::min(10.5f, col.w * 0.52f);
         const float width = font_.textWidth(label, size);
-        // Colonnes étroites (format portrait) : une étiquette sur deux, le titre donnant la
-        // fréquence de la bande choisie
-        if (format_.height > format_.width && band % 2 == 1 && !selected) {
-            continue;
-        }
-        font_.draw(surface, label, col.cx() - width / 2, col.y + col.h + (layout.buttons[0].y - layout.sliders.y - layout.sliders.h) * 0.36f, size,
+        const float labelY = scrollable ? col.y + col.h + 14.0f
+                                        : col.y + col.h + (layout.buttons[0].y - layout.sliders.y - layout.sliders.h) * 0.36f;
+        font_.draw(surface, label, col.cx() - width / 2, labelY, size,
                    selected ? rgba(glm::vec3(1)) : mid);
+    }
+    // Barre de défilement : la part visible des colonnes
+    if (scrollable) {
+        const Rect strip = at(layout.strip);
+        const float barY = strip.y + strip.h - 10;
+        const float ratio = layout.sliders.w / layout.content;
+        const float barW = strip.w * ratio;
+        const float barX = strip.x + (strip.w - barW) * (layout.scroll / maxScroll(layout));
+        surface.fillRect(strip.x, barY, strip.w, 4, dim, 2);
+        surface.fillRect(barX, barY, barW, 4, scrolling_ ? strong : mid, 2);
+    }
+
+    // Liste des styles de musique, par-dessus les curseurs
+    if (styleListOpen_) {
+        const Rect list = at(layout.styleList);
+        surface.fillRect(list.x, list.y, list.w, list.h, rgba(glm::vec3(0.03f), 0.97f), 6);
+        surface.fillRect(list.x, list.y, list.w, 1.5f, rgba(ink, 0.6f), 0);
+        for (int style = 0; style < cdp::kEqStyleCount; ++style) {
+            const Rect row = at(styleRow(layout, style));
+            surface.fillRect(row.x + 6, row.y + 2, row.w - 12, row.h - 4, rgba(ink, 0.14f), 5);
+            const std::string name = cdpack::text("egaliseur.style." + std::string(cdp::eqStyleId(style)));
+            const float size = std::min(22.0f, row.h * 0.5f);
+            font_.draw(surface, name, row.x + 18, row.y + row.h / 2, size,
+                       rgba(ink * 0.4f + glm::vec3(0.6f)), 2.0f);
+        }
     }
 
     // Boutons
@@ -417,6 +532,7 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
         std::string label;
         switch (i) {
             case Flat: label = cdpack::text("egaliseur.plat"); break;
+            case Styles: label = cdpack::text("egaliseur.styles"); break;
             case Enable: label = enabled ? cdpack::text("egaliseur.actif") : cdpack::text("egaliseur.coupe"); break;
             case Load: label = cdpack::text("egaliseur.lecture"); break;
             case Save: label = cdpack::text("egaliseur.enregistrer"); break;
@@ -440,8 +556,10 @@ void EqOverlay::render(const Viewport& viewport, SceneFormat format) {
         return;
     }
     layout_ = layoutFor(format);
+    scroll_ = std::clamp(scroll_, 0.0f, maxScroll(layout_));
+    layout_.scroll = scroll_;
     cdp::EqualizerSettings& settings = cdp::equalizerSettings();
-    const std::string key = std::to_string(settings.version()) + '|' + std::to_string(focus_) + '|' +
+    const std::string key = std::to_string(settings.version()) + '|' + std::to_string(scroll_) + '|' + (styleListOpen_ ? 'S' : 's') + '|' + std::to_string(focus_) + '|' +
                             std::to_string(dragBand_) + '|' + std::to_string(pressedButton_) + '|' +
                             message_ + '|' + std::to_string(ink_.r + ink_.g * 3 + ink_.b * 7) + '|' +
                             std::to_string(format.width);

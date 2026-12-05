@@ -4,6 +4,9 @@
 #include "files.h"
 #include "text.h"
 #include "core/platform.h"
+#if CDP_OS_ANDROID
+#include "core/android_bridge.h"
+#endif
 
 #if CDP_OS_WINDOWS
   #include <winsock2.h>
@@ -144,6 +147,26 @@ NetworkInfo queryNetwork() {
         if (adapter->IfType != IF_TYPE_SOFTWARE_LOOPBACK) {
             info.type = LinkType::Ethernet;
         }
+    }
+    return info;
+}
+
+#elif CDP_OS_ANDROID
+
+// /proc/net/wireless et /sys/class/net sont interdits aux applications : l'état vient de
+// ConnectivityManager (EF-AND-48)
+NetworkInfo queryNetwork() {
+    NetworkInfo info;
+    switch (cdp::android::networkType()) {
+    case 1:
+        info.type = LinkType::Wifi;
+        info.wifiPercent = cdp::android::wifiPercent();
+        break;
+    case 2:
+        info.type = LinkType::Ethernet;
+        break;
+    default:
+        break;
     }
     return info;
 }

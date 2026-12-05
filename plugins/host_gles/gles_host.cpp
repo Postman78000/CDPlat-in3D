@@ -15,6 +15,7 @@
 #include "gles_core/eq_overlay.h"
 #include "gles_core/feet.h"
 #include "gles_core/gl_window.h"
+#include "gles_core/layout_fit.h"
 #include "gles_core/keymap.h"
 #include "gles_core/pile.h"
 #include "gles_core/quality.h"
@@ -57,6 +58,8 @@ constexpr double kLogIntervalMs = 60000;
 // (fenêtre masquée, pilote sans vsync)
 // Redessins continus après un changement de taille de la fenêtre (rotation sur Android)
 constexpr double kResizeRedrawMs = 1500;
+// Proportion à partir de laquelle un écran en paysage prend la disposition large (1080 x 480)
+constexpr float kWideAspect = 2.0f;
 constexpr double kMinFrameMs = 1000.0 / 62;
 // La dérive du parallaxe au repos est lente : 30 images/s suffisent
 constexpr double kDriftFrameMs = 1000.0 / 31;
@@ -117,17 +120,22 @@ public:
             shutdown();
             return false;
         }
-        // Format compact : trois appareils empilés
-        pile_ = cd_->config().format.width != cdp3d::kStandardFormat.width ||
-                cd_->config().format.height != cdp3d::kStandardFormat.height;
-        // Format portrait du tuner et du lecteur USB (cahier Android, EF-AND-30) : sur bureau, à
-        // la demande, pour essayer la mise en page ; sur Android, d'après la fenêtre
-        portrait_ = !pile_ && environmentFlag("CDPLAT_IN3D_PORTRAIT");
+        // Écran dynamique (Android, ou CDPLAT_IN3D_DYNAMIC pour l'essayer sur bureau) : le format
+        // suit l'écran, sans lecteur de CD. Sinon, format du lecteur de CD : compact = pile de trois
+        dynamic_ = CDP_OS_ANDROID || environmentFlag("CDPLAT_IN3D_DYNAMIC");
+        disc_ = !dynamic_;
+        legacyPile_ = cd_->config().format.width != cdp3d::kStandardFormat.width ||
+                      cd_->config().format.height != cdp3d::kStandardFormat.height;
+        useBasePlan();
         if (!createGraphics()) {
             shutdown();
             return false;
         }
-        portrait_ = portraitWanted();
+        {
+            int width = 0, height = 0;
+            window_.pixelSize(width, height);
+            applyPlanFields(planFor(width, height));
+        }
         createAppliances();
         running_ = true;
         return true;
@@ -200,24 +208,31 @@ private:
         if (firstTime) {
             cd_->connect(requestSwitch, reduceMotion);
         }
-        std::vector<cdphost::IAppliance*> appliances{cd_.get()};
-        all_ = {cd_.get()};
-        // Format compact : les trois appareils sont empilés (mode pile)
-        const cdp3d::LayoutShape shape = applianceShape();
+        // Sans lecteur de CD (Android), le lecteur de CD n'est ni affiché ni dans la pile
+        std::vector<cdphost::IAppliance*> appliances;
+        all_.clear();
+        if (disc_) {
+            appliances.push_back(cd_.get());
+            all_.push_back(cd_.get());
+        }
 #if CDP_HAS_RADIO
-        createRadio(requestSwitch, shape);
+        createRadio(requestSwitch);
         if (radio_) {
             appliances.push_back(radio_.get());
             all_.push_back(radio_.get());
         }
 #endif
 #if CDP_HAS_USB
-        createUsb(requestSwitch, shape);
+        createUsb(requestSwitch);
         if (usb_) {
             appliances.push_back(usb_.get());
             all_.push_back(usb_.get());
         }
 #endif
+        if (appliances.empty()) {   // ni tuner ni lecteur USB : le lecteur de CD reste utilisable
+            appliances.push_back(cd_.get());
+            all_.push_back(cd_.get());
+        }
         const std::string stateDir = environment("CDPLAT_IN3D_STATE_DIR");
         switcher_ = std::make_unique<cdphost::SourceSwitcher>(
             appliances,
@@ -229,9 +244,18 @@ private:
         }
     }
 
+    void destroyFeet() {
+        for (std::unique_ptr<cdp3d::FeetRenderer>& feet : feet_) {
+            if (feet) {
+                feet->destroy();
+            }
+        }
+        feet_.clear();
+    }
+
     // Pieds de chaque appareil de la pile (un contexte GL est courant)
     void createFeet() {
-        feet_.clear();
+        destroyFeet();
         for (size_t i = 0; i < all_.size(); ++i) {
             auto feet = std::make_unique<cdp3d::FeetRenderer>();
             std::string error;
@@ -244,45 +268,102 @@ private:
     }
 
     // Format d'un appareil, et de la scène cadrée : l'appareil seul, ou la pile
-    cdp3d::SceneFormat applianceFormat() const {
-        return portrait_ ? cdp3d::kPortraitFormat : cd_->config().format;
-    }
-    cdp3d::SceneFormat sceneFormat() const {
-        return pile_ ? cdp3d::pileFormat(applianceFormat()) : applianceFormat();
-    }
-    cdp3d::LayoutShape applianceShape() const {
-        return pile_       ? cdp3d::LayoutShape::Compact
-               : portrait_ ? cdp3d::LayoutShape::Portrait
-                           : cdp3d::LayoutShape::Standard;
-    }
+    cdp3d::SceneFormat applianceFormat() const { return unit_; }
+    cdp3d::SceneFormat sceneFormat() const { return scene_; }
+    // Nombre d'appareils de la pile : trois sur bureau, deux sans lecteur de CD
+    int pileCount() const { return disc_ ? cdp3d::kPileCount : cdp3d::kPileCount - 1; }
     // Boîtier du tuner et du lecteur USB : celui du lecteur de CD, au format de leur façade
     cdp3d::SequenceConfig applianceBody() const {
         cdp3d::SequenceConfig body = cd_->config().sequence;
-        body.format = applianceFormat();
+        body.format = unit_;
         return body;
     }
 
-    // Portrait voulu : sur Android, fenêtre plus haute que large (téléphone tenu droit) ; le
-    // paysage garde le format standard. Sur bureau, le choix fait au lancement
-    bool portraitWanted() const {
-#if CDP_OS_ANDROID
-        int width = 0, height = 0;
-        window_.pixelSize(width, height);
-        return !pile_ && height > width;
-#else
-        return portrait_;
-#endif
+    // Disposition choisie pour l'écran : mode (pile ou appareil seul), forme de la mise en page,
+    // format d'un appareil et de la scène cadrée
+    struct Plan {
+        bool pile{false};
+        cdp3d::LayoutShape shape{cdp3d::LayoutShape::Standard};
+        cdp3d::SceneFormat unit;
+        cdp3d::SceneFormat scene;
+        bool operator==(const Plan& other) const {
+            const auto near = [](float a, float b) { return std::fabs(a - b) < 0.5f; };
+            return pile == other.pile && shape == other.shape && near(unit.width, other.unit.width) &&
+                   near(unit.height, other.unit.height) && near(scene.width, other.scene.width) &&
+                   near(scene.height, other.scene.height);
+        }
+        bool operator!=(const Plan& other) const { return !(*this == other); }
+    };
+
+    static bool deviceIsTablet() {
+        return SDL_IsTablet() || environmentFlag("CDPLAT_IN3D_TABLET");
     }
 
-    // Rotation de l'écran : le tuner et le lecteur USB changent de façade sans s'arrêter (la
-    // station ou le morceau continue)
-    void applyPortrait(bool portrait) {
-        portrait_ = portrait;
-        const cdp3d::LayoutShape shape = applianceShape();
+    // Écran dynamique (cahier Android, EF-AND-28) :
+    //  - tablette en paysage : les deux appareils empilés, chacun agrandi en hauteur pour que la pile
+    //    remplisse l'écran ;
+    //  - sinon, un appareil à la fois (portrait ou standard), étendu à la proportion de l'écran.
+    // Sans écran dynamique (bureau), le format du lecteur de CD décide, comme avant
+    Plan planFor(int width, int height) const {
+        Plan plan;
+        if (!dynamic_) {
+            plan.pile = legacyPile_;
+            plan.shape = legacyPile_ ? cdp3d::LayoutShape::Compact : cdp3d::LayoutShape::Standard;
+            plan.unit = cd_->config().format;
+            plan.scene = legacyPile_ ? cdp3d::pileFormat(plan.unit, pileCount()) : plan.unit;
+            return plan;
+        }
+        const float aspect = height > 0 && width > 0 ? static_cast<float>(width) / static_cast<float>(height)
+                                                     : cdp3d::kStandardFormat.width / cdp3d::kStandardFormat.height;
+        if (deviceIsTablet() && width > height) {
+            plan.pile = true;
+            plan.shape = cdp3d::LayoutShape::Compact;
+            const float minimum = cdp3d::pileFormat(cdp3d::kCompactFormat, pileCount()).height;
+            const float sceneHeight = std::max(minimum, cdp3d::kCompactFormat.width / aspect);
+            plan.scene = {sceneHeight * aspect, sceneHeight};
+            plan.unit = {plan.scene.width, cdp3d::pileApplianceHeight(sceneHeight, pileCount())};
+            return plan;
+        }
+        // Paysage d'un téléphone allongé (au moins 2:1) : disposition large, afficheur à gauche et
+        // grosses touches à droite ; en dessous, la disposition standard 16:9 étendue
+        const bool portrait = height > width;
+        const bool wide = !portrait && aspect >= kWideAspect;
+        plan.shape = portrait ? cdp3d::LayoutShape::Portrait
+                              : wide ? cdp3d::LayoutShape::Wide : cdp3d::LayoutShape::Standard;
+        const cdp3d::SceneFormat base = portrait ? cdp3d::kPortraitFormat
+                                        : wide   ? cdp3d::kWideFormat
+                                                 : cdp3d::kStandardFormat;
+        plan.unit = plan.scene = cdp3d::fitFormat(base, aspect);
+        return plan;
+    }
+
+    void applyPlanFields(const Plan& plan) {
+        pile_ = plan.pile;
+        shape_ = plan.shape;
+        unit_ = plan.unit;
+        scene_ = plan.scene;
+    }
+    // Avant la fenêtre : format de base du lecteur de CD (bureau) ou de la forme standard
+    void useBasePlan() { applyPlanFields(planFor(0, 0)); }
+
+    cdp3d::LayoutRequest layoutRequest() const {
+        cdp3d::LayoutRequest request;
+        request.shape = shape_;
+        request.target = dynamic_ ? unit_ : cdp3d::SceneFormat{0.0f, 0.0f};
+        request.leftHanded = shape_ == cdp3d::LayoutShape::Compact && cd_->leftHanded();
+        request.disc = disc_;
+        return request;
+    }
+
+    // Change de disposition (rotation de l'écran, fenêtre redimensionnée) : le tuner et le lecteur
+    // USB prennent la nouvelle mise en page sans s'arrêter (la station ou le morceau continue)
+    void applyPlan(const Plan& plan) {
+        applyPlanFields(plan);
+        const cdp3d::LayoutRequest request = layoutRequest();
         std::string error;
 #if CDP_HAS_RADIO
         if (radio_) {
-            if (!radio_->setShape(shape, cd_->quality(), error)) {
+            if (!radio_->setLayout(request, cd_->quality(), error)) {
                 report(cdpack::journalText("journal.hote.tuner_indisponible", {{"detail", error}}));
             }
             radio_->setBody(applianceBody(), cd_->config().buttonShape.height);
@@ -290,25 +371,29 @@ private:
 #endif
 #if CDP_HAS_USB
         if (usb_) {
-            if (!usb_->setShape(shape, cd_->quality(), error)) {
+            if (!usb_->setLayout(request, cd_->quality(), error)) {
                 report(cdpack::journalText("journal.hote.usb_indisponible", {{"detail", error}}));
             }
             usb_->setBody(applianceBody(), cd_->config().buttonShape.height);
         }
 #endif
+        if (pile_) {
+            createFeet();
+        } else {
+            destroyFeet();
+        }
     }
 
 #if CDP_HAS_RADIO
     // Un tuner impossible à créer laisse le lecteur de CD utilisable
-    void createRadio(const std::function<void(const std::string&)>& requestSwitch, cdp3d::LayoutShape shape) {
+    void createRadio(const std::function<void(const std::string&)>& requestSwitch) {
         const fs::path root =
             cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         const webradio::RadioSetup setup = webradio::loadRadioSetup(
             root, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio3d::RadioAppliance>(
-            setup, cdp3d::kFinishTextureFolder, requestSwitch, shape,
-            shape == cdp3d::LayoutShape::Compact && cd_->leftHanded());
+            setup, cdp3d::kFinishTextureFolder, requestSwitch, layoutRequest());
         radio->setBody(applianceBody(), cd_->config().buttonShape.height);
         std::string error;
         if (!radio->valid(error) || !radio->createGraphics(cd_->quality(), error)) {
@@ -321,12 +406,11 @@ private:
 
 #if CDP_HAS_USB
     // Un lecteur USB impossible à créer laisse les autres appareils utilisables
-    void createUsb(const std::function<void(const std::string&)>& requestSwitch, cdp3d::LayoutShape shape) {
+    void createUsb(const std::function<void(const std::string&)>& requestSwitch) {
         const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         auto usb = std::make_unique<usb3d::UsbAppliance>(
             cd_->config().finish, cdp3d::kFinishTextureFolder, requestSwitch,
-            [this] { wake(); }, std::string(), shape,
-            shape == cdp3d::LayoutShape::Compact && cd_->leftHanded());
+            [this] { wake(); }, std::string(), layoutRequest());
         usb->setBody(applianceBody(), cd_->config().buttonShape.height);
         usb->setReduceMotion(environmentFlag("CDPLAT_IN3D_REDUCE_MOTION"));
         std::string error;
@@ -340,8 +424,9 @@ private:
 
     // Place de chaque appareil dans la pile, de bas en haut : lecteur de CD, tuner, lecteur USB
     // Rang d'un appareil dans la pile, de bas en haut
-    static int stackIndex(const cdphost::IAppliance3d& appliance) {
-        return appliance.id() == "radio" ? 1 : appliance.id() == "usb" ? 2 : 0;
+    int stackIndex(const cdphost::IAppliance3d& appliance) const {
+        const int index = appliance.id() == "radio" ? 1 : appliance.id() == "usb" ? 2 : 0;
+        return disc_ ? index : std::max(0, index - 1);   // sans lecteur de CD, le tuner est en bas
     }
 
     float stackOffset(const cdphost::IAppliance3d& appliance) const {
@@ -349,7 +434,8 @@ private:
         if (pile_) {
             return cdp3d::pileOffset(stackIndex(appliance), applianceFormat());
         }
-        return stackIndex(appliance) * cdp3d::kStackStep;
+        // Un appareil par scène : les appareils de la bascule sont superposés, sans recouvrement
+        return static_cast<float>(stackIndex(appliance)) * applianceFormat().height;
     }
 
     // Animation en cours : recul, retour, et hauteur du pivot dans la pile
@@ -398,10 +484,6 @@ private:
         std::vector<cdp3d::StackBox> boxes;
         for (size_t i = 0; i < all_.size(); ++i) {
             cdphost::IAppliance3d* appliance = all_[i];
-            // Portrait : le lecteur de CD, sans façade portrait, n'est pas dans la mini-chaîne
-            if (portrait_ && appliance == cd_.get() && &shown != appliance) {
-                continue;
-            }
             // Séquence sur place : seul l'appareil affiché est cadré ; en mode pile, la pile
             // entière reste cadrée
             const bool framed = pile_ || !(shown.ownSequenceInPlace() && appliance != &shown);
@@ -445,7 +527,7 @@ private:
         if (!window_.create(options, error)) {
             return false;
         }
-        if (pile_ && !options.fullscreen) {
+        if (pile_ && !dynamic_ && !options.fullscreen) {
             SDL_Rect usable{};
             if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window_.window()), &usable) &&
                 usable.w > 0 && usable.h > 0) {
@@ -472,6 +554,15 @@ private:
         const cdp3d::SceneFormat scene = sceneFormat();
         options.width = static_cast<int>(scene.width);
         options.height = static_cast<int>(scene.height);
+        // Essai sur bureau d'un écran dynamique : CDPLAT_IN3D_WINDOW=LARGEURxHAUTEUR (pixels)
+        if (dynamic_) {
+            int wantedWidth = 0, wantedHeight = 0;
+            if (std::sscanf(environment("CDPLAT_IN3D_WINDOW").c_str(), "%dx%d", &wantedWidth, &wantedHeight) == 2 &&
+                wantedWidth > 0 && wantedHeight > 0) {
+                options.width = wantedWidth;
+                options.height = wantedHeight;
+            }
+        }
         videoUsed_ = true;
         std::string error;
         if (!createWindow(options, error)) {
@@ -625,7 +716,7 @@ private:
                 return shown;
             }
             const Point plane = camera.unproject(at, 0.0f);
-            const int index = pileIndexAt(camera.format().height - plane.y, applianceFormat());
+            const int index = pileIndexAt(camera.format().height - plane.y, applianceFormat(), pileCount());
             for (cdphost::IAppliance3d* appliance : all_) {
                 if (stackIndex(*appliance) == index) {
                     return appliance;
@@ -843,7 +934,15 @@ private:
                         }
                         break;
                     case SDL_EVENT_KEY_DOWN:
-                        if (eq_.isOpen()) {
+                        if (event.key.key == SDLK_AC_BACK) {
+                            // Bouton Retour d'Android : ferme l'égaliseur, sinon quitte l'application
+                            if (eq_.isOpen()) {
+                                eq_.key(cdp3d::keyName(SDLK_ESCAPE));
+                            } else {
+                                stopRequested_ = true;
+                            }
+                            dirty = true;
+                        } else if (eq_.isOpen()) {
                             std::string name = cdp3d::keyName(event.key.key);
                             if (!name.empty()) {
                                 eq_.key(name);
@@ -876,26 +975,35 @@ private:
                 }
                 dirty = true;
             }
-            // Rotation de l'écran (Android) : portrait ou paysage, une fois la bascule terminée
-            if (resized && !stacked && portraitWanted() != portrait_) {
+            // Rotation ou redimensionnement de l'écran (dynamique) : nouvelle disposition, une fois
+            // la bascule d'appareil terminée
+            if (dynamic_ && resized && !stacked) {
                 resized = false;
-                for (cdphost::IAppliance3d* appliance : all_) {
-                    appliance->pointerCancel();
+                int width = 0, height = 0;
+                window_.pixelSize(width, height);
+                const Plan wanted = planFor(width, height);
+                if (wanted != Plan{pile_, shape_, unit_, scene_}) {
+                    for (cdphost::IAppliance3d* appliance : all_) {
+                        appliance->pointerCancel();
+                    }
+                    pressed = nullptr;
+                    fingerDown = false;
+                    applyPlan(wanted);
+                    redrawUntil = nowMs() + kResizeRedrawMs;
+                    runtime_log::infof("[GLES] %s",
+                                       cdpack::journalText(pile_ ? "journal.hote.format_pile"
+                                                           : shape_ == cdp3d::LayoutShape::Portrait
+                                                               ? "journal.hote.format_portrait"
+                                                           : shape_ == cdp3d::LayoutShape::Wide
+                                                               ? "journal.hote.format_large"
+                                                               : "journal.hote.format_paysage")
+                                           .c_str());
+                    departureY_ = stackOffset(*shown);
+                    camera = Camera(cameraConfig, sceneFormat());
+                    parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
+                                                          quality != Quality::Low, sceneFormat());
+                    dirty = true;
                 }
-                pressed = nullptr;
-                fingerDown = false;
-                applyPortrait(!portrait_);
-                redrawUntil = nowMs() + kResizeRedrawMs;
-                runtime_log::infof("[GLES] %s", cdpack::journalText(portrait_ ? "journal.hote.format_portrait"
-                                                                         : "journal.hote.format_paysage")
-                                                    .c_str());
-                departureY_ = stackOffset(*shown);
-                camera = Camera(cameraConfig, sceneFormat());
-                parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
-                                                      quality != Quality::Low, sceneFormat());
-                dirty = true;
-            } else if (!stacked) {
-                resized = false;
             }
             const double now = nowMs();
             if (now < redrawUntil) {
@@ -1256,7 +1364,12 @@ private:
     bool videoUsed_{false};
     bool forced_{false};
     bool pile_{false};   // trois appareils compacts empilés
-    bool portrait_{false};   // tuner et lecteur USB au format portrait (cahier Android)
+    bool dynamic_{false};      // le format suit l'écran (Android)
+    bool disc_{true};          // faux : pas de lecteur de CD dans la liste des appareils (Android)
+    bool legacyPile_{false};   // bureau : le format du lecteur de CD est compact
+    cdp3d::LayoutShape shape_{cdp3d::LayoutShape::Standard};
+    cdp3d::SceneFormat unit_{cdp3d::kStandardFormat};    // format d'un appareil
+    cdp3d::SceneFormat scene_{cdp3d::kStandardFormat};   // scène cadrée : l'appareil ou la pile
     std::vector<std::unique_ptr<cdp3d::FeetRenderer>> feet_;
     std::unique_ptr<cdp3d::CdAppliance> cd_;
 #if CDP_HAS_RADIO

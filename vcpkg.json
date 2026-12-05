@@ -21,7 +21,19 @@
         "swresample",
         "network"
       ],
-      "platform": "windows | android"
+      "platform": "windows"
+    },
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": [
+        "avcodec",
+        "avformat",
+        "swresample",
+        "network",
+        "openssl"
+      ],
+      "platform": "android"
     },
     "miniaudio",
     "taglib",

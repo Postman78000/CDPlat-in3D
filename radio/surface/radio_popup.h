@@ -121,6 +121,16 @@ inline PopupLayout compactPopups(const Rect& display, float sceneHeight) {
     return p;
 }
 
+// Popups déplacées de (dx, dy) : mise en page standard étendue à un écran plus large ou plus haut
+inline PopupLayout shiftedPopups(PopupLayout p, float dx, float dy) {
+    for (Rect* r : {&p.countryPanel, &p.countryTitle, &p.decoderPanel, &p.decoderText, &p.decoderOk,
+                    &p.lineFirst, &p.searchInfo, &p.searchGrid}) {
+        r->x += dx;
+        r->y += dy;
+    }
+    return p;
+}
+
 // Panneau du format portrait (cahier Android, EF-AND-30) : toute la largeur de la scène, centré
 // en hauteur ; le clavier de recherche garde ses 13 colonnes, en touches plus hautes que larges
 inline PopupLayout portraitPopups(cdp3d::SceneFormat scene) {

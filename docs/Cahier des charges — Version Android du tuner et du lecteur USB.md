@@ -159,7 +159,7 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 - **EF-AND-12** L'activité principale dérive de `SDLActivity` ; elle est en plein écran immersif, sans barre d'état ni de navigation visibles hors geste de l'utilisateur.
 - **EF-AND-13** Mise en arrière-plan (`onPause`/`onStop`) : le rendu s'arrête et le contexte OpenGL peut être perdu ; la **lecture continue** dans le service (§8). Au retour, l'hôte recrée les ressources GL (textures, maillages, programmes) sans relire la bibliothèque ni couper le son.
 - **EF-AND-14** Rotation et changement de taille (multifenêtre, écran pliable) : la scène est recadrée par `Viewport::fit` sans redémarrer l'activité (`configChanges` déclarés) ; le format standard ou compact est choisi selon §9.2.
-- **EF-AND-15** La touche ou le geste **Retour** ferme, dans l'ordre : la fenêtre ouverte (égaliseur, pays, recherche, liste), puis le mode pile ou la bascule en cours ; sinon l'application passe en arrière-plan sans arrêter la lecture. Un appui long sur Marche reste le moyen d'arrêter.
+- **EF-AND-15** La touche ou le geste **Retour** ferme, dans l'ordre : la fenêtre ouverte (égaliseur, pays, recherche, liste), puis le mode pile ou la bascule en cours ; sinon l'application passe en arrière-plan sans arrêter la lecture. Un appui long sur Marche reste le moyen d'arrêter. Réalisation du jalon A1 (provisoire) : le Retour (touche `SDLK_AC_BACK`) ferme l'égaliseur ou, sinon, quitte l'application, faute de service d'arrière-plan avant le jalon A3.
 - **EF-AND-16** Un arrêt de l'application par le système (mémoire) ne perd ni réglages ni position de lecture : ils sont enregistrés à chaque changement, comme sur bureau (reprise EF-PLY existante).
 
 ## 8. Lecture en arrière-plan et intégration au système
@@ -193,17 +193,25 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 
 | Appareil et orientation | Format | Mode |
 |---|---|---|
-| Tablette paysage | Standard 1024 × 600, ou pile **[H1]** | Au choix |
-| Téléphone paysage | Standard 1024 × 600 (format actuel, décision de l'auteur du 2026-12-05) | Simple |
-| Téléphone ou tablette portrait | Mise en page portrait (§9.3) | Simple |
+| Tablette paysage | Les deux appareils empilés (mode pile), chacun étendu en hauteur pour remplir l'écran | Pile |
+| Téléphone paysage, écran de 2:1 ou plus | Disposition large 1080 × 480 (§9.3), étendue à la proportion de l'écran | Simple |
+| Autre paysage (par exemple 16:9) | Standard 1024 × 600, étendu à la proportion de l'écran | Simple |
+| Téléphone ou tablette portrait | Mise en page portrait 600 × 1024 (§9.3), étendue à la proportion de l'écran | Simple |
 
-- **EF-AND-28** Le format est choisi automatiquement d'après le rapport de l'écran utile, puis modifiable dans les réglages (§12). Le choix de la main (droite, gauche) est repris du bureau.
+Décision de l'auteur du 2026-12-05 : l'empilement des deux appareils n'a lieu que sur une tablette en paysage ; partout ailleurs un seul appareil est affiché, à la proportion de l'écran (hypothèse H1 tranchée).
+
+- **EF-AND-28** Le format est dynamique : à chaque changement de taille de la fenêtre (démarrage, rotation, multifenêtre), l'hôte choisit la forme (pile, large, standard, portrait) d'après le rapport de l'écran et le type d'appareil (`SDL_IsTablet()`), puis étend la scène à la proportion exacte de l'écran, de sorte que toute la surface disponible soit occupée. Le changement de forme ne coupe ni la station ni le morceau en cours. Le choix de la main (droite, gauche) est repris du bureau. Sur bureau, les variables `CDPLAT_IN3D_DYNAMIC=1` (active le mode dynamique), `CDPLAT_IN3D_WINDOW=LARGEURxHAUTEUR` (taille de la fenêtre) et `CDPLAT_IN3D_TABLET=1` (simule une tablette) permettent de l'essayer.
+- **EF-AND-63** Adaptation à la proportion de l'écran (`plugins/common/gles_core/layout_fit.h`) : le format de base est agrandi dans une seule direction (`fitFormat`) ; les éléments sont ensuite déplacés sans jamais être déformés ni redimensionnés (`fitLayout`). Hauteur en plus : les rangées s'écartent régulièrement, la première restant en haut et la dernière en bas ; largeur en plus : la mise en page est centrée. Les vis suivent le coin le plus proche ; un élément posé dans une plaque ou un afficheur reste avec lui. Les touches, afficheurs et plaques gardent donc leur taille et leur proportion ; l'agrandissement vers l'écran vient du facteur d'échelle de la fenêtre, et les écarts ne font que croître (aucun recouvrement nouveau).
 - **EF-AND-29** Encoches et coins arrondis : la scène est cadrée dans la zone sûre (`WindowInsets`), le fond de l'appareil remplissant le reste.
 
-### 9.3 Mise en page portrait
+### 9.3 Mises en page portrait et large
 
-- **EF-AND-30** Un nouveau format **portrait** de 600 × 1024 unités est ajouté au pack pour le tuner et le lecteur USB, sous la forme de nouveaux fichiers `ui/appareils/{tuner,usb}/portrait.json` validés par schéma, comme les formats existants. Il réutilise les types d'éléments existants (touches, afficheur, curseur ou bouton de volume…) ; seul le placement change. Le passage du portrait au paysage suit la rotation de l'écran (verrou de rotation du téléphone respecté) et change la façade sans arrêter la station ni le morceau en cours. Sur bureau, `CDPLAT_IN3D_PORTRAIT=1` affiche le format portrait pour l'essayer.
+- **EF-AND-30** Un nouveau format **portrait** de 600 × 1024 unités est ajouté au pack pour le tuner et le lecteur USB, sous la forme de nouveaux fichiers `ui/appareils/{tuner,usb}/portrait.json` validés par schéma, comme les formats existants. Il réutilise les types d'éléments existants (touches, afficheur, curseur ou bouton de volume…) ; seul le placement change. Le passage du portrait au paysage suit la rotation de l'écran (verrou de rotation du téléphone respecté) et change la façade sans arrêter la station ni le morceau en cours. Pour les petits écrans, les touches sont plus grandes (environ 120 × 110 unités, en quatre colonnes) ; l'essai sur bureau se fait par les variables de l'EF-AND-28. L'égaliseur du format portrait (EF-AND-66) défile horizontalement.
 - **EF-AND-31** Le format portrait ajoute la valeur `portrait` à `SceneFormat` et aux tests de mise en page (pas de chevauchement, tailles minimales, textes non codés en dur), comme pour le format compact.
+- **EF-AND-64** Une disposition **large** de 1080 × 480 unités (`ui/appareils/{tuner,usb}/wide.json`, `LayoutShape::Wide`) sert aux téléphones allongés en paysage (rapport d'au moins 2:1) : afficheur à gauche, grosses touches à droite (environ 116 × 100 unités). Mêmes éléments et mêmes commandes que le format standard, sans touche CD ; les popups et l'égaliseur tiennent dans cette scène. Tests : `test_radio_wide_layout`, `test_usb_wide_layout`, `test_radio_wide_render`.
+- **EF-AND-65** Les mises en page portrait et large sont contrôlées comme le format standard : éléments dans la scène, sans recouvrement, zones tactiles minimales, mêmes commandes, textes tirés des fichiers de messages. L'adaptation à une proportion quelconque (EF-AND-63) est contrôlée par `test_layout_fit` sur toutes les mises en page et un éventail de proportions d'écran : éléments dans la scène, sans recouvrement, tailles inchangées, ordre conservé.
+- **EF-AND-66** Égaliseur au format portrait : les 31 colonnes ont une largeur de 46 unités et défilent horizontalement ; un glissé du doigt sur la bande située sous les curseurs fait défiler les colonnes (barre de défilement affichée), un glissé vertical sur une colonne règle le curseur. La bande suivie est centrée à l'ouverture, et le clavier la garde visible.
+- **EF-AND-67** Styles d'égaliseur : un bouton « Styles » ouvre une liste de dix styles de musique (rock, pop, jazz, classique, danse, hip-hop, métal, blues, country, électro). Un appui applique la courbe (31 bandes, interpolées sur l'échelle des fréquences à partir de courbes de référence à 10 bandes), active l'égaliseur et enregistre les réglages. Les courbes sont embarquées (`core/equalizer.cpp`), donc disponibles hors ligne ; les noms viennent des fichiers de messages (`egaliseur.style.*`). Retour ou Échap ferme la liste avant la fenêtre.
 - **ENF-AND-05** Le format portrait est soumis à l'auteur sur image avant validation **[À ajuster sur image]**.
 
 ### 9.4 Tactile
@@ -218,8 +226,8 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 ### 10.1 Sources
 
 - **EF-AND-36** Source **clé USB** : une clé en OTG est détectée à son branchement (événements de montage des volumes). Au premier branchement d'une clé, l'utilisateur accorde l'accès par le sélecteur du système (`ACTION_OPEN_DOCUMENT_TREE`, positionné sur la racine de la clé) ; l'autorisation est conservée (`takePersistableUriPermission`) et rattachée à l'identifiant du volume.
-- **EF-AND-37** Source **dossier du téléphone** : l'utilisateur choisit un dossier par le même sélecteur ; c'est l'équivalent Android de la clé virtuelle (`IFolderPicker`).
-- **EF-AND-38** Aucune permission large (`MANAGE_EXTERNAL_STORAGE`, `READ_MEDIA_AUDIO`) n'est demandée : l'accès passe uniquement par les dossiers choisis.
+- **EF-AND-37** Source **dossier du téléphone** : l'utilisateur choisit un dossier par le même sélecteur ; c'est l'équivalent Android de la clé virtuelle (`IFolderPicker`). Réalisation du jalon A4 (provisoire) : `CdplatActivity` lance `ACTION_OPEN_DOCUMENT_TREE`, convertit l'identifiant du dossier en chemin de fichier (`primary:Musique` devient `/storage/emulated/0/Musique`, un volume amovible `/storage/<volume>/…`) et le code natif, appelé par JNI (`core/android_bridge.*`), le reçoit par `IFolderPicker::pick`.
+- **EF-AND-38** Accès aux fichiers. Cible du cahier : aucune permission large, l'accès passant uniquement par les dossiers choisis (`DocumentsContract`, EF-AND-41 à EF-AND-44). Provisoire, tant que ces abstractions n'existent pas : le scan et la lecture se font par chemin de fichier, ce qui demande l'accès à tous les fichiers (`MANAGE_EXTERNAL_STORAGE` à partir d'Android 11, `READ_EXTERNAL_STORAGE` avant), demandé au premier choix d'un dossier. Cette permission est incompatible avec une diffusion sur Google Play et sera retirée avec le jalon A4.
 - **EF-AND-39** Retrait de la clé : même comportement que sur bureau (arrêt propre, animation de retrait, fil d'E/S abandonné sans blocage), déclenché par l'événement de démontage.
 - **EF-AND-40** L'animation d'insertion de la clé est jouée au branchement physique, une fois l'accès accordé.
 
@@ -251,7 +259,8 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 ## 11. Tuner sur Android
 
 - **EF-AND-47** Annuaire, pays, recherche, mémoires et lecture : code du tuner réutilisé sans changement fonctionnel.
-- **EF-AND-48** `queryNetwork()` Android : type de liaison (Wi-Fi, Ethernet, **mobile**, hors ligne) et qualité du Wi-Fi par `ConnectivityManager`. La liaison mobile est ajoutée à `LinkType` et affichée avec un texte des fichiers de messages.
+- **EF-AND-48** `queryNetwork()` Android : type de liaison (Wi-Fi, Ethernet, **mobile**, hors ligne) et qualité du Wi-Fi par `ConnectivityManager`. La liaison mobile est ajoutée à `LinkType` et affichée avec un texte des fichiers de messages. Réalisation : `CdplatActivity.networkType()` et `wifiPercent()`, appelés par JNI (`core/android_bridge.*`) ; `/proc/net/wireless` est interdit aux applications Android.
+- **EF-AND-68** HTTPS sur Android : OpenSSL n'a pas de magasin de certificats par défaut. libcurl est dirigée vers le magasin du système (`CURLOPT_CAPATH`, `core/curl_certificates.h` : `/apex/com.android.conscrypt/cacerts` à partir d'Android 14, sinon `/system/etc/security/cacerts`) ; FFmpeg est compilé avec OpenSSL (fonction `openssl` du paquet `ffmpeg` pour Android) et lit le même magasin par `SSL_CERT_DIR`, fixé au démarrage. Sans cela, l'annuaire et les flux `https://` échouent et le tuner paraît hors ligne.
 - **EF-AND-49** Sur liaison mobile, un réglage « Lecture sur réseau mobile » (activé par défaut) peut l'interdire ; dans ce cas l'afficheur l'indique et la lecture attend le Wi-Fi.
 - **EF-AND-50** AAC : un décodeur `mediacodec` (NDK `AMediaCodec`, LC, HE-AAC et HE-AAC v2) est ajouté à la fabrique de `cdp_aac` et placé en tête de l'ordre par défaut sur Android. Le message « décodeur manquant » ne doit jamais apparaître sur un appareil certifié Google.
 - **EF-AND-51** Certificats TLS : libcurl utilise un fichier de certificats embarqué dans l'APK (mis à jour à chaque version) ou le magasin du système **[À trancher, §17.2]**.
@@ -316,7 +325,7 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 
 - **ENF-AND-25** Les tests unitaires hors ligne des modules réutilisés (égaliseur, tuner, USB, pack, mises en page) tournent sur émulateur `x86_64` par `adb`, lancés par `ctest` avec un émulateur de compilation croisée ; ils doivent tous passer.
 - **ENF-AND-26** Les tests de rendu tournent sur l'émulateur avec GPU ; les références sont celles du bureau, avec la tolérance du rendu logiciel.
-- **ENF-AND-27** Nouveaux tests : backend de fichiers sur descripteur, lister de dossiers `DocumentsContract` (sur émulateur, dossier préparé), décodeur `mediacodec` sur flux AAC de test, mise en page portrait (chevauchements, tailles minimales, textes), retour arrière (§7).
+- **ENF-AND-27** Nouveaux tests : backend de fichiers sur descripteur, lister de dossiers `DocumentsContract` (sur émulateur, dossier préparé), décodeur `mediacodec` sur flux AAC de test, mises en page portrait et large (chevauchements, tailles minimales, textes), adaptation à la proportion de l'écran (`test_layout_fit`), égaliseur en portrait et styles, retour arrière (§7).
 - **ENF-AND-28** Scénarios manuels sur au moins un téléphone et une tablette réels : clé OTG branchée puis retirée en lecture, appel entrant, casque débranché, Bluetooth, passage Wi-Fi → mobile, écran éteint 30 minutes, rotation, multifenêtre.
 - **ENF-AND-29** Une matrice de traçabilité est générée pour ce cahier par `tools/gen_traceability.py` (nouveau profil `android`).
 
@@ -325,9 +334,9 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 | Point | Choix proposés | Proposition |
 |---|---|---|
 | FFTW (GPL) | Garder et publier les sources ; ou remplacer par pffft | Remplacer : un seul module touché, licence plus simple sur Play |
-| Certificats TLS | Fichier embarqué ; ou magasin du système | Magasin du système si curl le permet sur la version de NDK retenue, sinon fichier embarqué |
+| Certificats TLS | Fichier embarqué ; ou magasin du système | **Tranché** : magasin du système, pour libcurl et FFmpeg (EF-AND-68) |
 | Volume | Volume de l'application ; ou volume du système synchronisé | Volume système piloté par la façade, plus naturel sur téléphone |
-| Mode pile | Deux appareils ; ou supprimé sur Android | Deux appareils sur tablette paysage uniquement |
+| Mode pile | Deux appareils ; ou supprimé sur Android | **Tranché (2026-12-05)** : deux appareils sur tablette paysage uniquement |
 | Bluetooth | Masqué ; ou ouvre les réglages du système | Ouvre les réglages du système |
 | Accès aux réglages | Appui long sur Marche ; ou touche dédiée | Touche dédiée près de la touche EQ |
 | SMB | Version 1 ; ou plus tard | Plus tard |

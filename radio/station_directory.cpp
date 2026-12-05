@@ -3,6 +3,7 @@
 #include "files.h"
 #include "core/platform.h"
 
+#include "core/curl_certificates.h"
 #include <curl/curl.h>
 
 #if CDP_OS_WINDOWS
@@ -68,6 +69,7 @@ public:
             return false;
         }
         Download download{&body, maxBytes, cancel_};
+        cdp::useSystemCertificates(curl);
         curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl, CURLOPT_USERAGENT, userAgent());
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, onData);

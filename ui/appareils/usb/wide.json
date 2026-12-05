@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "_commentaire": "Format paysage large (cahier Android, EF-AND-30) : 1080 x 480, afficheur à gauche, grosses touches à droite ; pas de touche CD (pas de lecteur optique sur Android).",
+  "scene": { "largeur": 1080, "hauteur": 480 },
+  "couleurs": {
+    "afficheur": [58, 123, 255],
+    "accent": [233, 164, 76],
+    "erreur": [255, 60, 44]
+  },
+  "afficheur": {
+    "marge": 22,
+    "ligne_etat": { "y": 22, "point": 2.7 },
+    "ligne_texte": { "y": 52, "point": 4.2 },
+    "ligne_bas": { "y": 184, "point": 2.2 },
+    "zone_bas": [22, 78, 508, 98],
+    "colonnes": 14,
+    "rangees": 8
+  },
+  "sequence": {
+    "recul_ms": 600,
+    "apparition_ms": 200,
+    "approche_ms": 500,
+    "insertion_ms": 300,
+    "retour_ms": 800,
+    "extraction_ms": 300,
+    "eloignement_ms": 400,
+    "rotation_y_deg": -25,
+    "rotation_x_deg": 10,
+    "distance_depart_mm": 120,
+    "distance_approche_mm": 5,
+    "enfoncement_mm": 11.5,
+    "depassement_mm": 0.5,
+    "arc_mm": 6,
+    "clic": 0.8
+  },
+  "cle": {
+    "longueur_mm": 40,
+    "largeur_mm": 16,
+    "epaisseur_mm": 8,
+    "connecteur_longueur_mm": 12,
+    "connecteur_largeur_mm": 12,
+    "connecteur_epaisseur_mm": 4.5,
+    "led_mm": 2,
+    "port_largeur_mm": 12.5,
+    "port_hauteur_mm": 5.1,
+    "port_profondeur_mm": 14
+  },
+  "curseur_volume": {
+    "zone": [1000, 20, 56, 190],
+    "rainure": [1025, 30, 6, 170],
+    "poignee": [40, 16],
+    "muet": null
+  },
+  "elements": [
+    { "id": "plaque", "type": "plaque", "rect": [20, 16, 552, 84] },
+    { "id": "vis-hg", "type": "vis", "rect": [8, 8, 18, 18], "rayon": 9 },
+    { "id": "vis-hd", "type": "vis", "rect": [1054, 8, 18, 18], "rayon": 9 },
+    { "id": "vis-bg", "type": "vis", "rect": [8, 454, 18, 18], "rayon": 9 },
+    { "id": "vis-bd", "type": "vis", "rect": [1054, 454, 18, 18], "rayon": 9 },
+
+    { "id": "port", "type": "port", "rect": [236, 40, 85, 35] },
+    { "id": "voyant", "type": "voyant", "rect": [344, 54, 8, 8], "rayon": 4, "role": "activite" },
+    { "id": "inscription", "type": "gravure", "rect": [170, 78, 200, 16], "texte": "@usb.gravure.digital_audio", "taille": 11, "espacement": 2.4 },
+    { "id": "legende_volume", "type": "gravure", "rect": [960, 214, 100, 14], "texte": "@commun.volume", "taille": 12, "espacement": 3 },
+
+    { "id": "alea", "type": "touche_mode", "rect": [20, 330, 160, 56], "commande": "shuffle", "texte": "@usb.gravure.alea" },
+    { "id": "repet", "type": "touche_mode", "rect": [190, 330, 160, 56], "commande": "repeat", "texte": "@usb.gravure.repetition" },
+    { "id": "navig", "type": "touche_mode", "rect": [360, 330, 160, 56], "commande": "navigate", "texte": "@usb.gravure.navigation" },
+
+    { "id": "bascule-tuner", "type": "touche", "rect": [592, 16, 140, 48], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
+    { "id": "bluetooth", "type": "touche", "rect": [880, 16, 50, 50], "commande": "bluetooth", "icone": "bluetooth", "rayon": 25.5 },
+    { "id": "egaliseur", "type": "touche", "rect": [20, 400, 160, 50], "commande": "eq", "texte": "@commun.legende.egaliseur" },
+
+    { "id": "afficheur", "type": "afficheur", "rect": [20, 112, 552, 202] },
+    { "id": "pochette", "type": "pochette", "rect": [620, 80, 160, 160] },
+
+    { "id": "precedent", "type": "touche", "rect": [592, 248, 108, 96], "commande": "previous", "icone": "previous" },
+    { "id": "lecture", "type": "touche", "rect": [710, 248, 108, 96], "commande": "play", "icone": "playpause" },
+    { "id": "suivant", "type": "touche", "rect": [828, 248, 108, 96], "commande": "next", "icone": "next" },
+    { "id": "stop", "type": "touche", "rect": [946, 248, 108, 96], "commande": "stop", "icone": "stop" },
+    { "id": "source", "type": "touche", "rect": [592, 356, 108, 96], "commande": "source", "icone": "source" },
+    { "id": "muet", "type": "touche", "rect": [710, 356, 108, 96], "commande": "mute", "icone": "speaker" },
+    { "id": "marche", "type": "touche", "rect": [828, 356, 108, 96], "commande": "power", "icone": "power" }
+  ]
+}

@@ -28,6 +28,7 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_radio_layout cdp_radio_gles_core)
     cdp_add_test(test_radio_compact_layout cdp_radio_gles_core)
     cdp_add_test(test_radio_portrait_layout cdp_radio_gles_core)
+    cdp_add_test(test_radio_wide_layout cdp_radio_gles_core)
     cdp_add_test(test_knob cdp_radio_gles_core)
 
     # Mini-chaîne : les deux appareils dans la même scène
@@ -94,5 +95,21 @@ if(CDP_BUILD_TESTS)
         add_test(NAME test_radio_portrait_render COMMAND test_radio_portrait_render
                  --output "${CMAKE_BINARY_DIR}/radio_portrait_captures")
         set_tests_properties(test_radio_portrait_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
+
+    # Tuner au format wide (1080x480, cahier Android)
+    add_executable(test_radio_wide_render tests/test_radio_wide_render.cpp)
+    target_link_libraries(test_radio_wide_render PRIVATE cdp_radio_gles_render cdp_platform)
+    target_compile_options(test_radio_wide_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_radio_wide_render PRIVATE
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/wide"
+        CDP_TEST_TEXTURES="images/textures")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_radio_wide_render player_champagne_gles)   # DLL d'ANGLE
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_radio_wide_render COMMAND test_radio_wide_render
+                 --output "${CMAKE_BINARY_DIR}/radio_wide_captures")
+        set_tests_properties(test_radio_wide_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
 endif()

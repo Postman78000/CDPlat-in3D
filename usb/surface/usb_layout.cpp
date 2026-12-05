@@ -3,6 +3,8 @@
 
 #include "plugins/common/ui_pack/ui_pack.h"
 
+#include "gles_core/layout_fit.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -123,6 +125,38 @@ std::vector<const Element*> FacadeLayout::controls() const {
         }
     }
     return out;
+}
+
+void FacadeLayout::fitTo(cdp3d::SceneFormat target) {
+    std::vector<cdp3d::FitItem> items;
+    for (Element& e : elements) {
+        items.push_back({&e.rect, e.kind == Kind::Plate || e.kind == Kind::Lcd, e.kind == Kind::Screw});
+    }
+    // Curseur de volume : sa zone porte la rainure et la touche muet
+    if (slider.present()) {
+        items.push_back({&slider.zone, true, false});
+        for (Rect* r : {&slider.groove, &slider.mute}) {
+            if (r->w > 0) {
+                items.push_back({r, false, false});
+            }
+        }
+    }
+    const cdp3d::SceneFormat base = format;
+    cdp3d::fitLayout(items, base, target);
+    const float extraX = std::max(0.0f, target.width - base.width);
+    controlsSpan.x += extraX / 2;
+    displaysSpan.x += extraX / 2;
+    format = {std::max(base.width, target.width), std::max(base.height, target.height)};
+}
+
+void FacadeLayout::removeCommands(const std::vector<std::string>& commands) {
+    elements.erase(std::remove_if(elements.begin(), elements.end(),
+                                  [&](const Element& e) {
+                                      return !e.command.empty() &&
+                                             std::find(commands.begin(), commands.end(), e.command) !=
+                                                 commands.end();
+                                  }),
+                   elements.end());
 }
 
 bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string& error) {
@@ -339,6 +373,10 @@ const std::string& builtInLayoutJson() {
 
 const std::string& builtInPortraitLayoutJson() {
     return cdpack::sharedTextRef("appareils/usb/portrait.json");
+}
+
+const std::string& builtInWideLayoutJson() {
+    return cdpack::sharedTextRef("appareils/usb/wide.json");
 }
 
 } // namespace usbsurf

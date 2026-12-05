@@ -98,6 +98,11 @@ struct FacadeLayout {
     const Element* byCommand(const std::string& command) const;
     // Touches et touches de mode
     std::vector<const Element*> controls() const;
+    // Étend la mise en page à `target` (écran de proportion quelconque, layout_fit.h) sans
+    // déformer aucun élément ; sans effet si `target` n'est pas plus grand que la scène actuelle
+    void fitTo(cdp3d::SceneFormat target);
+    // Retire les éléments portant l'une de ces commandes (bascule vers le CD sans lecteur de CD)
+    void removeCommands(const std::vector<std::string>& commands);
 };
 
 // false : `error` précise la cause. Les rectangles hors de la scène sont refusés
@@ -114,5 +119,7 @@ const std::string& builtInLayoutJson();
 const std::string& builtInCompactLayoutJson();
 // portrait.json : lecteur de 600 x 1024, téléphone tenu droit (cahier Android, EF-AND-30)
 const std::string& builtInPortraitLayoutJson();
+// wide.json : lecteur de 1080 x 480, téléphone tenu en travers (cahier Android, EF-AND-30)
+const std::string& builtInWideLayoutJson();
 
 } // namespace usbsurf

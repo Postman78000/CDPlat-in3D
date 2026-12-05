@@ -25,6 +25,14 @@ std::string eqBandLabel(int band);
 
 using EqGains = std::array<float, kEqBands>;   // dB, par pas de kEqStepDb
 
+// Styles de musique prédéfinis : courbes de référence à 10 bandes (31 Hz à 16 kHz) des
+// égaliseurs courants, étendues aux 31 bandes par interpolation sur l'échelle des fréquences.
+// Embarqués : ils fonctionnent hors ligne
+constexpr int kEqStyleCount = 10;
+// Identifiant (« rock », « jazz »...), clé du texte egaliseur.style.<id>
+const char* eqStyleId(int style);
+EqGains eqStyleGains(int style);
+
 class EqualizerSettings {
 public:
     // Valeur bornée à ±12 dB et arrondie au pas

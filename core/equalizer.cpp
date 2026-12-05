@@ -30,6 +30,57 @@ constexpr float kMinActiveDb = 0.05f;
 float eqBandFrequency(int band) { return kFrequencies[std::clamp(band, 0, kEqBands - 1)]; }
 std::string eqBandLabel(int band) { return kLabels[std::clamp(band, 0, kEqBands - 1)]; }
 
+// ------------------------------------------------------------------ styles
+namespace {
+
+constexpr int kStyleBands = 10;
+constexpr float kStyleFrequencies[kStyleBands] = {31.5f, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+
+struct Style {
+    const char* id;
+    float gains[kStyleBands];
+};
+
+constexpr Style kStyles[kEqStyleCount] = {
+    {"rock", {5, 4, 3, 1, -1, -1, 2, 4, 5, 5}},
+    {"pop", {-2, -1, 1, 3, 4, 3, 1, -1, -2, -2}},
+    {"jazz", {3, 2, 1, 2, -2, -2, 0, 1, 2, 3}},
+    {"classique", {4, 3, 2, 2, -1, -1, 0, 2, 3, 4}},
+    {"danse", {6, 5, 2, 0, 0, -3, -4, -4, 0, 0}},
+    {"hiphop", {5, 5, 3, 3, -1, -1, 2, -1, 3, 3}},
+    {"metal", {5, 4, 0, -3, -2, 0, 4, 6, 6, 5}},
+    {"blues", {3, 3, 2, 0, -1, -1, 1, 2, 3, 3}},
+    {"country", {2, 1, 0, 1, 2, 2, 3, 3, 3, 3}},
+    {"electro", {5, 4, 1, -1, -3, 1, 2, 3, 5, 5}},
+};
+
+} // namespace
+
+const char* eqStyleId(int style) { return kStyles[std::clamp(style, 0, kEqStyleCount - 1)].id; }
+
+EqGains eqStyleGains(int style) {
+    const Style& s = kStyles[std::clamp(style, 0, kEqStyleCount - 1)];
+    EqGains out{};
+    for (int band = 0; band < kEqBands; ++band) {
+        const float f = eqBandFrequency(band);
+        float gain = s.gains[0];
+        if (f >= kStyleFrequencies[kStyleBands - 1]) {
+            gain = s.gains[kStyleBands - 1];
+        } else {
+            for (int i = 0; i + 1 < kStyleBands; ++i) {
+                if (f >= kStyleFrequencies[i] && f < kStyleFrequencies[i + 1]) {
+                    const float t = std::log(f / kStyleFrequencies[i]) /
+                                    std::log(kStyleFrequencies[i + 1] / kStyleFrequencies[i]);
+                    gain = s.gains[i] + (s.gains[i + 1] - s.gains[i]) * t;
+                    break;
+                }
+            }
+        }
+        out[static_cast<size_t>(band)] = std::round(gain / kEqStepDb) * kEqStepDb;
+    }
+    return out;
+}
+
 // ------------------------------------------------------------------ réglages
 void EqualizerSettings::setGain(int band, float db) {
     if (band < 0 || band >= kEqBands) {

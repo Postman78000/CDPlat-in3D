@@ -51,27 +51,25 @@ public:
     unsigned capabilities() const override { return CAP_AUDIO; }
 };
 
-// Copie un fichier des assets de l'APK vers le stockage interne si le contenu a changé (taille
-// différente) : SDL_IOFromFile lit les assets sur Android
+// Copie un fichier des assets de l'APK vers le stockage interne. SDL_IOFromFile lit d'abord le
+// fichier du même nom s'il existe : la copie précédente est retirée avant la lecture, sinon une
+// mise à jour de l'APK relirait l'ancien pack (EF-AND-04)
 bool copyAsset(const char* asset, const fs::path& target) {
+    std::error_code ec;
+    fs::remove(target, ec);
     size_t size = 0;
     void* data = SDL_LoadFile(asset, &size);
     if (!data) {
         logError(std::string("Asset introuvable : ") + asset + " (" + SDL_GetError() + ")");
         return false;
     }
-    std::error_code ec;
-    bool same = fs::exists(target, ec) && fs::file_size(target, ec) == size;
-    bool ok = true;
-    if (!same) {
-        FILE* out = std::fopen(target.string().c_str(), "wb");
-        ok = out && std::fwrite(data, 1, size, out) == size;
-        if (out) {
-            std::fclose(out);
-        }
-        if (!ok) {
-            logError("Copie impossible vers " + target.string());
-        }
+    FILE* out = std::fopen(target.string().c_str(), "wb");
+    const bool ok = out && std::fwrite(data, 1, size, out) == size;
+    if (out) {
+        std::fclose(out);
+    }
+    if (!ok) {
+        logError("Copie impossible vers " + target.string());
     }
     SDL_free(data);
     return ok;
@@ -100,6 +98,14 @@ int main(int, char*[]) {
     cdp::setEnv("XDG_CACHE_HOME", cache);
     cdp::setEnv("CDPLAT_IN3D_STATE_DIR", (files / "state").string().c_str());
     cdp::setEnv("CDPLAT_IN3D_UI_PACK", pack.string().c_str());
+    // Certificats des flux https lus par FFmpeg (OpenSSL n'a pas de magasin par défaut sous
+    // Android) : magasin du système, celui du module Conscrypt à partir d'Android 14
+    for (const char* dir : {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"}) {
+        if (fs::is_directory(dir, ec)) {
+            cdp::setEnv("SSL_CERT_DIR", dir);
+            break;
+        }
+    }
     cdp::setEnv("CDPLAT_IN3D_UI", "3d");
     cdp::setEnv("CDPLAT_IN3D_FULLSCREEN", "1");
     // Jalon A1 : l'application démarre sur le tuner (le lecteur de CD n'existe pas sur Android)

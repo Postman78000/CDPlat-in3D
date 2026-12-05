@@ -8,7 +8,7 @@
                "commun/camera.json", "commun/sequences.json", "commun/pile.json", "commun/qualite.json",
                "commun/finitions.json", "commun/clavier.json", "commun/scene.json", "commun/delais.json"],
     "cd":    {"standard": "appareils/cd/standard.json",    "compact": "appareils/cd/compact.json",    "scene": "appareils/cd/scene.json"},
-    "tuner": {"standard": "appareils/tuner/standard.json", "compact": "appareils/tuner/compact.json", "portrait": "appareils/tuner/portrait.json", "scene": "appareils/tuner/scene.json"},
-    "usb":   {"standard": "appareils/usb/standard.json",   "compact": "appareils/usb/compact.json",   "portrait": "appareils/usb/portrait.json",   "scene": "appareils/usb/scene.json"}
+    "tuner": {"standard": "appareils/tuner/standard.json", "compact": "appareils/tuner/compact.json", "portrait": "appareils/tuner/portrait.json", "wide": "appareils/tuner/wide.json", "scene": "appareils/tuner/scene.json"},
+    "usb":   {"standard": "appareils/usb/standard.json",   "compact": "appareils/usb/compact.json",   "portrait": "appareils/usb/portrait.json", "wide": "appareils/usb/wide.json",   "scene": "appareils/usb/scene.json"}
   }
 }

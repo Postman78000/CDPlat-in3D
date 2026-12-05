@@ -3,6 +3,8 @@
 
 #include "plugins/common/ui_pack/ui_pack.h"
 
+#include "gles_core/layout_fit.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -193,6 +195,30 @@ std::vector<const Element*> FacadeLayout::controls() const {
     return out;
 }
 
+void FacadeLayout::fitTo(cdp3d::SceneFormat target) {
+    std::vector<cdp3d::FitItem> items;
+    for (Element& e : elements) {
+        items.push_back({&e.rect, e.kind == Kind::Plate || e.kind == Kind::Lcd, e.kind == Kind::Screw});
+    }
+    const cdp3d::SceneFormat base = format;
+    cdp3d::fitLayout(items, base, target);
+    const float extraX = std::max(0.0f, target.width - base.width);
+    controlsSpan.x += extraX / 2;
+    displaysSpan.x += extraX / 2;
+    format = {std::max(base.width, target.width), std::max(base.height, target.height)};
+    popups = popupsFor(*this);
+}
+
+void FacadeLayout::removeCommands(const std::vector<std::string>& commands) {
+    elements.erase(std::remove_if(elements.begin(), elements.end(),
+                                  [&](const Element& e) {
+                                      return !e.command.empty() &&
+                                             std::find(commands.begin(), commands.end(), e.command) !=
+                                                 commands.end();
+                                  }),
+                   elements.end());
+}
+
 void swapBlocks(FacadeLayout& layout) {
     const cdp3d::BlockSwap plan = cdp3d::planBlockSwap(layout.controlsSpan, layout.displaysSpan);
     if (!plan.valid) {
@@ -217,7 +243,9 @@ PopupLayout popupsFor(const FacadeLayout& layout) {
     }
     const Element* lcd = layout.first(Kind::Lcd);
     if (!lcd || layout.displaysSpan.width <= 0) {
-        return PopupLayout();
+        // Mise en page standard, éventuellement étendue : popups centrées dans la scène
+        return shiftedPopups(PopupLayout(), (layout.format.width - cdp3d::kStandardFormat.width) / 2,
+                             (layout.format.height - cdp3d::kStandardFormat.height) / 2);
     }
     return compactPopups(lcd->rect, layout.format.height);
 }
@@ -232,6 +260,10 @@ const std::string& builtInLayoutJson() {
 
 const std::string& builtInPortraitLayoutJson() {
     return cdpack::sharedTextRef("appareils/tuner/portrait.json");
+}
+
+const std::string& builtInWideLayoutJson() {
+    return cdpack::sharedTextRef("appareils/tuner/wide.json");
 }
 
 bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,

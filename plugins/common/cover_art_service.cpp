@@ -3,6 +3,7 @@
 #include "online/cover_index.h"
 #include "../../core/platform_paths.h"
 
+#include "../../core/curl_certificates.h"
 #include <curl/curl.h>
 
 #include <algorithm>
@@ -89,6 +90,7 @@ bool download(const std::string& url, Transfer& transfer) {
         return false;
     }
     transfer.body.clear();
+    cdp::useSystemCertificates(curl);
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "CDPlayer-CDPlat-in3D/2.0");
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, appendBody);
