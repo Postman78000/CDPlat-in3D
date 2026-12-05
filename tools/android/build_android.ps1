@@ -116,8 +116,41 @@ try {
     [IO.File]::WriteAllText((Join-Path $root 'android\local.properties'), "sdk.dir=$sdkProperty`n")
     Push-Location (Join-Path $root 'android')
     $task = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
-    if ($Release -and -not $env:CDPLAT_IN3D_ANDROID_KEYSTORE) {
-        Write-Warning 'CDPLAT_IN3D_ANDROID_KEYSTORE absente : l''APK est signé par la clé de débogage de cette machine.'
+    if ($Release) {
+        # Magasin de clés de diffusion : variable d'environnement, à défaut l'emplacement habituel
+        $defaultKeystore = 'D:\Documents\ne_pas_supprimer\fob_plat_in3D_android.key'
+        if (-not $env:CDPLAT_IN3D_ANDROID_KEYSTORE -and (Test-Path $defaultKeystore)) {
+            $env:CDPLAT_IN3D_ANDROID_KEYSTORE = $defaultKeystore
+        }
+        if ($env:CDPLAT_IN3D_ANDROID_KEYSTORE) {
+            if (-not (Test-Path $env:CDPLAT_IN3D_ANDROID_KEYSTORE)) {
+                throw "Magasin de clés introuvable : $($env:CDPLAT_IN3D_ANDROID_KEYSTORE)"
+            }
+            # Mot de passe : jamais écrit dans un fichier ; demandé ici s'il n'est pas déjà dans
+            # l'environnement (le processus seul le garde)
+            if (-not $env:CDPLAT_IN3D_ANDROID_STORE_PASSWORD) {
+                $secure = Read-Host 'Mot de passe du magasin de clés Android' -AsSecureString
+                $env:CDPLAT_IN3D_ANDROID_STORE_PASSWORD =
+                    [Runtime.InteropServices.Marshal]::PtrToStringBSTR(
+                        [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+            }
+            # Alias : celui de l'environnement, sinon l'unique entrée du magasin
+            if (-not $env:CDPLAT_IN3D_ANDROID_KEY_ALIAS) {
+                $keytool = Join-Path $env:JAVA_HOME 'bin\keytool.exe'
+                $listing = & $keytool -list -keystore $env:CDPLAT_IN3D_ANDROID_KEYSTORE `
+                    '-storepass:env' CDPLAT_IN3D_ANDROID_STORE_PASSWORD 2>&1
+                if ($LASTEXITCODE -ne 0) { throw 'Magasin de clés illisible : mot de passe incorrect ?' }
+                $aliases = @($listing | ForEach-Object { if ("$_" -match '^([^,\s][^,]*),\s.*(PrivateKeyEntry|trustedCertEntry)') { $Matches[1] } })
+                if ($aliases.Count -ne 1) {
+                    throw 'Plusieurs alias (ou aucun) dans le magasin : définissez CDPLAT_IN3D_ANDROID_KEY_ALIAS.'
+                }
+                $env:CDPLAT_IN3D_ANDROID_KEY_ALIAS = $aliases[0]
+            }
+            Write-Host "Signature de l'APK : magasin $($env:CDPLAT_IN3D_ANDROID_KEYSTORE), alias $($env:CDPLAT_IN3D_ANDROID_KEY_ALIAS)"
+        }
+        else {
+            Write-Warning 'Aucun magasin de clés Android : l''APK est signé par la clé de débogage de cette machine.'
+        }
     }
     try { Invoke-Tool (Join-Path (Get-Location) 'gradlew.bat') @('--no-daemon', $task) }
     finally { Pop-Location }
