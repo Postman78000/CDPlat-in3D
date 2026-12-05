@@ -29,6 +29,11 @@ Marque la release comme pré-version.
 Remplace les fichiers d'une release existante de même version, construite à partir
 du même commit ou non. Sans ce commutateur, une release existante n'est jamais modifiée.
 
+.PARAMETER NoNotify
+Ne prévient pas les collaborateurs du dépôt. Par défaut, une nouvelle release (hors
+-Replace) cite en fin de notes les collaborateurs de -ReleasesRepo, ce qui leur envoie
+une notification GitHub ; un échec de cette étape n'annule pas la publication.
+
 .PARAMETER CreateRepo
 Crée le dépôt désigné par -ReleasesRepo (toujours privé) s'il n'existe pas.
 
@@ -50,6 +55,7 @@ param(
     [switch]$PreRelease,
     [switch]$Replace,
     [switch]$CreateRepo,
+    [switch]$NoNotify,
     [switch]$PerUser,
     [switch]$SkipBuild,
     [ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$ReleasesRepo = 'Postman78000/CDPlat-in3D'
@@ -468,5 +474,24 @@ if ($LASTEXITCODE -eq 0) {
 elseif ("$response" -match 'HTTP 404') { $readme = "# CDPlat-in3D`n" }
 else { throw "Lecture de README.md impossible : $response" }
 Set-RepositoryFile -Path 'README.md' -Content (Update-ReadmeSection $readme $readmeSection) -Message "Publication de la version $Version"
+
+# Notification des collaborateurs : leur citation dans les notes envoie une notification GitHub.
+# Seulement après la publication complète, et jamais pour un simple remplacement de fichiers
+if (-not $NoNotify -and -not $releaseExists) {
+    try {
+        $me = (& gh api user --jq '.login') 2>$null
+        $people = @(& gh api "repos/$ReleasesRepo/collaborators" --paginate --jq '.[].login' 2>$null) |
+            Where-Object { $_ -and $_ -ne $me }
+        if ($LASTEXITCODE -ne 0) { throw 'liste des collaborateurs illisible (droits suffisants sur le dépôt ?)' }
+        if ($people) {
+            $mentions = ($people | ForEach-Object { "@$_" }) -join ' '
+            [IO.File]::WriteAllText($notesFile, "$notes`n`n---`nVersion $Version disponible : $mentions`n")
+            Invoke-Tool gh @('release', 'edit', $tag, '-R', $ReleasesRepo, '--notes-file', $notesFile)
+            Write-Host "Collaborateurs prévenus : $mentions"
+        }
+        else { Write-Host 'Aucun autre collaborateur à prévenir.' }
+    }
+    catch { Write-Warning "Notification des collaborateurs impossible : $_" }
+}
 
 Write-Host "`nPublié : https://github.com/$ReleasesRepo/releases/tag/$tag" -ForegroundColor Green
