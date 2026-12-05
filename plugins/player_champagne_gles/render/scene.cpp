@@ -516,7 +516,8 @@ struct SceneRenderer::Impl {
     // lecteur USB et le tuner (EF-NAV-02)
     static std::string captionOf(const std::string& name) {
         return name == "tuner" ? cdpack::text("commun.legende.tuner")
-               : name == "usb" ? cdpack::text("commun.legende.usb") : std::string();
+               : name == "usb" ? cdpack::text("commun.legende.usb")
+               : name == "eq" ? cdpack::text("commun.legende.egaliseur") : std::string();
     }
 
     void drawButtonCaptions(const Animator& animator, double nowMs) {
@@ -534,7 +535,9 @@ struct SceneRenderer::Impl {
             if (!slot) {
                 slot = std::make_unique<Label>();
             }
-            const Rect area{body.x + body.w * 0.48f, body.y, body.w * 0.46f, body.h};
+            // La touche EQ n'a pas d'icône : son libellé est centré
+            const bool plain = item.name == "eq";
+            const Rect area = plain ? body : Rect{body.x + body.w * 0.48f, body.y, body.w * 0.46f, body.h};
             const glm::vec3 off = config.finish == Finish::Champagne ? vec(style.ledOff)
                                                                       : vec(finishColors.ledOff);
             const glm::vec3 tint = glm::mix(off, vec(style.ledOn), std::clamp(visual.led, 0.0f, 1.0f));
@@ -543,7 +546,9 @@ struct SceneRenderer::Impl {
             if (slot->begin(std::string(caption) + std::to_string(ink.r) + std::to_string(ink.g) +
                                 std::to_string(ink.b),
                             area.w, area.h, pixelScale)) {
-                font.draw(slot->surface, caption, 0, area.h / 2, 12.5f, ink, 2.0f);
+                const float start = plain ? (area.w - font.textWidth(caption, 13.0f, 1.5f)) / 2 : 0.0f;
+                font.draw(slot->surface, caption, start, area.h / 2, plain ? 13.0f : 12.5f, ink,
+                          plain ? 1.5f : 2.0f);
                 slot->commit();
             }
             label(glm::mat4(1), area, shape.height - sink + 0.4f, *slot, visual.enabled > 0 ? 1.0f : 0.8f,

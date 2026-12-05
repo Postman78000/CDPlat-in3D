@@ -359,6 +359,18 @@
      "commande": "search",
      "texte": "@tuner.gravure.recherche",
      "bloc": "commandes"
+    },
+    "eq": {
+     "type": "touche",
+     "rect": [
+      1733,
+      240,
+      50,
+      34
+     ],
+     "commande": "eq",
+     "texte": "@commun.legende.egaliseur",
+     "bloc": "afficheurs"
     }
    },
    "blocs": {
@@ -780,6 +792,18 @@
      "commande": "search",
      "texte": "@tuner.gravure.recherche",
      "bloc": "commandes"
+    },
+    "eq": {
+     "type": "touche",
+     "rect": [
+      1717,
+      252,
+      50,
+      32
+     ],
+     "commande": "eq",
+     "texte": "@commun.legende.egaliseur",
+     "bloc": "afficheurs"
     }
    },
    "blocs": {
@@ -1178,14 +1202,26 @@
     "search": {
      "type": "touche",
      "rect": [
-      795,
+      767,
       28,
-      50,
+      39,
       34
      ],
      "commande": "search",
      "texte": "@tuner.gravure.recherche",
      "bloc": "commandes"
+    },
+    "eq": {
+     "type": "touche",
+     "rect": [
+      1723,
+      242,
+      39,
+      34
+     ],
+     "commande": "eq",
+     "texte": "@commun.legende.egaliseur",
+     "bloc": "afficheurs"
     }
    },
    "blocs": {

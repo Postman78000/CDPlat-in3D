@@ -317,9 +317,11 @@ void UiController::toggleButton(Button& button) {
     if (button.spec.momentary) {
         // La bascule revient à l'hôte, pas au moteur : le bouton ne reste pas
         // allumé
-        if (button.spec.name == "tuner" || button.spec.name == "usb") {
+        if (button.spec.name == "tuner" || button.spec.name == "usb" || button.spec.name == "eq") {
             if (isPowerOn() && hooks_.switchSource) {
-                hooks_.switchSource(button.spec.name == "tuner" ? "radio" : "usb");
+                // « eq » : fenêtre de l'égaliseur, tenue par l'hôte
+                hooks_.switchSource(button.spec.name == "tuner" ? "radio"
+                                    : button.spec.name == "eq"  ? "eq" : "usb");
             }
             return;
         }

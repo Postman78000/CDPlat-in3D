@@ -115,6 +115,22 @@
       "disabled": false
     },
     {
+      "name": "eq",
+      "widget_type": "button",
+      "widget_kind": "toggle",
+      "top_left": [926, 150],
+      "icon": "eq",
+      "caption": "EQ",
+      "display_width": 56,
+      "display_height": 30,
+      "icon_scale": 1.0,
+      "key_event": "",
+      "momentary": true,
+      "layer": 1,
+      "base_image": "bouton.png",
+      "disabled": false
+    },
+    {
       "name": "bluetooth",
       "widget_type": "button",
       "widget_kind": "toggle",

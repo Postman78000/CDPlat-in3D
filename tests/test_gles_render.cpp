@@ -543,7 +543,7 @@ int main(int argc, char* argv[]) {
             std::printf("niveau bas   %3d appels, %6d sommets, %.1f Mo GPU\n",
                         renderer.stats().drawCalls, renderer.vertexCount(),
                         renderer.gpuBytes() / (1024.0 * 1024.0));
-            CHECK(renderer.stats().drawCalls <= 40);
+            CHECK(renderer.stats().drawCalls <= 42);   // 40 avant la touche EQ (libellé et plaque en plus)
             CHECK(renderer.vertexCount() <= 30000);
             CHECK(renderer.gpuBytes() <= 24u * 1024 * 1024);
         }

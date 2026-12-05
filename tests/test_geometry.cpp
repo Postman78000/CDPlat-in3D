@@ -86,8 +86,8 @@ int main() {
         checkMesh(facade.floors, "fonds");
         checkMesh(facade.lips, "levres");
         checkMesh(facade.screws, "vis");
-        // 10 boutons, fenêtre LCD, pochette et tiroir
-        CHECK(facade.openings.size() == 13);
+        // 11 boutons, fenêtre LCD, pochette et tiroir
+        CHECK(facade.openings.size() == 14);
         CHECK(facade.hasDrawer);
         // Les ouvertures sont percées : l'aire de la face est celle de la plaque
         // moins celle des trous, coins arrondis compris (aux segments près)
@@ -108,7 +108,7 @@ int main() {
     // Un tiroir qui recouvre un bouton est ignoré
     Scene3dConfig overlapping = config;
     overlapping.facadeShape.drawer = {20, 460, 300, 100};
-    CHECK(buildFacade(layout, overlapping, 4).openings.size() == 12);
+    CHECK(buildFacade(layout, overlapping, 4).openings.size() == 13);
 
     const MeshData equalizer =
         equalizerMesh(layout.equalizer, layout.equalizerColumns, layout.equalizerRows);

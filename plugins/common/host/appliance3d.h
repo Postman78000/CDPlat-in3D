@@ -8,6 +8,7 @@
 #include "gles_core/quality.h"
 #include "gles_core/stack.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,8 @@ public:
         (void)camera;
         return {};
     }
+    // Couleur de l'afficheur (0..1), reprise par la fenêtre de l'égaliseur
+    virtual std::array<float, 3> eqInk() const { return {0.3f, 0.6f, 1.0f}; }
     // true : la façade n'est pas à sa place (animation) ; contacts ignorés
     virtual bool contactsBlocked() const { return false; }
 

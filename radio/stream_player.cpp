@@ -1,5 +1,6 @@
 #include "stream_player.h"
 
+#include "core/equalizer.h"
 #include "core/volume_law.h"
 
 #include "playlist.h"
@@ -318,6 +319,7 @@ void StreamPlayer::outputLoop() {
     const size_t startFrames = std::min(
         capacity_, static_cast<size_t>(options_.bufferStartS * kOutputRate));
     bool sinkFailed = false;
+    cdp::Equalizer equalizer;
     while (true) {
         unsigned generation = 0;
         float gain = 0;
@@ -392,6 +394,10 @@ void StreamPlayer::outputLoop() {
             setState(generation, announce);
         }
         if (frames > 0) {
+            // Egaliseur, avant le volume (le spectre reste avant lui, plus bas)
+            if (cdp::equalizerSettings().active()) {
+                equalizer.process(chunk.data(), frames, static_cast<unsigned>(kOutputRate));
+            }
             for (int16_t& sample : chunk) {
                 sample = static_cast<int16_t>(std::lround(sample * gain));
             }

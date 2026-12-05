@@ -124,6 +124,26 @@
    "round": true
   },
   {
+   "name": "eq",
+   "widget_type": "button",
+   "widget_kind": "toggle",
+   "top_left": [
+    1733,
+    226
+   ],
+   "icon": "eq",
+   "caption": "EQ",
+   "display_width": 51,
+   "display_height": 36,
+   "icon_scale": 1.0,
+   "key_event": "",
+   "momentary": true,
+   "layer": 1,
+   "base_image": "bouton.png",
+   "disabled": false,
+   "bloc": "afficheurs"
+  },
+  {
    "name": "previous",
    "widget_type": "button",
    "widget_kind": "momentary",

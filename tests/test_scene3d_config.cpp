@@ -12,8 +12,8 @@ int main() {
     std::string error;
     CHECK(parseSceneResources(readResources(), layout, config, error));
 
-    // Dix boutons, dont la touche muet et les deux touches de bascule (USB puis tuner), à gauche du tiroir
-    CHECK(layout.buttons.size() == 10);
+    // Onze boutons, dont la touche muet, les deux touches de bascule (USB puis tuner) à gauche du tiroir et la touche EQ
+    CHECK(layout.buttons.size() == 11);
     CHECK(layout.button("usb") != nullptr);
     CHECK(layout.button("usb")->rect.x == 26 && layout.button("usb")->rect.y == 40);
     CHECK(layout.button("tuner") != nullptr);

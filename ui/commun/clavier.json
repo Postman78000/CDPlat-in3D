@@ -14,6 +14,17 @@
       "muet": ["m", "AudioVolumeMute"]
     }
   },
+  "egaliseur": {
+    "fenetre": {
+      "fermer": ["Escape", "Enter", "e"],
+      "precedent": ["ArrowLeft"],
+      "suivant": ["ArrowRight"],
+      "plus": ["ArrowUp"],
+      "moins": ["ArrowDown"],
+      "zero": ["0"],
+      "plat": ["f"]
+    }
+  },
   "tuner": {
     "ctrl": {"quitter": ["q"], "changer_source": ["Tab"]},
     "decodeur": {"fermer": ["Escape", "Enter", " "]},

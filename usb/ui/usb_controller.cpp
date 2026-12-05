@@ -478,6 +478,11 @@ void UsbController::command(const std::string& name) {
         if (hooks_.switchTo) {
             hooks_.switchTo(name.substr(7));
         }
+    } else if (name == "eq") {
+        // La fenêtre de l'égaliseur appartient à l'hôte, comme la bascule d'appareil
+        if (hooks_.switchTo) {
+            hooks_.switchTo("eq");
+        }
     }
 }
 
@@ -1736,7 +1741,7 @@ void UsbController::buildView() {
     // Boutons
     for (const char* name : {"previous", "play", "next", "stop", "source", "power", "shuffle",
                              "repeat", "navigate", "switch:radio", "switch:cd", "bluetooth",
-                             "mute"}) {
+                             "mute", "eq"}) {
         ButtonView b;
         b.pressed = pressed_ == name;
         b.enabled = power_ || std::string(name) == "power";

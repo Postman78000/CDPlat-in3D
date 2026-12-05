@@ -20,7 +20,7 @@ const char* const kLeftArrow = " \xE2\x86\x90 ";   // ←
 constexpr RadioUiController::TimePoint kNever{};
 
 const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous", "next",
-                                 "play",  "stop", "mute", "bluetooth", "search"};
+                                 "play",  "stop", "mute", "bluetooth", "search", "eq"};
 
 // Nombre maximal de lettres saisies pour la recherche
 constexpr size_t kSearchLength = 24;
@@ -447,6 +447,13 @@ void RadioUiController::activate(const std::string& target) {
     }
     if (target == "search") {
         openSearch();
+        return;
+    }
+    if (target == "eq") {
+        // La fenêtre de l'égaliseur appartient à l'hôte, comme la bascule d'appareil
+        if (hooks_.switchSource) {
+            hooks_.switchSource("eq");
+        }
         return;
     }
     const int preset = presetIndex(target);

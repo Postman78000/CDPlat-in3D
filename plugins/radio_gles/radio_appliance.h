@@ -38,6 +38,9 @@ public:
     void key(const std::string& name, bool ctrl, bool shift) override;
     bool pointerActive() const override;
     std::string commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const override;
+    std::array<float, 3> eqInk() const override {
+        return {layout_.lcdColor.r, layout_.lcdColor.g, layout_.lcdColor.b};
+    }
     bool update(double nowMs) override;
     bool animating(double nowMs) const override;
     bool needsFrame(double nowMs) const override;

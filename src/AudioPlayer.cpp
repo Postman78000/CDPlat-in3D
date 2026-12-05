@@ -2,6 +2,7 @@
 #include "Debug.hpp"
 #include "SectorReadAhead.hpp"
 #include "../core/spectrum_lcd_adapter.h"
+#include "../core/equalizer.h"
 #include "../core/volume_law.h"
 #include <algorithm>
 #include <vector>
@@ -199,6 +200,8 @@ void AudioPlayer::audioThread() {
     cdp_lsn_t first_lsn, last_lsn, current_lsn;
     int16_t buffer[kCdSectorBytes / sizeof(int16_t)];
     std::vector<int16_t> gain_buffer;
+    std::vector<int16_t> eq_buffer;
+    cdp::Equalizer equalizer;   // un lecteur de CD lit à 44,1 kHz
     float applied_gain = target_gain_.load();
     
     first_lsn = drive_.getTrackFirstSector(track);
@@ -260,9 +263,16 @@ void AudioPlayer::audioThread() {
                 logVerbose("resume: skipping %d frames\n", frames_to_write);
             }
             
+            // Egaliseur, avant le volume ; le spectre reste avant lui
+            const int16_t* sound_ptr = data_ptr;
+            if (cdp::equalizerSettings().active()) {
+                eq_buffer.assign(data_ptr, data_ptr + static_cast<size_t>(frames_to_write) * 2);
+                equalizer.process(eq_buffer.data(), static_cast<size_t>(frames_to_write), 44100);
+                sound_ptr = eq_buffer.data();
+            }
             // Gain : copie des echantillons, sauf en passage direct (100, sans muet)
             const float target = target_gain_.load();
-            const int16_t* out_ptr = data_ptr;
+            const int16_t* out_ptr = sound_ptr;
             if (target != 1.0f || applied_gain != 1.0f) {
                 gain_buffer.resize(static_cast<size_t>(frames_to_write) * 2);
                 const float step = (target - applied_gain) / static_cast<float>(frames_to_write);
@@ -270,7 +280,7 @@ void AudioPlayer::audioThread() {
                 for (int f = 0; f < frames_to_write; ++f) {
                     g += step;
                     for (int c = 0; c < 2; ++c) {
-                        const float v = static_cast<float>(data_ptr[f * 2 + c]) * g;
+                        const float v = static_cast<float>(sound_ptr[f * 2 + c]) * g;
                         gain_buffer[static_cast<size_t>(f) * 2 + c] = static_cast<int16_t>(
                             std::clamp(v, -32768.0f, 32767.0f));
                     }

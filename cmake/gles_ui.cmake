@@ -81,6 +81,7 @@ add_custom_command(
 add_library(cdp_gles_core STATIC
     ${_core}/anim.cpp
     ${_core}/camera.cpp
+    ${_core}/eq_overlay.cpp
     ${_core}/feet.cpp
     ${_core}/finish.cpp
     ${_core}/geometry.cpp
@@ -230,6 +231,16 @@ if(CDP_BUILD_TESTS)
         add_test(NAME test_compact_render COMMAND test_compact_render
                  --output "${CMAKE_BINARY_DIR}/compact_captures")
         set_tests_properties(test_compact_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
+
+    # Fenêtre de l'égaliseur : rendu pour les trois afficheurs, deux formats
+    add_executable(test_eq_overlay tests/test_eq_overlay.cpp)
+    target_link_libraries(test_eq_overlay PRIVATE cdp_gles_core cdp_platform)
+    target_compile_options(test_eq_overlay PRIVATE ${CDP_WARNING_FLAGS})
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_eq_overlay COMMAND test_eq_overlay
+                 --output "${CMAKE_BINARY_DIR}/eq_captures")
+        set_tests_properties(test_eq_overlay PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 
     # Rendu comparé à des images de référence ; ignoré sans contexte OpenGL ES

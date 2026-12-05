@@ -271,6 +271,19 @@
       "rayon": 25.5
     },
     {
+      "id": "egaliseur",
+      "type": "touche",
+      "rect": [
+        1733,
+        226,
+        51,
+        36
+      ],
+      "bloc": "afficheurs",
+      "commande": "eq",
+      "texte": "@commun.legende.egaliseur"
+    },
+    {
       "id": "precedent",
       "type": "touche",
       "rect": [

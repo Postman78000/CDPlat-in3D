@@ -12,6 +12,7 @@
 #include "plugins/usb_gles/usb_appliance.h"
 #endif
 
+#include "gles_core/eq_overlay.h"
 #include "gles_core/feet.h"
 #include "gles_core/gl_window.h"
 #include "gles_core/keymap.h"
@@ -149,6 +150,7 @@ public:
     void shutdown() override {
         running_ = false;
         switcher_.reset();
+        eq_.destroy();
         if (cd_) {
             cd_->disconnect();
         }
@@ -449,6 +451,7 @@ private:
             report(error);
             return false;
         }
+        rebuildEqualizer();
         if (cd_->renderer().finishMapped()) {
             runtime_log::infof("[GLES] %s", cdpack::journalText("journal.hote.textures_chargees").c_str());
         } else {
@@ -610,6 +613,7 @@ private:
         int contextLosses = 0;
         SDL_FingerID finger = 0;
         bool fingerDown = false;
+        bool eqFinger = false;
 
         while (!stopRequested_) {
             // Attente bloquante entre deux images, au plus 50 ms pour les minuteries
@@ -641,7 +645,12 @@ private:
                     case SDL_EVENT_FINGER_DOWN:
                         // Pendant la séquence, la façade n'est plus là où se
                         // trouvent ses zones tactiles : les contacts sont ignorés
-                        if (!fingerDown && !stacked) {   // premier doigt seulement
+                        if (eq_.isOpen()) {
+                            eq_.pointerDown(fingerAt(event.tfinger.x, event.tfinger.y));
+                            eqFinger = true;
+                            finger = event.tfinger.fingerID;
+                            dirty = true;
+                        } else if (!fingerDown && !stacked) {   // premier doigt seulement
                             const Point at = fingerAt(event.tfinger.x, event.tfinger.y);
                             cdphost::IAppliance3d* target = targetAt(at);
                             if (target && !target->contactsBlocked() && adopt(target, at)) {
@@ -656,7 +665,10 @@ private:
                         }
                         break;
                     case SDL_EVENT_FINGER_MOTION:
-                        if (fingerDown && event.tfinger.fingerID == finger && pressed) {
+                        if (eqFinger && event.tfinger.fingerID == finger) {
+                            eq_.pointerMove(fingerAt(event.tfinger.x, event.tfinger.y));
+                            dirty = true;
+                        } else if (fingerDown && event.tfinger.fingerID == finger && pressed) {
                             pressed->pointerMove(fingerAt(event.tfinger.x, event.tfinger.y),
                                                  frameCamera(*pressed));
                             dirty = true;
@@ -664,7 +676,15 @@ private:
                         break;
                     case SDL_EVENT_FINGER_UP:
                     case SDL_EVENT_FINGER_CANCELED:
-                        if (fingerDown && event.tfinger.fingerID == finger) {
+                        if (eqFinger && event.tfinger.fingerID == finger) {
+                            if (event.type == SDL_EVENT_FINGER_UP) {
+                                eq_.pointerUp(fingerAt(event.tfinger.x, event.tfinger.y));
+                            } else {
+                                eq_.pointerCancel();
+                            }
+                            eqFinger = false;
+                            dirty = true;
+                        } else if (fingerDown && event.tfinger.fingerID == finger) {
                             fingerDown = false;
                             if (pressed) {
                                 if (event.type == SDL_EVENT_FINGER_UP) {
@@ -679,7 +699,12 @@ private:
                         }
                         break;
                     case SDL_EVENT_MOUSE_MOTION:
-                        if (event.motion.which != SDL_TOUCH_MOUSEID) {
+                        if (event.motion.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
+                            SDL_ShowCursor();
+                            if (eq_.pointerMove(mouseAt(event.motion.x, event.motion.y))) {
+                                dirty = true;
+                            }
+                        } else if (event.motion.which != SDL_TOUCH_MOUSEID) {
                             SDL_ShowCursor();
                             const Point at = mouseAt(event.motion.x, event.motion.y);
                             parallax->mouseMoved(at);
@@ -691,7 +716,12 @@ private:
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                        if (event.button.which != SDL_TOUCH_MOUSEID &&
+                        if (event.button.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
+                            if (event.button.button == SDL_BUTTON_LEFT) {
+                                eq_.pointerDown(mouseAt(event.button.x, event.button.y));
+                            }
+                            dirty = true;
+                        } else if (event.button.which != SDL_TOUCH_MOUSEID &&
                             event.button.button == SDL_BUTTON_LEFT && !stacked) {
                             const Point at = mouseAt(event.button.x, event.button.y);
                             cdphost::IAppliance3d* target = targetAt(at);
@@ -703,7 +733,12 @@ private:
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_UP:
-                        if (event.button.which != SDL_TOUCH_MOUSEID &&
+                        if (event.button.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
+                            if (event.button.button == SDL_BUTTON_LEFT) {
+                                eq_.pointerUp(mouseAt(event.button.x, event.button.y));
+                            }
+                            dirty = true;
+                        } else if (event.button.which != SDL_TOUCH_MOUSEID &&
                             event.button.button == SDL_BUTTON_LEFT) {
                             const Point at = mouseAt(event.button.x, event.button.y);
                             cdphost::IAppliance3d* target = pressed ? pressed : targetAt(at);
@@ -716,7 +751,11 @@ private:
                         break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // SDL : y positif quand la molette tourne vers le haut
-                        if (event.wheel.y != 0 && !stacked) {
+                        if (eq_.isOpen()) {
+                            eq_.wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
+                                      event.wheel.y > 0 ? -1 : 1);
+                            dirty = true;
+                        } else if (event.wheel.y != 0 && !stacked) {
                             const Point at = mouseAt(event.wheel.mouse_x, event.wheel.mouse_y);
                             cdphost::IAppliance3d* target = targetAt(at);
                             if (target && !target->contactsBlocked()) {
@@ -736,7 +775,13 @@ private:
                         }
                         break;
                     case SDL_EVENT_KEY_DOWN:
-                        if (!event.key.repeat) {
+                        if (eq_.isOpen()) {
+                            std::string name = cdp3d::keyName(event.key.key);
+                            if (!name.empty()) {
+                                eq_.key(name);
+                            }
+                            dirty = true;
+                        } else if (!event.key.repeat) {
                             handleKey(event.key, *shown);
                         }
                         break;
@@ -764,6 +809,9 @@ private:
                 dirty = true;
             }
             const double now = nowMs();
+            if (eq_.update(now)) {
+                dirty = true;
+            }
             // Les deux logiques avancent ; seul l'appareil affiché est dessiné
             for (cdphost::IAppliance3d* appliance : all_) {
                 // Mode pile : les trois appareils sont à l'écran
@@ -782,8 +830,12 @@ private:
                 }
                 pressed = nullptr;
                 const float from = stackOffset(*shown);
-                // Un nouvel appui pendant une animation est ignoré
-                if (!stacked && switcher_->requestSwitch(target)) {
+                if (target == "eq") {
+                    // Touche EQ : la fenêtre de l'égaliseur, aux couleurs de l'appareil affiché
+                    const std::array<float, 3> ink = shown->eqInk();
+                    eq_.open({ink[0], ink[1], ink[2]});
+                    dirty = true;
+                } else if (!stacked && switcher_->requestSwitch(target)) {
                     shown = &active();
                     departureY_ = from;
                     if (animations && !shown->startsBeforeAnimation()) {
@@ -867,6 +919,9 @@ private:
                     renderStack(*shown, camera, recoil, pivotY, now);
                 } else {
                     shown->render(camera, viewport(), now);
+                }
+                if (eq_.isOpen()) {
+                    eq_.render(viewport(), sceneFormat());
                 }
                 renderTimes.push_back(nowMs() - start);
 
@@ -1014,6 +1069,7 @@ private:
             return false;
         }
         createAppliances(false);
+        rebuildEqualizer();
         return true;
     }
 
@@ -1052,7 +1108,17 @@ private:
                 return false;
             }
         }
+        rebuildEqualizer();
         return true;
+    }
+
+    // Fenêtre de l'égaliseur : à recréer avec le contexte graphique
+    void rebuildEqualizer() {
+        std::string error;
+        eq_.destroy();
+        if (!eq_.create(error)) {
+            report(error);
+        }
     }
 
     std::string statistics(const cdphost::IAppliance3d& appliance,
@@ -1111,6 +1177,7 @@ private:
     cdp3d::StackSequence arrival_;
     float departureY_{0};
     std::string switchTarget_;
+    cdp3d::EqOverlay eq_;
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};

@@ -787,9 +787,11 @@ struct UsbRenderer::Impl {
         const bool backlit = view.power;
         const glm::vec3 ink = backlit && !isPower ? litInk() : look.keyInk;
         const float textZ = topZ + 0.4f;
-        if (caption && wide) {
+        if (caption && wide && paint.icon >= 0) {
             text(e.id + "-texte", {r.x + r.w * 0.48f, r.y, r.w * 0.46f, r.h}, textZ, e.text, 12.5f, 2,
                  ink, Align::Left);
+        } else if (caption && paint.icon < 0) {
+            text(e.id + "-texte", r, textZ, e.text, 13, 1.5f, ink, Align::Center);   // touche sans icône
         }
         if (mode) {
             const bool on = view.button(e.command).on;

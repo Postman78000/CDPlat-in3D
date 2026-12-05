@@ -106,6 +106,7 @@ else()
 endif()
 
 add_library(cdp_platform STATIC
+    core/equalizer.cpp
     core/platform_paths.cpp
     core/plugin_loader.cpp
 )
@@ -115,6 +116,7 @@ target_include_directories(cdp_platform PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/core
 )
 target_link_libraries(cdp_platform PUBLIC ${CMAKE_DL_LIBS})
+target_link_libraries(cdp_platform PRIVATE nlohmann_json::nlohmann_json)
 if(CDP_OS_WINDOWS)
     target_link_libraries(cdp_platform PUBLIC shell32 ole32)
 endif()
@@ -138,6 +140,7 @@ if(CDP_BUILD_TESTS)
     endfunction()
 
     cdp_add_test(test_platform)
+    cdp_add_test(test_equalizer)
     # Bibliothèque commune du choix de la sortie Bluetooth (en-tête seul)
     add_executable(test_bluetooth_picker tests/test_bluetooth_picker.cpp)
     target_include_directories(test_bluetooth_picker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

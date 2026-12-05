@@ -1,5 +1,6 @@
 #include "audio_engine.h"
 
+#include "core/equalizer.h"
 #include "core/volume_law.h"
 #include "src/runtime_log.h"
 #include "usb/messages/messages.h"
@@ -65,6 +66,10 @@ void AudioEngine::render(float* frames, size_t frameCount) noexcept {
                             std::chrono::steady_clock::now().time_since_epoch()).count(),
                         std::memory_order_relaxed);
 
+    // Egaliseur, après le spectre et avant le volume
+    if (cdp::equalizerSettings().active()) {
+        equalizer_.process(frames, filled, renderRate_.load(std::memory_order_relaxed));
+    }
     // Volume avec une courte rampe, pour éviter les clics
     const float target = cdp::volumeGain(volume_.load(std::memory_order_relaxed),
                                          muted_.load(std::memory_order_relaxed));

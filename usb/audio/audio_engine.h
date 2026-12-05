@@ -10,6 +10,7 @@
 #include "spectrum.h"
 #include "track_source.h"
 
+#include "core/equalizer.h"
 #include "core/pcm_output.h"
 
 #include <atomic>
@@ -215,6 +216,7 @@ private:
     std::atomic<uint64_t> scrubFrames_{0};
     std::atomic<int> scrubbing_{0};
     float currentGain_{-1.0f};             // fil audio seul
+    cdp::Equalizer equalizer_;             // fil audio seul
     std::atomic<uint32_t> fadeTotal_{0};   // fondu d'entrée : trames au total et restantes
     std::atomic<uint32_t> fadeLeft_{0};
     std::atomic<bool> clickRequested_{false};
