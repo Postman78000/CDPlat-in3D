@@ -347,6 +347,18 @@
      "commande": "bluetooth",
      "icone": "bluetooth",
      "bloc": "commandes"
+    },
+    "search": {
+     "type": "touche",
+     "rect": [
+      795,
+      28,
+      50,
+      34
+     ],
+     "commande": "search",
+     "texte": "@tuner.gravure.recherche",
+     "bloc": "commandes"
     }
    },
    "blocs": {
@@ -756,6 +768,18 @@
      "commande": "bluetooth",
      "icone": "bluetooth",
      "bloc": "commandes"
+    },
+    "search": {
+     "type": "touche",
+     "rect": [
+      795,
+      28,
+      50,
+      34
+     ],
+     "commande": "search",
+     "texte": "@tuner.gravure.recherche",
+     "bloc": "commandes"
     }
    },
    "blocs": {
@@ -1149,6 +1173,18 @@
      ],
      "commande": "bluetooth",
      "icone": "bluetooth",
+     "bloc": "commandes"
+    },
+    "search": {
+     "type": "touche",
+     "rect": [
+      795,
+      28,
+      50,
+      34
+     ],
+     "commande": "search",
+     "texte": "@tuner.gravure.recherche",
      "bloc": "commandes"
     }
    },

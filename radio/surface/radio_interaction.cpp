@@ -52,6 +52,18 @@ bool RadioInteraction::fingerAngle(const Element& knob, Point screen,
 
 std::string RadioInteraction::hitTest(Point screen, const webradio::RadioView& view,
                                       const SurfaceProjection& projection) const {
+    if (view.search.visible) {
+        const Point p = projection.toPlane(screen, cdp3d::sceneConstants().popupZ);
+        const PopupLayout& popups = layout_.popups;
+        if (popups.countryPanel.contains(p)) {
+            for (int key = 0; key < kSearchKeys; ++key) {
+                if (searchKey(popups, key).contains(p)) {
+                    return std::string("cle:") + searchKeyName(key);
+                }
+            }
+            return "panneau";
+        }
+    }
     const bool popup = view.countries.visible || view.decoder.visible;
     if (popup) {
         const Point p = projection.toPlane(screen, cdp3d::sceneConstants().popupZ);
@@ -108,7 +120,7 @@ void RadioInteraction::pointerDown(Point screen, const webradio::RadioView& view
         if (control->command == target && control->kind == Kind::Knob) {
             // En veille ou sous la popup du décodeur, les boutons ne tournent pas
             const bool allowed = view.power && !view.decoder.visible &&
-                                 !(view.countries.visible && target == "volume");
+                                 !((view.countries.visible || view.search.visible) && target == "volume");
             knob_ = allowed ? control->id : std::string();
             pressed_.clear();
             turning_ = false;
@@ -123,7 +135,8 @@ void RadioInteraction::pointerDown(Point screen, const webradio::RadioView& view
     for (const Element* control : layout_.controls()) {
         if (control->command == target && control->kind == Kind::Slider) {
             // En veille ou sous une popup, le curseur est inerte
-            const bool allowed = view.power && !view.decoder.visible && !view.countries.visible;
+            const bool allowed = view.power && !view.decoder.visible && !view.countries.visible &&
+                                 !view.search.visible;
             slider_ = allowed ? control->id : std::string();
             pressed_.clear();
             volume_ = static_cast<float>(view.volume);
@@ -292,7 +305,7 @@ void RadioInteraction::wheel(Point screen, int direction, const webradio::RadioV
     const int turn = direction > 0 ? -1 : 1;
     if (target == "station") {
         out.push_back(input(Type::StationSteps, "station", turn));
-    } else if (view.countries.visible) {
+    } else if (view.countries.visible || view.search.visible) {
         out.push_back(input(Type::ListScroll, {}, direction > 0 ? 1 : -1));
     } else {
         // Sur le bouton VOLUME comme ailleurs : pas de 2

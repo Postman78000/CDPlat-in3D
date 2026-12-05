@@ -220,6 +220,25 @@ int main(int argc, char* argv[]) {
             popup.step(100);
             capture("pays", popup.ui->view());
 
+            RadioScenario search(facade);
+            search.play(facade);
+            search.tap("search");
+            search.backend.event(webradio::RadioEvent::Type::FullListLoaded);
+            webradio::Band all;
+            all.country = "FR";
+            for (const char* name : {"Radio Contact", "Radio 1", "Radio Nostalgie", "Jazz FM"}) {
+                webradio::Station s = mockStation(static_cast<int>(all.stations.size()) + 100);
+                s.name = name;
+                all.stations.push_back(s);
+            }
+            search.backend.pending.back().band = all;
+            search.backend.pending.back().source = webradio::Source::Network;
+            search.step(100);
+            search.tap("cle:R");
+            search.input(RadioInput::Type::PointerDown, "cle:A");
+            search.step(100);
+            capture("recherche", search.ui->view());
+
             RadioScenario full(facade, true);
             full.play(facade);
             full.input(RadioInput::Type::PointerDown, "preset5");

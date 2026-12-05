@@ -7,6 +7,7 @@
 #include "gles_core/types.h"
 
 #include <array>
+#include <string>
 
 namespace radio3d {
 
@@ -44,12 +45,64 @@ struct PopupLayout {
     int lines{kCountryLines};
     Rect lineFirst{countryLine(0)};
     float lineStep{41.5f};
+    // Recherche : ligne du résultat et clavier (13 colonnes, 4 rangées)
+    Rect searchInfo{188, 134, 648, 40};
+    Rect searchGrid{188, 184, 648, 324};
 
     Rect line(int index) const {
         return {lineFirst.x, lineFirst.y + lineStep * static_cast<float>(index), lineFirst.w,
                 lineFirst.h};
     }
 };
+
+// Touches du clavier de recherche : A à Z, 0 à 9, espace, effacer, entrée
+constexpr int kSearchColumns = 13;
+constexpr int kSearchRows = 4;
+constexpr int kSearchKeys = 39;
+
+// Identifiant de la touche (« A », « 7 », « espace », « effacer », « entree »)
+inline std::string searchKeyName(int index) {
+    if (index < 26) {
+        return std::string(1, static_cast<char>('A' + index));
+    }
+    if (index < 36) {
+        return std::string(1, static_cast<char>('0' + index - 26));
+    }
+    return index == 36 ? "espace" : index == 37 ? "effacer" : "entree";
+}
+
+// Rectangle d'une touche : deux rangées de lettres, les chiffres et l'espace, puis effacer et
+// entrée en largeur
+inline Rect searchKey(const PopupLayout& p, int index) {
+    const float w = p.searchGrid.w / kSearchColumns;
+    const float h = p.searchGrid.h / kSearchRows;
+    int row = 0;
+    float column = 0;
+    float span = 1;
+    if (index < 13) {
+        row = 0;
+        column = static_cast<float>(index);
+    } else if (index < 26) {
+        row = 1;
+        column = static_cast<float>(index - 13);
+    } else if (index < 36) {
+        row = 2;
+        column = static_cast<float>(index - 26);
+    } else if (index == 36) {
+        row = 2;
+        column = 10;
+        span = 3;
+    } else if (index == 37) {
+        row = 3;
+        span = 6;
+    } else {
+        row = 3;
+        column = 6;
+        span = 7;
+    }
+    return {p.searchGrid.x + column * w + 2, p.searchGrid.y + static_cast<float>(row) * h + 2,
+            span * w - 4, h - 4};
+}
 
 // Panneau compact centré sur `display` (afficheur), sur toute la hauteur de la scène
 inline PopupLayout compactPopups(const Rect& display, float sceneHeight) {
@@ -63,6 +116,8 @@ inline PopupLayout compactPopups(const Rect& display, float sceneHeight) {
     p.lineStep = 36;
     p.decoderText = {panel.x + 24, panel.y + 10, panel.w - 48, 180};
     p.decoderOk = {panel.x + panel.w / 2 - 70, panel.y + panel.h - 58, 140, 46};
+    p.searchInfo = {panel.x + 16, panel.y + 40, panel.w - 32, 32};
+    p.searchGrid = {panel.x + 16, panel.y + 76, panel.w - 32, panel.h - 76 - 8};
     return p;
 }
 

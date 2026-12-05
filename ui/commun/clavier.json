@@ -17,6 +17,15 @@
   "tuner": {
     "ctrl": {"quitter": ["q"], "changer_source": ["Tab"]},
     "decodeur": {"fermer": ["Escape", "Enter", " "]},
+    "recherche": {
+      "fermer": ["Escape", "MediaStop"],
+      "valider": ["Enter", "MediaPlayPause"],
+      "effacer": ["Backspace"],
+      "precedent": ["ArrowUp", "ArrowLeft", "MediaTrackPrevious"],
+      "suivant": ["ArrowDown", "ArrowRight", "MediaTrackNext"],
+      "espace": [" "],
+      "saisie": ["@alphanum"]
+    },
     "pays": {
       "fermer": ["Escape", "MediaStop"],
       "choisir": ["Enter", " ", "MediaPlayPause"],
@@ -31,6 +40,7 @@
       "suivant": ["ArrowRight", "MediaTrackNext"],
       "memoire": ["@chiffre_1_8"],
       "pays": ["p"],
+      "recherche": ["/", "r"],
       "volume_plus": ["+", "="],
       "volume_moins": ["-"],
       "muet": ["m"]

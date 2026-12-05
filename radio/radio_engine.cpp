@@ -194,6 +194,21 @@ void RadioEngine::requestBand(const std::string& country) {
     });
 }
 
+void RadioEngine::requestFullList(const std::string& country) {
+    post([this, country] {
+        RadioEvent event;
+        event.type = RadioEvent::Type::FullListLoaded;
+        event.band.country = country;
+        std::string error;
+        event.source = directory_->fullList(country, event.band.stations, error);
+        if (event.source == Source::None) {
+            runtime_log::warningf("tuner : liste complète de %s indisponible : %s", country.c_str(),
+                                  error.c_str());
+        }
+        emit(std::move(event));
+    });
+}
+
 void RadioEngine::requestCountries() {
     post([this] {
         RadioEvent event;

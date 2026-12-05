@@ -53,6 +53,7 @@ public:
     void setMuted(bool muted) override;
     void requestBand(const std::string& country) override;
     void requestCountries() override;
+    void requestFullList(const std::string& country) override;
     void requestLogo(const Station& station) override;
     void requestThumbnail(const Station& station) override;
     std::vector<RadioEvent> takeEvents() override;

@@ -19,8 +19,11 @@ const char* const kLeftArrow = " \xE2\x86\x90 ";   // ←
 
 constexpr RadioUiController::TimePoint kNever{};
 
-const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous",
-                                 "next",  "play", "stop", "mute",    "bluetooth"};
+const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous", "next",
+                                 "play",  "stop", "mute", "bluetooth", "search"};
+
+// Nombre maximal de lettres saisies pour la recherche
+constexpr size_t kSearchLength = 24;
 
 int presetIndex(const std::string& target) {
     return target.size() == 7 && target.compare(0, 6, "preset") == 0 && target[6] >= '1' &&
@@ -156,6 +159,9 @@ void RadioUiController::powerOff() {
     stopPlayback();
     closeBluetooth();
     popup_.visible = false;
+    closeSearch();
+    filterActive_ = false;
+    filtered_.clear();
     decoderPopup_ = false;
     pressed_.clear();
     message_.clear();
@@ -276,6 +282,16 @@ void RadioUiController::handle(const RadioEvent& event) {
                 select(band_.stations.front());
             }
             break;
+        case RadioEvent::Type::FullListLoaded:
+            if (event.band.country == activeCountry()) {
+                fullList_ = event.band.stations;
+                fullListCountry_ = event.band.country;
+                fullListLoading_ = false;
+                if (searchOpen_) {
+                    refreshMatches();
+                }
+            }
+            break;
         case RadioEvent::Type::CountriesLoaded:
             countries_ = event.countries;
             countriesLoaded_ = event.source != Source::None;
@@ -333,7 +349,7 @@ void RadioUiController::handle(const RadioInput& input) {
             }
             break;
         case RadioInput::Type::VolumeDelta:
-            if (!decoderPopup_ && !popup_.visible) {
+            if (!decoderPopup_ && !popup_.visible && !searchOpen_) {
                 changeVolume(input.index);
             }
             break;
@@ -343,7 +359,9 @@ void RadioUiController::handle(const RadioInput& input) {
             }
             break;
         case RadioInput::Type::ListScroll:
-            if (popup_.visible) {
+            if (searchOpen_) {
+                searchStep(input.index);
+            } else if (popup_.visible) {
                 moveCountry(input.index);
             }
             break;
@@ -386,6 +404,22 @@ void RadioUiController::activate(const std::string& target) {
         }
         return;
     }
+    if (searchOpen_) {
+        // Mêmes touches que pour les pays : naviguer, valider ou annuler
+        if (target.rfind("cle:", 0) == 0) {
+            searchPress(target.substr(4));
+        } else if (target == "previous") {
+            searchStep(-1);
+        } else if (target == "next") {
+            searchStep(1);
+        } else if (target == "play" || target == "ok") {
+            searchValidate();
+        } else if (target == "stop" || target == "search" || target == "country" ||
+                   target == "bluetooth") {
+            closeSearch();
+        }
+        return;
+    }
     if (target == "cd" || target == "usb") {
         closeBluetooth();
         popup_.visible = false;
@@ -409,6 +443,10 @@ void RadioUiController::activate(const std::string& target) {
     }
     if (target == "bluetooth") {
         openBluetooth();
+        return;
+    }
+    if (target == "search") {
+        openSearch();
         return;
     }
     const int preset = presetIndex(target);
@@ -455,6 +493,25 @@ void RadioUiController::key(const RadioInput& input) {
         }
         return;
     }
+    if (searchOpen_) {
+        const std::string action = cdpack::keyCommand("tuner", "recherche", name);
+        if (action == "fermer") {
+            closeSearch();
+        } else if (action == "valider") {
+            searchValidate();
+        } else if (action == "effacer") {
+            searchErase();
+        } else if (action == "precedent") {
+            searchStep(-1);
+        } else if (action == "suivant") {
+            searchStep(1);
+        } else if (action == "espace") {
+            searchType(' ');
+        } else if (action == "saisie") {
+            searchType(static_cast<char>(std::toupper(static_cast<unsigned char>(name[0]))));
+        }
+        return;
+    }
     if (popup_.visible) {
         const std::string action = cdpack::keyCommand("tuner", "pays", name);
         if (action == "fermer") {
@@ -487,6 +544,8 @@ void RadioUiController::key(const RadioInput& input) {
         }
     } else if (action == "pays") {
         openCountries();
+    } else if (action == "recherche") {
+        openSearch();
     } else if (action == "volume_plus") {
         changeVolume(2);
     } else if (action == "volume_moins") {
@@ -507,17 +566,28 @@ void RadioUiController::select(const Station& station) {
     askThumbnails();
 }
 
+const std::vector<Station>& RadioUiController::browsing() const {
+    return filterActive_ ? filtered_ : band_.stations;
+}
+
 void RadioUiController::move(int delta) {
-    const int size = band_.size();
+    const std::vector<Station>& list = browsing();
+    const int size = static_cast<int>(list.size());
     if (size == 0 || delta == 0) {
         return;
     }
-    int index = selected_ ? band_.indexOf(selected_->uuid) : -1;
+    int index = -1;
+    for (int i = 0; selected_ && i < size; ++i) {
+        if (list[i].uuid == selected_->uuid) {
+            index = i;
+            break;
+        }
+    }
     if (index < 0) {
         index = delta > 0 ? -1 : size;
     }
     index = ((index + delta) % size + size) % size;
-    select(band_.stations[index]);
+    select(list[index]);
     splashUntil_ = kNever;
     resumeAfterSplash_ = false;
     // La connexion n'est ouverte qu'après le dernier mouvement ; à l'arrêt, la
@@ -535,7 +605,9 @@ void RadioUiController::stationSteps(int notches) {
         }
         const int step =
             static_cast<int>(notches_.size()) >= cdpack::delays().tuner.fastNotches ? cdpack::delays().tuner.fastStep : 1;
-        if (popup_.visible) {
+        if (searchOpen_) {
+            searchStep(direction * step);
+        } else if (popup_.visible) {
             moveCountry(direction * step);
         } else {
             move(direction * step);
@@ -746,6 +818,101 @@ void RadioUiController::jumpToLetter(char letter) {
     }
 }
 
+// ------------------------------------------------------------------ recherche
+void RadioUiController::openSearch() {
+    if (!power_ || decoderPopup_) {
+        return;
+    }
+    closeBluetooth();
+    popup_.visible = false;
+    searchOpen_ = true;
+    searchPressed_.clear();
+    // Une recherche en cours se poursuit : sa saisie est reprise
+    searchText_ = filterActive_ ? filterText_ : std::string();
+    if (fullListCountry_ != activeCountry()) {
+        fullList_.clear();
+        fullListLoading_ = true;
+        backend_.requestFullList(activeCountry());
+    }
+    refreshMatches();
+}
+
+void RadioUiController::closeSearch() {
+    searchOpen_ = false;
+    searchPressed_.clear();
+}
+
+// Stations dont le nom commence par la saisie ; la première est montrée
+void RadioUiController::refreshMatches() {
+    matches_.clear();
+    const std::string wanted = foldForSort(searchText_);
+    for (const Station& station : fullList_) {
+        if (searchKey(station.name).compare(0, wanted.size(), wanted) == 0) {
+            matches_.push_back(station);
+        }
+    }
+    searchSelected_ = 0;
+}
+
+void RadioUiController::searchType(char letter) {
+    if (!std::isalnum(static_cast<unsigned char>(letter)) && letter != ' ') {
+        return;
+    }
+    if (searchText_.size() >= kSearchLength || (letter == ' ' && searchText_.empty())) {
+        return;
+    }
+    searchText_.push_back(letter);
+    refreshMatches();
+}
+
+void RadioUiController::searchErase() {
+    if (!searchText_.empty()) {
+        searchText_.pop_back();
+        refreshMatches();
+    }
+}
+
+void RadioUiController::searchStep(int delta) {
+    const int count = static_cast<int>(matches_.size());
+    if (count > 0) {
+        searchSelected_ = ((searchSelected_ + delta) % count + count) % count;
+    }
+}
+
+// Entrée : le filtre devient la liste que parcourent ⏮ ⏭ et STATION, à partir de la station
+// montrée, qui est jouée. Sans saisie, la recherche est abandonnée et la bande rétablie
+void RadioUiController::searchValidate() {
+    if (searchText_.empty()) {
+        filterActive_ = false;
+        filtered_.clear();
+        filterText_.clear();
+        closeSearch();
+        return;
+    }
+    if (matches_.empty()) {
+        return;   // la fenêtre indique « aucune radio » : la saisie reste à corriger
+    }
+    filterActive_ = true;
+    filterText_ = searchText_;
+    filtered_ = matches_;
+    const Station station = matches_[searchSelected_];
+    closeSearch();
+    select(station);
+    tune();
+}
+
+void RadioUiController::searchPress(const std::string& name) {
+    if (name == "effacer") {
+        searchErase();
+    } else if (name == "entree") {
+        searchValidate();
+    } else if (name == "espace") {
+        searchType(' ');
+    } else if (name.size() == 1) {
+        searchType(name[0]);
+    }
+}
+
 void RadioUiController::chooseCountry(int index) {
     if (btMode_) {
         bluetooth_.choose(index, now_);
@@ -758,6 +925,8 @@ void RadioUiController::chooseCountry(int index) {
     const std::string code = popup_.items[index].code;
     closeCountries();
     if (code != activeCountry() || band_.empty()) {
+        filterActive_ = false;
+        filtered_.clear();
         saved_.activeCountry = code;
         band_ = {};
         loadBand();
@@ -822,6 +991,17 @@ RadioView RadioUiController::view() const {
     const int preset = selected_ ? saved_.presetOf(selected_->uuid) : -1;
     if (preset >= 0) {
         v.position = cdpack::text("tuner.afficheur.preselection", {{"numero", std::to_string(preset + 1)}});
+    } else if (filterActive_ && selected_) {
+        // Filtre validé : rang dans le résultat, précédé de la saisie
+        int rank = -1;
+        for (size_t i = 0; i < filtered_.size(); ++i) {
+            if (filtered_[i].uuid == selected_->uuid) {
+                rank = static_cast<int>(i);
+            }
+        }
+        v.position = rank >= 0 ? filterText_ + " " + std::to_string(rank + 1) + "/" +
+                                     std::to_string(filtered_.size())
+                               : kDash;
     } else if (v.bandIndex >= 0) {
         v.position = std::to_string(v.bandIndex + 1) + "/" + std::to_string(v.bandSize);
     } else {
@@ -889,6 +1069,15 @@ RadioView RadioUiController::view() const {
     v.buttons["play"].on = playing || connecting;
     v.buttons["mute"].on = saved_.muted;
     v.countries = popup_;
+    v.filterText = filterActive_ ? filterText_ : std::string();
+    v.filterSize = filterActive_ ? static_cast<int>(filtered_.size()) : 0;
+    v.search.visible = searchOpen_;
+    v.search.loading = fullListLoading_;
+    v.search.text = searchText_;
+    v.search.matchCount = static_cast<int>(matches_.size());
+    v.search.selected = searchSelected_;
+    v.search.stationName = matches_.empty() ? std::string() : matches_[searchSelected_].name;
+    v.search.pressedKey = pressed_.rfind("cle:", 0) == 0 ? pressed_.substr(4) : std::string();
     v.bluetooth = bluetooth_.view().connected;
     v.decoder = {decoderPopup_, decoderLines_};
     v.spectrum = spectrum_;

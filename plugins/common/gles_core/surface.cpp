@@ -139,6 +139,14 @@ void drawPattern(Surface& surface, const uint8_t* rows, int columns, int x, int 
     }
 }
 
+// Haut du texte : centré avec un décalage vers le bas, relevé si besoin pour que la dernière rangée
+// de points reste entière dans la ligne
+int textTop(int height, int offset, const Config& cfg) {
+    const int glyph = 7 * scaledDotSize(cfg) + 6 * scaledDotGap(cfg);
+    const int centered = (height - glyph) / 2 + offset;
+    return std::max(0, std::min(centered, height - glyph - 1));
+}
+
 const uint8_t kLinkIcon[7] = {0b0110110, 0b1001001, 0b1000001, 0b0111110,
                               0b1000001, 0b1001001, 0b0110110};
 
@@ -198,7 +206,7 @@ void renderScroll(Surface& surface, const std::string& text, long long tick, boo
     }
     const int width = static_cast<int>(surface.logicalWidth());
     const int height = static_cast<int>(surface.logicalHeight());
-    const int y = (height - glyphHeight(cfg)) / 2 + 8;
+    const int y = textTop(height, 8, cfg);
     drawText(surface, text, scrollX(text, width, tick, scrolling, cfg), y, cfg);
 }
 
@@ -212,7 +220,7 @@ void renderLine(Surface& surface, const std::string& text, bool connected, const
     const int iconWidth = connected ? 7 * scaledDotSize(cfg) + 6 * scaledDotGap(cfg) + 10 : 0;
     const int available = std::max(0, width - iconWidth);
     const int x = (available - total) / 2 + iconWidth;
-    const int y = (height - glyphHeight(cfg)) / 2 + 6;
+    const int y = textTop(height, 6, cfg);
     if (connected) {
         drawPattern(surface, kLinkIcon, 7, 6, y, cfg, Rgba{60, 255, 60, 255});
     }

@@ -162,11 +162,9 @@ bool UsbAppliance::update(double nowMs) {
 }
 
 void UsbAppliance::followKey(double nowMs) {
-    const bool animate = displayed_ && view_.power && runtime_->settings().animations && !reduceMotion_;
-    if (keyShow_.update(nowMs, view_.hasKey, view_.keyId, view_.keyName, animate) &&
-        runtime_->settings().uiSounds && view_.power) {
-        runtime_->engine().playClick();   // le moteur ignore le clic sous une lecture
-    }
+    // La clé USB et son animation d'insertion et de retrait ne sont plus affichées : la clé est
+    // toujours traitée comme absente de la scène (le port reste visible)
+    keyShow_.update(nowMs, false, std::string(), std::string(), false);
 }
 
 usbsurf::KeyPose UsbAppliance::keyPose(double nowMs) const {

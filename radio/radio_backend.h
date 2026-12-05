@@ -24,6 +24,7 @@ struct RadioEvent {
         BandLoaded,       // band, source
         CountriesLoaded,  // countries, source
         LogoLoaded,       // text : uuid de la station ; data : image (vide : aucune)
+        FullListLoaded,   // band.stations : toutes les stations du pays (band.country), par nom
         DecoderMissing,   // lines : ce qu'il faut installer
         Network           // network
     };
@@ -56,6 +57,8 @@ public:
     // Annuaire, sans attendre
     virtual void requestBand(const std::string& country) = 0;
     virtual void requestCountries() = 0;
+    // Toutes les stations d'un pays pour la recherche par nom : événement FullListLoaded
+    virtual void requestFullList(const std::string& country) { (void)country; }
     virtual void requestLogo(const Station& station) = 0;
     // Logo d'une station mémorisée, en arrière-plan : contrairement à requestLogo, il n'est pas
     // remplacé par la demande suivante. Même événement LogoLoaded en retour

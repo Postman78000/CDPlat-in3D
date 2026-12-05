@@ -501,6 +501,85 @@ void testDecoderPopupAndOffline() {
     CHECK(offline.view().toJson()["bandSize"] == 0);
 }
 
+// Recherche : saisie sur le clavier de l'écran, filtre sur tout le pays, défilement du résultat
+void testSearch() {
+    Tuner t;
+    t.powerUp();
+    CHECK(!t.view().search.visible);
+    t.tap("search");
+    CHECK(t.view().search.visible && t.view().search.loading);
+    CHECK(t.backend.count("tout BE") == 1);
+    // Toutes les stations du pays arrivent, triées par nom
+    Band all;
+    all.country = "BE";
+    for (const char* name : {"Radio Contact", "Jazz FM", "Classic 21", "Radio 1", "Rtbf La Une",
+                             "Radio Nostalgie", "100% Hits"}) {
+        Station s = mockStation(static_cast<int>(all.stations.size()) + 100);
+        s.name = name;
+        all.stations.push_back(s);
+    }
+    t.backend.event(RadioEvent::Type::FullListLoaded);
+    t.backend.pending.back().band = all;
+    t.backend.pending.back().source = Source::Network;
+    t.step();
+    CHECK(!t.view().search.loading && t.view().search.matchCount == 7);
+    // Touches de l'écran : R, A, D
+    t.tap("cle:R");
+    t.tap("cle:A");
+    CHECK(t.view().search.text == "RA" && t.view().search.matchCount == 3);
+    t.tap("cle:D");
+    CHECK(t.view().search.text == "RAD" && t.view().search.matchCount == 3);
+    t.tap("cle:effacer");
+    t.tap("cle:effacer");
+    t.tap("cle:effacer");
+    CHECK(t.view().search.text.empty() && t.view().search.matchCount == 7);
+    // Le clavier physique saisit aussi ; les chiffres comptent
+    t.key("r");
+    t.key("a");
+    t.key("d");
+    t.key("i");
+    t.key("o");
+    t.key(" ");
+    t.key("1");
+    CHECK(t.view().search.text == "RADIO 1" && t.view().search.matchCount == 1);
+    t.key("Backspace");
+    t.key("Backspace");
+    CHECK(t.view().search.text == "RADIO" && t.view().search.matchCount == 3);
+    t.backend.calls.clear();
+    t.tap("cle:entree");
+    CHECK(!t.view().search.visible);
+    CHECK(t.backend.count("play ") == 1);
+    RadioView v = t.view();
+    CHECK(v.filterText == "RADIO" && v.filterSize == 3);
+    const std::string first = v.station;
+    // Le sélecteur de radio défile dans le résultat du filtre
+    t.input(Type::StationSteps, "station", 1);
+    t.step(2000);
+    CHECK(t.view().station != first);
+    t.tap("next");
+    t.step(2000);
+    t.tap("next");
+    t.step(2000);
+    CHECK(t.view().station == first);   // boucle sur 3 résultats
+    // Entrée sans saisie : retour à toute la bande
+    t.tap("search");
+    t.tap("cle:effacer");
+    t.tap("cle:effacer");
+    t.tap("cle:effacer");
+    t.tap("cle:effacer");
+    t.tap("cle:effacer");
+    t.tap("cle:entree");
+    CHECK(t.view().filterSize == 0 && !t.view().search.visible);
+    // Une saisie sans résultat ne se valide pas
+    t.tap("search");
+    t.tap("cle:Z");
+    t.tap("cle:Z");
+    t.tap("cle:entree");
+    CHECK(t.view().search.visible && t.view().search.matchCount == 0);
+    t.key("Escape");
+    CHECK(!t.view().search.visible);
+}
+
 } // namespace
 
 int main() {
@@ -515,5 +594,6 @@ int main() {
     testCountries();
     testVolumeMuteAndSwitch();
     testDecoderPopupAndOffline();
+    testSearch();
     return TEST_RESULT();
 }

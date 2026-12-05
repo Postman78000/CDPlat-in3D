@@ -913,7 +913,10 @@ void UsbRenderer::destroy() { impl_->destroy(); }
 const usbsurf::FacadeLayout& UsbRenderer::layout() const { return impl_->layout; }
 
 void UsbRenderer::setKey(const usbsurf::KeyPose& pose, const std::string& name) {
+    // La clé USB n'est plus dessinée : ni au repos ni pendant son animation
     impl_->keyPose = pose;
+    impl_->keyPose.visible = false;
+    impl_->keyPose.ledOn = false;
     impl_->keyName = name;
 }
 

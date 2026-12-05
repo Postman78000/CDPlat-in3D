@@ -203,14 +203,15 @@ StationDirectory::StationDirectory(IHttpClient& http, fs::path cacheDir,
     : http_(http), cacheDir_(std::move(cacheDir)), config_(config),
       mirrors_(mirrors ? std::move(mirrors) : Mirrors(resolveMirrors)) {}
 
-bool StationDirectory::request(const std::string& path, std::string& body, std::string& error) {
+bool StationDirectory::request(const std::string& path, std::string& body, std::string& error,
+                               size_t maxBytes) {
     if (servers_.empty()) {
         servers_ = mirrors_();
     }
     // Au plus trois serveurs ; celui qui répond reste en tête
     const size_t attempts = std::min<size_t>(3, servers_.size());
     for (size_t i = 0; i < attempts; ++i) {
-        if (http_.get(servers_.front() + path, body, error)) {
+        if (http_.get(servers_.front() + path, body, error, maxBytes > 8u * 1024 * 1024 ? 60 : 10, maxBytes)) {
             return true;
         }
         std::rotate(servers_.begin(), servers_.begin() + 1, servers_.end());
@@ -224,7 +225,7 @@ bool StationDirectory::request(const std::string& path, std::string& body, std::
 }
 
 Source StationDirectory::cached(const std::string& file, const std::string& path,
-                                nlohmann::json& out, std::string& error) {
+                                nlohmann::json& out, std::string& error, size_t maxBytes) {
     const fs::path cache = cacheDir_ / file;
     std::string content;
     nlohmann::json stored;
@@ -246,7 +247,7 @@ Source StationDirectory::cached(const std::string& file, const std::string& path
         }
     }
     std::string body;
-    if (request(path, body, error)) {
+    if (request(path, body, error, maxBytes)) {
         nlohmann::json fresh = nlohmann::json::parse(body, nullptr, false);
         if (fresh.is_array() && !fresh.empty()) {
             writeFileAtomic(cache, body);
@@ -283,6 +284,23 @@ Source StationDirectory::countries(std::vector<Country>& out, std::string& error
     nlohmann::json response;
     const Source source = cached("countries.json", "/json/countries", response, error);
     out = parseCountries(response);
+    return source;
+}
+
+Source StationDirectory::fullList(const std::string& country, std::vector<Station>& out,
+                                  std::string& error) {
+    out.clear();
+    if (!isCountryCode(country)) {
+        error = "code de pays invalide";
+        return Source::None;
+    }
+    nlohmann::json response;
+    const Source source = cached(
+        "stations_tout_" + country + ".json",
+        "/json/stations/search?countrycode=" + country +
+            "&hidebroken=true&order=name&limit=100000",
+        response, error, 64u * 1024 * 1024);
+    out = composeFullList(parseStations(response), config_);
     return source;
 }
 

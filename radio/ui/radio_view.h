@@ -49,6 +49,17 @@ struct CountryPopupView {
     std::string title;       // vide : « PAYS » ; « BLUETOOTH » pour la liste des enceintes
 };
 
+// Recherche d'une station par les premières lettres : clavier affiché sur l'afficheur
+struct SearchPopupView {
+    bool visible{false};
+    bool loading{false};       // liste des stations du pays en cours de chargement
+    std::string text;          // lettres et chiffres saisis
+    int matchCount{0};         // stations dont le nom commence par la saisie
+    int selected{0};           // station montrée parmi elles (0 à matchCount - 1)
+    std::string stationName;   // nom de la station montrée ; vide : aucune
+    std::string pressedKey;    // touche à l'écran en cours d'appui (« A », « effacer »...)
+};
+
 struct DecoderPopupView {
     bool visible{false};
     std::vector<std::string> lines;
@@ -94,6 +105,10 @@ struct RadioView {
     std::vector<Zone> zones;
 
     CountryPopupView countries;
+    SearchPopupView search;
+    // Filtre validé : seules les stations dont le nom commence par ce texte défilent
+    std::string filterText;
+    int filterSize{0};
     DecoderPopupView decoder;
     bool bluetooth{false};    // une sortie Bluetooth est connectée
 

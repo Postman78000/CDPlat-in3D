@@ -49,15 +49,19 @@ public:
     Source stations(const std::string& country, std::vector<Station>& out, std::string& error);
     Source countries(std::vector<Country>& out, std::string& error);
     Source band(const std::string& country, Band& out, std::string& error);
+    // Toutes les stations utilisables du pays (recherche par nom), rangées par nom. Cache et
+    // réseau comme stations(), mais sans la limite des 500 plus écoutées
+    Source fullList(const std::string& country, std::vector<Station>& out, std::string& error);
     // Adresse à jour d'une station dont le flux ne répond plus
     bool refresh(const std::string& uuid, Station& out, std::string& error);
     // Compte des écoutes, sans effet si compter_ecoutes est faux
     void countClick(const std::string& uuid);
 
 private:
-    bool request(const std::string& path, std::string& body, std::string& error);
+    bool request(const std::string& path, std::string& body, std::string& error,
+                 size_t maxBytes = 8 * 1024 * 1024);
     Source cached(const std::string& file, const std::string& path, nlohmann::json& out,
-                  std::string& error);
+                  std::string& error, size_t maxBytes = 8 * 1024 * 1024);
 
     IHttpClient& http_;
     std::filesystem::path cacheDir_;

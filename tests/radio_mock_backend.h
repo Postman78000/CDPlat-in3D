@@ -29,6 +29,7 @@ public:
     void setVolume(int v) override { calls.push_back("volume " + std::to_string(v)); }
     void setMuted(bool m) override { calls.push_back(m ? "muet" : "son"); }
     void requestBand(const std::string& c) override { calls.push_back("bande " + c); }
+    void requestFullList(const std::string& c) override { calls.push_back("tout " + c); }
     void requestCountries() override { calls.push_back("pays"); }
     void requestLogo(const webradio::Station& s) override { calls.push_back("logo " + s.uuid); }
     std::vector<std::string> thumbnails;   // stations dont la miniature a été demandée

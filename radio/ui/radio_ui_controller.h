@@ -106,6 +106,17 @@ private:
     void moveCountry(int lines);
     void moveInstruments();
     void jumpToLetter(char letter);
+    // Recherche par les premières lettres du nom (toutes les stations du pays)
+    void openSearch();
+    void closeSearch();
+    void refreshMatches();
+    void searchType(char letter);
+    void searchErase();
+    void searchStep(int delta);
+    void searchValidate();
+    void searchPress(const std::string& name);
+    // Liste que parcourent ⏮ ⏭ et STATION : le filtre validé, sinon la bande
+    const std::vector<Station>& browsing() const;
     void chooseCountry(int index);
     void loadBand();
     void changed();                   // état à enregistrer
@@ -147,6 +158,18 @@ private:
     cdpbt::BluetoothPicker bluetooth_;
     bool btMode_{false};     // popup_ montre la liste Bluetooth
     bool popupSelectionMoved_{false};
+
+    bool searchOpen_{false};
+    std::string searchText_;                // saisie : majuscules, chiffres, espaces
+    std::vector<Station> fullList_;         // toutes les stations de fullListCountry_, par nom
+    std::string fullListCountry_;
+    bool fullListLoading_{false};
+    std::vector<Station> matches_;          // stations dont le nom commence par searchText_
+    int searchSelected_{0};
+    bool filterActive_{false};
+    std::string filterText_;
+    std::vector<Station> filtered_;         // filtre validé
+    std::string searchPressed_;
 
     NetworkInfo network_;
     std::vector<std::string> decoderLines_;

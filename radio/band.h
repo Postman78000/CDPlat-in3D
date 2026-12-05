@@ -37,6 +37,14 @@ struct Band {
 Band composeBand(const std::string& country, const std::vector<Station>& stations,
                  const EngineConfig& config);
 
+// Toutes les stations utilisables d'un pays, sans limite de bande, rangées par nom (sans casse ni
+// accents), pour la recherche par les premières lettres
+std::vector<Station> composeFullList(const std::vector<Station>& stations,
+                                     const EngineConfig& config);
+// Clé de comparaison du nom d'une station : minuscules sans accents, sans les caractères
+// non alphanumériques de tête (« « Radio » -> « radio »)
+std::string searchKey(const std::string& name);
+
 struct Country {
     std::string code;
     std::string name;      // en français

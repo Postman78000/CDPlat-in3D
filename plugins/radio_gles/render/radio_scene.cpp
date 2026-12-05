@@ -726,6 +726,8 @@ struct RadioRenderer::Impl {
             if (paint.icon >= 0 && wide) {
                 text(e.id + "-texte", {r.x + r.w * 0.50f, r.y, r.w * 0.44f, r.h}, textZ, e.text,
                      12.5f, 2, ink, Align::Left);
+            } else if (paint.icon < 0) {
+                text(e.id + "-texte", r, textZ, e.text, 13, 1.5f, ink);
             } else {
                 text(e.id + "-texte", {r.x + 2, r.y + r.h * 0.68f, r.w - 4, r.h * 0.22f}, textZ,
                      e.text, 10.5f, 2.2f, ink);
@@ -1011,6 +1013,66 @@ struct RadioRenderer::Impl {
         }
     }
 
+    // Recherche : saisie et station trouvée en haut, clavier tactile dessous
+    void drawSearch(const RadioView& view) {
+        const webradio::SearchPopupView& search = view.search;
+        const glm::vec3 colour = vec(layout.lcdColor);
+        const PopupLayout& popups = layout.popups;
+        drawPanel(popups.countryPanel);
+        const float z = cdp3d::sceneConstants().popupZ + 0.6f;
+        const std::string typed = search.text.empty()
+                                      ? cdpack::text("tuner.fenetre.recherche.titre")
+                                      : search.text + "_";
+        line("rech-titre", popups.countryTitle, popups.countryTitle.h / 2, 2.4f, 0,
+             popups.countryTitle.w, typed, colour, z, Align::Center, nullptr);
+        std::string result;
+        if (search.loading) {
+            result = cdpack::text("tuner.afficheur.chargement");
+        } else if (search.matchCount == 0) {
+            result = cdpack::text("tuner.fenetre.recherche.aucun");
+        } else {
+            result = std::to_string(search.selected + 1) + "/" + std::to_string(search.matchCount) +
+                     "  " + search.stationName;
+        }
+        const Rect info = popups.searchInfo;
+        line("rech-info", info, info.h / 2, 2.0f, 8, info.w - 16, result, colour, z, Align::Left,
+             nullptr, search.matchCount > 0 ? 1.0f : 0.7f);
+        // Tout le clavier dans une seule image : un seul appel de dessin
+        const Rect grid = popups.searchGrid;
+        Label& keys = label("rech-clavier");
+        if (keys.begin("clavier|" + search.pressedKey + "|" + std::to_string(rgba(colour).r * 65536 +
+                                                                              rgba(colour).g * 256 +
+                                                                              rgba(colour).b),
+                       grid.w, grid.h, painter.pixelScale())) {
+            cdp3d::TrueTypeFont& font = painter.font();
+            for (int key = 0; key < kSearchKeys; ++key) {
+                const Rect cell = searchKey(popups, key).inset(2);
+                const float x = cell.x - grid.x;
+                const float y = cell.y - grid.y;
+                const std::string name = searchKeyName(key);
+                const bool pressed = search.pressedKey == name;
+                const bool enter = name == "entree";
+                Rgba back = rgba(colour);
+                back.a = static_cast<uint8_t>((pressed ? 0.55f : enter ? 0.32f : 0.14f) * 255);
+                keys.surface.fillRect(x, y, cell.w, cell.h, back);
+                std::string caption = name;
+                if (name == "espace") {
+                    caption = cdpack::text("tuner.fenetre.recherche.espace");
+                } else if (name == "effacer") {
+                    caption = cdpack::text("tuner.fenetre.recherche.effacer");
+                } else if (enter) {
+                    caption = cdpack::text("tuner.fenetre.recherche.entree");
+                }
+                const float size = name.size() == 1 ? 26.0f : 20.0f;
+                const float width = font.textWidth(caption, size, 2);
+                font.draw(keys.surface, caption, x + (cell.w - width) / 2, y + cell.h / 2, size,
+                          rgba(pressed || enter ? glm::vec3(1) : colour), 2);
+            }
+            keys.commit();
+        }
+        painter.image(grid, z, keys.texture);
+    }
+
     void drawDecoder(const RadioView& view) {
         const glm::vec3 colour = vec(layout.lcdColor);
         const PopupLayout& popups = layout.popups;
@@ -1060,7 +1122,7 @@ struct RadioRenderer::Impl {
 
     void draw(const RadioView& view, const glm::vec3& eye) {
         updateLevels(view);
-        const bool popup = view.power && (view.countries.visible || view.decoder.visible);
+        const bool popup = view.power && (view.countries.visible || view.decoder.visible || view.search.visible);
         painter.setDim(0);
         if (popup) {
             painter.setDim(0.5f);
@@ -1084,7 +1146,9 @@ struct RadioRenderer::Impl {
         drawControls(view);
         if (popup) {
             painter.setDim(0);
-            if (view.countries.visible) {
+            if (view.search.visible) {
+                drawSearch(view);
+            } else if (view.countries.visible) {
                 drawCountries(view);
             } else {
                 drawDecoder(view);

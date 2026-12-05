@@ -105,6 +105,33 @@ Band composeBand(const std::string& country, const std::vector<Station>& station
     return band;
 }
 
+std::string searchKey(const std::string& name) {
+    const std::string folded = foldForSort(name);
+    size_t start = 0;
+    while (start < folded.size() && !std::isalnum(static_cast<unsigned char>(folded[start]))) {
+        ++start;
+    }
+    return folded.substr(start);
+}
+
+std::vector<Station> composeFullList(const std::vector<Station>& stations,
+                                     const EngineConfig& config) {
+    std::vector<Station> out;
+    std::set<std::string> seen;
+    for (Station station : stations) {
+        if (!station.valid() || station.name.empty() || !station.lastCheckOk ||
+            !isKnownCodec(station.codec, station.hls) || !seen.insert(station.uuid).second) {
+            continue;
+        }
+        station.genre = genreOf(station, config);
+        out.push_back(std::move(station));
+    }
+    std::stable_sort(out.begin(), out.end(), [](const Station& a, const Station& b) {
+        return searchKey(a.name) < searchKey(b.name);
+    });
+    return out;
+}
+
 std::string frenchCountryName(const std::string& code) {
     for (const Country& country : knownCountries()) {
         if (country.code == code) {
