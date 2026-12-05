@@ -11,6 +11,11 @@ Construit l'APK Android de CDPlat-in3D (cahier des charges Android, EF-AND-05, E
 4. Lance Gradle (assembleDebug) et produit android/app/build/outputs/apk/debug/app-debug.apk.
 5. Avec -Install : installe l'APK sur le téléphone relié par adb et lance l'application.
 
+Avec -Release, l'APK est celui de diffusion (assembleRelease, non débogable), signé par le magasin
+de clés des variables CDPLAT_IN3D_ANDROID_KEYSTORE (voir android/app/build.gradle) ou, à défaut,
+par la clé de débogage. Avec -Official, le pack d'interface est signé par la clé officielle
+(variable CDPLAT_IN3D_PACK_KEY) et contrôlé avec keys\interface_pack_officielle.pub.
+
 Prérequis : JDK 17, SDK et NDK Android (par défaut sous %LOCALAPPDATA%\Android), vcpkg de Visual
 Studio, et un build Windows existant dont cdpack.exe signe le pack (preset windows-msvc-release).
 
@@ -20,12 +25,24 @@ Installe puis lance l'application sur le téléphone relié.
 .PARAMETER SkipNative
 Ne recompile pas le code natif (Gradle et copies seulement).
 
+.PARAMETER Release
+Produit l'APK de diffusion au lieu de l'APK de débogage.
+
+.PARAMETER Official
+Signe le pack d'interface avec la clé officielle (diffusion).
+
+.PARAMETER OutFile
+Copie l'APK produit à cet emplacement.
+
 .EXAMPLE
 .\tools\android\build_android.ps1 -Install
 #>
 param(
     [switch]$Install,
     [switch]$SkipNative,
+    [switch]$Release,
+    [switch]$Official,
+    [string]$OutFile,
     [string]$AndroidRoot = (Join-Path $env:LOCALAPPDATA 'Android'),
     [string]$NdkVersion = '27.3.13750724'
 )
@@ -67,7 +84,11 @@ Push-Location $root
 try {
     if (-not $SkipNative) {
         Write-Step 'Code natif (CMake, NDK, vcpkg)'
-        Invoke-Tool cmake @('--preset', $preset, '-DCDP_UI_PACK_KEY=developpement')
+        $packKey = if ($Official) { 'officielle' } else { 'developpement' }
+        if ($Official -and (-not $env:CDPLAT_IN3D_PACK_KEY -or -not (Test-Path $env:CDPLAT_IN3D_PACK_KEY))) {
+            throw 'La variable d''environnement CDPLAT_IN3D_PACK_KEY doit désigner la clé privée officielle du pack d''interface.'
+        }
+        Invoke-Tool cmake @('--preset', $preset, "-DCDP_UI_PACK_KEY=$packKey")
         Invoke-Tool cmake @('--build', $buildDir)
     }
 
@@ -82,15 +103,31 @@ try {
     $stl = Join-Path $llvm 'sysroot\usr\lib\aarch64-linux-android\libc++_shared.so'
     Copy-Item $stl $jni -Force
     Copy-Item (Join-Path $buildDir 'interface.cdpack') $assets -Force
+    if ($Official) {
+        $version = (Select-String -Path (Join-Path $root 'CMakeLists.txt') -Pattern '^project\(\S+\s+VERSION\s+(\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
+        $hostCdpack = Join-Path $root 'build\windows-msvc-release\cdpack.exe'
+        Invoke-Tool $hostCdpack @('check', (Join-Path $assets 'interface.cdpack'), '--pub',
+                                  (Join-Path $root 'keys\interface_pack_officielle.pub'), '--version', $version)
+    }
     Write-Host ("libmain.so : {0:N1} Mo" -f ((Get-Item (Join-Path $jni 'libmain.so')).Length / 1MB))
 
     Write-Step 'APK (Gradle)'
     $sdkProperty = $sdk.Replace('\', '/')
     [IO.File]::WriteAllText((Join-Path $root 'android\local.properties'), "sdk.dir=$sdkProperty`n")
     Push-Location (Join-Path $root 'android')
-    try { Invoke-Tool (Join-Path (Get-Location) 'gradlew.bat') @('--no-daemon', 'assembleDebug') }
+    $task = if ($Release) { 'assembleRelease' } else { 'assembleDebug' }
+    if ($Release -and -not $env:CDPLAT_IN3D_ANDROID_KEYSTORE) {
+        Write-Warning 'CDPLAT_IN3D_ANDROID_KEYSTORE absente : l''APK est signé par la clé de débogage de cette machine.'
+    }
+    try { Invoke-Tool (Join-Path (Get-Location) 'gradlew.bat') @('--no-daemon', $task) }
     finally { Pop-Location }
-    $apk = Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk'
+    $apk = if ($Release) { Join-Path $root 'android\app\build\outputs\apk\release\app-release.apk' }
+           else { Join-Path $root 'android\app\build\outputs\apk\debug\app-debug.apk' }
+    if ($OutFile) {
+        New-Item -ItemType Directory -Force (Split-Path $OutFile -Parent) | Out-Null
+        Copy-Item $apk $OutFile -Force
+        $apk = $OutFile
+    }
     Write-Host ("APK : {0} ({1:N1} Mo)" -f $apk, ((Get-Item $apk).Length / 1MB)) -ForegroundColor Green
 
     if ($Install) {

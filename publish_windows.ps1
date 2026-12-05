@@ -8,8 +8,9 @@ Construit le setup.exe de CDPlat-in3D et, avec -Publish, le publie dans les rele
 1. Compile la version Release (MSVC, CMake, vcpkg).
 2. Assemble les fichiers avec cmake --install.
 3. Fabrique le setup.exe avec NSIS, un zip portable et SHA256SUMS.txt dans dist\<version>\.
+   Construit aussi l'APK Android (arm64) si le NDK est installé (voir -NoAndroid).
 4. Avec -Publish : crée la release v<version> sur le commit compilé, y joint les
-   trois fichiers et met à jour la section « version » du README.
+   fichiers (setup, zip, APK, sommes) et met à jour la section « version » du README.
 
 Sans -Publish, rien n'est envoyé sur GitHub.
 
@@ -34,6 +35,13 @@ Ne prévient pas les collaborateurs du dépôt. Par défaut, une nouvelle releas
 -Replace) cite en fin de notes les collaborateurs de -ReleasesRepo, ce qui leur envoie
 une notification GitHub ; un échec de cette étape n'annule pas la publication.
 
+.PARAMETER NoAndroid
+Ne construit pas l'APK Android. Par défaut, il est construit (tools\android\build_android.ps1
+-Release -Official) quand le NDK Android est installé, puis joint à la release avec les fichiers
+Windows. Signature : magasin de clés des variables CDPLAT_IN3D_ANDROID_KEYSTORE,
+CDPLAT_IN3D_ANDROID_STORE_PASSWORD, CDPLAT_IN3D_ANDROID_KEY_ALIAS et CDPLAT_IN3D_ANDROID_KEY_PASSWORD
+(voir android\app\build.gradle) ; sans elles, la clé de débogage de la machine signe l'APK.
+
 .PARAMETER CreateRepo
 Crée le dépôt désigné par -ReleasesRepo (toujours privé) s'il n'existe pas.
 
@@ -56,6 +64,7 @@ param(
     [switch]$Replace,
     [switch]$CreateRepo,
     [switch]$NoNotify,
+    [switch]$NoAndroid,
     [switch]$PerUser,
     [switch]$SkipBuild,
     [ValidatePattern('^[\w.-]+/[\w.-]+$')][string]$ReleasesRepo = 'Postman78000/CDPlat-in3D'
@@ -334,14 +343,36 @@ try {
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
 
+    # APK Android (cahier Android EF-AND-06) : joint à la même release que les fichiers Windows.
+    # Sans outils Android sur cette machine, la publication se fait sans APK, avec un avertissement
+    $apk = $null
+    $androidBuild = Join-Path $root 'tools\android\build_android.ps1'
+    $androidTools = Join-Path $env:LOCALAPPDATA 'Android\Sdk\ndk'
+    if ($NoAndroid -or $PerUser) {
+        Write-Host 'APK Android : non construit (-NoAndroid ou -PerUser).'
+    }
+    elseif (-not (Test-Path $androidTools)) {
+        Write-Warning "NDK Android introuvable ($androidTools) : release sans APK. Voir tools\android\build_android.ps1."
+    }
+    else {
+        Write-Step 'APK Android'
+        $apkPath = Join-Path $dist "CDPlat-in3D-$Version-android-arm64.apk"
+        $androidArguments = @('-NoProfile', '-File', $androidBuild, '-Release', '-Official', '-OutFile', $apkPath)
+        if ($SkipBuild) { $androidArguments += '-SkipNative' }
+        Invoke-Tool pwsh $androidArguments
+        if (-not (Test-Path $apkPath)) { throw "APK introuvable : $apkPath" }
+        $apk = $apkPath
+    }
+    $packages = @($setup, $zip) + @(if ($apk) { $apk })
+
     $sums = Join-Path $dist 'SHA256SUMS.txt'
-    $lines = foreach ($file in $setup, $zip) {
+    $lines = foreach ($file in $packages) {
         '{0}  {1}' -f (Get-FileHash $file -Algorithm SHA256).Hash.ToLower(), (Split-Path $file -Leaf)
     }
     # Fins de ligne LF : « sha256sum -c » refuse les retours chariot
     [IO.File]::WriteAllText($sums, (($lines -join "`n") + "`n"))
 
-    foreach ($file in $setup, $zip, $sums) {
+    foreach ($file in $packages + $sums) {
         Write-Host ('  {0}  ({1:N0} Ko)' -f $file, ((Get-Item $file).Length / 1KB))
     }
 }
@@ -404,6 +435,23 @@ if ($releaseExists -and -not $Replace) {
 }
 
 $setupName = Split-Path $setup -Leaf
+# APK : ligne du tableau, section des notes et mention du README, seulement s'il est joint
+$apkRow = ''
+$apkNotes = ''
+$apkReadme = ''
+if ($apk) {
+    $apkName = Split-Path $apk -Leaf
+    $apkRow = "| ``$apkName`` | Android 9 ou plus récent, processeur 64 bits ARM : copier sur le téléphone puis l'ouvrir |`n"
+    $apkNotes = @"
+
+### Android (version préliminaire)
+Tuner de radio Internet et lecteur USB seulement (pas de lecteur de CD). Après le téléchargement, autorisez l'installation depuis cette source quand Android le demande.
+- Le téléphone en portrait utilise une mise en page dédiée ; en paysage, la mise en page standard.
+- Pas encore de décodage AAC, de lecture en arrière-plan ni de choix de dossier pour le lecteur USB (jalons A2 à A4 du cahier Android).
+- Le chargement des listes de stations en HTTPS peut échouer tant que les certificats de l'appareil ne sont pas embarqués.
+"@
+    $apkReadme = "`nL'APK ``$apkName`` est la version Android (préliminaire).`n"
+}
 $notes = @"
 ## CDPlat-in3D $Version pour Windows 64 bits
 
@@ -411,7 +459,7 @@ $notes = @"
 |---|---|
 | ``$setupName`` | Installation (droits administrateur) |
 | ``$(Split-Path $zip -Leaf)`` | Version portable : extraire puis lancer ``cdplayer.exe`` |
-| ``SHA256SUMS.txt`` | Empreintes de contrôle |
+$apkRow| ``SHA256SUMS.txt`` | Empreintes de contrôle |
 
 Prérequis : Windows 10 ou 11, 64 bits, et le runtime Microsoft WebView2 (préinstallé sous Windows 11).
 Le setup n'est pas signé : Windows SmartScreen peut afficher un avertissement.
@@ -421,7 +469,7 @@ Le setup n'est pas signé : Windows SmartScreen peut afficher un avertissement.
 - Bureau à distance : Windows refuse par défaut l'accès au lecteur de CD dans une session Bureau à distance (l'afficheur indique « SESSION A DISTANCE »). Utilisez le PC directement. ``cd_probe.exe`` aide au diagnostic d'un lecteur.
 - Bluetooth et télécommande infrarouge ne sont pas disponibles sous Windows.
 - Lecteur USB : les pochettes en ligne (MusicBrainz, Cover Art Archive) exigent une adresse e-mail de contact, demandée à l'installation (``/USB_CONTACT=`` en installation silencieuse) ou réglée dans ``usb.json`` ; sans elle, seuls les pochettes locales et le cache servent. Non encore éprouvés sur matériel : clé USB physique, partage SMB réel et son sur toutes les cartes.
-
+$apkNotes
 ### Composants tiers
 libcurl (licence curl), zlib (licence zlib), FFTW (GPL v2 ou ultérieure), webview (MIT), TagLib (LGPL 2.1 ou MPL 1.1), SQLite (domaine public),
 miniaudio (domaine public ou MIT-0), nlohmann/json (MIT), SDL3 (zlib), ANGLE (BSD-3-Clause),
@@ -438,7 +486,7 @@ $readmeSection = @"
 
 [Télécharger la version $Version](https://github.com/$ReleasesRepo/releases/tag/$tag)
 
-Prenez ``$setupName`` pour une installation, ou le zip pour une version portable.
+Prenez ``$setupName`` pour une installation, ou le zip pour une version portable.$apkReadme
 Les limites connues et les empreintes SHA-256 accompagnent chaque version.
 
 Toutes les versions : [releases](https://github.com/$ReleasesRepo/releases).
@@ -455,11 +503,11 @@ $notesFile = Join-Path $dist 'release-notes.md'
 [IO.File]::WriteAllText($notesFile, $notes)
 
 if ($releaseExists) {
-    Invoke-Tool gh @('release', 'upload', $tag, $setup, $zip, $sums, '-R', $ReleasesRepo, '--clobber')
+    Invoke-Tool gh (@('release', 'upload', $tag) + $packages + @($sums, '-R', $ReleasesRepo, '--clobber'))
     Invoke-Tool gh @('release', 'edit', $tag, '-R', $ReleasesRepo, '--notes-file', $notesFile)
 }
 else {
-    $createArguments = @('release', 'create', $tag, $setup, $zip, $sums, '-R', $ReleasesRepo,
+    $createArguments = @('release', 'create', $tag) + $packages + @($sums, '-R', $ReleasesRepo,
                          '--target', $commit, '--title', "CDPlat-in3D $Version", '--notes-file', $notesFile)
     if ($PreRelease) { $createArguments += '--prerelease' }
     Invoke-Tool gh $createArguments
