@@ -165,12 +165,12 @@ Function WriteUsb
   Pop $0
 FunctionEnd
 
-; Champ ajouté à la page de la finition, sous les trois choix
+; Champ ajouté à la page de la finition, sous les quatre choix
 Function UsbContactFieldCreate
   Call DefaultUsbContact
-  ${NSD_CreateLabel} 0 88u 100% 30u "Adresse e-mail pour les pochettes en ligne (facultative). Elle est envoyée à MusicBrainz et à Cover Art Archive pour retrouver les pochettes des albums du lecteur USB. Sans adresse, seules les pochettes locales sont utilisées."
+  ${NSD_CreateLabel} 0 84u 100% 30u "Adresse e-mail pour les pochettes en ligne (facultative). Elle est envoyée à MusicBrainz et à Cover Art Archive pour retrouver les pochettes des albums du lecteur USB. Sans adresse, seules les pochettes locales sont utilisées."
   Pop $0
-  ${NSD_CreateText} 0 120u 90% 12u "$UsbContact"
+  ${NSD_CreateText} 0 116u 90% 12u "$UsbContact"
   Pop $UsbContactField
 FunctionEnd
 

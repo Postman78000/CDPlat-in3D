@@ -35,6 +35,12 @@ struct VolumeSliderLayout {
     float knobWidth{};
     float knobHeight{};
     bool present{false};
+    // Bouton rotatif à la place du curseur (format compact, certaines finitions) : même zone
+    // d'appui, agrandie à `rotaryDiameter`, centrée sur l'ancienne
+    std::vector<std::string> rotaryFinishes;
+    float rotaryDiameter{0};
+    float rotaryHeight{0};
+    bool rotary{false};
 };
 
 // Position verticale du centre de la poignée (100 en haut) et volume pour un déplacement
@@ -151,6 +157,9 @@ struct Scene3dConfig {
 // élément à l'intérieur de son bloc ne change pas. Sans blocs, ne fait rien. Appliquée deux fois,
 // redonne la mise en page d'origine.
 void swapBlocks(SceneLayout& layout, Scene3dConfig& config);
+// Après swapBlocks et le choix de la finition : active le bouton rotatif de volume si la finition
+// en fait partie (zone d'appui agrandie), sinon garde le curseur
+void applyFinishControls(SceneLayout& layout, const Scene3dConfig& config);
 
 // Valeurs de base du pack (appareils/cd/scene.json, commun/camera.json et sequences.json), sans
 // mise en page. false + `error` si un champ manque ou sort de sa plage.

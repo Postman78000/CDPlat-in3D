@@ -26,7 +26,7 @@ struct Rgb {
 };
 
 // Finition de la façade (voir finish.h)
-enum class Finish { Champagne, Silver, Black };
+enum class Finish { Champagne, Silver, Black, Mahogany };
 
 // Taille d'une scène en unités de mise en page (une unité = un pixel à l'échelle 1)
 struct SceneFormat {

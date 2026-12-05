@@ -67,7 +67,7 @@ int main(int argc, char* argv[]) {
     CHECK(description.is_object());
     CHECK(description["texture"] == "assets/textures/metal_brosse_noir_2048.png");
     CHECK(description["elements"].size() == layout.elements.size());
-    CHECK(description["lcd"]["columns"] == 14 && description["lcd"]["rows"] == 12);
+    CHECK(description["lcd"]["columns"] == 14 && description["lcd"]["rows"] == 8);
     CHECK(description["slider"]["present"] && description["slider"]["zone"][0] == 926);
     int keys = 0, modes = 0;
     for (const json& e : description["elements"]) {

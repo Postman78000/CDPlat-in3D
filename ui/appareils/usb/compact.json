@@ -90,7 +90,13 @@
       40,
       16
     ],
-    "muet": null
+    "muet": null,
+    "rotatif_finitions": [
+      "argent",
+      "noir"
+    ],
+    "rotatif_diametre": 96,
+    "rotatif_hauteur": 18
   },
   "elements": [
     {
@@ -136,17 +142,6 @@
         18
       ],
       "rayon": 9
-    },
-    {
-      "id": "nom-cle",
-      "type": "nom_cle",
-      "rect": [
-        110,
-        72,
-        230,
-        20
-      ],
-      "bloc": "commandes"
     },
     {
       "id": "port",

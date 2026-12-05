@@ -7,19 +7,12 @@ conf_dir="${CDP_CONF_DIR:-/etc/cdplat-in3d}"
 if [ "$1" = "configure" ]; then
     db_get cdplat-in3d/finition || RET=champagne
     case "$RET" in
-        champagne|argent|noir) finish="$RET" ;;
+        champagne|argent|noir|acajou) finish="$RET" ;;
         *) finish=champagne ;;
     esac
     mkdir -p "$conf_dir"
     printf '%s\n' "$finish" > "$conf_dir/finition"
     chmod 644 "$conf_dir/finition"
-
-    # Langue de l'interface (EF-TXT-06) : "auto" (langue du systeme) retire le fichier
-    db_get cdplat-in3d/langue || RET=auto
-    case "$RET" in
-        fr|en) printf '%s\n' "$RET" > "$conf_dir/langue"; chmod 644 "$conf_dir/langue" ;;
-        *) rm -f "$conf_dir/langue" ;;
-    esac
 
     # Type d'ecran et main (format compact, mode pile) : 4-3 et droite sans reponse valide
     db_get cdplat-in3d/ecran || RET=4-3
@@ -32,12 +25,20 @@ if [ "$1" = "configure" ]; then
     } > "$conf_dir/affichage.conf"
     chmod 644 "$conf_dir/affichage.conf"
 
-    db_get cdplat-in3d/radio-facade || RET=1
-    case "$RET" in 1|2|3) facade="$RET" ;; *) facade=1 ;; esac
-    db_get cdplat-in3d/radio-finition || RET=champagne
-    case "$RET" in champagne|argent|noir) radio_finish="$RET" ;; *) radio_finish=champagne ;; esac
+    # Facade et finition du tuner : celles de la couleur choisie pour les trois appareils
+    radio_finish="$finish"
+    case "$finish" in noir) facade=2 ;; argent) facade=3 ;; *) facade=1 ;; esac
     db_get cdplat-in3d/radio-pays || RET=FR
     case "$RET" in [A-Z][A-Z]) country="$RET" ;; *) country=FR ;; esac
+
+    # Langue de l'interface (EF-TXT-06) : langue officielle du pays (francais pour les pays
+    # francophones, anglais sinon) ; un fichier langue pose a la main est remplace
+    case " FR BE LU MC CH CA HT BF BJ BI CD CF CG CI CM DJ GA GN KM MG ML NE RE SN TD TG VU GP MQ GF PF NC YT PM WF BL MF " in
+        *" $country "*) language=fr ;;
+        *) language=en ;;
+    esac
+    echo "$language" > "$conf_dir/langue"
+    chmod 644 "$conf_dir/langue"
     # Les réglages ajoutés à la main sont conservés
     kept=""
     if [ -r "$conf_dir/webradio.conf" ]; then

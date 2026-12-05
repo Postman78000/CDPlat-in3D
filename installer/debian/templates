@@ -1,27 +1,14 @@
 Template: cdplat-in3d/finition
 Type: select
-Choices: champagne, argent, noir
+Choices-C: champagne, noir, argent, acajou
+Choices: champagne, gris anthracite, argenté, acajou
 Default: champagne
-Description: Finition de la façade (métal brossé) :
- L'interface 3D affiche la façade et le tiroir CD avec ce métal : champagne
- (par défaut), argenté ou noir. L'interface de secours en 2D n'est pas
- concernée.
+Description: Couleur des appareils :
+ Couleur de la façade du lecteur CD, du tuner de web radios et du lecteur USB
+ (interface 3D) : champagne (par défaut), gris anthracite, argenté ou acajou.
+ L'interface de secours en 2D n'est pas concernée.
  .
  Le choix est enregistré dans /etc/cdplat-in3d/finition. Pour le modifier :
- sudo dpkg-reconfigure cdplat-in3d
-
-Template: cdplat-in3d/langue
-Type: select
-Choices-C: auto, fr, en
-Choices: langue du système, français, English
-Default: auto
-Description: Langue de l'interface :
- Langue des textes affichés par l'interface 3D. « langue du système » suit
- les réglages de la session. L'option --lang et la variable
- CDPLAT_IN3D_LANG l'emportent sur ce choix, qui prend effet au prochain
- lancement.
- .
- Le choix est enregistré dans /etc/cdplat-in3d/langue. Pour le modifier :
  sudo dpkg-reconfigure cdplat-in3d
 
 Template: cdplat-in3d/ecran
@@ -46,24 +33,6 @@ Description: Main dominante :
  Sur un écran 16/9 ou 16/10, les commandes se placent du côté opposé à la main
  dominante : un droitier a les commandes à gauche et les afficheurs à droite,
  un gaucher l'inverse.
-
-Template: cdplat-in3d/radio-facade
-Type: select
-Choices-C: 1, 2, 3
-Choices: 1 · Champagne (afficheur bleu), 2 · Anthracite (afficheur ambre et VU-mètres), 3 · Aluminium (cadran à aiguille)
-Default: 1
-Description: Façade du tuner de web radios :
- Trois modèles : champagne à afficheur bleu, anthracite à afficheur ambre et
- VU-mètres, aluminium à cadran.
- .
- Les réglages du tuner sont enregistrés dans /etc/cdplat-in3d/webradio.conf.
-
-Template: cdplat-in3d/radio-finition
-Type: select
-Choices: champagne, argent, noir
-Default: champagne
-Description: Finition de la façade du tuner (métal brossé) :
- Champagne (par défaut), argenté ou noir.
 
 Template: cdplat-in3d/usb-contact
 Type: string

@@ -431,7 +431,7 @@ int main(int argc, char* argv[]) {
         // Raccord du tiroir : fermé, sans jeu ni biseau, il doit être indiscernable
         // d'une façade pleine, sans aucune ouverture (alignement des textures)
         if (compare) {
-          for (const Finish finish : {Finish::Champagne, Finish::Silver, Finish::Black}) {
+          for (const Finish finish : {Finish::Champagne, Finish::Silver, Finish::Black, Finish::Mahogany}) {
             Scene3dConfig finished = config;
             finished.finish = finish;
             const auto atRest = [&](const Scene3dConfig& variant, ImageData& image) {
@@ -491,6 +491,7 @@ int main(int argc, char* argv[]) {
             if (!output.empty()) {
                 const char* suffix = finish == Finish::Silver  ? "argent"
                                      : finish == Finish::Black ? "noir"
+                                     : finish == Finish::Mahogany ? "acajou"
                                                                : "champagne";
                 CHECK(writePng(output / (std::string("tiroir_ferme_") + suffix + ".png"),
                                grooved));

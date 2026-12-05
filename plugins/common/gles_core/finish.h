@@ -13,7 +13,7 @@
 
 namespace cdp3d {
 
-// "champagne", "argent" ou "noir" (accepte aussi "argente"), sans tenir compte
+// "champagne", "argent", "noir" (anthracite) ou "acajou" (accepte aussi "argente", "anthracite"), sans tenir compte
 // des majuscules ni des espaces autour. false : nom inconnu, `finish` inchangé
 bool parseFinish(const std::string& name, Finish& finish);
 const char* finishName(Finish finish);

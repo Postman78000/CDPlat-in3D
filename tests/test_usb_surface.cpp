@@ -42,13 +42,13 @@ void testLayout() {
     const FacadeLayout layout = builtIn();
     // Les sept touches de la rangée, aux positions du cahier (§9.1)
     const char* const row[] = {"source", "precedent", "lecture", "suivant", "stop", "muet", "marche"};
-    const float xs[] = {26, 138, 250, 362, 474, 586, 720};
+    const float xs[] = {157, 257, 357, 457, 557, 657, 777};
     for (size_t i = 0; i < 7; ++i) {
         const Element* e = layout.find(row[i]);
         CHECK(e != nullptr);
         if (e) {
             CHECK(e->kind == Kind::Key);
-            CHECK(e->rect.x == xs[i] && e->rect.y == 470 && e->rect.w == 104 && e->rect.h == 80);
+            CHECK(e->rect.x == xs[i] && e->rect.y == 435 && e->rect.w == 90 && e->rect.h == 90);
         }
     }
     // Touches de bascule : TUNER puis CD (EF-NAV-01), touches de mode

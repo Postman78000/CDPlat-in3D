@@ -93,6 +93,8 @@ struct SceneRenderer::Impl {
     bool trayReady{false};
     glm::mat4 trayNode{1};
 
+    Mesh volumeSkirt, volumeCap;
+    KnobMeshes volumeKnob;
     Mesh face, floors, lips, screws, drawerFlap, trayGroove, segments, unitQuad;
 
     // Mêmes noms que les fonctions libres, avec la hauteur de la scène de ce lecteur
@@ -209,6 +211,13 @@ struct SceneRenderer::Impl {
         segments.upload(equalizerMesh(layout.equalizer, layout.equalizerColumns,
                                       layout.equalizerRows, config.format));
         unitQuad.upload(quad(1, 1));
+        if (layout.slider.rotary) {
+            const int teeth = qualitySettings(quality).teeth;
+            volumeKnob = knobMeshes(layout.slider.zone.w / 2, layout.slider.rotaryHeight, teeth,
+                                    segmentsPerCorner);
+            volumeSkirt.upload(volumeKnob.skirt);
+            volumeCap.upload(volumeKnob.cap);
+        }
         std::vector<Opening> shaded = meshes.openings;
         trayReady = config.tray.enabled && meshes.hasDrawer;
         if (trayReady) {
@@ -383,7 +392,8 @@ struct SceneRenderer::Impl {
                   true);
         metalMesh(floors, identity, surfaceColor(0.38f), m.brushStrength * 0.5f, 0.7f, 0.8f,
                   0.4f, true);
-        metalMesh(lips, identity, color3("levres"), 0.15f, 0.12f, 0.0f, 0.8f);
+        // Mêmes lèvres que le tuner et le lecteur USB : la teinte suit la finition
+        metalMesh(lips, identity, surfaceColor(1.06f), 0.2f, 0.3f, 0.0f, 0.8f, true);
         if (config.facadeShape.screws) {
             metalMesh(screws, identity, surfaceColor(0.72f), 0.2f, 0.2f, 0.0f, 0.3f, true);
         }
@@ -602,9 +612,12 @@ struct SceneRenderer::Impl {
                 continue;
             }
             const ButtonVisual visual = animator.button(item.name, nowMs);
+            if (visual.led < 0.02f) {
+                continue;   // le halo n'apparaît que bouton allumé (périphérique Bluetooth connecté)
+            }
             const Rect body = item.rect.inset(shape.margin);
             const glm::vec3 color = vec(config.style(item.name).ledOn);
-            const float opacity = 0.35f + 0.65f * visual.led;
+            const float opacity = visual.led;
             texturedMesh(unitQuad, glow, place(glm::mat4(1), body.inset(-body.w * 0.34f), 0.2f),
                          glm::vec4(color, 1), opacity, dim);
         }
@@ -631,6 +644,40 @@ struct SceneRenderer::Impl {
         label(glm::mat4(1), area, 0.3f, volumeLabel, 1, dim);
     }
 
+    // Bouton rotatif de volume (même geste que le curseur : glisser vers le haut augmente) :
+    // jupe moletée, capuchon brossé et repère, 270 degrés de course comme sur le tuner
+    void drawVolumeKnob(const ViewState& view) {
+        const VolumeSliderLayout& s = layout.slider;
+        const glm::mat4 identity(1);
+        const bool detailed = qualitySettings(quality).details;
+        if (detailed) {
+            texturedMesh(unitQuad, shadow, place(identity, s.zone.inset(-14), 0.10f), glm::vec4(1), 0.50f,
+                         dim);
+        }
+        const float degrees = -135.0f + 2.7f * static_cast<float>(view.volume);
+        const glm::vec3 center = worldCenter(s.zone, 0.2f);
+        const glm::vec3 base =
+            (mapped ? finishAverage : vec(config.finish == Finish::Champagne ? config.button.color
+                                                                              : finishColors.base)) *
+            finishColors.buttonTone;
+        useMetal(metal, brush, 1, dim);
+        const glm::mat4 at = glm::translate(identity, center);
+        metalMesh(volumeSkirt, glm::rotate(at, glm::radians(-degrees), {0.0f, 0.0f, 1.0f}),
+                  base * 1.0f, 0.28f, 0.3f, 0.0f, 0.2f);
+        metalMesh(volumeCap, at, base * 1.25f, 0.24f, 0.8f, 0.0f, 0.35f, true);
+        // Repère : trait du bord du capuchon vers le centre, tourné avec le bouton
+        const float from = volumeKnob.capRadius * 0.45f;
+        const float to = volumeKnob.capRadius * 0.86f;
+        const float width = std::max(2.4f, s.zone.w / 2 * 0.07f);
+        const glm::mat4 turn =
+            glm::translate(glm::rotate(glm::translate(identity, glm::vec3(center.x, center.y, 0)),
+                                       glm::radians(-degrees), {0.0f, 0.0f, 1.0f}),
+                           glm::vec3(-center.x, -center.y, 0));
+        const Rect mark{s.zone.cx() - width / 2, s.zone.cy() - to, width, to - from};
+        solid(turn, mark, volumeKnob.capTop + 0.6f, glm::vec4(vec(finishColors.ink), 1),
+              view.volumeEnabled ? 1.0f : 0.5f, dim);
+    }
+
     // Curseur de volume : rainure en creux, partie pleine éclairée, poignée en relief
     void drawVolumeSlider(const ViewState& view) {
         const VolumeSliderLayout& s = layout.slider;
@@ -640,6 +687,10 @@ struct SceneRenderer::Impl {
         const glm::mat4 identity(1);
         if (qualitySettings(quality).details) {
             drawVolumeLabel(s);   // niveau bas : budget d'appels de dessin
+        }
+        if (s.rotary) {
+            drawVolumeKnob(view);
+            return;
         }
         // Niveau bas : budget d'appels de dessin (§7.2), sans liseré, ombre ni repère
         const bool detailed = qualitySettings(quality).details;

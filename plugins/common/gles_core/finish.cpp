@@ -102,8 +102,10 @@ bool parseFinish(const std::string& name, Finish& finish) {
         finish = Finish::Champagne;
     } else if (word == "argent" || word == "argente") {
         finish = Finish::Silver;
-    } else if (word == "noir") {
+    } else if (word == "noir" || word == "anthracite") {
         finish = Finish::Black;
+    } else if (word == "acajou" || word == "mahogany") {
+        finish = Finish::Mahogany;
     } else {
         return false;
     }
@@ -114,6 +116,7 @@ const char* finishName(Finish finish) {
     switch (finish) {
         case Finish::Silver: return "argent";
         case Finish::Black: return "noir";
+        case Finish::Mahogany: return "acajou";
         case Finish::Champagne: break;
     }
     return "champagne";

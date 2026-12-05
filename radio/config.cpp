@@ -128,7 +128,8 @@ InstallChoices parseInstallChoices(const std::string& text) {
                 choices.facade = value[0] - '0';
             }
         } else if (key == "finition") {
-            if (folded == "champagne" || folded == "argent" || folded == "noir") {
+            if (folded == "champagne" || folded == "argent" || folded == "noir" ||
+                folded == "acajou") {
                 choices.finish = folded;
             }
         } else if (key == "pays") {

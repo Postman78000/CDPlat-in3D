@@ -52,28 +52,43 @@ LC_ALL= LANG=fr_BE.UTF-8 run config
 run postinst
 expect "facade=1 finition=champagne pays=BE " "langue"
 
-# Chaque choix, puis valeurs invalides
+# Une seule couleur pour les trois appareils : façade et finition du tuner en découlent
+lang() { cat "$work/etc/langue"; }
+check_color() {
+    reset
+    printf '%s' "$1" > "$work/db/cdplat-in3d_finition"
+    printf '%s' "$2" > "$work/db/cdplat-in3d_radio-pays"
+    run postinst
+    expect "facade=$3 finition=$4 pays=$2 " "couleur $1"
+    [ "$(cat "$work/etc/finition")" = "$5" ] || { echo "ECHEC finition $1" >&2; failures=$((failures + 1)); }
+    [ "$(lang)" = "$6" ] || { echo "ECHEC langue $1/$2 : $(lang)" >&2; failures=$((failures + 1)); }
+}
+check_color champagne FR 1 champagne champagne fr
+check_color noir BE 2 noir noir fr
+check_color argent US 3 argent argent en
+check_color acajou DE 1 acajou acajou en
+# Valeurs invalides : champagne et France
 reset
-printf '3' > "$work/db/cdplat-in3d_radio-facade"
-printf 'noir' > "$work/db/cdplat-in3d_radio-finition"
-printf 'CH' > "$work/db/cdplat-in3d_radio-pays"
-run postinst
-expect "facade=3 finition=noir pays=CH " "choix"
-printf '9' > "$work/db/cdplat-in3d_radio-facade"
-printf 'or' > "$work/db/cdplat-in3d_radio-finition"
+printf 'or' > "$work/db/cdplat-in3d_finition"
 printf 'France' > "$work/db/cdplat-in3d_radio-pays"
 run postinst
 expect "facade=1 finition=champagne pays=FR " "invalides"
+[ "$(lang)" = "fr" ] || { echo "ECHEC langue par defaut" >&2; failures=$((failures + 1)); }
 
-# Réinstallation : le fichier, même modifié à la main, est la proposition ; les
-# réglages AAC sont conservés
+# Réinstallation : les réglages AAC ajoutés à la main sont conservés, la couleur et la
+# langue sont ceux des réponses
 reset
 mkdir -p "$work/etc"
-printf 'facade=2\nfinition=argent\npays=CA\ndecodeurs_aac=gstreamer\n' > "$work/etc/webradio.conf"
+printf 'facade=2
+finition=argent
+pays=CA
+decodeurs_aac=gstreamer
+' > "$work/etc/webradio.conf"
 LC_ALL= LANG=fr_BE.UTF-8 run config
 run postinst
-expect "facade=2 finition=argent pays=CA decodeurs_aac=gstreamer " "reinstallation"
+expect "facade=1 finition=champagne pays=CA decodeurs_aac=gstreamer " "reinstallation"
 [ "$(cat "$work/etc/finition")" = "champagne" ] || { echo "ECHEC finition du lecteur" >&2; failures=$((failures + 1)); }
+[ "$(lang)" = "fr" ] || { echo "ECHEC langue du Canada" >&2; failures=$((failures + 1)); }
 
 # Adresse de contact du lecteur USB (EF-INST-01, EF-COV-10) : écrite dans usb.conf
 usb_contact() {
@@ -156,7 +171,7 @@ sh "$work/postrm" purge
 [ ! -e "$work/etc/affichage.conf" ] || { echo "ECHEC affichage.conf conserve apres purge" >&2; failures=$((failures + 1)); }
 
 # Les modèles déclarent toutes les questions posées
-for name in finition ecran main radio-facade radio-finition radio-pays usb-contact; do
+for name in finition ecran main radio-pays usb-contact; do
     cat "$source_dir/installer/debian/templates" "$source_dir/installer/debian/templates.pays" |
         tr -d '\r' | grep -qx "Template: cdplat-in3d/$name" ||
         { echo "ECHEC modele absent : $name" >&2; failures=$((failures + 1)); }

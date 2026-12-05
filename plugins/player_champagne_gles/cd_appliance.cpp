@@ -125,6 +125,7 @@ bool CdAppliance::load(std::string& error) {
     config_.finish = resolveFinish(environment("CDPLAT_IN3D_FINISH"),
                                    installedFinishFile(cdp::executableDir()));
     config_.textureDir = kFinishTextureFolder;
+    applyFinishControls(layout_, config_);
     runtime_log::infof("[GLES] %s", cdpack::journalText("journal.cd.finition", {{"nom", finishName(config_.finish)}}).c_str());
     columns_ = model_.equalizerColumns;
     rows_ = model_.equalizerRows;

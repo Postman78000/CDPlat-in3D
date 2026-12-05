@@ -7,6 +7,7 @@
 #include "radio/surface/radio_popup.h"
 
 #include "gles_core/anim.h"
+#include "gles_core/finish.h"
 #include "gles_core/geometry.h"
 #include "gles_core/ui_assets.h"
 #include "radio/surface/radio_style.h"
@@ -99,16 +100,25 @@ struct Look {
     float keyTone;
 };
 
-Look lookOf(cdp3d::Finish finish) {
+Look lookIn(cdp3d::Finish finish) {
     switch (finish) {
         case cdp3d::Finish::Black:
             return {{0.82f, 0.82f, 0.85f}, {0.86f, 0.86f, 0.89f}, 1.25f};
+        case cdp3d::Finish::Mahogany:
+            return {{0.93f, 0.84f, 0.68f}, {0.95f, 0.87f, 0.72f}, 1.15f};
         case cdp3d::Finish::Silver:
             return {{0.14f, 0.14f, 0.16f}, {0.14f, 0.14f, 0.16f}, 1.0f};
         case cdp3d::Finish::Champagne:
         default:
             return {{0.27f, 0.20f, 0.10f}, {0.22f, 0.17f, 0.09f}, 1.0f};
     }
+}
+Look lookOf(cdp3d::Finish finish) {
+    Look look = lookIn(finish);
+    // Icônes éteintes ou inactives : couleur de commun/finitions.json, la même sur les trois appareils
+    const cdp3d::Rgb off = cdp3d::finishStyle(finish).ledOff;
+    look.keyInk = {off.r, off.g, off.b};
+    return look;
 }
 
 } // namespace

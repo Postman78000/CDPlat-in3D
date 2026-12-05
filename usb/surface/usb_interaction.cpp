@@ -75,8 +75,9 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
         const SliderLayout& s = layout_.slider;
         const Point plane = projection.toPlane(screen, height::slider());
         const float knobY = sliderKnobCenterY(s, view.volume);
-        const bool onKnob = std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
-                            std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2;
+        // Bouton rotatif : l'appui saisit toujours le bouton, sans saut de volume
+        const bool onKnob = s.rotary || (std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
+                                         std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2);
         int volume = view.volume;
         if (!onKnob) {
             // Appui sur la rainure : 10 au plus vers le point touché (EF-VOL-03)

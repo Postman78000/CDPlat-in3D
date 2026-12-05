@@ -19,16 +19,16 @@ int main() {
     CHECK(layout.button("tuner") != nullptr);
     CHECK(layout.button("tuner")->rect.x == 26 && layout.button("tuner")->rect.y == 78);
     CHECK(layout.button("play") != nullptr);
-    CHECK(layout.button("play")->rect.x == 250 && layout.button("play")->rect.y == 470);
-    CHECK(layout.lcdFrame.w == 677 && layout.lcdFrame.h == 284);
-    CHECK(layout.msg2.x == 350 && layout.msg2.y == 233);
-    CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 12);
+    CHECK(layout.button("play")->rect.x == 357 && layout.button("play")->rect.y == 435);
+    CHECK(layout.lcdFrame.w == 552 && layout.lcdFrame.h == 202);
+    CHECK(layout.msg2.x == 360 && layout.msg2.y == 237);
+    CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 9);
     CHECK(layout.btLines.size() == 5);
 
     // Sans scene3d : valeurs par défaut du cahier des charges
     Scene3dConfig defaults;
     CHECK(parseSceneResources("{}", layout, defaults, error));
-    CHECK(defaults.camera.fovDeg == 20 && defaults.camera.pitchDeg == 4);
+    CHECK(defaults.camera.fovDeg == 10 && defaults.camera.pitchDeg == 4);
     CHECK(defaults.buttonShape.height == 14 && defaults.buttonShape.travel == 8);
     CHECK(defaults.animations.pressMs == 70 && defaults.animations.releaseMs == 160);
     CHECK(defaults.quality == "auto");

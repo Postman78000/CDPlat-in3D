@@ -34,16 +34,6 @@
     "couleurs": {
       "type": "object",
       "properties": {
-        "levres": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
-          },
-          "minItems": 3,
-          "maxItems": 3
-        },
         "sillon_bord": {
           "type": "array",
           "items": {
@@ -176,7 +166,6 @@
         }
       },
       "required": [
-        "levres",
         "sillon_bord",
         "sillon",
         "touche_popup",

@@ -69,6 +69,12 @@ struct SliderLayout {
     float knobWidth{};
     float knobHeight{};
     Rect mute;
+    // Bouton rotatif à la place du curseur (format compact, certaines finitions) : zone d'appui
+    // carrée de `rotaryDiameter`, centrée sur l'ancienne
+    std::vector<std::string> rotaryFinishes;
+    float rotaryDiameter{0};
+    float rotaryHeight{0};
+    bool rotary{false};
     bool present() const { return zone.w > 0; }
     bool hasMute() const { return mute.w > 0; }
 };
@@ -99,6 +105,9 @@ bool parseFacadeLayout(const std::string& json, FacadeLayout& out, std::string& 
 // Échange les deux blocs pour un utilisateur gaucher (sans effet sur une scène sans blocs).
 // Appliqué deux fois, redonne la mise en page d'origine ; les textes ne sont jamais retournés
 void swapBlocks(FacadeLayout& layout);
+// Après swapBlocks : active le bouton rotatif de volume si `finishName` (« argent », « noir »...) en
+// fait partie, sinon garde le curseur
+void applyFinishControls(FacadeLayout& layout, const std::string& finishName);
 // usb.json intégré au programme
 const std::string& builtInLayoutJson();
 // usb_compact.json : lecteur de 1920 x 300, commandes à gauche

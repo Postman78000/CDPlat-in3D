@@ -275,8 +275,9 @@ int main(int argc, char* argv[]) {
     }
 
     if (finishOption && strcmp(finishOption, "champagne") != 0 &&
-        strcmp(finishOption, "argent") != 0 && strcmp(finishOption, "noir") != 0) {
-        std::cerr << "--finish : champagne, argent ou noir attendu (recu : " << finishOption
+        strcmp(finishOption, "argent") != 0 && strcmp(finishOption, "noir") != 0 &&
+        strcmp(finishOption, "acajou") != 0) {
+        std::cerr << "--finish : champagne, argent, noir ou acajou attendu (recu : " << finishOption
                   << ")\n";
         return 2;
     }
@@ -309,8 +310,8 @@ int main(int argc, char* argv[]) {
         std::cerr << "--radio-facade : 1, 2 ou 3 attendu (recu : " << radioFacadeOption << ")\n";
         return 2;
     }
-    if (radioFinishOption && !oneOf(radioFinishOption, {"champagne", "argent", "noir"})) {
-        std::cerr << "--radio-finish : champagne, argent ou noir attendu (recu : "
+    if (radioFinishOption && !oneOf(radioFinishOption, {"champagne", "argent", "noir", "acajou"})) {
+        std::cerr << "--radio-finish : champagne, argent, noir ou acajou attendu (recu : "
                   << radioFinishOption << ")\n";
         return 2;
     }

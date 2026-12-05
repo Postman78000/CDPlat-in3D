@@ -18,8 +18,8 @@ SetCompressor /SOLID lzma
 !include "LogicLib.nsh"
 !include "usb.nsh"
 !include "finition.nsh"
-!include "langue.nsh"
 !include "tuner.nsh"
+!include "langue.nsh"
 !include "affichage.nsh"
 
 !define APPNAME "CDPlat-in3D"
@@ -55,11 +55,8 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_COMPONENTS
 ; Après le choix du dossier : une installation précédente propose son réglage
 Page custom FinishPageCreate FinishPageLeave
-Page custom LanguagePageCreate LanguagePageLeave
 Page custom DisplayScreenPageCreate DisplayScreenPageLeave
 Page custom DisplayHandPageCreate DisplayHandPageLeave
-Page custom RadioFacadePageCreate RadioFacadePageLeave
-Page custom RadioFinishPageCreate RadioFinishPageLeave
 Page custom RadioCountryPageCreate RadioCountryPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !ifdef PERUSER
