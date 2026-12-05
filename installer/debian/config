@@ -10,16 +10,7 @@ if [ -r "$conf_dir/finition" ]; then
     current=""
     read -r current < "$conf_dir/finition" || true
     case "$current" in
-        champagne|argent|noir) db_set cdplat-in3d/finition "$current" ;;
-    esac
-fi
-
-# Langue de l'interface : un choix déjà enregistré reste la proposition
-if [ -r "$conf_dir/langue" ]; then
-    current=""
-    read -r current < "$conf_dir/langue" || true
-    case "$current" in
-        fr|en) db_set cdplat-in3d/langue "$current" ;;
+        champagne|argent|noir|acajou) db_set cdplat-in3d/finition "$current" ;;
     esac
 fi
 
@@ -45,10 +36,6 @@ radio_value() {
     sed -n "s/^$1=//p" "$conf_dir/webradio.conf" | tr -d '\r' | head -n 1
 }
 if [ -r "$conf_dir/webradio.conf" ]; then
-    value=$(radio_value facade)
-    case "$value" in 1|2|3) db_set cdplat-in3d/radio-facade "$value" ;; esac
-    value=$(radio_value finition)
-    case "$value" in champagne|argent|noir) db_set cdplat-in3d/radio-finition "$value" ;; esac
     value=$(radio_value pays)
     case "$value" in [A-Z][A-Z]) db_set cdplat-in3d/radio-pays "$value" ;; esac
 else
@@ -65,11 +52,8 @@ else
 fi
 
 db_input high cdplat-in3d/finition || true
-db_input high cdplat-in3d/langue || true
 db_input high cdplat-in3d/ecran || true
 db_input high cdplat-in3d/main || true
-db_input high cdplat-in3d/radio-facade || true
-db_input high cdplat-in3d/radio-finition || true
 db_input high cdplat-in3d/radio-pays || true
 db_input high cdplat-in3d/usb-contact || true
 db_go || true

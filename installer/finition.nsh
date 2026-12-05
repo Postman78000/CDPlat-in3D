@@ -1,6 +1,7 @@
 ; Choix de la finition de la façade (interface 3D). Le choix est écrit dans
 ; $INSTDIR\finition.txt, que le programme lit au démarrage.
-; Valeurs : champagne (par défaut), argent, noir.
+; Valeurs : champagne (par défaut), noir (gris anthracite), argent, acajou. Un seul choix pour les
+; trois appareils (CD, tuner, USB) ; « anthracite » est accepté comme « noir ».
 ; Installation silencieuse : setup.exe /S /FINITION=noir
 ; Sans option, une réinstallation conserve le choix précédent.
 
@@ -12,6 +13,7 @@ Var Finition
 Var FinitionChampagne
 Var FinitionArgent
 Var FinitionNoir
+Var FinitionAcajou
 
 ; Remplace la valeur de la pile par sa forme reconnue, ou par une chaîne vide.
 ; La comparaison de LogicLib ignore les majuscules
@@ -23,6 +25,10 @@ Function CheckFinish
     StrCpy $0 "argent"
   ${ElseIf} $0 == "noir"
     StrCpy $0 "noir"
+  ${ElseIf} $0 == "anthracite"
+    StrCpy $0 "noir"
+  ${ElseIf} $0 == "acajou"
+    StrCpy $0 "acajou"
   ${Else}
     StrCpy $0 ""
   ${EndIf}
@@ -90,24 +96,28 @@ FunctionEnd
 
 Function FinishPageCreate
   Call DefaultFinish
-  !insertmacro MUI_HEADER_TEXT "Finition de la façade" "Choisissez l'aspect du lecteur."
+  !insertmacro MUI_HEADER_TEXT "Couleur des appareils" "Choisissez la couleur de la façade du lecteur CD, du tuner et du lecteur USB."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "L'interface 3D affichera la façade et le tiroir CD avec ce métal. L'interface de secours en 2D n'est pas concernée."
+  ${NSD_CreateLabel} 0 0 100% 24u "L'interface 3D affichera la façade des trois appareils avec cette matière. L'interface de secours en 2D n'est pas concernée."
   Pop $0
-  ${NSD_CreateRadioButton} 10u 34u 90% 12u "Métal brossé champagne (par défaut)"
+  ${NSD_CreateRadioButton} 10u 28u 90% 11u "Champagne (par défaut)"
   Pop $FinitionChampagne
-  ${NSD_CreateRadioButton} 10u 52u 90% 12u "Métal brossé argenté"
-  Pop $FinitionArgent
-  ${NSD_CreateRadioButton} 10u 70u 90% 12u "Métal brossé noir"
+  ${NSD_CreateRadioButton} 10u 41u 90% 11u "Gris anthracite"
   Pop $FinitionNoir
+  ${NSD_CreateRadioButton} 10u 54u 90% 11u "Argenté"
+  Pop $FinitionArgent
+  ${NSD_CreateRadioButton} 10u 67u 90% 11u "Acajou"
+  Pop $FinitionAcajou
   ${If} $Finition == "argent"
     ${NSD_Check} $FinitionArgent
   ${ElseIf} $Finition == "noir"
     ${NSD_Check} $FinitionNoir
+  ${ElseIf} $Finition == "acajou"
+    ${NSD_Check} $FinitionAcajou
   ${Else}
     ${NSD_Check} $FinitionChampagne
   ${EndIf}
@@ -126,5 +136,9 @@ Function FinishPageLeave
   ${NSD_GetState} $FinitionNoir $0
   ${If} $0 == ${BST_CHECKED}
     StrCpy $Finition "noir"
+  ${EndIf}
+  ${NSD_GetState} $FinitionAcajou $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $Finition "acajou"
   ${EndIf}
 FunctionEnd

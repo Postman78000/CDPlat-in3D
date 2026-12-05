@@ -113,7 +113,7 @@ void testLayout(const LayoutModel& layout) {
     CHECK(layout.button("tuner")->momentary && layout.button("tuner")->keyEvent == '\0');
     CHECK(layout.bluetooth.scanInput == 'I' && layout.bluetooth.scanOutput == 'O');
     CHECK(layout.bluetooth.cancelSelection == 'X');
-    CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 12);
+    CHECK(layout.equalizerColumns == 16 && layout.equalizerRows == 9);
     CHECK(layout.popupLines == 5);
     LayoutModel ignored;
     CHECK(!LayoutModel::parse("{", ignored));
@@ -629,7 +629,7 @@ void testVolume(const LayoutModel& layout) {
 // Geste du curseur de volume de la page 2D : mêmes règles qu'en 3D
 void testSliderGesture(const LayoutModel& layout) {
     const SliderGeometry& g = layout.slider;
-    CHECK(g.present && g.zoneX == 926 && g.grooveH == 76 && g.muteY == 470);
+    CHECK(g.present && g.zoneX == 926 && g.grooveH == 76 && g.muteY == 435);
     VolumeGesture gesture(g);
     std::vector<UiInput> out;
 

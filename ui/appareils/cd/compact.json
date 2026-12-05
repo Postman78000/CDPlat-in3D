@@ -273,6 +273,12 @@
    "groove_height": 76,
    "knob_width": 40,
    "knob_height": 16,
+   "rotary_finishes": [
+    "argent",
+    "noir"
+   ],
+   "rotary_diameter": 96,
+   "rotary_height": 18,
    "layer": 1
   },
   {

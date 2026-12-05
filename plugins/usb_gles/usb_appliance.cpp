@@ -4,6 +4,8 @@
 #include "camera_projection.h"
 #include "src/runtime_log.h"
 
+#include "gles_core/finish.h"
+
 #include <cstdio>
 
 namespace usb3d {
@@ -22,6 +24,7 @@ UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
     if (compact && leftHanded) {
         usbsurf::swapBlocks(layout_);
     }
+    usbsurf::applyFinishControls(layout_, cdp3d::finishName(finish));
     UsbStyle style;
     style.finish = finish;
     style.textureDir = textureDir;

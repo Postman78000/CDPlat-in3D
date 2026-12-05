@@ -205,7 +205,7 @@ float radioDistance(int index, Vec p) {
             return std::min({triangle(p, {-0.72f, -0.60f}, {0.14f, 0.0f}, {-0.72f, 0.60f}),
                              box(p, 0.38f, 0, 0.10f, 0.57f, 0.03f),
                              box(p, 0.70f, 0, 0.10f, 0.57f, 0.03f)});
-        case 5: return iconDistance(0, p);
+        case 5: return radioDistance(4, p);   // lecture : même gravure que lecture/pause
         case 6: return iconDistance(1, p);
         case 7: return iconDistance(9, p);   // son
         case 8: return iconDistance(10, p);  // muet
@@ -463,7 +463,10 @@ ImageData facadeOcclusion(int width, int height, const std::vector<Opening>& ope
 int iconIndex(const std::string& name) { return packIconIndex("cd", name); }
 
 ImageData iconAtlas(int cellSize) {
-    return engravedAtlas(cellSize, kIconColumns, kIconRows, iconDistance);
+    // Lecture : même gravure lecture/pause que le lecteur USB et le tuner
+    return engravedAtlas(cellSize, kIconColumns, kIconRows, [](int index, Vec p) {
+        return index == 0 ? radioDistance(4, p) : iconDistance(index, p);
+    });
 }
 
 std::vector<std::string> iconSetNames(const std::string& set) {

@@ -195,6 +195,18 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
         out.slider.knobHeight = std::clamp((*knob)[1].get<float>(), 4.0f, 60.0f);
     }
 
+    out.slider.rotaryDiameter = static_cast<float>(number(slider, "rotatif_diametre", 0, 0, 200));
+    out.slider.rotaryHeight = static_cast<float>(number(slider, "rotatif_hauteur", 0, 0, 60));
+    out.slider.rotaryFinishes.clear();
+    const auto finishes = slider.find("rotatif_finitions");
+    if (finishes != slider.end() && finishes->is_array()) {
+        for (const json& name : *finishes) {
+            if (name.is_string()) {
+                out.slider.rotaryFinishes.push_back(name.get<std::string>());
+            }
+        }
+    }
+
     const json sequence = root.value("sequence", json::object());
     const json key = root.value("cle", json::object());
     // Aucune valeur par défaut dans le code : toute clé manquante est une erreur
@@ -280,6 +292,21 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     }
     error.clear();
     return true;
+}
+
+void applyFinishControls(FacadeLayout& layout, const std::string& finishName) {
+    SliderLayout& slider = layout.slider;
+    slider.rotary = false;
+    if (!slider.present() || slider.rotaryDiameter <= 0 ||
+        std::find(slider.rotaryFinishes.begin(), slider.rotaryFinishes.end(), finishName) ==
+            slider.rotaryFinishes.end()) {
+        return;
+    }
+    const float cx = slider.zone.cx();
+    const float cy = slider.zone.cy();
+    slider.zone = {cx - slider.rotaryDiameter / 2, cy - slider.rotaryDiameter / 2,
+                   slider.rotaryDiameter, slider.rotaryDiameter};
+    slider.rotary = true;
 }
 
 void swapBlocks(FacadeLayout& layout) {

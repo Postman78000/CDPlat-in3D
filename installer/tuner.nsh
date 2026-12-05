@@ -1,8 +1,10 @@
-; Réglages du tuner de web radios : façade, finition et pays de prédilection,
+; Réglages du tuner de web radios : pays de prédilection, façade et finition,
 ; écrits dans $INSTDIR\webradio.conf (cahier des charges du tuner, §7).
-; Installation silencieuse : /RADIO_FACADE=2 /RADIO_FINITION=noir /PAYS=BE
-; Une valeur absente garde le choix d'une installation précédente, sinon la
-; valeur par défaut ; une valeur invalide donne la valeur par défaut.
+; Le pays est demandé une seule fois ; la façade et la finition découlent de la couleur choisie
+; pour les trois appareils (finition.nsh) : champagne -> façade 1, anthracite -> façade 2,
+; argenté -> façade 3, acajou -> façade 1.
+; Installation silencieuse : /FINITION=noir /PAYS=BE
+; Une valeur absente garde le choix d'une installation précédente, sinon la valeur par défaut.
 ; finition.nsh doit être inclus avant ce fichier (CheckFinish).
 
 !include "nsDialogs.nsh"
@@ -16,16 +18,7 @@ Var RadioCountry
 ; Réglages facultatifs ajoutés à la main, conservés d'une installation à l'autre
 Var RadioDecoders
 Var RadioFfmpegDir
-Var RadioFacade1
-Var RadioFacade2
-Var RadioFacade3
-Var RadioFinishChampagne
-Var RadioFinishArgent
-Var RadioFinishNoir
 Var RadioCountryList
-Var RadioBitmap1
-Var RadioBitmap2
-Var RadioBitmap3
 
 ; Remplace la valeur de la pile par une façade reconnue, ou par une chaîne vide
 Function CheckRadioFacade
@@ -77,8 +70,6 @@ Function ReadRadioOptions
   StrCpy $RadioFinish ""
   StrCpy $RadioCountry ""
   ${GetParameters} $0
-  !insertmacro RadioOption "/RADIO_FACADE" CheckRadioFacade "1" $RadioFacade
-  !insertmacro RadioOption "/RADIO_FINITION" CheckFinish "champagne" $RadioFinish
   !insertmacro RadioOption "/PAYS" CheckRadioCountry "FR" $RadioCountry
   Pop $1
   Pop $0
@@ -169,6 +160,16 @@ FunctionEnd
 Function WriteRadio
   Push $0
   Call DefaultRadio
+  ; Façade et finition du tuner : celles de la couleur choisie pour les trois appareils
+  Call DefaultFinish
+  StrCpy $RadioFinish $Finition
+  ${If} $Finition == "noir"
+    StrCpy $RadioFacade "2"
+  ${ElseIf} $Finition == "argent"
+    StrCpy $RadioFacade "3"
+  ${Else}
+    StrCpy $RadioFacade "1"
+  ${EndIf}
   FileOpen $0 "$INSTDIR\webradio.conf" w
   FileWrite $0 "facade=$RadioFacade$\r$\n"
   FileWrite $0 "finition=$RadioFinish$\r$\n"
@@ -184,103 +185,15 @@ Function WriteRadio
   Pop $0
 FunctionEnd
 
-!macro Thumbnail NUMBER Y
-  ${NSD_CreateBitmap} 190u ${Y}u 90u 36u ""
-  Pop $0
-  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\facade${NUMBER}.bmp" $RadioBitmap${NUMBER}
-!macroend
-
-Function RadioFacadePageCreate
-  Call DefaultRadio
-  InitPluginsDir
-  File "/oname=$PLUGINSDIR\facade1.bmp" "vignettes\facade1.bmp"
-  File "/oname=$PLUGINSDIR\facade2.bmp" "vignettes\facade2.bmp"
-  File "/oname=$PLUGINSDIR\facade3.bmp" "vignettes\facade3.bmp"
-  !insertmacro MUI_HEADER_TEXT "Façade du tuner" "Choisissez le modèle du tuner de web radios."
-  nsDialogs::Create 1018
-  Pop $0
-  ${If} $0 == error
-    Abort
-  ${EndIf}
-  ${NSD_CreateRadioButton} 4u 14u 180u 12u "1 · Champagne, afficheur bleu (défaut)"
-  Pop $RadioFacade1
-  ${NSD_CreateRadioButton} 4u 62u 180u 12u "2 · Anthracite, afficheur ambre et VU-mètres"
-  Pop $RadioFacade2
-  ${NSD_CreateRadioButton} 4u 110u 180u 12u "3 · Aluminium, cadran à aiguille"
-  Pop $RadioFacade3
-  !insertmacro Thumbnail 1 2
-  !insertmacro Thumbnail 2 50
-  !insertmacro Thumbnail 3 98
-  ${If} $RadioFacade == "2"
-    ${NSD_Check} $RadioFacade2
-  ${ElseIf} $RadioFacade == "3"
-    ${NSD_Check} $RadioFacade3
-  ${Else}
-    ${NSD_Check} $RadioFacade1
-  ${EndIf}
-  nsDialogs::Show
-  ${NSD_FreeImage} $RadioBitmap1
-  ${NSD_FreeImage} $RadioBitmap2
-  ${NSD_FreeImage} $RadioBitmap3
-FunctionEnd
-
-Function RadioFacadePageLeave
-  StrCpy $RadioFacade "1"
-  ${NSD_GetState} $RadioFacade2 $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $RadioFacade "2"
-  ${EndIf}
-  ${NSD_GetState} $RadioFacade3 $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $RadioFacade "3"
-  ${EndIf}
-FunctionEnd
-
-Function RadioFinishPageCreate
-  Call DefaultRadio
-  !insertmacro MUI_HEADER_TEXT "Finition du tuner" "Choisissez le métal de la façade du tuner."
-  nsDialogs::Create 1018
-  Pop $0
-  ${If} $0 == error
-    Abort
-  ${EndIf}
-  ${NSD_CreateRadioButton} 10u 20u 90% 12u "Métal brossé champagne (par défaut)"
-  Pop $RadioFinishChampagne
-  ${NSD_CreateRadioButton} 10u 38u 90% 12u "Métal brossé argenté"
-  Pop $RadioFinishArgent
-  ${NSD_CreateRadioButton} 10u 56u 90% 12u "Métal brossé noir"
-  Pop $RadioFinishNoir
-  ${If} $RadioFinish == "argent"
-    ${NSD_Check} $RadioFinishArgent
-  ${ElseIf} $RadioFinish == "noir"
-    ${NSD_Check} $RadioFinishNoir
-  ${Else}
-    ${NSD_Check} $RadioFinishChampagne
-  ${EndIf}
-  nsDialogs::Show
-FunctionEnd
-
-Function RadioFinishPageLeave
-  StrCpy $RadioFinish "champagne"
-  ${NSD_GetState} $RadioFinishArgent $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $RadioFinish "argent"
-  ${EndIf}
-  ${NSD_GetState} $RadioFinishNoir $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $RadioFinish "noir"
-  ${EndIf}
-FunctionEnd
-
 Function RadioCountryPageCreate
   Call DefaultRadio
-  !insertmacro MUI_HEADER_TEXT "Pays de prédilection" "Les stations de ce pays sont proposées en premier."
+  !insertmacro MUI_HEADER_TEXT "Pays" "Les stations de ce pays sont proposées en premier, et la langue des appareils est la sienne."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "Les autres pays restent accessibles à tout moment par la touche PAYS du tuner."
+  ${NSD_CreateLabel} 0 0 100% 24u "Les autres pays restent accessibles à tout moment par la touche PAYS du tuner. Les textes des trois appareils s'affichent dans la langue officielle du pays (français ou anglais)."
   Pop $0
   ${NSD_CreateDropList} 10u 34u 70% 140u ""
   Pop $RadioCountryList

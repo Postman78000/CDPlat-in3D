@@ -99,8 +99,9 @@ void Interaction::pointerDown(Point screen, const ViewState& view, const Camera&
         const VolumeSliderLayout& s = layout_.slider;
         const Point plane = camera.unproject(screen, cdp3d::sceneConstants().sliderZ);
         const float knobY = volumeKnobCenterY(s, view.volume);
-        const bool onKnob = std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
-                            std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2;
+        // Bouton rotatif : l'appui saisit toujours le bouton, sans saut de volume
+        const bool onKnob = s.rotary || (std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
+                                         std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2);
         int volume = view.volume;
         if (!onKnob) {
             const int wanted = volumeFromTravel(s, 100, plane.y - volumeKnobCenterY(s, 100));

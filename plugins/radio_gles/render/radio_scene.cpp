@@ -103,6 +103,8 @@ Look lookOf(cdp3d::Finish finish) {
     switch (finish) {
         case cdp3d::Finish::Black:
             return {{0.82f, 0.82f, 0.85f}, {0.86f, 0.86f, 0.89f}, 1.25f};
+        case cdp3d::Finish::Mahogany:
+            return {{0.93f, 0.84f, 0.68f}, {0.95f, 0.87f, 0.72f}, 1.15f};
         case cdp3d::Finish::Silver:
             return {{0.14f, 0.14f, 0.16f}, {0.14f, 0.14f, 0.16f}, 1.0f};
         case cdp3d::Finish::Champagne:

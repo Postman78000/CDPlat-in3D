@@ -18,7 +18,7 @@ struct Loaded {
     SequenceConfig sequence;
     PileSettings pile;
     QualitySettings quality[3];
-    FinishStyle finishes[3];
+    FinishStyle finishes[4];
     std::vector<std::string> errors;
 };
 
@@ -90,10 +90,10 @@ void readQuality(const nlohmann::json& doc, QualitySettings (&out)[3], std::vect
     }
 }
 
-void readFinishes(const nlohmann::json& doc, FinishStyle (&out)[3], std::vector<std::string>& errors) {
+void readFinishes(const nlohmann::json& doc, FinishStyle (&out)[4], std::vector<std::string>& errors) {
     const cdpack::Fields root(doc, "commun/finitions.json", "", errors);
-    const Finish all[3] = {Finish::Champagne, Finish::Silver, Finish::Black};
-    for (int i = 0; i < 3; ++i) {
+    const Finish all[4] = {Finish::Champagne, Finish::Silver, Finish::Black, Finish::Mahogany};
+    for (int i = 0; i < 4; ++i) {
         const cdpack::Fields f = root.child(finishName(all[i]));
         const auto color = [&f](const char* key, Rgb& rgb) {
             float v[3] = {0, 0, 0};
@@ -162,7 +162,7 @@ const QualitySettings& qualitySettings(Quality quality) {
 }
 FinishStyle packFinishStyle(Finish finish) {
     std::lock_guard<std::mutex> lock(mutex);
-    return loaded().finishes[finish == Finish::Silver ? 1 : finish == Finish::Black ? 2 : 0];
+    return loaded().finishes[finish == Finish::Silver ? 1 : finish == Finish::Black ? 2 : finish == Finish::Mahogany ? 3 : 0];
 }
 std::vector<std::string> settingsErrors() {
     std::lock_guard<std::mutex> lock(mutex);

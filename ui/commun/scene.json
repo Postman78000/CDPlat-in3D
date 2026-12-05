@@ -11,11 +11,6 @@
   "delai_anneau_ms": 250,
   "relevement_gorge": 0.4,
   "couleurs": {
-    "levres": [
-      0.86,
-      0.84,
-      0.78
-    ],
     "sillon_bord": [
       0.047,
       0.047,

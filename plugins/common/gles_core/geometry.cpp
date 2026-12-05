@@ -411,7 +411,7 @@ MeshData equalizerMesh(const Rect& area, int columns, int rows) {
     return equalizerMesh(area, columns, rows, kStandardFormat);
 }
 
-MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat format) {
+MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat format, bool centered) {
     // Mêmes proportions que l'interface 2D
     const float columnGap = 6;
     const float barGap = 2;
@@ -420,10 +420,14 @@ MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat form
     const float height = std::max(
         1.0f, std::floor(std::floor((area.h - barGap * (rows - 1)) / rows) * 1.02f));
 
+    // Centré : les barres, un peu plus étroites que leur colonne, occupent toute la largeur utile
+    const float used = columns * width + (columns - 1) * columnGap;
+    const float shift = centered ? (area.w - used) / 2 : 0.0f;
+
     MeshData mesh;
     for (int c = 0; c < columns; ++c) {
         for (int r = 0; r < rows; ++r) {
-            const float left = area.x + c * (width + columnGap);
+            const float left = area.x + shift + c * (width + columnGap);
             const float top = area.y + area.h - (r + 1) * (height + barGap) + barGap;
             const float y0 = format.height - top - height;
             const glm::vec2 id(static_cast<float>(c), static_cast<float>(r));

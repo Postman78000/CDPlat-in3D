@@ -84,6 +84,8 @@ Look lookOf(cdp3d::Finish finish) {
     switch (finish) {
         case cdp3d::Finish::Black:
             return {{0.82f, 0.82f, 0.85f}, {0.86f, 0.86f, 0.89f}, 1.25f};
+        case cdp3d::Finish::Mahogany:
+            return {{0.93f, 0.84f, 0.68f}, {0.95f, 0.87f, 0.72f}, 1.15f};
         case cdp3d::Finish::Silver:
             return {{0.14f, 0.14f, 0.16f}, {0.14f, 0.14f, 0.16f}, 1.0f};
         case cdp3d::Finish::Champagne:
@@ -145,6 +147,8 @@ struct UsbRenderer::Impl {
     bool ready{false};
 
     Mesh face, lips, screws, spectrumBars, body;
+    Mesh volumeSkirt, volumeCap;
+    cdp3d::KnobMeshes volumeKnob;
     Mesh topPlate, portWalls, keyBody, keyConnector;   // plaque en relief percée, cavité, clé
     std::string portPlateId;
     usbsurf::KeyPose keyPose;
@@ -345,6 +349,12 @@ struct UsbRenderer::Impl {
             portWalls.upload(cdp3d::openingWalls(portOpening, usbsurf::usbStyle().plateHeight, -portDepth, segments));
         }
         buildKey(segments);
+        if (layout.slider.rotary) {
+            volumeKnob = cdp3d::knobMeshes(layout.slider.zone.w / 2, layout.slider.rotaryHeight,
+                                           cdp3d::qualitySettings(quality).teeth, segments);
+            volumeSkirt.upload(volumeKnob.skirt);
+            volumeCap.upload(volumeKnob.cap);
+        }
         cdp3d::MeshData heads;
         for (const Element& e : layout.elements) {
             if (e.kind == Kind::Screw) {
@@ -356,7 +366,7 @@ struct UsbRenderer::Impl {
         }
         const Rect& zone = layout.lcd.bottomZone;
         spectrumBars.upload(cdp3d::equalizerMesh({lcd->rect.x + zone.x, lcd->rect.y + zone.y, zone.w, zone.h},
-                                                 layout.lcd.columns, layout.lcd.rows, layout.format));
+                                                 layout.lcd.columns, layout.lcd.rows, layout.format, true));
         ready = true;
         return true;
     }
@@ -366,6 +376,8 @@ struct UsbRenderer::Impl {
         lips.destroy();
         screws.destroy();
         spectrumBars.destroy();
+        volumeSkirt.destroy();
+        volumeCap.destroy();
         body.destroy();
         topPlate.destroy();
         portWalls.destroy();
@@ -779,10 +791,37 @@ struct UsbRenderer::Impl {
         }
     }
 
+    // Bouton rotatif de volume, même aspect que celui du tuner : 270 degrés de course, repère
+    // tourné avec le capuchon ; le glisser vertical du curseur le fait tourner
+    void drawVolumeKnob(const UsbView& view) {
+        const usbsurf::SliderLayout& s = layout.slider;
+        const float degrees = -135.0f + 2.7f * static_cast<float>(view.volume);
+        painter.shadow(s.zone.inset(-14), 0.10f, 0.50f);
+        const glm::mat4 at = glm::translate(glm::mat4(1), worldPoint({s.zone.cx(), s.zone.cy()}, 0.2f));
+        const glm::mat4 turned = glm::rotate(at, glm::radians(-degrees), {0.0f, 0.0f, 1.0f});
+        painter.metal(volumeSkirt, turned, painter.surfaceColor(0.78f * look.keyTone), true, 0.28f,
+                      0.3f, 0, 0.2f);
+        painter.metal(volumeCap, at, painter.finishTint(1.0f * look.keyTone), false, 0.24f, 0.8f, 0,
+                      0.35f, true);
+        const float from = volumeKnob.capRadius * 0.45f;
+        const float to = volumeKnob.capRadius * 0.86f;
+        const float width = std::max(2.4f, s.zone.w / 2 * 0.07f);
+        glm::mat4 m = glm::rotate(glm::translate(glm::mat4(1), worldPoint({s.zone.cx(), s.zone.cy()},
+                                                                         volumeKnob.capTop + 0.6f)),
+                                  glm::radians(-degrees), {0.0f, 0.0f, 1.0f});
+        m = glm::translate(m, {0.0f, (from + to) / 2, 0.0f});
+        painter.quadMesh(glm::scale(m, {width, to - from, 1.0f}),
+                         glm::vec4(vecColor(look.ink)), view.power ? 1.0f : 0.5f);
+    }
+
     // Curseur de volume : rainure en creux, poignée en relief, touche muet (§9.7)
     void drawSlider(const UsbView& view) {
         const usbsurf::SliderLayout& s = layout.slider;
         if (!s.present()) {
+            return;
+        }
+        if (s.rotary) {
+            drawVolumeKnob(view);
             return;
         }
         // Rainure et sa partie « pleine »

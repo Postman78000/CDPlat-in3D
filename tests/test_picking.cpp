@@ -59,10 +59,10 @@ int main() {
         }
         CHECK(interaction.hitTest(center(layout.coverFrame), view, camera) == "cover_art");
         CHECK(interaction.hitTest(center(layout.lcdTop), view, camera) == "lcd_top");
-        CHECK(interaction.hitTest({700, 420}, view, camera) == "lcd_bottom");
+        CHECK(interaction.hitTest({700, 350}, view, camera) == "lcd_bottom");
         // Zones vides et bords
         CHECK(interaction.hitTest({10, 100}, view, camera).empty());
-        CHECK(interaction.hitTest({358, 510}, view, camera).empty());   // entre deux boutons
+        CHECK(interaction.hitTest({352, 480}, view, camera).empty());   // entre deux boutons
         CHECK(interaction.hitTest({-20, 700}, view, camera).empty());
     }
     camera.setAngles(0, 0);
@@ -245,7 +245,9 @@ int main() {
 
     // Parallaxe : suit la souris, se fige pendant un appui
     {
-        Parallax parallax(config.camera, true, false);
+        CameraConfig following = config.camera;
+        following.parallax = true;   // la scène livrée la désactive
+        Parallax parallax(following, true, false);
         parallax.update(0);
         parallax.mouseMoved({1024, 0});
         double now = 0;

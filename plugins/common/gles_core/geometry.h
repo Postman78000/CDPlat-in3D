@@ -124,7 +124,7 @@ MeshData buildPlayerBody(float cornerRadius, float thickness, float depth, int s
 
 // Segments de l'égaliseur : uv = (colonne, rangée), normale inutilisée
 MeshData equalizerMesh(const Rect& area, int columns, int rows);
-MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat format);
+MeshData equalizerMesh(const Rect& area, int columns, int rows, SceneFormat format, bool centered = false);
 
 // Anneau plat (têtes de vis, appui long)
 MeshData disc(float radius, float z, int segments);

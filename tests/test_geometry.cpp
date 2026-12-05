@@ -112,8 +112,8 @@ int main() {
 
     const MeshData equalizer =
         equalizerMesh(layout.equalizer, layout.equalizerColumns, layout.equalizerRows);
-    CHECK(equalizer.vertices.size() == 16 * 12 * 4);
-    CHECK(equalizer.indices.size() == 16 * 12 * 6);
+    CHECK(equalizer.vertices.size() == 16 * 9 * 4);
+    CHECK(equalizer.indices.size() == 16 * 9 * 6);
     for (const Vertex& v : equalizer.vertices) {
         CHECK(v.position.x >= layout.equalizer.x - 0.01f);
         CHECK(v.position.x <= layout.equalizer.x + layout.equalizer.w + 0.01f);

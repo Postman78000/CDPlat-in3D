@@ -1,5 +1,6 @@
 #include "scene_config.h"
 
+#include "gles_core/finish.h"
 #include "gles_core/ui_assets.h"
 #include "gles_core/ui_settings.h"
 #include "plugins/common/ui_pack/json_fields.h"
@@ -127,6 +128,14 @@ void readLayout(const json& root, SceneLayout& layout) {
                                             "groove_height", layout.slider.groove);
             layout.slider.knobWidth = node.value("knob_width", layout.slider.knobWidth);
             layout.slider.knobHeight = node.value("knob_height", layout.slider.knobHeight);
+            layout.slider.rotaryDiameter = node.value("rotary_diameter", layout.slider.rotaryDiameter);
+            layout.slider.rotaryHeight = node.value("rotary_height", layout.slider.rotaryHeight);
+            layout.slider.rotaryFinishes.clear();
+            for (const json& entry : list(node, "rotary_finishes")) {
+                if (entry.is_string()) {
+                    layout.slider.rotaryFinishes.push_back(entry.get<std::string>());
+                }
+            }
         }
     }
     for (const json& node : list(root, "popups")) {
@@ -454,6 +463,24 @@ void readScene3d(const json& scene, Scene3dConfig& config) {
 }
 
 } // namespace
+
+void applyFinishControls(SceneLayout& layout, const Scene3dConfig& config) {
+    VolumeSliderLayout& slider = layout.slider;
+    slider.rotary = false;
+    if (!slider.present || slider.rotaryDiameter <= 0) {
+        return;
+    }
+    const std::string finish = finishName(config.finish);
+    if (std::find(slider.rotaryFinishes.begin(), slider.rotaryFinishes.end(), finish) ==
+        slider.rotaryFinishes.end()) {
+        return;
+    }
+    const float cx = slider.zone.cx();
+    const float cy = slider.zone.cy();
+    slider.zone = {cx - slider.rotaryDiameter / 2, cy - slider.rotaryDiameter / 2,
+                   slider.rotaryDiameter, slider.rotaryDiameter};
+    slider.rotary = true;
+}
 
 void swapBlocks(SceneLayout& layout, Scene3dConfig& config) {
     const BlockSwap plan = planBlockSwap(config.controlsSpan, config.displaysSpan);

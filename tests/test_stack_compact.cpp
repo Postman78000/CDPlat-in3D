@@ -11,6 +11,7 @@
 #include "render/usb_scene.h"
 #include "usb/surface/usb_layout.h"
 #include "gles_core/feet.h"
+#include "gles_core/finish.h"
 #include "gles_core/pile.h"
 #include "gles_core/stack.h"
 #include "../plugins/player_champagne_gles/core/animator.h"
@@ -20,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -154,11 +156,19 @@ int main(int argc, char* argv[]) {
     prepareComparison(run, window);
 
     const SceneFormat pile = pileFormat(config.format);
+    // Essai visuel d'une autre finition (images de référence : champagne) :
+    //   CDP_TEST_FINISH=noir|argent|acajou
+    Finish finish = Finish::Champagne;
+    if (const char* chosen = std::getenv("CDP_TEST_FINISH")) {
+        parseFinish(chosen, finish);
+    }
+    const int tunerFacade = finish == Finish::Black ? 2 : finish == Finish::Silver ? 3 : 1;
     for (const bool left : {false, true}) {
         SceneLayout cdLayout = layout;
         Scene3dConfig cdConfig = config;
         radio3d::FacadeLayout radioFacade;
-        CHECK(radio3d::parseFacadeLayout(radio3d::builtInCompactLayoutJson(), 1, radioFacade, error));
+        CHECK(radio3d::parseFacadeLayout(radio3d::builtInCompactLayoutJson(), tunerFacade, radioFacade,
+                                          error));
         usbsurf::FacadeLayout usbFacade;
         CHECK(usbsurf::parseFacadeLayout(usbsurf::builtInCompactLayoutJson(), usbFacade, error));
         if (left) {
@@ -166,11 +176,16 @@ int main(int argc, char* argv[]) {
             radio3d::swapBlocks(radioFacade);
             usbsurf::swapBlocks(usbFacade);
         }
+        cdConfig.finish = finish;
+        applyFinishControls(cdLayout, cdConfig);
+        usbsurf::applyFinishControls(usbFacade, finishName(finish));
         SceneRenderer cd(cdLayout, cdConfig);
         radio3d::RadioStyle radioStyle;
+        radioStyle.finish = finish;
         radioStyle.textureDir = CDP_TEST_TEXTURES;
         radio3d::RadioRenderer tuner(radioFacade, radioStyle);
         usb3d::UsbStyle usbStyle;
+        usbStyle.finish = finish;
         usbStyle.textureDir = CDP_TEST_TEXTURES;
         usb3d::UsbRenderer usb(usbFacade, usbStyle);
         FeetRenderer feet;

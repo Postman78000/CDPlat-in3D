@@ -16,7 +16,7 @@ using namespace cdp3d;
 
 int main() {
     const CameraConfig& camera = packCamera();
-    CHECK(camera.fovDeg == 20 && camera.pitchDeg == 4 && camera.parallax && camera.idleAmplitudeDeg == 1.5f);
+    CHECK(camera.fovDeg == 10 && camera.pitchDeg == 4 && !camera.parallax && camera.idleAmplitudeDeg == 1.5f);
     const SequenceConfig& sequence = packSequence();
     CHECK(sequence.recoilMs == 1000 && sequence.yawDeg == -45 && sequence.bodyColor.r > 0);
     const PileSettings& pile = pileSettings();
@@ -33,7 +33,7 @@ int main() {
     std::string error;
     CHECK(loadSceneBase(layout, config, error));
     CHECK(config.facadeShape.thickness == 18 && config.tray.discMm == 120 && config.animations.pressMs == 70);
-    CHECK(layout.lcdFrame.w == 677 && layout.slider.knobWidth == 40);
+    CHECK(layout.lcdFrame.w == 552 && layout.slider.knobWidth == 40);
 
     CHECK(radio3d::radioStyle().keyHeight == 12 && radio3d::radioStyle().lineHeight == 41.5f);
     const usbsurf::UsbSceneStyle& usb = usbsurf::usbStyle();

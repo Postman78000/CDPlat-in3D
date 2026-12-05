@@ -28,6 +28,8 @@ int main() {
     CHECK(parseFinish("noir", finish) && finish == Finish::Black);
     CHECK(parseFinish(" Argent\r\n", finish) && finish == Finish::Silver);
     CHECK(parseFinish("argente", finish) && finish == Finish::Silver);
+    CHECK(parseFinish("Acajou", finish) && finish == Finish::Mahogany);
+    CHECK(parseFinish("anthracite", finish) && finish == Finish::Black);
     CHECK(parseFinish("CHAMPAGNE", finish) && finish == Finish::Champagne);
     CHECK(!parseFinish("dore", finish) && !parseFinish("", finish) &&
           !parseFinish("noir2", finish));
@@ -58,7 +60,8 @@ int main() {
     };
     const Expected table[] = {{Finish::Champagne, 196, 176, 140, 87},
                               {Finish::Silver, 178, 180, 183, 82},
-                              {Finish::Black, 28, 28, 30, 107}};
+                              {Finish::Black, 28, 28, 30, 107},
+                              {Finish::Mahogany, 104, 44, 30, 122}};
     for (const Expected& e : table) {
         FinishTextures textures;
         std::string error;
