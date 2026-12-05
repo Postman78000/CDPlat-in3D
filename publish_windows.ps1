@@ -78,16 +78,20 @@ function Import-VisualStudio {
     # Un fichier .cmd évite les guillemets imbriqués passés à cmd.exe
     $helper = Join-Path ([IO.Path]::GetTempPath()) "vsenv-$PID.cmd"
     # Le code de retour de vcvars64.bat n'est pas fiable (un avertissement de vswhere suffit à le
-    # rendre non nul) : l'environnement produit est vérifié à la place
-    Set-Content $helper "@echo off`r`ncall `"$vcvars`" >nul 2>&1`r`nset" -Encoding oem
+    # rendre non nul) : l'environnement produit est vérifié à la place. La sortie de vcvars64.bat
+    # est conservée pour être affichée en cas d'échec
+    Set-Content $helper "@echo off`r`ncall `"$vcvars`" 2>&1`r`necho ===ENV===`r`nset" -Encoding oem
     try {
-        $environment = & $env:ComSpec /d /c $helper
+        $all = @(& $env:ComSpec /d /c $helper 2>&1 | ForEach-Object { "$_" })
     }
     finally {
         Remove-Item $helper -ErrorAction SilentlyContinue
     }
+    $marker = [array]::IndexOf($all, '===ENV===')
+    $environment = if ($marker -ge 0) { $all[($marker + 1)..($all.Count - 1)] } else { @() }
     if (-not ($environment | Where-Object { $_ -match '^VCINSTALLDIR=.+' })) {
-        throw "vcvars64.bat a échoué (environnement MSVC non initialisé) : $vcvars"
+        $log = ($all | Select-Object -First 15) -join [Environment]::NewLine
+        throw "vcvars64.bat a échoué (environnement MSVC non initialisé) : $vcvars$([Environment]::NewLine)$log"
     }
     foreach ($line in $environment) {
         if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) }
