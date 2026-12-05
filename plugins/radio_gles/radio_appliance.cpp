@@ -52,7 +52,7 @@ bool RadioAppliance::readLayout(const cdp3d::LayoutRequest& request, FacadeLayou
     }
     // Sans lecteur de CD (Android), la touche CD n'existe pas
     if (!request.disc) {
-        out.removeCommands({"cd"});
+        out.removeCommands({"cd", "bluetooth"});
     }
     // Écran de proportion quelconque : la mise en page est étendue, sans rien déformer
     out.fitTo(request.target);

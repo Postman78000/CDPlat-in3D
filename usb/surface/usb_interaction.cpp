@@ -13,10 +13,33 @@ float sliderKnobCenterY(const SliderLayout& s, int volume) {
     return s.groove.y + s.groove.h * (1.0f - t);
 }
 
+float sliderKnobCenterX(const SliderLayout& s, int volume) {
+    const float t = std::clamp(volume, 0, 100) / 100.0f;
+    return s.groove.x + s.groove.w * t;
+}
+
+namespace {
+
+// Position du centre de la poignée, et d'un point, le long de la rainure
+float knobAlong(const SliderLayout& s, int volume) {
+    return s.horizontal() ? sliderKnobCenterX(s, volume) : sliderKnobCenterY(s, volume);
+}
+float along(const SliderLayout& s, Point p) { return s.horizontal() ? p.x : p.y; }
+
+} // namespace
+
 int volumeFromTravel(const SliderLayout& s, int startVolume, float deltaY) {
-    // Vers le haut : le volume monte. La course du centre est la hauteur de la rainure
-    const float change = -deltaY / std::max(1.0f, s.groove.h) * 100.0f;
+    // Rainure verticale : vers le haut, le volume monte. Rainure horizontale (Android) : vers la
+    // droite. La course du centre est la longueur de la rainure
+    const float change = s.horizontal() ? deltaY / std::max(1.0f, s.groove.w) * 100.0f
+                                        : -deltaY / std::max(1.0f, s.groove.h) * 100.0f;
     return std::clamp(static_cast<int>(std::lround(startVolume + change)), 0, 100);
+}
+
+bool UsbInteraction::queueCanScroll(const Element& queue, const UsbView& view, int scroll, int step) const {
+    const int rows = std::max(1, queue.rows);
+    const int total = static_cast<int>(view.upcoming.size());
+    return step > 0 ? scroll + rows < total : scroll > 0;
 }
 
 bool UsbInteraction::commandEnabled(const std::string& command, const UsbView& view) const {
@@ -46,6 +69,12 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
             return commandEnabled(e->command, view) ? e->command : std::string();
         }
     }
+    // Liste des pistes suivantes (Android) : défile à la molette, à la souris et au doigt
+    if (const Element* queue = layout_.first(Kind::Queue)) {
+        if (view.power && projection.contains(queue->rect, 0, screen)) {
+            return "queue";
+        }
+    }
     if (const Element* lcd = layout_.first(Kind::Lcd)) {
         if (projection.contains(lcd->rect, 0, screen)) {
             return "lcd";
@@ -67,6 +96,13 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
         return;
     }
     active_ = true;
+    if (target == "queue") {
+        queueHeld_ = true;
+        queueLastY_ = projection.toPlane(screen, 0.0f).y;
+        queueCarry_ = 0;
+        queueScroll_ = view.queueScroll;
+        return;                           // le glissement fait défiler ; aucune commande n'est envoyée
+    }
     if (target == "slider") {
         if (!view.power) {
             active_ = false;
@@ -74,20 +110,23 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
         }
         const SliderLayout& s = layout_.slider;
         const Point plane = projection.toPlane(screen, height::slider());
-        const float knobY = sliderKnobCenterY(s, view.volume);
+        const float knobY = knobAlong(s, view.volume);
         // Bouton rotatif : l'appui saisit toujours le bouton, sans saut de volume
-        const bool onKnob = s.rotary || (std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
-                                         std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2);
+        const bool onKnob =
+            s.rotary || (s.horizontal() ? std::abs(plane.x - knobY) <= s.knobWidth / 2 &&
+                                              std::abs(plane.y - s.groove.cy()) <= s.knobHeight / 2
+                                        : std::abs(plane.y - knobY) <= s.knobHeight / 2 &&
+                                              std::abs(plane.x - s.groove.cx()) <= s.knobWidth / 2);
         int volume = view.volume;
         if (!onKnob) {
             // Appui sur la rainure : 10 au plus vers le point touché (EF-VOL-03)
-            const int wanted = volumeFromTravel(s, 100, plane.y - sliderKnobCenterY(s, 100));
+            const int wanted = volumeFromTravel(s, 100, along(s, plane) - knobAlong(s, 100));
             const int step = std::clamp(wanted - view.volume, -kGrooveStep, kGrooveStep);
             volume = std::clamp(view.volume + step, 0, 100);
             out.push_back({UsbInput::Type::Volume, "", volume});
         }
         sliderHeld_ = true;
-        dragStartY_ = plane.y;
+        dragStartY_ = along(s, plane);
         dragStartVolume_ = volume;
         return;
     }
@@ -100,11 +139,30 @@ void UsbInteraction::pointerMove(Point screen, const UsbView& view,
     if (!active_) {
         return;
     }
+    if (queueHeld_) {
+        const Element* queue = layout_.first(Kind::Queue);
+        const float rowHeight = queue ? queue->rect.h / std::max(1, queue->rows) : 0.0f;
+        if (rowHeight > 0) {
+            const float y = projection.toPlane(screen, 0.0f).y;
+            queueCarry_ += y - queueLastY_;
+            queueLastY_ = y;
+            // Le contenu suit le doigt : glisser vers le haut fait descendre la liste
+            while (std::abs(queueCarry_) >= rowHeight) {
+                const int step = queueCarry_ < 0 ? 1 : -1;
+                queueCarry_ += step > 0 ? rowHeight : -rowHeight;
+                if (queueCanScroll(*queue, view, queueScroll_, step)) {
+                    queueScroll_ += step;
+                    out.push_back({UsbInput::Type::Wheel, "queue", step});
+                }
+            }
+        }
+        return;
+    }
     if (sliderHeld_) {
         // Le contact reste saisi, même hors de la zone ; au-delà de la course, 0 ou 100
         const Point plane = projection.toPlane(screen, height::slider());
         const int volume =
-            volumeFromTravel(layout_.slider, dragStartVolume_, plane.y - dragStartY_);
+            volumeFromTravel(layout_.slider, dragStartVolume_, along(layout_.slider, plane) - dragStartY_);
         if (volume != view.volume) {
             out.push_back({UsbInput::Type::Volume, "", volume});
         }
@@ -114,6 +172,11 @@ void UsbInteraction::pointerMove(Point screen, const UsbView& view,
 void UsbInteraction::pointerUp(Point screen, const UsbView& view,
                                const SurfaceProjection& projection, Inputs& out) {
     if (!active_) {
+        return;
+    }
+    if (queueHeld_) {
+        queueHeld_ = false;
+        active_ = false;
         return;
     }
     if (sliderHeld_) {
@@ -161,6 +224,7 @@ void UsbInteraction::pointerCancel(Inputs& out) {
     }
     pressed_.clear();
     sliderHeld_ = false;
+    queueHeld_ = false;
     active_ = false;
 }
 
@@ -173,6 +237,11 @@ void UsbInteraction::wheel(Point screen, int direction, const UsbView& view,
     if (target == "slider" || target == "mute") {
         // Vers le haut : le volume monte
         out.push_back({UsbInput::Type::Wheel, "slider", direction > 0 ? kWheelStep : -kWheelStep});
+    } else if (target == "queue") {
+        const int step = direction > 0 ? 1 : -1;
+        if (queueCanScroll(*layout_.first(Kind::Queue), view, view.queueScroll, step)) {
+            out.push_back({UsbInput::Type::Wheel, "queue", step});
+        }
     } else if (target == "lcd") {
         out.push_back({UsbInput::Type::Wheel, "lcd", direction > 0 ? 1 : -1});
     }

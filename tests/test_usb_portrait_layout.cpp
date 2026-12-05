@@ -1,7 +1,7 @@
-// Mise en page portrait du lecteur USB (600 x 1024, téléphone tenu droit) : bornes,
-// recouvrements, tailles des zones tactiles, mêmes commandes qu'en standard (sauf la bascule vers
-// le lecteur de CD)
-// Exigences couvertes : EF-AND-30, EF-AND-31
+// Mise en page portrait du lecteur USB (460 x 1000, téléphone tenu droit) : bornes, recouvrements, tailles des zones
+// tactiles, commandes de la disposition Android (onglets USB et RADIO, lecture, modes, curseur de
+// volume horizontal), afficheur riche avec la pochette dedans, liste À SUIVRE, ni Bluetooth ni CD
+// Exigences couvertes : EF-AND-30, EF-AND-31, EF-AND-69
 #include "test_check.h"
 
 #include "usb/surface/usb_layout.h"
@@ -21,9 +21,15 @@ bool inside(const Rect& r, cdp3d::SceneFormat f) {
     return r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width + 1e-3f && r.y + r.h <= f.height + 1e-3f;
 }
 
-// Éléments posés sur la façade : la plaque, les vis et les gravures recouvrent ou bordent les autres
+bool within(const Rect& r, const Rect& container) {
+    return r.x >= container.x && r.y >= container.y && r.x + r.w <= container.x + container.w &&
+           r.y + r.h <= container.y + container.h;
+}
+
+// Éléments posés sur la façade : les gravures et la valeur du volume bordent les autres
 bool solid(const Element& e) {
-    return e.kind != Kind::Plate && e.kind != Kind::Screw && e.kind != Kind::Engraving;
+    return e.kind != Kind::Plate && e.kind != Kind::Screw && e.kind != Kind::Engraving &&
+           e.kind != Kind::VolumeValue;
 }
 
 } // namespace
@@ -40,42 +46,50 @@ int main() {
         CHECK(inside(e.rect, layout.format));
     }
     CHECK(inside(layout.slider.zone, layout.format) && inside(layout.slider.groove, layout.format));
+    // La pochette est une vignette posée dans l'afficheur riche
+    const Element* lcd = layout.first(Kind::Lcd);
+    const Element* cover = layout.first(Kind::Cover);
+    CHECK(lcd && cover && layout.lcd.rich && within(cover->rect, lcd->rect));
+    CHECK(layout.lcd.spectrum.w > 0 && layout.lcd.progress.w > 0);
     for (size_t i = 0; i < layout.elements.size(); ++i) {
         for (size_t j = i + 1; j < layout.elements.size(); ++j) {
-            if (solid(layout.elements[i]) && solid(layout.elements[j]) &&
-                overlaps(layout.elements[i].rect, layout.elements[j].rect)) {
-                std::fprintf(stderr, "%s recouvre %s\n", layout.elements[i].id.c_str(),
-                             layout.elements[j].id.c_str());
+            const Element& a = layout.elements[i];
+            const Element& b = layout.elements[j];
+            if ((a.kind == Kind::Lcd && b.kind == Kind::Cover) || (a.kind == Kind::Cover && b.kind == Kind::Lcd)) {
+                continue;
+            }
+            if (solid(a) && solid(b) && overlaps(a.rect, b.rect)) {
+                std::fprintf(stderr, "%s recouvre %s\n", a.id.c_str(), b.id.c_str());
                 CHECK(false);
             }
         }
         if (solid(layout.elements[i])) {
             CHECK(!overlaps(layout.elements[i].rect, layout.slider.zone));
+            CHECK(!overlaps(layout.elements[i].rect, layout.slider.mute));
         }
     }
-    // Zones tactiles : celles du format standard
+    // Zones tactiles
     for (const Element* e : layout.controls()) {
         CHECK(std::min(e->rect.w, e->rect.h) >= 30);
     }
-    CHECK(std::min(layout.slider.zone.w, layout.slider.zone.h) >= 44);
+    CHECK(std::min(layout.slider.zone.w, layout.slider.zone.h) >= 40);
+    CHECK(layout.slider.horizontal() && layout.slider.hasMute());
 
-    // Les commandes du format standard, sauf la bascule vers le lecteur de CD
-    FacadeLayout standard;
-    CHECK(parseFacadeLayout(builtInLayoutJson(), standard, error));
-    for (const Element* e : standard.controls()) {
-        const Element* portrait = layout.find(e->id);
-        if (e->command == "switch:cd") {
-            CHECK(portrait == nullptr);
-            continue;
+    // Commandes de la disposition Android ; ni Bluetooth ni CD
+    for (const char* command : {"source", "switch:radio", "power", "previous", "play", "next", "stop",
+                                "shuffle", "repeat", "navigate", "eq"}) {
+        if (!layout.byCommand(command)) {
+            std::fprintf(stderr, "commande %s absente\n", command);
         }
-        if (!portrait) {
-            std::fprintf(stderr, "%s absent\n", e->id.c_str());
-        }
-        CHECK(portrait != nullptr && portrait->command == e->command && portrait->text == e->text);
+        CHECK(layout.byCommand(command) != nullptr);
     }
-    // Afficheur : même taille qu'en standard, ses réglages (marges, lignes) restent valables
-    CHECK(layout.first(Kind::Lcd)->rect.w == standard.first(Kind::Lcd)->rect.w &&
-          layout.first(Kind::Lcd)->rect.h == standard.first(Kind::Lcd)->rect.h);
+    for (const Element& e : layout.elements) {
+        CHECK(e.command != "bluetooth" && e.command != "switch:cd");
+    }
+    // Liste À SUIVRE et valeur du volume
+    const Element* queue = layout.first(Kind::Queue);
+    CHECK(queue != nullptr && queue->rows >= 3);
+    CHECK(layout.first(Kind::VolumeValue) != nullptr);
     CHECK(layout.find("precedent")->rect.x < layout.find("lecture")->rect.x &&
           layout.find("lecture")->rect.x < layout.find("suivant")->rect.x);
     return TEST_RESULT();

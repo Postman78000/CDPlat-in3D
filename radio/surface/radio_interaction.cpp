@@ -156,12 +156,20 @@ void RadioInteraction::followSlider(Point screen, const SurfaceProjection& proje
     if (!slider) {
         return;
     }
-    // Rainure : la hauteur de la zone, moins une poignée à chaque bout
+    // Rainure : la hauteur de la zone, moins une poignée à chaque bout ; sa largeur si la zone est
+    // plus large que haute (Android)
     const float margin = 12.0f;
-    const float top = slider->rect.y + margin;
-    const float height = std::max(1.0f, slider->rect.h - 2 * margin);
     const Point plane = projection.toPlane(screen, topOf(*slider));
-    const float wanted = std::clamp((top + height - plane.y) * 100.0f / height, 0.0f, 100.0f);
+    float wanted = 0;
+    if (slider->rect.w > slider->rect.h) {
+        const float left = slider->rect.x + margin;
+        const float width = std::max(1.0f, slider->rect.w - 2 * margin);
+        wanted = std::clamp((plane.x - left) * 100.0f / width, 0.0f, 100.0f);
+    } else {
+        const float top = slider->rect.y + margin;
+        const float height = std::max(1.0f, slider->rect.h - 2 * margin);
+        wanted = std::clamp((top + height - plane.y) * 100.0f / height, 0.0f, 100.0f);
+    }
     const int rounded = static_cast<int>(std::lround(wanted));
     if (rounded != sentVolume_) {
         out.push_back(input(Type::VolumeDelta, "volume", rounded - sentVolume_));

@@ -41,7 +41,7 @@ enum class Kind {
 };
 
 enum class Align { Left, Center, Right };
-enum class LedPlace { None, Left, Top, Bar };   // voyant d'une touche mémoire
+enum class LedPlace { None, Left, Top, Bar, Tile };   // voyant d'une touche mémoire ; Tile : tuile Android (logo, nom)
 enum class Mark { Line, Dot };                  // repère d'un bouton rotatif
 
 struct Element {
@@ -67,6 +67,7 @@ struct Element {
     int layer{0};              // 1 : posé sur le bandeau en relief
     Block block{Block::None};  // bloc d'une scène compacte ; aucun : reste en place
     int segments{8};
+    bool dot{false};           // pastille : voyant à gauche du texte, allumé selon l'état (Android)
 
     bool round() const { return radius > 0; }
     Point center() const { return {rect.cx(), rect.cy()}; }
@@ -81,6 +82,10 @@ struct LcdLayout {
     int columns{};
     int rows{};
     float stateDot{}, nameDot{}, titleDot{}, detailsDot{};   // obligatoires pour une ligne utilisée
+    // Afficheur Android : le texte du nom, du titre et des détails commence à `textLeft` (le logo
+    // est à gauche) ; le titre peut occuper deux lignes (`title2` : ordonnée de la seconde)
+    float textLeft{0};
+    float title2{-1};
 };
 
 struct DialLayout {

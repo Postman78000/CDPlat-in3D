@@ -131,6 +131,17 @@ LcdFrame lcdFrame(const UsbView& v) {
         }
         f.bottomLeft = tags;
         f.bottomRight = v.muted ? message("afficheur.muet") : std::string();
+        f.playing = true;
+        f.trackLine = message("afficheur.piste", {{"n", two(v.number)}, {"total", two(v.total)}});
+        f.artist = v.artist;
+        f.title = v.title;
+        f.album = v.album;
+        f.tags = tags;
+        f.elapsed = cdpusb::formatClock(v.position);
+        if (v.duration > 0) {
+            f.remaining = "-" + cdpusb::formatClock(std::max(0.0, v.duration - v.position));
+            f.progress = static_cast<float>(std::clamp(v.position / v.duration, 0.0, 1.0));
+        }
         break;
     }
     case Screen::Navigation:

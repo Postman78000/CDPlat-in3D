@@ -34,6 +34,16 @@ struct LcdFrame {
     std::string bottomRight;
     bool error{false};
     std::vector<std::string> list;   // lignes autour de la sélection (navigation)
+    // Lecture en cours, pour l'afficheur riche d'Android : un champ par ligne
+    bool playing{false};
+    std::string trackLine;           // « PISTE 01/14 »
+    std::string artist;
+    std::string title;
+    std::string album;
+    std::string tags;                // aléatoire, répétition, ReplayGain
+    std::string elapsed;             // « 1:16 »
+    std::string remaining;           // « -4:49 » ; vide si la durée est inconnue
+    float progress{0};               // fraction écoulée
 };
 
 LcdFrame lcdFrame(const cdpusb::UsbView& view);

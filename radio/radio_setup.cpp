@@ -14,8 +14,7 @@ std::filesystem::path stateDirectory() {
     return chosen && *chosen ? cdp::pathFromUtf8(chosen) : cdp::cacheDir();
 }
 
-RadioSetup loadRadioSetup(const std::filesystem::path& webRoot,
-                          const std::filesystem::path& executableDir,
+RadioSetup loadRadioSetup(const std::filesystem::path& executableDir,
                           const std::string& facade, const std::string& finish) {
     RadioSetup setup;
     setup.stateDir = stateDirectory();

@@ -86,6 +86,7 @@ elseif(CDP_OS_ANDROID)
     # Volumes et sélecteur de dossier du système (SAF) : usb/platform/android
     target_sources(cdp_usb_sources PRIVATE
         ${_usb}/platform/android/folder_picker.cpp
+        ${_usb}/platform/android/contact_prompt.cpp
         ${_usb}/platform/android/android_watcher.cpp)
 else()
     find_path(CDP_UDEV_INCLUDE_DIR libudev.h)

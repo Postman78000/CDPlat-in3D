@@ -194,6 +194,15 @@ struct RadioRenderer::Impl {
         painter.image(r, z, out.texture, opacity, false, base);
     }
 
+    // Vignette de la station posée dans l'afficheur (façades Android)
+    bool logoInLcd() const {
+        const Element* logo = layout.first(Kind::Logo);
+        const Element* lcd = layout.first(Kind::Lcd);
+        return logo && lcd && logo->rect.x >= lcd->rect.x && logo->rect.y >= lcd->rect.y &&
+               logo->rect.x + logo->rect.w <= lcd->rect.x + lcd->rect.w &&
+               logo->rect.y + logo->rect.h <= lcd->rect.y + lcd->rect.h;
+    }
+
     // ---------------------------------------------------------- création
     bool create(cdp3d::Quality quality, std::string& error) {
         const cdp3d::FormatScope formatScope(layout.format);
@@ -204,6 +213,9 @@ struct RadioRenderer::Impl {
             if (e.kind == Kind::Lcd) {
                 depth = radioStyle().lcdDepth;
             } else if (e.kind == Kind::Logo) {
+                if (logoInLcd()) {
+                    continue;   // vignette posée dans l'afficheur (Android) : pas d'ouverture
+                }
                 depth = radioStyle().logoDepth;
             } else if (e.kind == Kind::VuMeter) {
                 depth = radioStyle().vuDepth;
@@ -340,7 +352,11 @@ struct RadioRenderer::Impl {
                 text(e.id + "-sep", {e.rect.x + split - 12, e.rect.y, 24, e.rect.h}, z,
                      "\xC2\xB7", e.size, 0, look.ink, Align::Center, 0.7f);
             } else if (e.kind == Kind::VolumeValue) {
-                if (view.power) {
+                if (view.power && e.value == "nu") {
+                    // Android : le niveau seul, en encre de la façade
+                    text(e.id, e.rect, z, view.muted ? std::string("--") : std::to_string(view.volume),
+                         e.size, e.spacing, look.ink, e.align);
+                } else if (view.power) {
                     text(e.id, e.rect, z,
                          (view.muted ? "-- " : "\xE2\x80\x94 ") + std::to_string(view.volume),
                          e.size, e.spacing, e.hasColor ? vec(e.color) : vec(layout.accent),
@@ -421,23 +437,57 @@ struct RadioRenderer::Impl {
                 line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner,
                      content.message, colour, z, Align::Left, nullptr);
             } else {
-                line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner * 0.6f,
+                // Le format garde au moins 40 % de la ligne, davantage si son texte est plus long
+                const float formatWidth =
+                    std::clamp(cdp3d::lcd::matrixWidth(lcdText(content.stateRight), lcd.stateDot) + 4,
+                               inner * 0.4f, inner * 0.6f);
+                line("lcd-etat", window, lcd.state, lcd.stateDot, lcd.margin, inner - formatWidth,
                      content.stateLeft, colour, z, Align::Left, nullptr, 0.85f);
-                line("lcd-format", window, lcd.state, lcd.stateDot, lcd.margin + inner * 0.6f,
-                     inner * 0.4f, content.stateRight, colour, z, Align::Right, nullptr, 0.85f);
+                line("lcd-format", window, lcd.state, lcd.stateDot, lcd.margin + inner - formatWidth,
+                     formatWidth, content.stateRight, colour, z, Align::Right, nullptr, 0.85f);
                 line("lcd-position", window, lcd.state, lcd.stateDot, window.w / 2 - 90, 180,
                      content.stateCenter, colour, z, Align::Center, nullptr, 0.7f);
             }
-            line("lcd-nom", window, lcd.name, lcd.nameDot, lcd.margin, inner, view.station,
+            const float textLeft = lcd.textLeft > 0 ? lcd.textLeft : lcd.margin;
+            const float textWidth = window.w - textLeft - lcd.margin;
+            line("lcd-nom", window, lcd.name, lcd.nameDot, textLeft, textWidth, view.station,
                  colour, z, Align::Left, &nameScroll);
-            line("lcd-titre", window, lcd.title, lcd.titleDot, lcd.margin, inner, view.title,
-                 colour, z, Align::Left, &titleScroll, 0.92f);
+            if (lcd.title2 >= 0) {
+                // Titre sur deux lignes : la première coupée entre deux mots, la seconde défile si besoin
+                const std::string ascii = lcdText(view.title);
+                std::string first = ascii;
+                std::string second;
+                if (cdp3d::lcd::matrixWidth(ascii, lcd.titleDot) > textWidth) {
+                    size_t cut = std::string::npos;
+                    for (size_t at = ascii.find(' '); at != std::string::npos; at = ascii.find(' ', at + 1)) {
+                        if (cdp3d::lcd::matrixWidth(ascii.substr(0, at), lcd.titleDot) > textWidth) {
+                            break;
+                        }
+                        cut = at;
+                    }
+                    if (cut == std::string::npos) {
+                        cut = ascii.size() * textWidth > 0
+                                  ? std::min(ascii.size(), static_cast<size_t>(textWidth / (6 * lcd.titleDot)))
+                                  : ascii.size();
+                    }
+                    first = ascii.substr(0, cut);
+                    second = ascii.substr(std::min(ascii.size(), cut + (ascii[cut == ascii.size() ? 0 : cut] == ' ' ? 1 : 0)));
+                }
+                line("lcd-titre", window, lcd.title, lcd.titleDot, textLeft, textWidth, first, colour, z,
+                     Align::Left, nullptr, 0.92f);
+                line("lcd-titre2", window, lcd.title2, lcd.titleDot, textLeft, textWidth, second, colour,
+                     z, Align::Left, &titleScroll, 0.92f);
+            } else {
+                line("lcd-titre", window, lcd.title, lcd.titleDot, textLeft, textWidth, view.title,
+                     colour, z, Align::Left, &titleScroll, 0.92f);
+            }
             if (lcd.buffer >= 0 && !view.splash) {
                 drawBuffer(view, window, z, colour);
             }
             if (lcd.details >= 0) {
-                line("lcd-details", window, lcd.details, lcd.detailsDot, lcd.margin,
-                     inner * 0.8f, view.details, colour, z, Align::Left, nullptr, 0.7f);
+                line("lcd-details", window, lcd.details, lcd.detailsDot, lcd.textLeft > 0 ? lcd.textLeft : lcd.margin,
+                     lcd.textLeft > 0 ? window.w - lcd.textLeft - lcd.margin : inner * 0.8f, view.details,
+                     colour, z, Align::Left, nullptr, 0.7f);
             }
             if (lcd.signal.w > 0) {
                 const int lit = static_cast<int>(std::lround(5 * view.quality));
@@ -486,9 +536,13 @@ struct RadioRenderer::Impl {
             return;
         }
         const Rect window = e->rect;
-        const float floor = -radioStyle().logoDepth;
+        const bool embedded = logoInLcd();
+        const float floor = embedded ? -radioStyle().lcdDepth + 0.7f : -radioStyle().logoDepth;
+        if (embedded && !view.power) {
+            return;
+        }
         painter.solid(window.inset(-1), floor,
-                      view.power ? color4(26, 22, 18) : color4(8, 8, 8));
+                      embedded ? color4(8, 11, 24) : view.power ? color4(26, 22, 18) : color4(8, 8, 8));
         if (!view.power || view.splash || view.stationUuid.empty()) {
             return;
         }
@@ -722,7 +776,15 @@ struct RadioRenderer::Impl {
             text(e.id + "-valeur", {r.x + r.w * 0.52f, r.y, r.w * 0.40f, r.h}, textZ,
                  view.country, 15, 1.5f, ink, Align::Left);
         }
-        if (!memory && caption) {
+        if (e.dot && caption) {
+            // Pastille et texte (Android) : allumés quand la fonction est en cours
+            const bool lit = view.power && (e.command == "radio" ||
+                                            (e.command == "search" && view.search.visible) ||
+                                            (e.command == "country" && view.countries.visible));
+            painter.led({r.x + 12, r.cy()}, textZ - 0.2f, 3.0f, litInk() * 1.2f, lit ? 1.0f : 0.0f);
+            text(e.id + "-texte", {r.x + 20, r.y, r.w - 24, r.h}, textZ, e.text, e.size, 1.4f,
+                 lit ? litInk() : look.keyInk, Align::Center);
+        } else if (!memory && caption) {
             if (paint.icon >= 0 && wide) {
                 text(e.id + "-texte", {r.x + r.w * 0.50f, r.y, r.w * 0.44f, r.h}, textZ, e.text,
                      12.5f, 2, ink, Align::Left);
@@ -750,6 +812,10 @@ struct RadioRenderer::Impl {
         const int index = e.command.back() - '1';
         const webradio::PresetView& preset = view.presets[index];
         const std::string number(1, e.command.back());
+        if (e.led == LedPlace::Tile) {
+            drawTilePreset(e, view, preset, number, z, ink, pressed);
+            return;
+        }
         if (e.rect.w < e.rect.h * 1.2f) {
             drawSquarePreset(e, view, preset, number, z, ink);
             return;
@@ -787,22 +853,74 @@ struct RadioRenderer::Impl {
         }
     }
 
+    // Début d'un nom, avec des points de suspension s'il est plus long (points de code UTF-8)
+    static std::string shortened(const std::string& name, size_t limit) {
+        size_t count = 0;
+        for (size_t i = 0; i < name.size(); ++i) {
+            if ((static_cast<unsigned char>(name[i]) & 0xC0) != 0x80) {
+                if (++count > limit) {
+                    return name.substr(0, i) + "\xE2\x80\xA6";
+                }
+            }
+        }
+        return name;
+    }
+
+    // Tuile mémoire (Android) : numéro en haut à gauche, vignette de la station, son nom dessous ;
+    // une mémoire vide montre un cadre en pointillés avec « + » et « Libre »
+    void drawTilePreset(const Element& e, const RadioView& view, const webradio::PresetView& preset,
+                        const std::string& number, float z, glm::vec3 ink, float pressed) {
+        const Rect r = e.rect;
+        const float badgeSize = std::min(r.w * 0.6f, r.h * 0.52f);
+        const Rect badge{r.cx() - badgeSize / 2, r.y + r.h * 0.12f, badgeSize, badgeSize};
+        text(e.id + "-n", {r.x + 7, r.y + 4, 18, 18}, z, number, 12.5f, 0, ink, Align::Left, 0.8f);
+        const bool filled = view.power && preset.filled;
+        if (filled) {
+            painter.solid(badge.inset(-1.2f), z - 0.1f, color4(20, 20, 22));
+            drawPresetLogo(e.command.back() - '1', preset, badge, z);
+            text(e.id + "-nom", {r.x + 3, r.y + r.h * 0.62f, r.w - 6, r.h * 0.24f}, z,
+                 shortened(preset.name, 9), 11.5f, 0.4f, preset.active ? litInk() : ink, Align::Center);
+        } else {
+            // Cadre en pointillés et « + », dessinés dans une seule image
+            const Rgba dashColor = rgba(look.ink * 0.55f, 0.8f);
+            Label& frame = label("vide-" + e.id);
+            if (frame.begin("vide|" + std::to_string(rgba(look.ink).b), badge.w, badge.h, painter.pixelScale())) {
+                const float dash = 4.0f;
+                const float gap = 3.0f;
+                for (float x = 0; x < badge.w; x += dash + gap) {
+                    const float length = std::min(dash, badge.w - x);
+                    frame.surface.fillRect(x, 0, length, 1.3f, dashColor);
+                    frame.surface.fillRect(x, badge.h - 1.3f, length, 1.3f, dashColor);
+                }
+                for (float y = 0; y < badge.h; y += dash + gap) {
+                    const float length = std::min(dash, badge.h - y);
+                    frame.surface.fillRect(0, y, 1.3f, length, dashColor);
+                    frame.surface.fillRect(badge.w - 1.3f, y, 1.3f, length, dashColor);
+                }
+                const float arm = badge.w * 0.17f;
+                frame.surface.fillRect(badge.w / 2 - arm, badge.h / 2 - 0.8f, 2 * arm, 1.6f, dashColor);
+                frame.surface.fillRect(badge.w / 2 - 0.8f, badge.h / 2 - arm, 1.6f, 2 * arm, dashColor);
+                frame.commit();
+            }
+            painter.image(badge, z, frame.texture, 1);
+            text(e.id + "-nom", {r.x + 3, r.y + r.h * 0.62f, r.w - 6, r.h * 0.24f}, z,
+                 cdpack::text("tuner.gravure.libre"), 11.5f, 0.4f, ink, Align::Center, 0.85f);
+        }
+        if (preset.longPress > 0) {
+            painter.solid({r.x + 4, r.y + r.h + 1.5f - radioStyle().travel * 0.2f * pressed,
+                           (r.w - 8) * static_cast<float>(preset.longPress), 3.5f},
+                          z + 0.2f, glm::vec4(vec(layout.accent), 1));
+        }
+    }
+
     // Miniatures des mémoires : logo décodé de chaque station mémorisée
     cdp3d::Texture miniTexture[8];
     std::string miniKey[8];
     bool miniImage[8]{};
     glm::vec2 miniSize[8]{};
 
-    // Touche mémoire carrée : un petit afficheur carré montre le logo de la station mémorisée,
-    // noir si la mémoire est vide ; le chiffre dessous, le voyant au bord inférieur
-    void drawSquarePreset(const Element& e, const RadioView& view, const webradio::PresetView& preset,
-                          const std::string& number, float z, glm::vec3 ink) {
-        const Rect r = e.rect;
-        const Rect display{r.x + r.w * 0.14f, r.y + r.h * 0.10f, r.w * 0.72f, r.w * 0.72f};
-        painter.solid(display.inset(-1.2f), z - 0.1f, color4(20, 20, 22));
-        painter.solid(display, z, view.power ? color4(6, 6, 8) : color4(2, 2, 2));
-        if (view.power && preset.filled) {
-            const int slot = e.command.back() - '1';
+    // Logo d'une station mémorisée dans `display` : image décodée une fois, ou logo généré
+    void drawPresetLogo(int slot, const webradio::PresetView& preset, const Rect& display, float z) {
             // Logo réel de la station mémorisée, décodé une fois ; à défaut, logo généré
             const std::string key = preset.uuid + '|' +
                                     std::to_string(preset.logo ? preset.logo->size() : size_t(0));
@@ -843,6 +961,18 @@ struct RadioRenderer::Impl {
                 }
                 painter.image(display, z + 0.1f, out.texture);
             }
+    }
+
+    // Touche mémoire carrée : un petit afficheur carré montre le logo de la station mémorisée,
+    // noir si la mémoire est vide ; le chiffre dessous, le voyant au bord inférieur
+    void drawSquarePreset(const Element& e, const RadioView& view, const webradio::PresetView& preset,
+                          const std::string& number, float z, glm::vec3 ink) {
+        const Rect r = e.rect;
+        const Rect display{r.x + r.w * 0.14f, r.y + r.h * 0.10f, r.w * 0.72f, r.w * 0.72f};
+        painter.solid(display.inset(-1.2f), z - 0.1f, color4(20, 20, 22));
+        painter.solid(display, z, view.power ? color4(6, 6, 8) : color4(2, 2, 2));
+        if (view.power && preset.filled) {
+            drawPresetLogo(e.command.back() - '1', preset, display, z);
         }
         text(e.id + "-n", {r.x, r.y + r.h * 0.82f - 6, r.w, r.h * 0.16f}, z, number, 13, 0, ink);
         const glm::vec3 lamp = vec(layout.accent);
@@ -944,24 +1074,35 @@ struct RadioRenderer::Impl {
 
     // Curseur vertical de volume (mêmes cotes et même dessin que celui du lecteur USB)
     void drawSlider(const Element& e, const RadioView& view) {
-        const Rect groove{e.rect.cx() - 3, e.rect.y + 12, 6, e.rect.h - 24};
+        // Zone plus large que haute (Android) : curseur horizontal, poignée ronde
+        const bool horizontal = e.rect.w > e.rect.h;
+        const Rect groove = horizontal ? Rect{e.rect.x + 12, e.rect.cy() - 4.5f, e.rect.w - 24, 9}
+                                       : Rect{e.rect.cx() - 3, e.rect.y + 12, 6, e.rect.h - 24};
         painter.shadow(groove.inset(-6), 0.10f, 0.35f);
         painter.solid(groove.inset(-1.5f), 0.25f, color4(12, 12, 15));
         painter.solid(groove, 0.35f, color4(30, 30, 35));
         const float level = static_cast<float>(std::clamp(view.volume, 0, 100)) / 100.0f;
         const float knobY = groove.y + groove.h * (1 - level);
+        const float knobX = groove.x + groove.w * level;
         if (view.power) {
-            painter.solid({groove.x + 1, knobY, groove.w - 2, groove.y + groove.h - knobY}, 0.45f,
-                          glm::vec4(vec(layout.lcdColor) * (view.muted ? 0.35f : 0.9f), 1));
+            const glm::vec4 fill(vec(layout.lcdColor) * (view.muted ? 0.35f : 0.9f), 1);
+            if (horizontal) {
+                painter.solid({groove.x + 1, groove.y + 1, knobX - groove.x - 1, groove.h - 2}, 0.45f, fill);
+            } else {
+                painter.solid({groove.x + 1, knobY, groove.w - 2, groove.y + groove.h - knobY}, 0.45f, fill);
+            }
         }
         const float grip = draggedKnob == e.id ? 1.0f : 0.0f;
-        const Rect knob{groove.cx() - 20, knobY - 8, 40, 16};
+        const Rect knob = horizontal ? Rect{knobX - 14, groove.cy() - 14, 28, 28}
+                                     : Rect{groove.cx() - 20, knobY - 8, 40, 16};
         painter.shadow(knob.inset(-6), 0.12f, 0.45f);
-        painter.metal(painter.plate(knob.w, knob.h, 5, 2, 9.0f - 1.5f * grip, -2),
+        painter.metal(painter.plate(knob.w, knob.h, horizontal ? 14.0f : 5.0f, 2, 9.0f - 1.5f * grip, -2),
                       glm::translate(glm::mat4(1), worldPoint({knob.cx(), knob.cy()}, 0)),
                       painter.finishTint(0.98f * look.keyTone), false, 0.28f, 0.5f, 0, 0.5f, false);
-        painter.solid({knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f,
-                      glm::vec4(look.ink, 1), 0.8f);
+        if (!horizontal) {
+            painter.solid({knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f,
+                          glm::vec4(look.ink, 1), 0.8f);
+        }
     }
 
     // ---------------------------------------------------------- popups

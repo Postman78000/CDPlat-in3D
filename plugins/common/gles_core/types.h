@@ -41,9 +41,9 @@ constexpr SceneFormat kStandardFormat{1024.0f, 600.0f};
 constexpr SceneFormat kCompactFormat{1920.0f, 300.0f};
 // Format portrait : téléphone tenu droit, tuner et lecteur USB seulement (cahier Android,
 // EF-AND-30)
-constexpr SceneFormat kPortraitFormat{600.0f, 1024.0f};
+constexpr SceneFormat kPortraitFormat{460.0f, 1000.0f};
 // Téléphone tenu en travers (Android) : afficheur à gauche, grosses touches à droite
-constexpr SceneFormat kWideFormat{1080.0f, 480.0f};
+constexpr SceneFormat kWideFormat{844.0f, 390.0f};
 
 // Mise en page d'un appareil : les trois formats ci-dessus
 enum class LayoutShape { Standard, Compact, Portrait, Wide };
@@ -63,7 +63,7 @@ struct LayoutRequest {
     LayoutShape shape{LayoutShape::Standard};
     SceneFormat target{0.0f, 0.0f};
     bool leftHanded{false};   // forme compacte : blocs échangés
-    bool disc{true};          // faux : pas de lecteur de CD (Android), la touche CD est retirée
+    bool disc{true};          // faux : pas de lecteur de CD (Android), les touches CD et Bluetooth sont retirées
 };
 
 // Plafonds Full HD (EF-GEO-11) : largeur d'une scène, hauteur cumulée de la pile

@@ -72,7 +72,7 @@ public:
         all_ = {cd_.get()};
 #if CDP_HAS_RADIO
         const webradio::RadioSetup setup = webradio::loadRadioSetup(
-            webRoot_, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
+            cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio2d::RadioWebAppliance>(setup, requestSwitch);
         if (radio->valid()) {

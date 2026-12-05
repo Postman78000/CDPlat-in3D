@@ -124,6 +124,8 @@ bool readLcd(const json& value, LcdLayout& lcd, std::string& error) {
     lcd.title = number(value, "titre", lcd.title);
     lcd.buffer = number(value, "tampon", lcd.buffer);
     lcd.details = number(value, "details", lcd.details);
+    lcd.textLeft = number(value, "texte_x", lcd.textLeft);
+    lcd.title2 = number(value, "titre2", lcd.title2);
     float r[4];
     if (numbers(value, "analyseur", 4, r)) {
         lcd.analyzer = {r[0], r[1], r[2], r[3]};
@@ -241,6 +243,10 @@ PopupLayout popupsFor(const FacadeLayout& layout) {
     if (layout.format.height > layout.format.width) {
         return portraitPopups(layout.format);
     }
+    // Format large d'Android (téléphone en travers) : un panneau sur toute la scène
+    if (layout.displaysSpan.width <= 0 && layout.format.height < 450.0f) {
+        return widePopups(layout.format);
+    }
     const Element* lcd = layout.first(Kind::Lcd);
     if (!lcd || layout.displaysSpan.width <= 0) {
         // Mise en page standard, éventuellement étendue : popups centrées dans la scène
@@ -337,7 +343,9 @@ bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,
         element.led = led == "gauche"  ? LedPlace::Left
                       : led == "haut"  ? LedPlace::Top
                       : led == "barre" ? LedPlace::Bar
+                      : led == "tuile" ? LedPlace::Tile
                                        : LedPlace::None;
+        element.dot = flag(value, "pastille");
         element.legend = flag(value, "legende");
         element.mark = text(value, "repere") == "point" ? Mark::Dot : Mark::Line;
         element.hasColor = color(value, "couleur", element.color) ||

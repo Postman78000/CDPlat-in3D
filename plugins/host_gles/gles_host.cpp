@@ -387,10 +387,8 @@ private:
 #if CDP_HAS_RADIO
     // Un tuner impossible à créer laisse le lecteur de CD utilisable
     void createRadio(const std::function<void(const std::string&)>& requestSwitch) {
-        const fs::path root =
-            cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         const webradio::RadioSetup setup = webradio::loadRadioSetup(
-            root, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
+            cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio3d::RadioAppliance>(
             setup, cdp3d::kFinishTextureFolder, requestSwitch, layoutRequest());

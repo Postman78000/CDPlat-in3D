@@ -20,7 +20,7 @@ const char* const kLeftArrow = " \xE2\x86\x90 ";   // ←
 constexpr RadioUiController::TimePoint kNever{};
 
 const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous", "next",
-                                 "play",  "stop", "mute", "bluetooth", "search", "eq"};
+                                 "play",  "stop", "mute", "bluetooth", "search", "eq", "radio", "genre"};
 
 // Nombre maximal de lettres saisies pour la recherche
 constexpr size_t kSearchLength = 24;
@@ -441,12 +441,19 @@ void RadioUiController::activate(const std::string& target) {
         }
         return;
     }
+    if (target == "radio") {
+        return;                          // onglet de l'appareil en cours (façade Android)
+    }
     if (target == "bluetooth") {
         openBluetooth();
         return;
     }
     if (target == "search") {
         openSearch();
+        return;
+    }
+    if (target == "genre") {
+        nextGenre();
         return;
     }
     if (target == "eq") {
@@ -599,6 +606,27 @@ void RadioUiController::move(int delta) {
     resumeAfterSplash_ = false;
     // La connexion n'est ouverte qu'après le dernier mouvement ; à l'arrêt, la
     // station est seulement choisie
+    tuneAt_ = wantPlay_ ? now_ + cdpack::delays().tuner.tune : kNever;
+}
+
+// Première station du genre suivant de la bande (façade Android) ; sans filtre de recherche
+void RadioUiController::nextGenre() {
+    if (filterActive_ || band_.empty() || band_.zones.empty()) {
+        return;
+    }
+    const int index = selected_ ? band_.indexOf(selected_->uuid) : -1;
+    int current = -1;
+    for (size_t i = 0; i < band_.zones.size(); ++i) {
+        const Zone& zone = band_.zones[i];
+        if (index >= zone.first && index < zone.first + zone.count) {
+            current = static_cast<int>(i);
+        }
+    }
+    const size_t next = static_cast<size_t>(current + 1) % band_.zones.size();
+    const int first = std::clamp(band_.zones[next].first, 0, band_.size() - 1);
+    select(band_.stations[static_cast<size_t>(first)]);
+    splashUntil_ = kNever;
+    resumeAfterSplash_ = false;
     tuneAt_ = wantPlay_ ? now_ + cdpack::delays().tuner.tune : kNever;
 }
 

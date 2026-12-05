@@ -22,6 +22,8 @@ const char* kindName(Kind kind) {
         case Kind::Key: return "key";
         case Kind::Cover: return "cover";
         case Kind::Lcd: return "lcd";
+        case Kind::Queue: return "queue";
+        case Kind::VolumeValue: return "volumevalue";
     }
     return "";
 }

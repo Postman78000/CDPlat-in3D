@@ -32,6 +32,7 @@ UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
     hooks.switchTo = std::move(requestSwitch);
     hooks.wake = std::move(wake);
     runtime_->start(std::move(hooks));
+    runtime_->controller().askContactIfNeeded();   // première mise en marche d'Android (EF-COV-10)
     update(0);
 }
 
@@ -61,7 +62,7 @@ bool UsbAppliance::readLayout(const cdp3d::LayoutRequest& request, usbsurf::Faca
     }
     // Sans lecteur de CD (Android), la touche de bascule vers le CD n'existe pas
     if (!request.disc) {
-        out.removeCommands({"switch:cd"});
+        out.removeCommands({"switch:cd", "bluetooth"});
     }
     usbsurf::applyFinishControls(out, cdp3d::finishName(finish_));
     // Écran de proportion quelconque : la mise en page est étendue, sans rien déformer

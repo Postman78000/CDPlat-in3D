@@ -71,7 +71,7 @@ bool kindOf(const std::string& name, Kind& out) {
         {"plaque", Kind::Plate},    {"vis", Kind::Screw},     {"nom_cle", Kind::KeyName},
         {"port", Kind::Port},       {"voyant", Kind::Led},    {"gravure", Kind::Engraving},
         {"touche_mode", Kind::ModeKey}, {"touche", Kind::Key}, {"pochette", Kind::Cover},
-        {"afficheur", Kind::Lcd}};
+        {"afficheur", Kind::Lcd},   {"file_attente", Kind::Queue}, {"valeur_volume", Kind::VolumeValue}};
     const auto it = kinds.find(name);
     if (it == kinds.end()) {
         return false;
@@ -205,6 +205,19 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
     out.lcd.text = lineOf(lcd, "ligne_texte", out.lcd.text);
     out.lcd.bottom = lineOf(lcd, "ligne_bas", out.lcd.bottom);
     rectOf(lcd, "zone_bas", out.lcd.bottomZone);
+    // Afficheur riche (Android)
+    const auto rich = lcd.find("riche");
+    if (rich != lcd.end() && rich->is_object()) {
+        out.lcd.rich = true;
+        out.lcd.textLeft = number(*rich, "texte_x", 0, 0, 800);
+        out.lcd.artist = lineOf(*rich, "artiste", out.lcd.artist);
+        out.lcd.title = lineOf(*rich, "titre", out.lcd.title);
+        out.lcd.album = lineOf(*rich, "album", out.lcd.album);
+        out.lcd.tags = lineOf(*rich, "tags", out.lcd.tags);
+        rectOf(*rich, "spectre", out.lcd.spectrum, out.format);
+        rectOf(*rich, "progression", out.lcd.progress, out.format);
+        out.lcd.progressY = number(*rich, "temps_y", 0, 0, 1000);
+    }
     out.lcd.columns = static_cast<int>(number(lcd, "colonnes", 0, 4, 32));
     out.lcd.rows = static_cast<int>(number(lcd, "rangees", 0, 4, 32));
 
@@ -312,15 +325,19 @@ bool parseFacadeLayout(const std::string& source, FacadeLayout& out, std::string
                   : block == "afficheurs" ? Block::Displays : Block::None;
         e.size = number(item, "taille", 12, 6, 60);
         e.spacing = number(item, "espacement", 0, 0, 20);
+        const std::string align = text(item, "alignement");
+        e.align = align == "gauche" ? 1 : align == "droite" ? 2 : 0;
+        e.rows = static_cast<int>(number(item, "lignes", 0, 0, 20));
         if (e.id.empty() || out.find(e.id)) {
             error = "usb.json : identifiant vide ou en double (« " + e.id + " »)";
             return false;
         }
         out.elements.push_back(std::move(e));
     }
-    for (Kind needed : {Kind::Lcd, Kind::Cover, Kind::Port}) {
+    // Le port n'existe que sur les façades à plaque (pas sur Android, qui n'a pas de clé à insérer)
+    for (Kind needed : {Kind::Lcd, Kind::Cover}) {
         if (!out.first(needed)) {
-            error = "usb.json : port, pochette et afficheur sont obligatoires";
+            error = "usb.json : pochette et afficheur sont obligatoires";
             return false;
         }
     }

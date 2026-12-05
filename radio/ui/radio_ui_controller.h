@@ -87,6 +87,7 @@ private:
     void activate(const std::string& target);
     void stationSteps(int notches);
     void move(int delta);             // commande de ⏮ et ⏭
+    void nextGenre();                 // commande GENRE (Android) : première station du genre suivant
     void select(const Station& station);
     void tune();                      // lit la station choisie
     void playPause();

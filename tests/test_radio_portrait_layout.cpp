@@ -1,7 +1,8 @@
-// Mise en page portrait du tuner (600 x 1024, téléphone tenu droit), trois façades : bornes,
-// recouvrements, tailles des zones tactiles, mêmes commandes qu'en standard (sauf la touche CD),
-// popups dans la scène
-// Exigences couvertes : EF-AND-30, EF-AND-31
+// Mise en page portrait du tuner (460 x 1000, téléphone tenu droit), trois façades : bornes, recouvrements, tailles des
+// zones tactiles, commandes de la disposition Android (onglets USB et RADIO, mémoires en tuiles,
+// lecture, modes, curseur de volume), vignette dans l'afficheur, ni Bluetooth ni CD, popups dans la
+// scène
+// Exigences couvertes : EF-AND-30, EF-AND-31, EF-AND-69
 #include "test_check.h"
 
 #include "radio/surface/radio_layout.h"
@@ -22,8 +23,12 @@ bool inside(const Rect& r, cdp3d::SceneFormat f) {
     return r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width + 1e-3f && r.y + r.h <= f.height + 1e-3f;
 }
 
-// Éléments posés sur la façade : la plaque, les vis, les gravures et les repères recouvrent ou
-// bordent les autres
+bool within(const Rect& r, const Rect& container) {
+    return r.x >= container.x && r.y >= container.y && r.x + r.w <= container.x + container.w &&
+           r.y + r.h <= container.y + container.h;
+}
+
+// Éléments posés sur la façade : les gravures, les repères et la valeur du volume bordent les autres
 bool solid(const Element& e) {
     switch (e.kind) {
     case Kind::Plate:
@@ -56,10 +61,17 @@ int main() {
                 CHECK(false);
             }
         }
+        // La vignette est posée dans l'afficheur, qu'elle ne compte donc pas comme recouvrement
+        const Element* lcd = layout.first(Kind::Lcd);
+        const Element* logo = layout.first(Kind::Logo);
+        CHECK(lcd && logo && within(logo->rect, lcd->rect));
         for (size_t i = 0; i < layout.elements.size(); ++i) {
             for (size_t j = i + 1; j < layout.elements.size(); ++j) {
                 const Element& a = layout.elements[i];
                 const Element& b = layout.elements[j];
+                if ((a.kind == Kind::Logo && b.kind == Kind::Lcd) || (a.kind == Kind::Lcd && b.kind == Kind::Logo)) {
+                    continue;
+                }
                 if (solid(a) && solid(b) && overlaps(a.rect, b.rect)) {
                     std::fprintf(stderr, "facade %d : %s recouvre %s\n", facade, a.id.c_str(), b.id.c_str());
                     CHECK(false);
@@ -70,25 +82,29 @@ int main() {
         for (const Element* e : layout.controls()) {
             CHECK(std::min(e->rect.w, e->rect.h) >= 28);
         }
-        // Les commandes du format standard, sauf la touche CD (pas de lecteur optique sur Android)
-        FacadeLayout standard;
-        CHECK(parseFacadeLayout(builtInLayoutJson(), facade, standard, error));
-        for (const Element* e : standard.controls()) {
-            const Element* portrait = layout.find(e->id);
-            if (e->command == "cd") {
-                CHECK(portrait == nullptr);
-                continue;
+        // Commandes de la disposition Android ; ni Bluetooth ni CD
+        for (const char* command : {"usb", "radio", "power", "previous", "play", "next", "stop", "search",
+                                    "country", "genre", "eq", "mute", "volume", "preset1", "preset2",
+                                    "preset3", "preset4", "preset5", "preset6", "preset7", "preset8"}) {
+            bool found = false;
+            for (const Element* e : layout.controls()) {
+                found = found || e->command == command;
             }
-            if (!portrait) {
-                std::fprintf(stderr, "facade %d : %s absent\n", facade, e->id.c_str());
+            if (!found) {
+                std::fprintf(stderr, "facade %d : commande %s absente\n", facade, command);
             }
-            CHECK(portrait != nullptr && portrait->command == e->command);
+            CHECK(found);
         }
-        // Textes : les mêmes qu'en format standard (aucun texte propre au portrait)
         for (const Element& e : layout.elements) {
-            const Element* reference = standard.find(e.id);
-            if (reference) {
-                CHECK(e.text == reference->text);
+            CHECK(e.command != "bluetooth" && e.command != "cd");
+        }
+        // Mémoires en tuiles ; curseur de volume horizontal
+        for (const Element& e : layout.elements) {
+            if (e.kind == Kind::PresetKey) {
+                CHECK(e.led == LedPlace::Tile);
+            }
+            if (e.kind == Kind::Slider) {
+                CHECK(e.rect.w > e.rect.h);
             }
         }
         // Popups : dans la scène ; le clavier de recherche garde des touches touchables
@@ -100,10 +116,10 @@ int main() {
         CHECK(p.line(p.lines - 1).y + p.line(p.lines - 1).h <= p.countryPanel.y + p.countryPanel.h);
         for (int key = 0; key < kSearchKeys; ++key) {
             const Rect r = searchKey(p, key);
-            CHECK(std::min(r.w, r.h) >= 30);
+            CHECK(std::min(r.w, r.h) >= 24);
             CHECK(inside(r, layout.format));
         }
-        // L'ordre de la rangée de lecture est celui du format standard
+        // L'ordre de la rangée de lecture
         CHECK(layout.find("previous")->rect.x < layout.find("play")->rect.x &&
               layout.find("play")->rect.x < layout.find("next")->rect.x);
     }

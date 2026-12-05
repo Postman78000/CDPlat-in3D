@@ -26,11 +26,9 @@ struct RadioSetup {
 // Dossier des états de la mini-chaîne : CDPLAT_IN3D_STATE_DIR, sinon le cache
 std::filesystem::path stateDirectory();
 
-// `webRoot` : dossier des ressources ; `facade` et `finish` : valeurs des
-// options ou des variables d'environnement, vides si absentes. Une valeur
-// invalide est ignorée
-RadioSetup loadRadioSetup(const std::filesystem::path& webRoot,
-                          const std::filesystem::path& executableDir,
+// `facade` et `finish` : valeurs des options ou des variables d'environnement,
+// vides si absentes. Une valeur invalide est ignorée
+RadioSetup loadRadioSetup(const std::filesystem::path& executableDir,
                           const std::string& facade, const std::string& finish);
 
 // Moteur réel : cache de l'application, réseau et périphérique audio

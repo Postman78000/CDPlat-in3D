@@ -44,6 +44,12 @@ nlohmann::json UsbView::toJson() const {
     out["shuffle"] = shuffle;
     out["repeat"] = repeat;
     out["replayGain"] = replayGain;
+    json next = json::array();
+    for (const UpcomingView& u : upcoming) {
+        next.push_back({{"number", u.number}, {"title", u.title}, {"duration", u.duration}});
+    }
+    out["upcoming"] = next;
+    out["queueScroll"] = queueScroll;
     out["resumeTitle"] = resumeTitle;
     out["resumePosition"] = resumePosition;
     out["navLevel"] = navLevel;

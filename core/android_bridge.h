@@ -19,4 +19,12 @@ PickerState folderPickerState();
 // Chemin choisi ; vide : annulé. Remet le sélecteur au repos
 std::string takeFolderPickerResult();
 
+// Saisie de l'adresse de contact : boîte de dialogue avec champ de texte. Le contrôle de
+// l'adresse est fait côté Java avec le même motif que le programme (texte « invalid » sinon)
+bool startContactPrompt(const std::string& title, const std::string& message, const std::string& hint,
+                        const std::string& ok, const std::string& cancel, const std::string& invalid);
+PickerState contactPromptState();
+// Adresse saisie ; vide : remis à plus tard. Remet la boîte au repos
+std::string takeContactPromptResult();
+
 } // namespace cdp::android

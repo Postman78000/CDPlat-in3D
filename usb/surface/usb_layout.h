@@ -29,7 +29,9 @@ enum class Kind {
     ModeKey,      // touche_mode : ALEA, REPET., NAVIG.
     Key,          // touche
     Cover,        // pochette
-    Lcd           // afficheur
+    Lcd,          // afficheur
+    Queue,        // file_attente : les pistes à suivre (Android)
+    VolumeValue   // valeur_volume : le niveau, en chiffres (Android)
 };
 
 struct Element {
@@ -44,6 +46,8 @@ struct Element {
     Block block{Block::None};   // bloc d'une scène compacte ; aucun : reste en place
     float size{12};
     float spacing{0};
+    int align{0};               // gravure et valeur : 0 centré, 1 à gauche, 2 à droite
+    int rows{0};                // file_attente : nombre de lignes
     Point center() const { return {rect.cx(), rect.cy()}; }
 };
 
@@ -60,6 +64,14 @@ struct LcdLayout {
     Rect bottomZone;   // relatif à la fenêtre
     int columns{};
     int rows{};
+    // Afficheur riche (Android) : un champ par ligne, la pochette dans l'afficheur. Les ordonnées
+    // sont relatives à la fenêtre ; le texte de gauche commence à `textLeft`
+    bool rich{false};
+    float textLeft{0};
+    LcdLine artist, title, album, tags;
+    Rect spectrum;     // relatif à la fenêtre
+    Rect progress;     // barre de progression, relative à la fenêtre
+    float progressY{0};   // ordonnée de la ligne des temps
 };
 
 // Curseur de volume (§9.7)
@@ -76,6 +88,8 @@ struct SliderLayout {
     float rotaryHeight{0};
     bool rotary{false};
     bool present() const { return zone.w > 0; }
+    // Rainure plus large que haute (Android) : le volume monte vers la droite
+    bool horizontal() const { return groove.w > groove.h; }
     bool hasMute() const { return mute.w > 0; }
 };
 

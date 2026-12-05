@@ -1,20 +1,81 @@
 {
   "version": 1,
-  "_commentaire": "Format paysage large (cahier Android, EF-AND-30) : 1080 x 480, afficheur à gauche, grosses touches à droite ; pas de touche CD (pas de lecteur optique sur Android).",
-  "scene": { "largeur": 1080, "hauteur": 480 },
+  "_commentaire": "Format paysage Android (844 x 390, téléphone tenu en travers) : onglets USB / RADIO et marche en haut, afficheur riche à gauche (pochette, artiste, titre, album, spectre, progression), liste À SUIVRE et touches à droite, curseur de volume en bas. Ni plaque, ni port, ni Bluetooth, ni CD.",
+  "scene": {
+    "largeur": 844,
+    "hauteur": 390
+  },
   "couleurs": {
-    "afficheur": [58, 123, 255],
-    "accent": [233, 164, 76],
-    "erreur": [255, 60, 44]
+    "afficheur": [
+      58,
+      123,
+      255
+    ],
+    "accent": [
+      233,
+      164,
+      76
+    ],
+    "erreur": [
+      255,
+      60,
+      44
+    ]
   },
   "afficheur": {
-    "marge": 22,
-    "ligne_etat": { "y": 22, "point": 2.7 },
-    "ligne_texte": { "y": 52, "point": 4.2 },
-    "ligne_bas": { "y": 184, "point": 2.2 },
-    "zone_bas": [22, 78, 508, 98],
-    "colonnes": 14,
-    "rangees": 8
+    "marge": 14,
+    "ligne_etat": {
+      "y": 29,
+      "point": 2.6
+    },
+    "ligne_texte": {
+      "y": 71,
+      "point": 4.0
+    },
+    "ligne_bas": {
+      "y": 230,
+      "point": 2.0
+    },
+    "zone_bas": [
+      14,
+      92,
+      370,
+      110
+    ],
+    "colonnes": 20,
+    "rangees": 5,
+    "riche": {
+      "texte_x": 140,
+      "artiste": {
+        "y": 71,
+        "point": 4.0
+      },
+      "titre": {
+        "y": 103,
+        "point": 3.0
+      },
+      "album": {
+        "y": 131,
+        "point": 2.2
+      },
+      "tags": {
+        "y": 156,
+        "point": 2.0
+      },
+      "spectre": [
+        14,
+        178,
+        370,
+        30
+      ],
+      "progression": [
+        68,
+        222,
+        248,
+        16
+      ],
+      "temps_y": 230
+    }
   },
   "sequence": {
     "recul_ms": 600,
@@ -46,40 +107,46 @@
     "port_profondeur_mm": 14
   },
   "curseur_volume": {
-    "zone": [1000, 20, 56, 190],
-    "rainure": [1025, 30, 6, 170],
-    "poignee": [40, 16],
-    "muet": null
+    "zone": [
+      72,
+      330,
+      296,
+      42
+    ],
+    "rainure": [
+      80,
+      346,
+      280,
+      9
+    ],
+    "poignee": [
+      28,
+      28
+    ],
+    "muet": [
+      16,
+      325,
+      51,
+      51
+    ]
   },
   "elements": [
-    { "id": "plaque", "type": "plaque", "rect": [20, 16, 552, 84] },
-    { "id": "vis-hg", "type": "vis", "rect": [8, 8, 18, 18], "rayon": 9 },
-    { "id": "vis-hd", "type": "vis", "rect": [1054, 8, 18, 18], "rayon": 9 },
-    { "id": "vis-bg", "type": "vis", "rect": [8, 454, 18, 18], "rayon": 9 },
-    { "id": "vis-bd", "type": "vis", "rect": [1054, 454, 18, 18], "rayon": 9 },
-
-    { "id": "port", "type": "port", "rect": [236, 40, 85, 35] },
-    { "id": "voyant", "type": "voyant", "rect": [344, 54, 8, 8], "rayon": 4, "role": "activite" },
-    { "id": "inscription", "type": "gravure", "rect": [170, 78, 200, 16], "texte": "@usb.gravure.digital_audio", "taille": 11, "espacement": 2.4 },
-    { "id": "legende_volume", "type": "gravure", "rect": [960, 214, 100, 14], "texte": "@commun.volume", "taille": 12, "espacement": 3 },
-
-    { "id": "alea", "type": "touche_mode", "rect": [20, 330, 160, 56], "commande": "shuffle", "texte": "@usb.gravure.alea" },
-    { "id": "repet", "type": "touche_mode", "rect": [190, 330, 160, 56], "commande": "repeat", "texte": "@usb.gravure.repetition" },
-    { "id": "navig", "type": "touche_mode", "rect": [360, 330, 160, 56], "commande": "navigate", "texte": "@usb.gravure.navigation" },
-
-    { "id": "bascule-tuner", "type": "touche", "rect": [592, 16, 140, 48], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
-    { "id": "bluetooth", "type": "touche", "rect": [880, 16, 50, 50], "commande": "bluetooth", "icone": "bluetooth", "rayon": 25.5 },
-    { "id": "egaliseur", "type": "touche", "rect": [20, 400, 160, 50], "commande": "eq", "texte": "@commun.legende.egaliseur" },
-
-    { "id": "afficheur", "type": "afficheur", "rect": [20, 112, 552, 202] },
-    { "id": "pochette", "type": "pochette", "rect": [620, 80, 160, 160] },
-
-    { "id": "precedent", "type": "touche", "rect": [592, 248, 108, 96], "commande": "previous", "icone": "previous" },
-    { "id": "lecture", "type": "touche", "rect": [710, 248, 108, 96], "commande": "play", "icone": "playpause" },
-    { "id": "suivant", "type": "touche", "rect": [828, 248, 108, 96], "commande": "next", "icone": "next" },
-    { "id": "stop", "type": "touche", "rect": [946, 248, 108, 96], "commande": "stop", "icone": "stop" },
-    { "id": "source", "type": "touche", "rect": [592, 356, 108, 96], "commande": "source", "icone": "source" },
-    { "id": "muet", "type": "touche", "rect": [710, 356, 108, 96], "commande": "mute", "icone": "speaker" },
-    { "id": "marche", "type": "touche", "rect": [828, 356, 108, 96], "commande": "power", "icone": "power" }
+    {"id": "bascule-usb", "type": "touche_mode", "rect": [16, 12, 127, 44], "commande": "source", "texte": "@commun.legende.usb", "taille": 17},
+    {"id": "bascule-tuner", "type": "touche_mode", "rect": [149, 12, 127, 44], "commande": "switch:radio", "texte": "@commun.legende.radio", "taille": 17},
+    {"id": "marche", "type": "touche", "rect": [784, 12, 44, 44], "commande": "power", "icone": "power", "rayon": 22},
+    {"id": "afficheur", "type": "afficheur", "rect": [17, 67, 398, 246]},
+    {"id": "pochette", "type": "pochette", "rect": [32, 119, 114, 114]},
+    {"id": "legende_suivre", "type": "gravure", "rect": [432, 66, 200, 16], "texte": "@usb.gravure.a_suivre", "taille": 12, "espacement": 3, "alignement": "gauche"},
+    {"id": "file", "type": "file_attente", "rect": [432, 85, 396, 160], "lignes": 3, "taille": 17},
+    {"id": "precedent", "type": "touche", "rect": [432, 255, 91, 63], "commande": "previous", "icone": "previous"},
+    {"id": "lecture", "type": "touche", "rect": [534, 255, 91, 63], "commande": "play", "icone": "playpause"},
+    {"id": "suivant", "type": "touche", "rect": [635, 255, 91, 63], "commande": "next", "icone": "next"},
+    {"id": "stop", "type": "touche", "rect": [737, 255, 91, 63], "commande": "stop", "icone": "stop"},
+    {"id": "alea", "type": "touche_mode", "rect": [432, 328, 91, 48], "commande": "shuffle", "texte": "@usb.gravure.alea", "taille": 16},
+    {"id": "repet", "type": "touche_mode", "rect": [534, 328, 91, 48], "commande": "repeat", "texte": "@usb.gravure.repetition", "taille": 16},
+    {"id": "navig", "type": "touche_mode", "rect": [635, 328, 91, 48], "commande": "navigate", "texte": "@usb.gravure.dossiers", "taille": 16},
+    {"id": "egaliseur", "type": "touche_mode", "rect": [737, 328, 91, 48], "commande": "eq", "texte": "@commun.legende.egaliseur", "taille": 16},
+    {"id": "legende_volume", "type": "gravure", "rect": [345, 324, 70, 14], "texte": "@commun.vol", "taille": 12, "espacement": 3, "alignement": "droite"},
+    {"id": "valeur_volume", "type": "valeur_volume", "rect": [355, 343, 60, 30], "taille": 24, "espacement": 1, "alignement": "droite"}
   ]
 }

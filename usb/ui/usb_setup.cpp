@@ -1,6 +1,7 @@
 #include "usb_setup.h"
 
 #include "usb/cover/mb_search.h"
+#include "usb/sources/contact_prompt.h"
 
 #include "core/pcm_output.h"
 #include "usb/sources/device_watcher.h"
@@ -79,6 +80,10 @@ std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::st
     runtime->services_.cover.version = CDP_VERSION;
     runtime->services_.cover.cacheDir = usbCoverCacheDir();
     runtime->services_.contactAsked = installer.found;
+#if defined(__ANDROID__)
+    // Pas d'installeur : l'adresse est demandée à la première mise en marche (EF-COV-10)
+    runtime->services_.contactPrompt = makeContactPrompt();
+#endif
     return runtime;
 }
 

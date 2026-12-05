@@ -50,6 +50,22 @@ if(CDP_BUILD_TESTS)
                  --output "${CMAKE_BINARY_DIR}/usb_compact_captures")
         set_tests_properties(test_usb_compact_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
+
+    # Lecteur USB aux formats Android : portrait (460x1000) et large (844x390)
+    add_executable(test_usb_android_render tests/test_usb_android_render.cpp)
+    target_link_libraries(test_usb_android_render PRIVATE cdp_usb_gles_render cdp_platform)
+    target_compile_options(test_usb_android_render PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_usb_android_render PRIVATE
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/android"
+        CDP_TEST_TEXTURES="images/textures")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_usb_android_render player_champagne_gles)   # DLL d'ANGLE
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_usb_android_render COMMAND test_usb_android_render
+                 --output "${CMAKE_BINARY_DIR}/usb_android_captures")
+        set_tests_properties(test_usb_android_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
 endif()
 
 # Mini-chaîne à trois boîtiers : demande aussi le rendu du tuner et celui du lecteur de CD

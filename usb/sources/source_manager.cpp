@@ -246,6 +246,12 @@ bool SourceManager::removeKey(const std::string& id) {
     return true;
 }
 
+void SourceManager::setContact(const std::string& contact) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    settings_.contact = contact;
+    saveLocked();
+}
+
 void SourceManager::saveLocked() {
     settings_.virtualKeys.clear();
     for (const UsbKey& key : virtualKeys_) {

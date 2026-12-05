@@ -86,6 +86,9 @@ public:
     // Idem sans attendre la réponse (fil de rendu)
     void requestCheck();
 
+    // Adresse de contact de MusicBrainz, enregistrée dans usb.json avec les clés virtuelles
+    void setContact(const std::string& contact);
+
     static constexpr const char* kTooManyMessage = "8 CLÉS AU MAXIMUM";
 
 private:

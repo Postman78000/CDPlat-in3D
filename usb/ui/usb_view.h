@@ -47,6 +47,13 @@ struct SourceEntryView {
     bool add{false};        // « + AJOUTER UN DOSSIER… »
 };
 
+// Piste à venir dans la file de lecture (liste « À SUIVRE »)
+struct UpcomingView {
+    int number{0};                  // numéro dans la portée
+    std::string title;
+    double duration{0};             // secondes ; 0 : inconnue
+};
+
 // Image de pochette décodée (RGBA, alpha non prémultiplié)
 struct CoverImage {
     int width{0};
@@ -86,6 +93,8 @@ struct UsbView {
     int shuffle{0};                 // 0 arrêté, 1 pistes, 2 albums
     int repeat{0};                  // 0 arrêtée, 1 piste, 2 portée
     std::string replayGain;         // « AUTO », « PISTE », « ALBUM », « OFF »
+    std::vector<UpcomingView> upcoming;   // les pistes qui suivent, dans l'ordre de lecture
+    int queueScroll{0};                   // première ligne affichée de la liste (molette, doigt)
 
     // Reprise proposée (EF-PLY-12)
     std::string resumeTitle;

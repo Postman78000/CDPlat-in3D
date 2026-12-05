@@ -1,6 +1,8 @@
 package fr.cdplat.in3d;
 
 import android.Manifest;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -13,6 +15,10 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
+import android.text.InputType;
+import android.util.Patterns;
+import android.view.View;
+import android.widget.EditText;
 
 import org.libsdl.app.SDLActivity;
 
@@ -76,6 +82,77 @@ public class CdplatActivity extends SDLActivity {
         } catch (RuntimeException e) {
             return -1;
         }
+    }
+
+    // ---- Adresse de contact (MusicBrainz) ---------------------------------------------------
+
+    // 0 repos, 1 en cours, 2 terminé (contactResult vide : remis à plus tard)
+    private static volatile int contactState = 0;
+    private static volatile String contactResult = "";
+
+    /** Boîte de dialogue demandant l'adresse e-mail ; ne se ferme que sur une adresse valide */
+    public void startContactPrompt(final String title, final String message, final String hint,
+                                   final String ok, final String cancel, final String invalid) {
+        contactResult = "";
+        contactState = 1;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                final EditText input = new EditText(CdplatActivity.this);
+                input.setInputType(InputType.TYPE_CLASS_TEXT
+                                   | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+                input.setSingleLine(true);
+                input.setHint(hint);
+                final AlertDialog dialog = new AlertDialog.Builder(CdplatActivity.this)
+                    .setTitle(title)
+                    .setMessage(message)
+                    .setView(input)
+                    .setCancelable(false)
+                    .setPositiveButton(ok, null)
+                    .setNegativeButton(cancel, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface d, int which) {
+                            contactResult = "";
+                            contactState = 2;
+                        }
+                    })
+                    .create();
+                dialog.setOnShowListener(new DialogInterface.OnShowListener() {
+                    @Override
+                    public void onShow(DialogInterface d) {
+                        // Le bouton de validation ne ferme pas la boîte sur une adresse invalide
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setOnClickListener(new View.OnClickListener() {
+                                @Override
+                                public void onClick(View v) {
+                                    String text = input.getText().toString().trim();
+                                    if (Patterns.EMAIL_ADDRESS.matcher(text).matches()) {
+                                        contactResult = text;
+                                        contactState = 2;
+                                        dialog.dismiss();
+                                    } else {
+                                        input.setError(invalid);
+                                    }
+                                }
+                            });
+                    }
+                });
+                dialog.show();
+            }
+        });
+    }
+
+    /** 0 repos, 1 en cours, 2 terminé */
+    public int contactPromptState() {
+        return contactState;
+    }
+
+    /** Adresse saisie ; chaîne vide si remis à plus tard. Remet la boîte au repos */
+    public String takeContactPromptResult() {
+        String text = contactResult;
+        contactResult = "";
+        contactState = 0;
+        return text;
     }
 
     // ---- Sélecteur de dossier ----------------------------------------------------------------

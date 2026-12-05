@@ -57,23 +57,7 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     gain.preampDb = services_.settings.preampDb;
     gain.untaggedDb = services_.settings.untaggedDb;
     engine_.setReplayGain(gain);
-    // Pochettes en ligne : un service par contrôleur ; les résultats attendent la tâche suivante
-    if (services_.coverHttp) {
-        CoverServiceOptions options = services_.cover;
-        if (options.contact.empty()) {
-            options.contact = services_.settings.contact;
-        }
-        coverService_ = std::make_unique<CoverService>(
-            services_.store, services_.coverHttp, std::move(options), [this](CoverResult result) {
-                {
-                    std::lock_guard<std::mutex> lock(onlineMutex_);
-                    onlineResults_.push_back(std::move(result));
-                }
-                if (hooks_.wake) {
-                    hooks_.wake();
-                }
-            });
-    }
+    makeCoverService();
     // Les clés présentes au démarrage : seule la dernière utilisée est insérée (EF-SRC-03)
     if (services_.sources && services_.store) {
         if (const auto startup = services_.sources->startupKey(services_.store->lastKey())) {
@@ -83,8 +67,33 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     buildView();
 }
 
+// Pochettes en ligne : un service par contrôleur ; les résultats attendent la tâche suivante
+void UsbController::makeCoverService() {
+    coverService_.reset();      // son fil appelle des membres du contrôleur
+    if (!services_.coverHttp) {
+        return;
+    }
+    CoverServiceOptions options = services_.cover;
+    if (options.contact.empty()) {
+        options.contact = services_.settings.contact;
+    }
+    coverService_ = std::make_unique<CoverService>(
+        services_.store, services_.coverHttp, std::move(options), [this](CoverResult result) {
+            {
+                std::lock_guard<std::mutex> lock(onlineMutex_);
+                onlineResults_.push_back(std::move(result));
+            }
+            if (hooks_.wake) {
+                hooks_.wake();
+            }
+        });
+}
+
 UsbController::~UsbController() {
     coverService_.reset();      // avant tout le reste : son fil appelle des membres du contrôleur
+    if (contactThread_.joinable()) {
+        contactThread_.detach();   // la boîte de saisie peut rester ouverte : le fil ne touche à rien d'autre
+    }
     if (pickerThread_.joinable()) {
         pickerThread_.join();
     }
@@ -138,7 +147,9 @@ void UsbController::powerOn(bool resume) {
     engine_.activate();
     // Le programme n'a pas demandé l'adresse de contact à l'installation et aucune n'est
     // réglée : un popup l'explique, la première fois seulement (EF-COV-10)
-    if (!services_.contactAsked && !validContact(services_.settings.contact) &&
+    if (services_.contactPrompt) {
+        askContactIfNeeded();
+    } else if (!services_.contactAsked && !validContact(services_.settings.contact) &&
         !(services_.store && services_.store->meta("contact_notice") == "1")) {
         if (services_.store) {
             services_.store->setMeta("contact_notice", "1");
@@ -220,6 +231,7 @@ void UsbController::tick(TimePoint now) {
         handleEngineEvent(event);
     }
     finishPicker();
+    finishContact();
     if (scanning_ && scanner_ && !scanner_->running()) {
         scanning_ = false;
     }
@@ -305,7 +317,9 @@ void UsbController::handle(const UsbInput& input) {
             break;
         }
         interactionAt_ = now_;
-        if (input.text == "lcd" && bluetooth_.visible()) {
+        if (input.text == "queue") {
+            queueScroll_ = std::max(0, queueScroll_ + input.index);   // bornée à la reconstruction de la vue
+        } else if (input.text == "lcd" && bluetooth_.visible()) {
             bluetooth_.move(input.index > 0 ? 1 : -1);
         } else if (input.text == "lcd" && (nav_.active || sourceList_)) {
             if (sourceList_) {
@@ -1555,6 +1569,67 @@ void UsbController::sendOnlineCover() {
     }
 }
 
+// Pas d'installeur (Android) : l'adresse se saisit dès le lancement, et à chaque lancement tant
+// qu'elle manque ou que la saisie a été remise à plus tard
+void UsbController::askContactIfNeeded() {
+    if (services_.contactPrompt && !services_.contactAsked && !contactTried_ &&
+        !validContact(services_.settings.contact)) {
+        contactTried_ = true;      // une seule fois par lancement
+        askContact();
+    }
+}
+
+void UsbController::askContact() {
+    if (contactPending_) {
+        return;                                       // une saisie est déjà ouverte
+    }
+    if (contactThread_.joinable()) {
+        contactThread_.join();
+    }
+    ContactPromptText text;
+    text.title = message("pochettes.saisie.titre");
+    text.message = message("pochettes.saisie.message");
+    text.hint = message("pochettes.saisie.indice");
+    text.ok = message("pochettes.saisie.valider");
+    text.cancel = message("pochettes.saisie.plus_tard");
+    text.invalid = message("pochettes.saisie.invalide");
+    auto pending = std::make_shared<ContactPending>();
+    contactPending_ = pending;
+    std::shared_ptr<IContactPrompt> prompt = services_.contactPrompt;
+    std::function<void()> wake = hooks_.wake;
+    contactThread_ = std::thread([pending, prompt, text, wake] {
+        pending->address = prompt->ask(text);
+        pending->done = true;
+        if (wake) {
+            wake();
+        }
+    });
+}
+
+void UsbController::finishContact() {
+    if (!contactPending_ || !contactPending_->done) {
+        return;
+    }
+    if (contactThread_.joinable()) {
+        contactThread_.join();
+    }
+    const std::string address = contactPending_->address;
+    contactPending_.reset();
+    if (!validContact(address)) {
+        return;                                       // remis à plus tard : redemandé au prochain lancement
+    }
+    services_.settings.contact = address;
+    if (services_.sources) {
+        services_.sources->setContact(address);       // usb.json
+    }
+    makeCoverService();                               // le service lit l'adresse à sa création
+    coverSettled_ = false;
+    contactNoticeShown_ = false;
+    if (key_ && !coverAlbum_.empty()) {
+        sendOnlineCover();                            // l'album en cours cherche sa pochette tout de suite
+    }
+}
+
 void UsbController::showContactPopup() {
     contactPopup_ = true;
     helpLines_ = {message("pochettes.titre"), message("pochettes.popup.1"), message("pochettes.popup.2"),
@@ -1720,6 +1795,26 @@ void UsbController::buildView() {
         } else {
             v.title = fileName(engineItems_[status.index].path);
         }
+        // Les pistes qui suivent, pour la liste « À SUIVRE » de la façade Android
+        constexpr size_t kUpcoming = 200;
+        if (status.index != queueScrollTrack_) {
+            queueScrollTrack_ = status.index;
+            queueScroll_ = 0;                  // nouvelle piste : la liste repart du début
+        }
+        for (size_t i = status.index + 1; i < engineItems_.size() && v.upcoming.size() < kUpcoming; ++i) {
+            UpcomingView next;
+            next.number = static_cast<int>(i) + 1;
+            if (const ResolvedTrack* other = trackAt(engineItems_[i].path)) {
+                next.title = other->title.value;
+                next.duration = other->duration;
+            }
+            if (next.title.empty()) {
+                next.title = fileName(engineItems_[i].path);
+            }
+            v.upcoming.push_back(std::move(next));
+        }
+        queueScroll_ = std::clamp(queueScroll_, 0, std::max(0, static_cast<int>(v.upcoming.size()) - 1));
+        v.queueScroll = queueScroll_;
     }
     updateCover(active, status.index);
     v.cover = cover_;
@@ -1752,6 +1847,7 @@ void UsbController::buildView() {
     v.buttons["navigate"].on = power_ && nav_.active;
     v.buttons["play"].on = power_ && status.state == EngineState::Playing;
     v.buttons["power"].on = power_;
+    v.buttons["source"].on = power_;        // onglet USB de la façade Android : l'appareil en cours
     v.buttons["mute"].on = power_ && muted_;
 
     // Navigation

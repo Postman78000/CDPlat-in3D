@@ -131,6 +131,11 @@ inline PopupLayout shiftedPopups(PopupLayout p, float dx, float dy) {
     return p;
 }
 
+// Panneau du format large d'Android (844 x 390 et ses extensions) : toute la scène, six lignes
+inline PopupLayout widePopups(cdp3d::SceneFormat scene) {
+    return compactPopups({16, 12, scene.width - 32, scene.height - 24}, scene.height);
+}
+
 // Panneau du format portrait (cahier Android, EF-AND-30) : toute la largeur de la scène, centré
 // en hauteur ; le clavier de recherche garde ses 13 colonnes, en touches plus hautes que larges
 inline PopupLayout portraitPopups(cdp3d::SceneFormat scene) {

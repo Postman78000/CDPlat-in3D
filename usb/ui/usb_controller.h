@@ -15,6 +15,7 @@
 #include "usb/playback/play_queue.h"
 #include "usb/cover/cover_service.h"
 #include "usb/settings/usb_settings.h"
+#include "usb/sources/contact_prompt.h"
 #include "usb/sources/folder_picker.h"
 #include "usb/sources/source_manager.h"
 #include "usb/store/store.h"
@@ -56,6 +57,7 @@ struct UsbServices {
     std::shared_ptr<IHttpClient> coverHttp;
     CoverServiceOptions cover;                 // `contact` vide : celui de `settings`
     bool contactAsked{true};                   // l'installeur a demandé l'adresse : pas de popup (EF-COV-10)
+    std::shared_ptr<IContactPrompt> contactPrompt;   // saisie de l'adresse à la première mise en marche ; peut être nul
 };
 
 class UsbController {
@@ -72,6 +74,8 @@ public:
     // Les appels suivants viennent tous du même fil
     void tick(TimePoint now);
     void powerOn(bool resume = true);
+    // Demande l'adresse de contact quand rien ne l'a donnée (Android) ; sans effet ailleurs
+    void askContactIfNeeded();
     void powerOff();
     bool isOn() const { return power_; }
     // Enregistre la reprise sans attendre
@@ -243,7 +247,20 @@ private:
     std::string neighbourKey_;
     bool contactNoticeShown_{false};            // « ADRESSE REQUISE » : une seule fois
     void showContactPopup();
-    bool contactPopup_{false};                  // le popup ouvert est celui de l'adresse de contact
+    // Saisie de l'adresse dans une boîte du système, sur un fil : le résultat est repris par tick()
+    struct ContactPending {
+        std::atomic<bool> done{false};
+        std::string address;
+    };
+    void askContact();
+    void finishContact();
+    void makeCoverService();
+    std::shared_ptr<ContactPending> contactPending_;
+    std::thread contactThread_;
+    bool contactTried_{false};
+    int queueScroll_{0};                        // défilement de la liste des pistes suivantes
+    size_t queueScrollTrack_{static_cast<size_t>(-1)};
+    bool contactPopup_{false};               // le popup ouvert est celui de l'adresse de contact
 
     // Sous-menu d'une clé virtuelle (appui long sur Lecture), saisie du nom, popup AAC
     struct KeyMenu {

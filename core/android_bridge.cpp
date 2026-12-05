@@ -2,7 +2,8 @@
 
 #include <jni.h>
 
-// Fournies par SDL3, liée à l'application (SDL_system.h) ; faibles : les outils sans SDL (sondes)`n// se lient sans elle et obtiennent les valeurs de repli
+// Fournies par SDL3, liée à l'application (SDL_system.h) ; faibles : les outils sans SDL (sondes)
+// se lient sans elle et obtiennent les valeurs de repli
 extern "C" __attribute__((weak)) void* SDL_GetAndroidJNIEnv(void);
 extern "C" __attribute__((weak)) void* SDL_GetAndroidActivity(void);
 
@@ -98,12 +99,15 @@ PickerState folderPickerState() {
     }
 }
 
-std::string takeFolderPickerResult() {
+namespace {
+
+// Appel sans argument rendant une chaîne ; vide en cas d'échec
+std::string callString(const char* name) {
     Call call;
     if (!call.ok()) {
         return {};
     }
-    const jmethodID id = call.method("takeFolderPickerResult", "()Ljava/lang/String;");
+    const jmethodID id = call.method(name, "()Ljava/lang/String;");
     if (!id) {
         return {};
     }
@@ -122,6 +126,57 @@ std::string takeFolderPickerResult() {
         call.env->DeleteLocalRef(text);
     }
     return result;
+}
+
+} // namespace
+
+std::string takeFolderPickerResult() {
+    return callString("takeFolderPickerResult");
+}
+
+bool startContactPrompt(const std::string& title, const std::string& message, const std::string& hint,
+                        const std::string& ok, const std::string& cancel, const std::string& invalid) {
+    Call call;
+    if (!call.ok()) {
+        return false;
+    }
+    const jmethodID id = call.method("startContactPrompt",
+                                     "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
+                                     "Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    if (!id) {
+        return false;
+    }
+    const std::string* texts[] = {&title, &message, &hint, &ok, &cancel, &invalid};
+    jstring args[6] = {};
+    for (int i = 0; i < 6; ++i) {
+        args[i] = call.env->NewStringUTF(texts[i]->c_str());
+    }
+    call.env->CallVoidMethod(call.activity, id, args[0], args[1], args[2], args[3], args[4], args[5]);
+    for (jstring text : args) {
+        if (text) {
+            call.env->DeleteLocalRef(text);
+        }
+    }
+    if (call.env->ExceptionCheck()) {
+        call.env->ExceptionClear();
+        return false;
+    }
+    return true;
+}
+
+PickerState contactPromptState() {
+    switch (Call().callInt("contactPromptState", 0)) {
+    case 1:
+        return PickerState::Running;
+    case 2:
+        return PickerState::Done;
+    default:
+        return PickerState::Idle;
+    }
+}
+
+std::string takeContactPromptResult() {
+    return callString("takeContactPromptResult");
 }
 
 } // namespace cdp::android

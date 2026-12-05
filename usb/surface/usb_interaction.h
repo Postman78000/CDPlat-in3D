@@ -71,6 +71,8 @@ public:
 
 private:
     bool commandEnabled(const std::string& command, const cdpusb::UsbView& view) const;
+    // La liste peut-elle défiler d'une ligne (step > 0 : vers le bas) à partir de `scroll`
+    bool queueCanScroll(const Element& queue, const cdpusb::UsbView& view, int scroll, int step) const;
 
     const FacadeLayout& layout_;
     bool active_{false};
@@ -78,10 +80,16 @@ private:
     bool sliderHeld_{false};
     float dragStartY_{0};
     int dragStartVolume_{0};
+    bool queueHeld_{false};     // un doigt (ou la souris) fait défiler la liste des pistes
+    float queueLastY_{0};
+    float queueCarry_{0};
+    int queueScroll_{0};
 };
 
 // Position verticale du centre de la poignée pour un volume (100 en haut)
 float sliderKnobCenterY(const SliderLayout& slider, int volume);
+// Rainure horizontale (Android) : abscisse du centre de la poignée
+float sliderKnobCenterX(const SliderLayout& slider, int volume);
 // Volume correspondant à un déplacement vertical de la poignée
 int volumeFromTravel(const SliderLayout& slider, int startVolume, float deltaY);
 

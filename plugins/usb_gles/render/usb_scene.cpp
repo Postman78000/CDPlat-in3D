@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 
 namespace usb3d {
@@ -165,7 +166,7 @@ struct UsbRenderer::Impl {
     std::map<std::string, std::unique_ptr<Label>> labels;
     std::map<std::string, cdp3d::Tween> presses;
     std::map<std::string, bool> held;
-    Scroll textScroll;
+    Scroll textScroll, artistScroll, titleScroll, albumScroll;
 
     cdp3d::Texture coverTexture;
     uint64_t coverRevision{0};
@@ -245,7 +246,7 @@ struct UsbRenderer::Impl {
     }
 
     void drawInsertedKey() {
-        if (!keyPose.visible || keyPose.alpha <= 0 || keyBody.vertexCount() == 0) {
+        if (!layout.first(Kind::Port) || !keyPose.visible || keyPose.alpha <= 0 || keyBody.vertexCount() == 0) {
             return;
         }
         const usbsurf::KeySequenceConfig& k = layout.sequence;
@@ -304,16 +305,23 @@ struct UsbRenderer::Impl {
         const Element* cover = layout.first(Kind::Cover);
         openings.push_back({{lcd->rect.cx(), layout.format.height - lcd->rect.cy()}, lcd->rect.w,
                             lcd->rect.h, 6, usbsurf::usbStyle().lcdDepth, 0});
-        openings.push_back({{cover->rect.cx(), layout.format.height - cover->rect.cy()}, cover->rect.w,
-                            cover->rect.h, 6, usbsurf::usbStyle().coverDepth, 0});
+        // Afficheur riche (Android) : la pochette est une vignette posée dans l'afficheur, non une
+        // ouverture de la façade
+        if (!layout.lcd.rich) {
+            openings.push_back({{cover->rect.cx(), layout.format.height - cover->rect.cy()}, cover->rect.w,
+                                cover->rect.h, 6, usbsurf::usbStyle().coverDepth, 0});
+        }
         // Port : l'ombre portée autour de l'ouverture est calculée avec une profondeur modeste, la
-        // cavité réelle (14 mm) étant dessinée à part
+        // cavité réelle (14 mm) étant dessinée à part. Absent sur Android (pas de clé à insérer)
         const Element* port = layout.first(Kind::Port);
         const float portDepth = layout.sequence.portDepthMm * usbsurf::kUnitsPerMm;
-        const cdp3d::Opening portOpening{{port->rect.cx(), layout.format.height - port->rect.cy()}, port->rect.w,
-                                         port->rect.h, 2.5f, 10, 0};
+        cdp3d::Opening portOpening{};
         std::vector<cdp3d::Opening> shaded = openings;
-        shaded.push_back(portOpening);
+        if (port) {
+            portOpening = {{port->rect.cx(), layout.format.height - port->rect.cy()}, port->rect.w,
+                           port->rect.h, 2.5f, 10, 0};
+            shaded.push_back(portOpening);
+        }
         cdp3d::PainterStyle painted;
         painted.finish = style.finish;
         painted.textureDir = style.textureDir;
@@ -332,14 +340,21 @@ struct UsbRenderer::Impl {
         // Le port traverse la plaque en relief et la façade ; la façade est percée sans parois, la
         // cavité entière étant une surface sombre à part
         {
-            cdp3d::Opening hole = portOpening;
-            hole.depth = 0.01f;
+            std::vector<cdp3d::Opening> pierced = openings;
+            if (port) {
+                cdp3d::Opening hole = portOpening;
+                hole.depth = 0.01f;
+                pierced.push_back(hole);
+            }
             cdp3d::PlateMeshes withPort = cdp3d::piercedPlate(
-                {openings[0], openings[1], hole}, usbsurf::usbStyle().corner, 3, usbsurf::usbStyle().thickness, 5, segments, layout.format);
+                pierced, usbsurf::usbStyle().corner, 3, usbsurf::usbStyle().thickness, 5, segments, layout.format);
             face.upload(withPort.face);
             lips.upload(withPort.lips);
             const Element* plateElement = nullptr;
             for (const Element& e : layout.elements) {
+                if (!port) {
+                    break;
+                }
                 if (e.kind == Kind::Plate && e.rect.x <= port->rect.x && e.rect.y <= port->rect.y &&
                     e.rect.x + e.rect.w >= port->rect.x + port->rect.w &&
                     e.rect.y + e.rect.h >= port->rect.y + port->rect.h) {
@@ -354,7 +369,9 @@ struct UsbRenderer::Impl {
                                                                 8, 4, usbsurf::usbStyle().plateHeight, -1, local, segments));
                 portPlateId = plateElement->id;
             }
-            portWalls.upload(cdp3d::openingWalls(portOpening, usbsurf::usbStyle().plateHeight, -portDepth, segments));
+            if (port) {
+                portWalls.upload(cdp3d::openingWalls(portOpening, usbsurf::usbStyle().plateHeight, -portDepth, segments));
+            }
         }
         buildKey(segments);
         if (layout.slider.rotary) {
@@ -372,7 +389,7 @@ struct UsbRenderer::Impl {
         if (!heads.indices.empty()) {
             screws.upload(heads);
         }
-        const Rect& zone = layout.lcd.bottomZone;
+        const Rect& zone = layout.lcd.rich && layout.lcd.spectrum.w > 0 ? layout.lcd.spectrum : layout.lcd.bottomZone;
         spectrumBars.upload(cdp3d::equalizerMesh({lcd->rect.x + zone.x, lcd->rect.y + zone.y, zone.w, zone.h},
                                                  layout.lcd.columns, layout.lcd.rows, layout.format, true));
         ready = true;
@@ -517,11 +534,83 @@ struct UsbRenderer::Impl {
         painter.image(e.rect, usbsurf::usbStyle().plateHeight + 0.6f, out.texture, 1, true);
     }
 
+    bool hasPlate() const { return layout.first(Kind::Plate) != nullptr; }
+
+    static Align alignOf(const Element& e) {
+        return e.align == 1 ? Align::Left : e.align == 2 ? Align::Right : Align::Center;
+    }
+
+    // Liste « À SUIVRE » (Android) : un creux discret, une ligne par piste (numéro, titre, durée)
+    void drawQueue(const Element& e, const UsbView& view) {
+        const float z = 0.5f;
+        const Rect r = e.rect;
+        painter.shadow(r.inset(-6), 0.12f, 0.22f);
+        painter.solid(r, z, color4(0, 0, 0), view.power ? 0.10f : 0.06f);
+        const float edge = 1.4f;
+        for (const Rect& side : {Rect{r.x, r.y, r.w, edge}, Rect{r.x, r.y + r.h - edge, r.w, edge},
+                                 Rect{r.x, r.y, edge, r.h}, Rect{r.x + r.w - edge, r.y, edge, r.h}}) {
+            painter.solid(side, z + 0.1f, glm::vec4(look.ink, 1), 0.16f);
+        }
+        const int rows = std::max(1, e.rows);
+        const float rowHeight = r.h / rows;
+        const float size = std::min(e.size > 12 ? e.size : 18.0f, rowHeight * 0.5f);
+        // Défilement : la première ligne affichée, bornée pour que la liste finisse sur la dernière piste
+        const int total = static_cast<int>(view.upcoming.size());
+        const int first = std::clamp(view.queueScroll, 0, std::max(0, total - rows));
+        const bool scrolls = view.power && total > rows;
+        const float gutter = scrolls ? 12.0f : 0.0f;       // la barre de défilement garde sa place
+        for (int i = 0; i < rows; ++i) {
+            const float y = r.y + rowHeight * i;
+            if (i > 0) {
+                painter.solid({r.x + 14, y, r.w - 28, 1.0f}, z + 0.1f, glm::vec4(look.ink, 1), 0.16f);
+            }
+            if (!view.power || first + i >= total) {
+                continue;
+            }
+            const cdpusb::UpcomingView& item = view.upcoming[static_cast<size_t>(first + i)];
+            const std::string id = "file-" + std::to_string(i);
+            char number[16];
+            std::snprintf(number, sizeof(number), "%02d", item.number);
+            const float timeWidth = size * 3.6f;
+            text(id + "-n", {r.x + 14, y, size * 2.4f, rowHeight}, z + 0.3f, number, size, 0.5f,
+                 look.ink * 0.7f, Align::Left, 0.9f);
+            text(id + "-t", {r.x + 14 + size * 3.0f, y, r.w - 28 - size * 3.0f - timeWidth - 6 - gutter, rowHeight},
+                 z + 0.3f, item.title, size, 0.5f, look.ink, Align::Left, 0.95f);
+            if (item.duration > 0) {
+                text(id + "-d", {r.x + r.w - 14 - gutter - timeWidth, y, timeWidth, rowHeight}, z + 0.3f,
+                     cdpusb::formatClock(item.duration), size, 0.5f, look.ink * 0.7f, Align::Right, 0.9f);
+            }
+        }
+        if (scrolls) {
+            // Barre de défilement : glissière discrète et curseur proportionnel à la part visible
+            const float trackX = r.x + r.w - 10.0f;
+            const Rect track{trackX, r.y + 8.0f, 3.0f, r.h - 16.0f};
+            painter.solid(track, z + 0.1f, glm::vec4(look.ink, 1), 0.12f);
+            const float share = static_cast<float>(rows) / total;
+            const float thumbH = std::max(14.0f, track.h * share);
+            const float travel = track.h - thumbH;
+            const float thumbY = track.y + travel * (static_cast<float>(first) / std::max(1, total - rows));
+            painter.solid({trackX - 0.5f, thumbY, 4.0f, thumbH}, z + 0.2f, glm::vec4(look.ink, 1), 0.5f);
+        }
+    }
+
+    void drawVolumeValue(const Element& e, const UsbView& view) {
+        if (!view.power) {
+            return;
+        }
+        text(e.id, e.rect, 0.6f, view.muted ? std::string("--") : std::to_string(view.volume), e.size,
+             e.spacing, look.ink, alignOf(e), 1.0f);
+    }
+
     void drawMarkings(const UsbView& view) {
         for (const Element& e : layout.elements) {
-            const float z = usbsurf::usbStyle().plateHeight + 0.4f;
+            const float z = hasPlate() ? usbsurf::usbStyle().plateHeight + 0.4f : 0.6f;
             if (e.kind == Kind::Engraving) {
-                text(e.id, e.rect, z, e.text, e.size, e.spacing, look.ink, Align::Center, 0.92f);
+                text(e.id, e.rect, z, e.text, e.size, e.spacing, look.ink, alignOf(e), 0.92f);
+            } else if (e.kind == Kind::Queue) {
+                drawQueue(e, view);
+            } else if (e.kind == Kind::VolumeValue) {
+                drawVolumeValue(e, view);
             } else if (e.kind == Kind::Port) {
                 drawPort(e);
             } else if (e.kind == Kind::Led) {
@@ -593,6 +682,10 @@ struct UsbRenderer::Impl {
         const float inner = window.w - 2 * lcd.margin;
         const bool hideState = frame.blinkState && std::fmod(now, 1000.0) >= 500.0;
         blinking = blinking || frame.blinkState;
+        if (lcd.rich && frame.playing) {
+            drawRichLcd(frame, view, window, z, colour, hideState);
+            return;
+        }
         const float rightWidth = frame.stateRight.empty() ? 0 : inner * 0.38f;
         line("lcd-etat", window, lcd.state.y, lcd.state.dot, lcd.margin, inner - rightWidth,
              hideState ? std::string() : frame.stateLeft, colour, z, Align::Left, nullptr, 0.9f);
@@ -613,6 +706,51 @@ struct UsbRenderer::Impl {
                  z, Align::Left, frame.scrolls ? &textScroll : nullptr, 0.95f);
         }
         drawBottom(frame, view, window, z, colour);
+    }
+
+    // Lecture en cours sur l'afficheur riche (Android) : piste et format, la pochette à gauche, puis
+    // artiste, titre, album et témoins, le spectre, la progression avec les temps
+    void drawRichLcd(const LcdFrame& frame, const UsbView& view, const Rect& window, float z,
+                     const glm::vec3& colour, bool hideState) {
+        const usbsurf::LcdLayout& lcd = layout.lcd;
+        const float inner = window.w - 2 * lcd.margin;
+        const float textLeft = lcd.textLeft > 0 ? lcd.textLeft : lcd.margin;
+        const float textWidth = window.w - textLeft - lcd.margin;
+        // Le format prend sa largeur, la piste le reste
+        const float formatWidth =
+            std::min(inner * 0.6f, cdp3d::lcd::matrixWidth(usbsurf::lcdText(frame.stateRight), lcd.state.dot) + 4);
+        line("lcd-etat", window, lcd.state.y, lcd.state.dot, lcd.margin, inner - formatWidth - 8,
+             hideState ? std::string() : frame.trackLine, colour, z, Align::Left, nullptr, 0.9f);
+        line("lcd-droite", window, lcd.state.y, lcd.state.dot, lcd.margin + inner - formatWidth,
+             formatWidth, frame.stateRight, colour, z, Align::Right, nullptr, 0.8f);
+        line("lcd-artiste", window, lcd.artist.y, lcd.artist.dot, textLeft, textWidth, frame.artist,
+             colour, z, Align::Left, &artistScroll, 0.95f);
+        line("lcd-titre", window, lcd.title.y, lcd.title.dot, textLeft, textWidth, frame.title, colour,
+             z, Align::Left, &titleScroll, 0.9f);
+        line("lcd-album", window, lcd.album.y, lcd.album.dot, textLeft, textWidth, frame.album, colour,
+             z, Align::Left, &albumScroll, 0.7f);
+        line("lcd-tags", window, lcd.tags.y, lcd.tags.dot, textLeft, textWidth, frame.tags, colour, z,
+             Align::Left, nullptr, 0.6f);
+        updateLevels(view);
+        painter.equalizer(spectrumBars, glm::translate(glm::mat4(1), {0.0f, 0.0f, z}), levels,
+                          lcd.columns, lcd.rows, colour);
+        for (const float level : levels) {
+            animating = animating || level > 0;
+        }
+        // Progression et temps
+        const Rect bar{window.x + lcd.progress.x, window.y + lcd.progress.y, lcd.progress.w, lcd.progress.h};
+        const Rect track{bar.x, bar.cy() - 3, bar.w, 6};
+        painter.solid(track, z, glm::vec4(colour * 0.16f, 1));
+        const float filled = track.w * std::clamp(frame.progress, 0.0f, 1.0f);
+        if (filled >= 1) {
+            painter.solid({track.x, track.y, filled, track.h}, z + 0.1f, glm::vec4(colour * 0.9f, 1));
+        }
+        const float timeWidth = lcd.progress.x - lcd.margin - 6;
+        line("lcd-ecoule", window, lcd.progressY, lcd.bottom.dot, lcd.margin, timeWidth, frame.elapsed,
+             colour, z, Align::Left, nullptr, 0.9f);
+        line("lcd-reste", window, lcd.progressY, lcd.bottom.dot, lcd.progress.x + lcd.progress.w + 6,
+             window.w - lcd.margin - (lcd.progress.x + lcd.progress.w + 6), frame.remaining, colour, z,
+             Align::Right, nullptr, 0.9f);
     }
 
     void drawBottom(const LcdFrame& frame, const UsbView& view, const Rect& window, float z,
@@ -683,8 +821,19 @@ struct UsbRenderer::Impl {
     void drawCover(const UsbView& view) {
         const Element& e = *layout.first(Kind::Cover);
         const Rect window = e.rect;
-        const float floor = -usbsurf::usbStyle().coverDepth;
-        painter.solid(window.inset(-1), floor, view.power ? color4(14, 14, 17) : color4(8, 8, 8));
+        const bool rich = layout.lcd.rich;
+        // Afficheur riche : la vignette n'existe que pendant la lecture, posée sur le fond de l'afficheur
+        if (rich && !(view.power && usbsurf::lcdFrame(view).playing)) {
+            return;
+        }
+        const float floor = rich ? -usbsurf::usbStyle().lcdDepth + 0.7f : -usbsurf::usbStyle().coverDepth;
+        if (rich) {
+            const glm::vec3 edge = vec(layout.lcdColor);
+            painter.solid(window.inset(-1.5f), floor - 0.1f, glm::vec4(edge * 0.35f, 1));
+            painter.solid(window, floor, color4(8, 11, 24));
+        } else {
+            painter.solid(window.inset(-1), floor, view.power ? color4(14, 14, 17) : color4(8, 8, 8));
+        }
         if (view.coverRevision != coverRevision) {
             coverRevision = view.coverRevision;
             coverImage = false;
@@ -710,15 +859,22 @@ struct UsbRenderer::Impl {
                           coverTexture, fade);
             return;
         }
-        // Sans pochette : logo USB gravé, et le nom de l'album s'il y en a un
+        // Sans pochette : logo USB gravé, et le nom de l'album s'il y en a un ; afficheur riche : la
+        // légende « POCHETTE » sous le logo
         Label& logo = label("logo-usb");
         const glm::vec3 colour = vec(layout.lcdColor);
-        if (logo.begin("logo" + std::to_string(rgba(colour).b), window.w, window.h, painter.pixelScale())) {
-            drawUsbLogo(logo.surface, window.w, window.h, rgba(colour, 0.55f));
+        const float logoHeight = rich ? window.h * 0.78f : window.h;
+        if (logo.begin("logo" + std::to_string(rgba(colour).b) + (rich ? "r" : ""), window.w, logoHeight,
+                       painter.pixelScale())) {
+            drawUsbLogo(logo.surface, window.w, logoHeight, rgba(colour, 0.55f));
             logo.commit();
         }
-        painter.image(window, floor + 0.8f, logo.texture, 1);
-        if (!view.album.empty() && view.hasKey) {
+        painter.image({window.x, window.y, window.w, logoHeight}, floor + 0.8f, logo.texture, 1);
+        if (rich) {
+            text("pochette-legende", {window.x, window.y + window.h * 0.74f, window.w, window.h * 0.2f},
+                 floor + 1.0f, cdpusb::message("afficheur.pochette"), 12, 1.0f, glm::vec3(0.86f),
+                 Align::Center, 0.95f);
+        } else if (!view.album.empty() && view.hasKey) {
             text("pochette-album", {window.x + 14, window.y + window.h - 52, window.w - 28, 34},
                  floor + 1.0f, view.album, 19, 1.5f, glm::vec3(0.82f), Align::Center, 0.9f);
         }
@@ -729,10 +885,11 @@ struct UsbRenderer::Impl {
 
     void drawKey(const Element& e, const UsbView& view) {
         const bool mode = e.kind == Kind::ModeKey;
-        // Les touches de mode sont posées sur la plaque en relief
-        const float base = mode ? usbsurf::usbStyle().plateHeight : 0.0f;
+        // Les touches de mode sont posées sur la plaque en relief (sans plaque, sur la façade)
+        const bool onPlate = mode && hasPlate();
+        const float base = onPlate ? usbsurf::usbStyle().plateHeight : 0.0f;
         const float amount = press(e.command, view);
-        const float height = mode ? usbsurf::usbStyle().modeHeight : usbsurf::usbStyle().keyHeight;
+        const float height = onPlate ? usbsurf::usbStyle().modeHeight : usbsurf::usbStyle().keyHeight;
         const float travel = mode ? usbsurf::usbStyle().travel * 0.5f : usbsurf::usbStyle().travel;
         const float sink = std::clamp(amount, -0.2f, 1.0f) * travel;
         if (e.radius > 0) {
@@ -796,7 +953,7 @@ struct UsbRenderer::Impl {
         if (mode) {
             const bool on = view.button(e.command).on;
             painter.led({r.x + 12, r.cy()}, textZ - 0.2f, 3.0f, litInk() * 1.2f, on ? 1.0f : 0.0f);
-            text(e.id + "-texte", {r.x + 20, r.y, r.w - 24, r.h}, textZ, e.text, 12, 1.4f, ink,
+            text(e.id + "-texte", {r.x + 20, r.y, r.w - 24, r.h}, textZ, e.text, e.size, 1.4f, ink,
                  Align::Center);
         }
     }
@@ -838,23 +995,31 @@ struct UsbRenderer::Impl {
         painter.shadow(s.groove.inset(-6), 0.10f, 0.35f);
         painter.solid(s.groove.inset(-1.5f), 0.25f, color4(12, 12, 15));
         painter.solid(s.groove, 0.35f, color4(30, 30, 35));
-        const int shown = view.muted ? 0 : view.volume;
+        const bool horizontal = s.horizontal();
         const float knobY = usbsurf::sliderKnobCenterY(s, view.volume);
+        const float knobX = usbsurf::sliderKnobCenterX(s, view.volume);
         if (view.power) {
-            const float filled = s.groove.y + s.groove.h - knobY;
-            painter.solid({s.groove.x + 1, knobY, s.groove.w - 2, filled}, 0.45f,
-                          glm::vec4(litInk() * (view.muted ? 0.35f : 0.9f), 1));
+            const glm::vec4 fill(litInk() * (view.muted ? 0.35f : 0.9f), 1);
+            if (horizontal) {
+                painter.solid({s.groove.x + 1, s.groove.y + 1, knobX - s.groove.x - 1, s.groove.h - 2}, 0.45f, fill);
+            } else {
+                painter.solid({s.groove.x + 1, knobY, s.groove.w - 2, s.groove.y + s.groove.h - knobY}, 0.45f, fill);
+            }
         }
-        (void)shown;
         // Poignée : métal brossé, repère central
         const float grip = press("slider", view);
-        const Rect knob{s.groove.cx() - s.knobWidth / 2, knobY - s.knobHeight / 2, s.knobWidth,
-                        s.knobHeight};
+        const Rect knob = horizontal ? Rect{knobX - s.knobWidth / 2, s.groove.cy() - s.knobHeight / 2,
+                                            s.knobWidth, s.knobHeight}
+                                     : Rect{s.groove.cx() - s.knobWidth / 2, knobY - s.knobHeight / 2,
+                                            s.knobWidth, s.knobHeight};
         painter.shadow(knob.inset(-6), 0.12f, 0.45f);
-        painter.metal(painter.plate(knob.w, knob.h, 5, 2, 9.0f - 1.5f * grip, -2),
+        painter.metal(painter.plate(knob.w, knob.h, horizontal ? std::min(knob.w, knob.h) / 2 : 5, 2,
+                                    9.0f - 1.5f * grip, -2),
                       glm::translate(glm::mat4(1), worldPoint({knob.cx(), knob.cy()}, 0)),
                       painter.finishTint(0.98f * look.keyTone), false, 0.28f, 0.5f, 0, 0.5f, false);
-        painter.solid({knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f, vecColor(look.ink), 0.8f);
+        if (!horizontal) {
+            painter.solid({knob.x + 5, knob.cy() - 0.8f, knob.w - 10, 1.6f}, 9.4f, vecColor(look.ink), 0.8f);
+        }
         // Touche muet
         if (!s.hasMute()) {
             return;
@@ -894,7 +1059,9 @@ struct UsbRenderer::Impl {
         drawLcd(view);
         painter.glass(layout.first(Kind::Lcd)->rect, 0.4f, eye);
         drawCover(view);
-        painter.glass(layout.first(Kind::Cover)->rect, 0.4f, eye);
+        if (!layout.lcd.rich) {
+            painter.glass(layout.first(Kind::Cover)->rect, 0.4f, eye);
+        }
         drawMarkings(view);
         drawControls(view);
         drawInsertedKey();
@@ -924,7 +1091,11 @@ void UsbRenderer::setKey(const usbsurf::KeyPose& pose, const std::string& name) 
 
 std::vector<glm::vec3> UsbRenderer::keyPoints() const {
     const usbsurf::KeySequenceConfig& k = impl_->layout.sequence;
-    const usbsurf::Element& port = *impl_->layout.first(usbsurf::Kind::Port);
+    const usbsurf::Element* portElement = impl_->layout.first(usbsurf::Kind::Port);
+    if (!portElement) {
+        return {};
+    }
+    const usbsurf::Element& port = *portElement;
     const float halfWidth = impl_->keyUnit(k.bodyWidthMm) / 2;
     const float halfThickness = impl_->keyUnit(k.bodyThicknessMm) / 2;
     // L'approche à 5 mm du port ; la clé qui apparaît plus loin, en fondu, peut déborder du cadre
