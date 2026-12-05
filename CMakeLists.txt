@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(cdplat-in3d VERSION 3.4.2 LANGUAGES C CXX)
+project(cdplat-in3d VERSION 3.4.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -141,7 +141,7 @@ target_include_directories(cdp_platform PUBLIC
 target_link_libraries(cdp_platform PUBLIC ${CMAKE_DL_LIBS})
 target_link_libraries(cdp_platform PRIVATE nlohmann_json::nlohmann_json)
 if(CDP_OS_ANDROID)
-    # Services du système par JNI : réseau et sélecteur de dossier (EF-AND-37, EF-AND-48)
+    # Services du systï¿½me par JNI : rï¿½seau et sï¿½lecteur de dossier (EF-AND-37, EF-AND-48)
     target_sources(cdp_platform PRIVATE core/android_bridge.cpp)
 endif()
 if(CDP_OS_WINDOWS)
