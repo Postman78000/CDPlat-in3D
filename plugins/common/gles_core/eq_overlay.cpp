@@ -327,9 +327,23 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
     const Rgba mid = rgba(ink, 0.55f * live);
     const Rgba strong = rgba(ink * 0.5f + glm::vec3(0.5f), live);
 
-    surface.fillRect(0, 0, layout.panel.w, layout.panel.h, rgba(ink * 0.04f + glm::vec3(0.015f)), 12);
-    surface.fillRect(0, 0, layout.panel.w, 2, rgba(ink, 0.6f));
-    surface.fillRect(0, layout.panel.h - 2, layout.panel.w, 2, rgba(ink, 0.6f));
+    // Cadre de métal brossé comme celui de la fenêtre Bluetooth : biseau, fond d'afficheur en creux
+    const float pw = layout.panel.w;
+    const float ph = layout.panel.h;
+    const float frame = 8.0f;
+    surface.fillRect(0, 0, pw, ph, rgba(glm::vec3(0.16f)), 13);
+    surface.fillRect(1, 1, pw - 2, ph - 2, rgba(glm::vec3(0.80f, 0.77f, 0.71f)), 12);
+    for (float y = 3; y < ph - 3; y += 3) {   // brossage
+        surface.fillRect(2, y, pw - 4, 1, rgba(glm::vec3(((static_cast<int>(y) * 7) % 5 < 2) ? 1.0f : 0.45f), 0.12f));
+    }
+    surface.fillRect(4, 1, pw - 8, 1.5f, rgba(glm::vec3(1.0f), 0.75f));            // reflet haut
+    surface.fillRect(4, ph - 2.5f, pw - 8, 1.5f, rgba(glm::vec3(0.0f), 0.30f));    // ombre basse
+    surface.fillRect(frame - 1, frame - 1, pw - 2 * frame + 2, ph - 2 * frame + 2,
+                     rgba(glm::vec3(0.05f), 0.9f), 8);                              // arête du creux
+    surface.fillRect(frame, frame, pw - 2 * frame, ph - 2 * frame,
+                     rgba(ink * 0.04f + glm::vec3(0.015f)), 7);
+    surface.fillRect(frame + 6, frame, pw - 2 * frame - 12, 2, rgba(ink, 0.6f));
+    surface.fillRect(frame + 6, ph - frame - 2, pw - 2 * frame - 12, 2, rgba(ink, 0.6f));
 
     // Titre et valeur de la bande suivie, ou message
     const Rect title = at(layout.title);
