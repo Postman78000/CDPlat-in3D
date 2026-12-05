@@ -81,10 +81,23 @@ function Import-VisualStudio {
     # rendre non nul) : l'environnement produit est vérifié à la place. La sortie de vcvars64.bat
     # est conservée pour être affichée en cas d'échec
     Set-Content $helper "@echo off`r`ncall `"$vcvars`" 2>&1`r`necho ===ENV===`r`nset" -Encoding oem
+    # vcvars64.bat échoue (« La ligne entrée est trop longue ») quand le PATH dépasse la limite de
+    # cmd.exe : il est allégé (doublons et dossiers absents retirés) pour la durée de l'appel
+    $savedPath = $env:PATH
+    $seen = @{}
+    $short = foreach ($directory in ($env:PATH -split ';')) {
+        $key = $directory.TrimEnd('').ToLowerInvariant()
+        if ($directory -and -not $seen.ContainsKey($key) -and (Test-Path -LiteralPath $directory)) {
+            $seen[$key] = $true
+            $directory
+        }
+    }
+    $env:PATH = $short -join ';'
     try {
         $all = @(& $env:ComSpec /d /c $helper 2>&1 | ForEach-Object { "$_" })
     }
     finally {
+        $env:PATH = $savedPath
         Remove-Item $helper -ErrorAction SilentlyContinue
     }
     $marker = [array]::IndexOf($all, '===ENV===')
