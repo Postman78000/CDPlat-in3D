@@ -77,13 +77,17 @@ function Import-VisualStudio {
     $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
     # Un fichier .cmd évite les guillemets imbriqués passés à cmd.exe
     $helper = Join-Path ([IO.Path]::GetTempPath()) "vsenv-$PID.cmd"
-    Set-Content $helper "@echo off`r`ncall `"$vcvars`" >nul 2>&1`r`nif errorlevel 1 exit /b 1`r`nset" -Encoding oem
+    # Le code de retour de vcvars64.bat n'est pas fiable (un avertissement de vswhere suffit à le
+    # rendre non nul) : l'environnement produit est vérifié à la place
+    Set-Content $helper "@echo off`r`ncall `"$vcvars`" >nul 2>&1`r`nset" -Encoding oem
     try {
         $environment = & $env:ComSpec /d /c $helper
-        if ($LASTEXITCODE -ne 0) { throw 'vcvars64.bat a échoué.' }
     }
     finally {
         Remove-Item $helper -ErrorAction SilentlyContinue
+    }
+    if (-not ($environment | Where-Object { $_ -match '^VCINSTALLDIR=.+' })) {
+        throw "vcvars64.bat a échoué (environnement MSVC non initialisé) : $vcvars"
     }
     foreach ($line in $environment) {
         if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2]) }
