@@ -25,7 +25,7 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-COV-08 | Affichage | `test_usb_controller.cpp`, `test_usb_cover_service.cpp` | 9 |  |
 | EF-COV-09 | Recherche élargie pour le dématérialisé | `test_usb_cover_service.cpp` | — |  |
 | EF-COV-10 | Adresse de contact | `test_debconf.sh`, `test_usb_controller.cpp`, `test_usb_cover_service.cpp` | — |  |
-| EF-FMT-01 | Un fichier est retenu par son extension, puis validé par `avformat_open_input` au premier accès | `test_usb_audio.cpp`, `test_usb_engine.cpp` | — |  |
+| EF-FMT-01 | Un fichier est retenu par son extension, puis validé par `avformat_open_input` au premier accès | `test_usb_audio.cpp`, `test_usb_engine.cpp`, `test_usb_scanner.cpp` | — |  |
 | EF-FMT-02 | *(révisée selon D3)* Le lecteur USB utilise une nouvelle sortie commune, `IPcmOutput`, ajoutée à `cdp_audio… | `test_usb_audio.cpp`, `test_usb_engine.cpp` | — |  |
 | EF-FMT-03 | Mono → stéréo par duplication | `test_usb_audio.cpp` | — |  |
 | EF-FMT-04 | Les délais d'encodeur et le remplissage final sont retirés pour permettre l'enchaînement sans blanc : en-tê… | `test_usb_audio.cpp` | — |  |

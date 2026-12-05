@@ -4,6 +4,7 @@
 Construit le setup.exe de CDPlat-in3D et, avec -Publish, le publie dans les releases GitHub.
 
 .DESCRIPTION
+0. Avec -Publish : commite les modifications en cours, récupère (rebase) et pousse le tout.
 1. Compile la version Release (MSVC, CMake, vcpkg).
 2. Assemble les fichiers avec cmake --install.
 3. Fabrique le setup.exe avec NSIS, un zip portable et SHA256SUMS.txt dans dist\<version>\.
@@ -200,6 +201,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Dépôt git introuvable.' }
 
 if ($Publish) {
     if ($PerUser -or $SkipBuild) { throw '-Publish est incompatible avec -PerUser et -SkipBuild.' }
+    # Les modifications en cours sont commitées puis tout est poussé, pour publier le dernier état
+    if (& git -C $root status --porcelain) {
+        Write-Step 'Commit des modifications en cours'
+        Invoke-Tool git @('-C', $root, 'add', '-A')
+        Invoke-Tool git @('-C', $root, 'commit', '--quiet', '-m', 'Modifications avant publication')
+    }
+    Invoke-Tool git @('-C', $root, 'pull', '--quiet', '--rebase')
+    Invoke-Tool git @('-C', $root, 'push', '--quiet')
+    $commit = (& git -C $root rev-parse HEAD)
     if (& git -C $root status --porcelain) {
         throw 'Arbre de travail modifié : commitez avant de publier, pour que la version corresponde à un commit.'
     }

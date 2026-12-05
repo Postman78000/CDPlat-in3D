@@ -5,6 +5,7 @@
 
 #include "core/platform.h"
 #include "test_check.h"
+#include "usb/library/formats.h"
 #include "usb/library/library_index.h"
 #include "usb/library/metadata_resolver.h"
 #include "usb/library/scanner.h"
@@ -612,7 +613,19 @@ void testTagReader() {
 
 } // namespace
 
+// EF-FMT-01 : MP3, WAV et formats Apple acceptés, sans tenir compte de la casse
+void testAcceptedFormats() {
+    for (const char* name : {"a.mp3", "a.MP3", "a.wav", "a.WAV", "a.aif", "a.aiff", "a.AIFF",
+                             "a.aifc", "a.m4a", "a.M4A", "a.m4b", "a.flac"}) {
+        CHECK(isSupportedAudioFile(name));
+    }
+    for (const char* name : {"a.txt", "a.wma", "a.dsf", "a", "mp3"}) {
+        CHECK(!isSupportedAudioFile(name));
+    }
+}
+
 int main() {
+    testAcceptedFormats();
     testTagReader();
     testFullScan();
     testFirstFolderAndProgress();
