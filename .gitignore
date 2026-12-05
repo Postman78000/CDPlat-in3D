@@ -34,3 +34,6 @@ output_logs.txt
 
 # Installeurs produits par publish_windows.ps1
 dist/
+
+# Clé publique locale de l'auteur (la clé officielle suivie est keys/interface_pack_officielle.pub)
+fob_cdplat-in3D.pub
