@@ -62,6 +62,39 @@
       "name": "windows-msvc-release",
       "inherits": "windows-base",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "android-base",
+      "hidden": true,
+      "inherits": "base",
+      "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake",
+        "ANDROID_PLATFORM": "android-28",
+        "ANDROID_STL": "c++_shared",
+        "CDP_BUILD_CD": "OFF",
+        "CDP_BUILD_TESTS": "OFF",
+        "CDP_BUILD_WEB_PLUGIN": "OFF",
+        "CDP_HOST_CDPACK": "${sourceDir}/build/windows-msvc-release/cdpack.exe"
+      }
+    },
+    {
+      "name": "android-arm64-release",
+      "inherits": "android-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "VCPKG_TARGET_TRIPLET": "arm64-android",
+        "ANDROID_ABI": "arm64-v8a"
+      }
+    },
+    {
+      "name": "android-x86_64-debug",
+      "inherits": "android-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "VCPKG_TARGET_TRIPLET": "x64-android",
+        "ANDROID_ABI": "x86_64"
+      }
     }
   ],
   "buildPresets": [
@@ -71,7 +104,9 @@
     { "name": "linux-arm64-release", "configurePreset": "linux-arm64-release" },
     { "name": "linux-armhf-release", "configurePreset": "linux-armhf-release" },
     { "name": "windows-msvc-debug", "configurePreset": "windows-msvc-debug" },
-    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" }
+    { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" },
+    { "name": "android-arm64-release", "configurePreset": "android-arm64-release" },
+    { "name": "android-x86_64-debug", "configurePreset": "android-x86_64-debug" }
   ],
   "testPresets": [
     { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } },

@@ -87,7 +87,7 @@ Objectifs mesurables :
 - **[H2]** La touche Bluetooth ouvre les réglages Bluetooth du système plutôt que la fenêtre de choix de sortie.
 - **[H3]** Pas d'interface 2D de secours : tout appareil Android visé a OpenGL ES 2.0.
 - **[H4]** Les partages SMB sont reportés ; les sources sont la clé USB et un dossier choisi du stockage du téléphone.
-- **[H5]** Android 8.0 (API 26) au minimum, pour AAudio et les canaux de notification.
+- **[H5]** Android 9 (API 28) au minimum : AAudio et les canaux de notification (API 26), mais aussi `getrandom` (libsodium) et `iconv` (TagLib), absents de la bibliothèque C avant l'API 28. Constat du jalon A0, qui relève le minimum de 26 à 28.
 - **[H6]** Distribution par Google Play et par APK signé dans les releases GitHub, comme le setup Windows.
 - **[H7]** Application en un seul module : tuner et USB dans le même APK, choisis au premier lancement comme sur bureau.
 - **[H8]** Pas de publicité, pas de mesure d'audience, pas de compte utilisateur.
@@ -151,7 +151,7 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 - **EF-AND-10** Un script `publish_android.ps1` (ou une option du script existant) produit l'AAB pour Google Play et l'APK signé pour les releases GitHub, avec `SHA256SUMS.txt`, et suit les mêmes règles que `publish_windows.ps1` : version tirée de `CMakeLists.txt`, commit poussé, notification des collaborateurs.
 - **EF-AND-11** `versionName` vaut la version du projet (x.y.z) et `versionCode` en est dérivé (`x*10000 + y*100 + z`).
 - **ENF-AND-02** Les bibliothèques natives sont alignées sur des pages de **16 Ko** (exigence de Google Play pour les cibles récentes).
-- **ENF-AND-03** `targetSdk` suit l'exigence de Google Play en vigueur à la date de publication ; `minSdk` = 26 **[H5]**.
+- **ENF-AND-03** `targetSdk` suit l'exigence de Google Play en vigueur à la date de publication ; `minSdk` = 28 **[H5]**.
 - **ENF-AND-04** Taille de l'APK `arm64-v8a` : 40 Mo au plus **[À mesurer]** ; les textures du pack sont en WebP comme sur bureau.
 
 ## 7. Application Android : activité et cycle de vie
@@ -194,7 +194,7 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 | Appareil et orientation | Format | Mode |
 |---|---|---|
 | Tablette paysage | Standard 1024 × 600, ou pile **[H1]** | Au choix |
-| Téléphone paysage | Compact 1920 × 300 | Simple |
+| Téléphone paysage | Standard 1024 × 600 (format actuel, décision de l'auteur du 2026-12-05) | Simple |
 | Téléphone ou tablette portrait | Mise en page portrait (§9.3) | Simple |
 
 - **EF-AND-28** Le format est choisi automatiquement d'après le rapport de l'écran utile, puis modifiable dans les réglages (§12). Le choix de la main (droite, gauche) est repris du bureau.
@@ -202,7 +202,7 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 
 ### 9.3 Mise en page portrait
 
-- **EF-AND-30** Un nouveau format **portrait** de 600 × 1024 unités est ajouté au pack pour le tuner et le lecteur USB, sous la forme de nouveaux fichiers `ui/appareils/{tuner,usb}/portrait.json` validés par schéma, comme les formats existants. Il réutilise les types d'éléments existants (touches, afficheur, curseur ou bouton de volume…) ; seul le placement change.
+- **EF-AND-30** Un nouveau format **portrait** de 600 × 1024 unités est ajouté au pack pour le tuner et le lecteur USB, sous la forme de nouveaux fichiers `ui/appareils/{tuner,usb}/portrait.json` validés par schéma, comme les formats existants. Il réutilise les types d'éléments existants (touches, afficheur, curseur ou bouton de volume…) ; seul le placement change. Le passage du portrait au paysage suit la rotation de l'écran (verrou de rotation du téléphone respecté) et change la façade sans arrêter la station ni le morceau en cours. Sur bureau, `CDPLAT_IN3D_PORTRAIT=1` affiche le format portrait pour l'essayer.
 - **EF-AND-31** Le format portrait ajoute la valeur `portrait` à `SceneFormat` et aux tests de mise en page (pas de chevauchement, tailles minimales, textes non codés en dur), comme pour le format compact.
 - **ENF-AND-05** Le format portrait est soumis à l'auteur sur image avant validation **[À ajuster sur image]**.
 

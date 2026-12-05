@@ -8,9 +8,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # exe et plugins doivent partager le même CRT dynamique (objets std:: à travers la frontière)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 
+# Android (NDK) : CMAKE_SYSTEM_NAME vaut « Android » ; ce n'est ni Windows ni Linux pour ce projet
+# (cahier des charges Android, EF-AND-01 et EF-AND-05)
+set(CDP_OS_ANDROID FALSE)
 if(WIN32)
     set(CDP_OS_WINDOWS TRUE)
     set(CDP_OS_LINUX FALSE)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    set(CDP_OS_WINDOWS FALSE)
+    set(CDP_OS_LINUX FALSE)
+    set(CDP_OS_ANDROID TRUE)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CDP_OS_WINDOWS FALSE)
     set(CDP_OS_LINUX TRUE)
@@ -23,7 +30,17 @@ endif()
 # ============================================================================
 option(ENABLE_DEBUG "Enable debug console output" ON)
 option(CDP_BUILD_LEGACY_FB_PLUGIN "Construire l'ancien plugin framebuffer/SDL2 (Linux)" OFF)
-option(CDP_BUILD_TESTS "Construire le harness et les tests" ON)
+# Android : ni lecteur de CD, ni WebView, ni outils ; les tests se lancent par adb
+# (tests/android), pas par ctest sur la machine de compilation
+if(CDP_OS_ANDROID)
+    set(_cdp_cd_build_default OFF)
+    set(_cdp_tests_default OFF)
+else()
+    set(_cdp_cd_build_default ON)
+    set(_cdp_tests_default ON)
+endif()
+option(CDP_BUILD_CD "Construire le lecteur de CD (moteur, bluetooth, infrarouge)" ${_cdp_cd_build_default})
+option(CDP_BUILD_TESTS "Construire le harness et les tests" ${_cdp_tests_default})
 option(CDP_BUILD_TOOLS "Construire les outils (Linux)" ${CDP_OS_LINUX})
 option(CDP_BUILD_GLES_PLUGIN "Construire l'interface 3D OpenGL ES" ON)
 option(CDP_BUILD_RADIO "Construire le tuner de web radios" ON)
@@ -36,23 +53,29 @@ set_property(CACHE CDP_UI PROPERTY STRINGS WEBVIEW)
 if(CDP_OS_LINUX)
     set(_cdp_cd_default LIBCDIO)
     set(_cdp_audio_default ALSA)
+elseif(CDP_OS_ANDROID)
+    set(_cdp_cd_default NONE)
+    set(_cdp_audio_default MINIAUDIO)
 else()
     set(_cdp_cd_default WIN32)
     set(_cdp_audio_default MINIAUDIO)
 endif()
-set(CDP_CD_BACKEND "${_cdp_cd_default}" CACHE STRING "LIBCDIO ou WIN32")
+set(CDP_CD_BACKEND "${_cdp_cd_default}" CACHE STRING "LIBCDIO, WIN32 ou NONE (Android)")
 set(CDP_AUDIO_BACKEND "${_cdp_audio_default}" CACHE STRING "ALSA ou MINIAUDIO")
-set_property(CACHE CDP_CD_BACKEND PROPERTY STRINGS LIBCDIO WIN32)
+set_property(CACHE CDP_CD_BACKEND PROPERTY STRINGS LIBCDIO WIN32 NONE)
 set_property(CACHE CDP_AUDIO_BACKEND PROPERTY STRINGS ALSA MINIAUDIO)
 
 if(NOT CDP_UI STREQUAL "WEBVIEW")
     message(FATAL_ERROR "CDP_UI=${CDP_UI} invalide (seule valeur : WEBVIEW)")
 endif()
-if(NOT CDP_CD_BACKEND MATCHES "^(LIBCDIO|WIN32)$")
+if(NOT CDP_CD_BACKEND MATCHES "^(LIBCDIO|WIN32|NONE)$")
     message(FATAL_ERROR "CDP_CD_BACKEND=${CDP_CD_BACKEND} invalide")
 endif()
 if(NOT CDP_AUDIO_BACKEND MATCHES "^(ALSA|MINIAUDIO)$")
     message(FATAL_ERROR "CDP_AUDIO_BACKEND=${CDP_AUDIO_BACKEND} invalide")
+endif()
+if(CDP_OS_ANDROID AND CDP_BUILD_CD)
+    message(FATAL_ERROR "Le lecteur de CD n'existe pas sur Android (-DCDP_BUILD_CD=OFF)")
 endif()
 if(CDP_OS_LINUX AND CDP_CD_BACKEND STREQUAL "WIN32")
     message(FATAL_ERROR "CDP_CD_BACKEND=WIN32 est réservé à Windows")
@@ -202,6 +225,14 @@ if(CDP_OS_WINDOWS)
     set(CDP_WITH_BLUETOOTH OFF)
     set(CDP_WITH_IR_GPIO OFF)
 endif()
+# Android : bibliothèques du triplet vcpkg arm64-android ou x64-android ; ni Bluetooth ni
+# infrarouge pilotés par l'application (le Bluetooth est celui du système)
+if(CDP_OS_ANDROID)
+    find_package(FFTW3 CONFIG REQUIRED)
+    list(APPEND CDP_AUDIO_LIBS FFTW3::fftw3 ${CMAKE_DL_LIBS} m log android)
+    set(CDP_WITH_BLUETOOTH OFF)
+    set(CDP_WITH_IR_GPIO OFF)
+endif()
 if(CDP_AUDIO_BACKEND STREQUAL "MINIAUDIO")
     find_path(MINIAUDIO_INCLUDE_DIR miniaudio.h PATH_SUFFIXES miniaudio REQUIRED)
     list(APPEND CDP_ENGINE_INCLUDES ${MINIAUDIO_INCLUDE_DIR})
@@ -293,6 +324,7 @@ target_compile_options(cdp_audio PRIVATE ${CDP_WARNING_FLAGS})
 # ============================================================================
 # Core Player Engine (static library)
 # ============================================================================
+if(CDP_BUILD_CD)
 add_library(player_engine STATIC
     core/player_engine.cpp
     src/CDDrive.cpp
@@ -326,6 +358,9 @@ target_include_directories(player_engine PUBLIC
 )
 
 set(CDP_TARGETS player_engine)
+else()
+    set(CDP_TARGETS "")
+endif()
 
 # ============================================================================
 # Logique d'interface, indépendante du moteur et de la WebView
@@ -383,6 +418,9 @@ target_compile_options(cdp_host PRIVATE ${CDP_WARNING_FLAGS})
 # Plugin d'interface WebView
 # ============================================================================
 set(_cdp_web_default ON)
+if(CDP_OS_ANDROID)
+    set(_cdp_web_default OFF)   # pas de WebView native : la 3D est obligatoire (H3)
+endif()
 if(CDP_OS_LINUX)
     set(_cdp_web_default OFF)
     if(PkgConfig_FOUND)
@@ -549,6 +587,7 @@ endif()
 # ============================================================================
 # Main Executable
 # ============================================================================
+if(CDP_BUILD_CD)
 add_executable(cdplayer main.cpp)
 target_link_libraries(cdplayer PRIVATE player_engine cdp_display ${CMAKE_DL_LIBS})
 target_include_directories(cdplayer PRIVATE
@@ -561,7 +600,8 @@ foreach(_ui player_champagne_web player_champagne_gles)
         add_dependencies(cdplayer ${_ui})
     endif()
 endforeach()
-if(CDP_OS_WINDOWS)
+endif()
+if(CDP_OS_WINDOWS AND CDP_BUILD_CD)
     # Icône de l'exe, des raccourcis et de la fenêtre
     target_sources(cdplayer PRIVATE resources/icon/cdplat-in3d.rc)
     # En Release, pas de fenêtre de console ; main() reste le point d'entrée
@@ -599,6 +639,7 @@ if(CDP_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_ui_controller PRIVATE
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json")
+    if(CDP_BUILD_CD)
     cdp_add_test(test_discid player_engine)
     cdp_add_test(test_mb_parse player_engine)
     cdp_add_test(test_spectrum player_engine)
@@ -626,6 +667,7 @@ if(CDP_BUILD_TESTS)
         target_compile_definitions(${_test} PRIVATE
             CDP_TEST_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/src/sample.json")
     endforeach()
+    endif()
 endif()
 
 # ============================================================================
@@ -661,11 +703,20 @@ if(CDP_BUILD_USB)
 endif()
 
 # ============================================================================
+# Application Android : libmain.so chargée par SDLActivity
+# ============================================================================
+if(CDP_OS_ANDROID)
+    include(cmake/android.cmake)
+endif()
+
+# ============================================================================
 # Diagnostic du lecteur de CD (Linux et Windows)
 # ============================================================================
+if(CDP_BUILD_CD)
 add_executable(cd_probe tools/cd_probe.cpp)
 target_link_libraries(cd_probe PRIVATE player_engine)
 list(APPEND CDP_TARGETS cd_probe)
+endif()
 
 # ============================================================================
 # Outils Linux
@@ -742,7 +793,9 @@ else()
     set(CDP_INSTALL_PACKDIR "share/cdplat-in3d")
 endif()
 
-install(TARGETS cdplayer cd_probe RUNTIME DESTINATION ${CDP_INSTALL_BINDIR})
+if(CDP_BUILD_CD)
+    install(TARGETS cdplayer cd_probe RUNTIME DESTINATION ${CDP_INSTALL_BINDIR})
+endif()
 # Pack d'interface et son empreinte, à côté de l'exécutable (Windows) ou dans share/ (EF-PCK-10)
 if(TARGET ui_pack)
     install(FILES "${CMAKE_BINARY_DIR}/interface.cdpack" "${CMAKE_BINARY_DIR}/interface.cdpack.sha256"

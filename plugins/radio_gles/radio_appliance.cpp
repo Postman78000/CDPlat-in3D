@@ -10,31 +10,15 @@
 namespace radio3d {
 
 RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::string& textureDir,
-                               std::function<void(const std::string&)> requestSwitch, bool compact,
-                               bool leftHanded) {
-    // Format compact (1920 x 300) : mise en page intégrée, la mise en page installée étant au
-    // format standard
-    const std::string& builtIn = compact ? builtInCompactLayoutJson() : builtInLayoutJson();
-    const std::string& source = compact || setup.layoutJson.empty() ? builtIn : setup.layoutJson;
-    if (!parseFacadeLayout(source, setup.choices.facade, layout_, layoutError_) &&
-        !parseFacadeLayout(builtIn, setup.choices.facade, layout_, layoutError_)) {
+                               std::function<void(const std::string&)> requestSwitch,
+                               cdp3d::LayoutShape shape, bool leftHanded)
+    : setup_(setup), textureDir_(textureDir), leftHanded_(leftHanded) {
+    FacadeLayout layout;
+    if (!readLayout(shape, layout, layoutError_)) {
         return;
     }
-    if (compact && leftHanded) {
-        swapBlocks(layout_);
-    }
     layoutError_.clear();
-    RadioStyle style;
-    if (!cdp3d::parseFinish(setup.choices.finish, style.finish)) {
-        style.finish = cdp3d::Finish::Champagne;
-    }
-    style.textureDir = textureDir;
-    runtime_log::infof("[GLES] %s", cdpack::journalText("journal.tuner.facade_finition",
-                                                         {{"facade", std::to_string(setup.choices.facade)},
-                                                          {"finition", cdp3d::finishName(style.finish)}})
-                                        .c_str());
-    renderer_ = std::make_unique<RadioRenderer>(layout_, style);
-    interaction_ = std::make_unique<RadioInteraction>(layout_);
+    useLayout(std::move(layout), shape);
     engine_ = webradio::makeRadioEngine(setup);
     webradio::RadioHooks hooks;
     hooks.switchSource = std::move(requestSwitch);
@@ -46,6 +30,60 @@ RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::str
 RadioAppliance::~RadioAppliance() {
     controller_.reset();   // enregistre l'état tant que le moteur existe
     engine_.reset();
+}
+
+bool RadioAppliance::readLayout(cdp3d::LayoutShape shape, FacadeLayout& out, std::string& error) const {
+    // Formats compact (1920 x 300) et portrait (600 x 1024) : mise en page intégrée, la mise en
+    // page installée étant au format standard
+    const std::string& builtIn = shape == cdp3d::LayoutShape::Compact    ? builtInCompactLayoutJson()
+                                 : shape == cdp3d::LayoutShape::Portrait ? builtInPortraitLayoutJson()
+                                                                         : builtInLayoutJson();
+    const std::string& source =
+        shape != cdp3d::LayoutShape::Standard || setup_.layoutJson.empty() ? builtIn : setup_.layoutJson;
+    if (!parseFacadeLayout(source, setup_.choices.facade, out, error) &&
+        !parseFacadeLayout(builtIn, setup_.choices.facade, out, error)) {
+        return false;
+    }
+    if (shape == cdp3d::LayoutShape::Compact && leftHanded_) {
+        swapBlocks(out);
+    }
+    return true;
+}
+
+void RadioAppliance::useLayout(FacadeLayout layout, cdp3d::LayoutShape shape) {
+    RadioStyle style;
+    if (!cdp3d::parseFinish(setup_.choices.finish, style.finish)) {
+        style.finish = cdp3d::Finish::Champagne;
+    }
+    style.textureDir = textureDir_;
+    runtime_log::infof("[GLES] %s", cdpack::journalText("journal.tuner.facade_finition",
+                                                         {{"facade", std::to_string(setup_.choices.facade)},
+                                                          {"finition", cdp3d::finishName(style.finish)}})
+                                        .c_str());
+    // Les contacts tiennent une référence sur layout_ : ils sont remplacés avec elle
+    interaction_.reset();
+    renderer_.reset();
+    layout_ = std::move(layout);
+    shape_ = shape;
+    renderer_ = std::make_unique<RadioRenderer>(layout_, style);
+    interaction_ = std::make_unique<RadioInteraction>(layout_);
+    signature_.clear();
+}
+
+bool RadioAppliance::setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, std::string& error) {
+    if (!renderer_ || shape == shape_) {
+        return true;
+    }
+    FacadeLayout layout;
+    if (!readLayout(shape, layout, error)) {
+        return false;
+    }
+    Inputs dropped;   // l'appui en cours portait sur l'ancienne façade
+    interaction_->pointerCancel(dropped);
+    send(dropped);
+    renderer_->destroy();
+    useLayout(std::move(layout), shape);
+    return renderer_->create(quality, error);
 }
 
 bool RadioAppliance::valid(std::string& error) const {

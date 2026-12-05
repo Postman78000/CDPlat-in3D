@@ -53,7 +53,7 @@ int main(int argc, char* argv[]) {
                           {"tuner", {1.0f, 0.62f, 0.2f}},
                           {"usb", {0.4f, 1.0f, 0.55f}}};
     struct Shape { const char* name; SceneFormat format; };
-    const Shape shapes[] = {{"standard", kStandardFormat}, {"compact", kCompactFormat}};
+    const Shape shapes[] = {{"standard", kStandardFormat}, {"compact", kCompactFormat}, {"portrait", kPortraitFormat}};
 
     for (const Shape& shape : shapes) {
         GlWindow window;

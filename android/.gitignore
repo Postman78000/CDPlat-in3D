@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+local.properties
+# Produits par tools/android/build_android.ps1
+app/src/main/jniLibs/
+app/src/main/assets/
+*.apk
+*.aab

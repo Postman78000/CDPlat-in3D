@@ -39,11 +39,22 @@ constexpr SceneFormat kStandardFormat{1024.0f, 600.0f};
 // Format compact : 2 fois moins haut, presque 2 fois plus large (cahier « Format compact et
 // mode pile »)
 constexpr SceneFormat kCompactFormat{1920.0f, 300.0f};
+// Format portrait : téléphone tenu droit, tuner et lecteur USB seulement (cahier Android,
+// EF-AND-30)
+constexpr SceneFormat kPortraitFormat{600.0f, 1024.0f};
+
+// Mise en page d'un appareil : les trois formats ci-dessus
+enum class LayoutShape { Standard, Compact, Portrait };
+
+// Le format compact a son propre relief (boîtier plat, sans reflet de façade) ; le standard et le
+// portrait partagent celui de la façade d'origine
+constexpr bool isCompactFormat(SceneFormat format) { return format.height <= kCompactFormat.height; }
 
 // Plafonds Full HD (EF-GEO-11) : largeur d'une scène, hauteur cumulée de la pile
 constexpr float kMaxSceneWidth = 1920.0f;
 constexpr float kMaxStackHeight = 1080.0f;
-static_assert(kStandardFormat.width <= kMaxSceneWidth && kCompactFormat.width <= kMaxSceneWidth,
+static_assert(kStandardFormat.width <= kMaxSceneWidth && kCompactFormat.width <= kMaxSceneWidth &&
+                  kPortraitFormat.height <= kMaxStackHeight,
               "largeur de scène au-delà du plafond Full HD");
 
 // Pile d'appareils compacts (EF-PILE-01) : trois appareils ; marges, pieds et hauteur de la pile

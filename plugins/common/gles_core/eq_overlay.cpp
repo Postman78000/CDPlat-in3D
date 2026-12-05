@@ -41,7 +41,8 @@ std::string decibels(float db) {
 EqOverlay::Layout EqOverlay::layoutFor(SceneFormat format) {
     Layout l;
     const float width = std::min(format.width - 40.0f, 1180.0f);
-    const float height = std::min(format.height - 24.0f, 500.0f);
+    // Format portrait : panneau plus haut, curseurs plus longs sous le doigt
+    const float height = std::min(format.height - 24.0f, format.height > format.width ? 760.0f : 500.0f);
     l.panel = {(format.width - width) / 2, (format.height - height) / 2, width, height};
     const bool tight = height < 320.0f;
     const float titleHeight = tight ? 26.0f : 34.0f;
@@ -397,6 +398,11 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
         const std::string label = cdp::eqBandLabel(band);
         const float size = std::min(10.5f, col.w * 0.52f);
         const float width = font_.textWidth(label, size);
+        // Colonnes étroites (format portrait) : une étiquette sur deux, le titre donnant la
+        // fréquence de la bande choisie
+        if (format_.height > format_.width && band % 2 == 1 && !selected) {
+            continue;
+        }
         font_.draw(surface, label, col.cx() - width / 2, col.y + col.h + (layout.buttons[0].y - layout.sliders.y - layout.sliders.h) * 0.36f, size,
                    selected ? rgba(glm::vec3(1)) : mid);
     }

@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Version du projet : lue dans CMakeLists.txt, comme le setup Windows (EF-AND-11)
+def projectVersion = (file('../../CMakeLists.txt').text =~ /project\(cdplat-in3d VERSION (\d+)\.(\d+)\.(\d+)/)[0]
+def versionMajor = projectVersion[1] as int
+def versionMinor = projectVersion[2] as int
+def versionPatch = projectVersion[3] as int
+
+android {
+    namespace = 'fr.cdplat.in3d'
+    compileSdk = 35
+    buildToolsVersion = '35.0.1'
+
+    defaultConfig {
+        applicationId = 'fr.cdplat.in3d'
+        minSdk = 28            // getrandom et iconv exigent l'API 28 (cahier H5)
+        targetSdk = 35
+        versionCode = versionMajor * 10000 + versionMinor * 100 + versionPatch
+        versionName = "${versionMajor}.${versionMinor}.${versionPatch}"
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    packaging {
+        jniLibs { useLegacyPackaging = false }
+    }
+    lint { abortOnError = false }
+}

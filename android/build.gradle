@@ -1,0 +1,6 @@
+// Projet Android de CDPlat-in3D (cahier des charges Android, EF-AND-06).
+// Le code natif n'est pas compilé par Gradle : le preset CMake android-arm64-release le produit
+// (vcpkg et NDK), puis tools/android/build_android.ps1 copie libmain.so dans app/src/main/jniLibs
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

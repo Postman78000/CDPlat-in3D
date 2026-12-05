@@ -147,7 +147,7 @@ std::string UiResources::sourceStamp() const {
         std::error_code ec;
         const auto time = std::filesystem::last_write_time(file.absolute, ec);
         stamp += file.path + '|' + std::to_string(std::filesystem::file_size(file.absolute, ec)) + '|' +
-                 std::to_string(ec ? 0 : time.time_since_epoch().count()) + '\n';
+                 std::to_string(ec ? 0LL : static_cast<long long>(time.time_since_epoch().count())) + '\n';
     }
     return stamp;
 }

@@ -74,7 +74,8 @@ void testFile() {
     }
     // Les gravures sont citées par la mise en page (« @usb.gravure.… »)
     const std::regex reference("\"@usb[.]([a-z_.0-9]+)\"");
-    for (const char* layout : {"ui/appareils/usb/standard.json", "ui/appareils/usb/compact.json"}) {
+    for (const char* layout : {"ui/appareils/usb/standard.json", "ui/appareils/usb/compact.json",
+                               "ui/appareils/usb/portrait.json"}) {
         const std::string text = slurp(kRoot / layout);
         for (auto it = std::sregex_iterator(text.begin(), text.end(), reference); it != std::sregex_iterator(); ++it) {
             used.insert((*it)[1]);

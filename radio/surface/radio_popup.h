@@ -121,4 +121,24 @@ inline PopupLayout compactPopups(const Rect& display, float sceneHeight) {
     return p;
 }
 
+// Panneau du format portrait (cahier Android, EF-AND-30) : toute la largeur de la scène, centré
+// en hauteur ; le clavier de recherche garde ses 13 colonnes, en touches plus hautes que larges
+inline PopupLayout portraitPopups(cdp3d::SceneFormat scene) {
+    PopupLayout p;
+    const float margin = 16;
+    const float height = 600;
+    const Rect panel{margin, (scene.height - height) / 2, scene.width - 2 * margin, height};
+    p.countryPanel = panel;
+    p.countryTitle = {panel.x + 16, panel.y + 12, panel.w - 32, 34};
+    p.lines = 12;
+    p.lineFirst = {panel.x + 16, panel.y + 54, panel.w - 32, 40};
+    p.lineStep = 44;
+    p.decoderPanel = {panel.x, panel.y + 100, panel.w, 400};
+    p.decoderText = {panel.x + 20, panel.y + 118, panel.w - 40, 290};
+    p.decoderOk = {panel.x + panel.w / 2 - 70, panel.y + 100 + 400 - 74, 140, 56};
+    p.searchInfo = {panel.x + 16, panel.y + 54, panel.w - 32, 40};
+    p.searchGrid = {panel.x + 16, panel.y + 104, panel.w - 32, panel.h - 104 - 16};
+    return p;
+}
+
 } // namespace radio3d

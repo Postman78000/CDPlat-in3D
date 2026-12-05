@@ -432,6 +432,8 @@
   "journal.tuner.facade_finition": "tuner: front panel {facade}, finish {finition}",
   "journal.tuner.sortie_audio": "tuner: audio output not released in time",
   "journal.hote.appareil_affiche": "appliance shown: {id}",
+  "journal.hote.format_portrait": "portrait screen: tuner and USB player in portrait layout",
+  "journal.hote.format_paysage": "landscape screen: tuner and USB player in standard layout",
   "journal.hote.textures_chargees": "finish textures loaded",
   "journal.hote.rechargement_refuse": "interface reload refused, the current interface is kept: {detail}",
   "journal.hote.interface_rechargee": "interface reloaded (generation {generation})",

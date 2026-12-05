@@ -432,6 +432,8 @@
   "journal.tuner.facade_finition": "tuner : façade {facade}, finition {finition}",
   "journal.tuner.sortie_audio": "tuner : sortie audio non libérée à temps",
   "journal.hote.appareil_affiche": "appareil affiché : {id}",
+  "journal.hote.format_portrait": "écran en portrait : tuner et lecteur USB au format portrait",
+  "journal.hote.format_paysage": "écran en paysage : tuner et lecteur USB au format standard",
   "journal.hote.textures_chargees": "textures de finition chargées",
   "journal.hote.rechargement_refuse": "rechargement de l'interface refusé, l'interface en cours est conservée : {detail}",
   "journal.hote.interface_rechargee": "interface rechargée (génération {generation})",

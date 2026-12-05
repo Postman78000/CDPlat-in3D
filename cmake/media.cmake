@@ -8,7 +8,7 @@
 # supplémentaire (paquets de développement extraits sans droits d'administrateur)
 set(CDP_FFMPEG_ROOT "" CACHE PATH "Racine supplémentaire des en-têtes FFmpeg")
 add_library(cdp_ffmpeg INTERFACE)
-if(CDP_OS_WINDOWS)
+if(CDP_OS_WINDOWS OR CDP_OS_ANDROID)
     find_package(FFMPEG REQUIRED)
     target_include_directories(cdp_ffmpeg SYSTEM INTERFACE ${FFMPEG_INCLUDE_DIRS})
     target_link_directories(cdp_ffmpeg INTERFACE ${FFMPEG_LIBRARY_DIRS})
@@ -59,6 +59,9 @@ if(CDP_OS_WINDOWS)
     target_sources(cdp_aac PRIVATE ${_aac}/mf_aac.cpp)
     # mfplat.dll est chargée à l'exécution
     target_link_libraries(cdp_aac PUBLIC ole32 mfuuid wmcodecdspuuid)
+elseif(CDP_OS_ANDROID)
+    # Décodeur AAC du système (MediaCodec) : jalon A2, en attendant, aucun décodeur
+    target_link_libraries(cdp_aac PUBLIC ${CMAKE_DL_LIBS})
 else()
     target_sources(cdp_aac PRIVATE ${_aac}/gstreamer_aac.cpp)
     target_link_libraries(cdp_aac PUBLIC ${CMAKE_DL_LIBS})

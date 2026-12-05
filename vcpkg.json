@@ -21,7 +21,7 @@
         "swresample",
         "network"
       ],
-      "platform": "windows"
+      "platform": "windows | android"
     },
     "miniaudio",
     "taglib",

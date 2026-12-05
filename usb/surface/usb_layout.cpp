@@ -337,4 +337,8 @@ const std::string& builtInLayoutJson() {
     return cdpack::sharedTextRef("appareils/usb/standard.json");
 }
 
+const std::string& builtInPortraitLayoutJson() {
+    return cdpack::sharedTextRef("appareils/usb/portrait.json");
+}
+
 } // namespace usbsurf

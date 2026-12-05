@@ -124,5 +124,7 @@ PopupLayout popupsFor(const FacadeLayout& layout);
 const std::string& builtInLayoutJson();
 // webradio_compact.json : trois façades de 1920 x 300, commandes à gauche
 const std::string& builtInCompactLayoutJson();
+// portrait.json : trois façades de 600 x 1024, téléphone tenu droit (cahier Android, EF-AND-30)
+const std::string& builtInPortraitLayoutJson();
 
 } // namespace radio3d

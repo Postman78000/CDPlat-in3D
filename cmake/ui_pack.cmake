@@ -23,6 +23,22 @@ add_executable(cdpack tools/cdpack/main.cpp)
 target_link_libraries(cdpack PRIVATE cdp_ui_pack)
 target_compile_options(cdpack PRIVATE ${CDP_WARNING_FLAGS})
 
+# Compilation croisée (Android) : cdpack construit pour la cible ne peut pas s'exécuter ici.
+# Le pack est fabriqué par un cdpack de la machine de compilation, par exemple celui du build
+# Windows ou Linux (CDP_HOST_CDPACK), qui fournit aussi la clé de développement
+set(CDP_HOST_CDPACK "" CACHE FILEPATH "cdpack de la machine de compilation (compilation croisée)")
+if(CMAKE_CROSSCOMPILING)
+    if(NOT CDP_HOST_CDPACK OR NOT EXISTS "${CDP_HOST_CDPACK}")
+        message(FATAL_ERROR "Compilation croisée : -DCDP_HOST_CDPACK=<cdpack de la machine> est requis "
+            "(construisez d'abord le preset windows-msvc-release ou linux-release)")
+    endif()
+    set(_cdpack_cmd "${CDP_HOST_CDPACK}")
+    set(_cdpack_dep "${CDP_HOST_CDPACK}")
+else()
+    set(_cdpack_cmd cdpack)
+    set(_cdpack_dep cdpack)
+endif()
+
 # ---------------------------------------------------------------- clés de signature (EF-SIG-02/03)
 # CDP_UI_PACK_KEY=developpement : clé produite au premier build dans le dossier de build, jamais
 # commitée. officielle : clé publique du dépôt (keys/interface_pack_officielle.pub), clé privée chez
@@ -46,7 +62,7 @@ elseif(CDP_UI_PACK_KEY STREQUAL "developpement")
     add_custom_command(
         OUTPUT "${_ui_keys}/dev.key" "${_ui_keys}/dev.pub"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${_ui_keys}"
-        COMMAND cdpack keygen -o "${_ui_keys}/dev"
+        COMMAND ${_cdpack_cmd} keygen -o "${_ui_keys}/dev"
         COMMENT "Clé de signature de développement du pack d'interface"
         VERBATIM)
 else()
@@ -60,6 +76,7 @@ add_custom_target(ui_pack_key
     COMMAND ${CMAKE_COMMAND} "-DINPUT=${_ui_pub}" "-DOUTPUT=${_ui_key_header}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ui_pack_key_header.cmake"
     BYPRODUCTS "${_ui_key_header}"
+    DEPENDS "${_ui_pub}"
     COMMENT "Clé publique du pack d'interface"
     VERBATIM)
 add_library(cdp_ui_pack_key INTERFACE)
@@ -80,9 +97,9 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/manifest.json")
     file(GLOB_RECURSE _ui_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ui/*")
     add_custom_command(
         OUTPUT "${CMAKE_BINARY_DIR}/interface.cdpack"
-        COMMAND cdpack build "${CMAKE_CURRENT_SOURCE_DIR}/ui" -o "${CMAKE_BINARY_DIR}/interface.cdpack"
+        COMMAND ${_cdpack_cmd} build "${CMAKE_CURRENT_SOURCE_DIR}/ui" -o "${CMAKE_BINARY_DIR}/interface.cdpack"
             --version "${PROJECT_VERSION}" --key "${CDP_UI_PACK_SIGNING_KEY}"
-        DEPENDS cdpack ${_ui_sources} "${CDP_UI_PACK_SIGNING_KEY}"
+        DEPENDS ${_cdpack_dep} ${_ui_sources} "${CDP_UI_PACK_SIGNING_KEY}"
         COMMENT "Pack d'interface"
         VERBATIM)
     add_custom_target(ui_pack ALL DEPENDS "${CMAKE_BINARY_DIR}/interface.cdpack")

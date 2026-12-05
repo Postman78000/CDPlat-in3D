@@ -20,11 +20,16 @@ public:
     // « radio » ; `wake` réveille la boucle de l'hôte, depuis tout fil
     UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
                  std::function<void(const std::string&)> requestSwitch, std::function<void()> wake,
-                 const std::string& decoderMessages = {}, bool compact = false,
-                 bool leftHanded = false);
+                 const std::string& decoderMessages = {},
+                 cdp3d::LayoutShape shape = cdp3d::LayoutShape::Standard, bool leftHanded = false);
     ~UsbAppliance() override;
     // false : mise en page illisible ou base inutilisable
     bool valid(std::string& error) const;
+    // Change de mise en page (rotation du téléphone, cahier Android EF-AND-30) sans toucher au
+    // moteur : la lecture continue. Un contexte GL est courant. false : l'ancienne mise en page
+    // reste en place, ou, si son dessin ne peut être recréé, l'appareil est inutilisable
+    bool setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, std::string& error);
+    cdp3d::LayoutShape shape() const { return shape_; }
 
     std::string id() const override { return "usb"; }
     bool isOn() const override;
@@ -72,7 +77,15 @@ private:
     // Insertion et retrait de la clé : suit la vue (EF-ANI-03 à 07)
     void followKey(double nowMs);
     usbsurf::KeyPose keyPose(double nowMs) const;
+    // Lit la mise en page de `shape` dans `out`
+    bool readLayout(cdp3d::LayoutShape shape, usbsurf::FacadeLayout& out, std::string& error) const;
+    // Installe `layout` avec un dessin et des contacts neufs (graphismes à créer)
+    void useLayout(usbsurf::FacadeLayout layout, cdp3d::LayoutShape shape);
 
+    cdp3d::Finish finish_{cdp3d::Finish::Champagne};
+    std::string textureDir_;
+    bool leftHanded_{false};
+    cdp3d::LayoutShape shape_{cdp3d::LayoutShape::Standard};
     usbsurf::FacadeLayout layout_;
     std::string layoutError_;
     std::unique_ptr<cdpusb::UsbRuntime> runtime_;

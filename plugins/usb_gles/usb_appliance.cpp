@@ -12,25 +12,15 @@ namespace usb3d {
 
 UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
                            std::function<void(const std::string&)> requestSwitch,
-                           std::function<void()> wake, const std::string& decoderMessages, bool compact,
-                           bool leftHanded) {
-    // Format compact (cahier « Format compact et mode pile ») : 1920 x 300, blocs échangés pour
-    // un utilisateur gaucher
-    const std::string& layoutJson =
-        compact ? usbsurf::builtInCompactLayoutJson() : usbsurf::builtInLayoutJson();
-    if (!usbsurf::parseFacadeLayout(layoutJson, layout_, layoutError_)) {
+                           std::function<void()> wake, const std::string& decoderMessages,
+                           cdp3d::LayoutShape shape, bool leftHanded)
+    : finish_(finish), textureDir_(textureDir), leftHanded_(leftHanded) {
+    usbsurf::FacadeLayout layout;
+    if (!readLayout(shape, layout, layoutError_)) {
         return;
     }
-    if (compact && leftHanded) {
-        usbsurf::swapBlocks(layout_);
-    }
-    usbsurf::applyFinishControls(layout_, cdp3d::finishName(finish));
-    UsbStyle style;
-    style.finish = finish;
-    style.textureDir = textureDir;
-    renderer_ = std::make_unique<UsbRenderer>(layout_, style);
+    useLayout(std::move(layout), shape);
     keyShow_.configure(layout_.sequence);
-    interaction_ = std::make_unique<usbsurf::UsbInteraction>(layout_);
     runtime_ = cdpusb::UsbRuntime::create(runtimeError_, decoderMessages);
     if (!runtime_) {
         return;
@@ -52,6 +42,55 @@ UsbAppliance::~UsbAppliance() {
 bool UsbAppliance::valid(std::string& error) const {
     error = layoutError_.empty() ? runtimeError_ : layoutError_;
     return runtime_ != nullptr && renderer_ != nullptr;
+}
+
+bool UsbAppliance::readLayout(cdp3d::LayoutShape shape, usbsurf::FacadeLayout& out,
+                              std::string& error) const {
+    // Format compact (cahier « Format compact et mode pile ») : 1920 x 300, blocs échangés pour
+    // un utilisateur gaucher ; format portrait (cahier Android) : 600 x 1024
+    const std::string& layoutJson = shape == cdp3d::LayoutShape::Compact    ? usbsurf::builtInCompactLayoutJson()
+                                    : shape == cdp3d::LayoutShape::Portrait ? usbsurf::builtInPortraitLayoutJson()
+                                                                            : usbsurf::builtInLayoutJson();
+    if (!usbsurf::parseFacadeLayout(layoutJson, out, error)) {
+        return false;
+    }
+    if (shape == cdp3d::LayoutShape::Compact && leftHanded_) {
+        usbsurf::swapBlocks(out);
+    }
+    usbsurf::applyFinishControls(out, cdp3d::finishName(finish_));
+    return true;
+}
+
+void UsbAppliance::useLayout(usbsurf::FacadeLayout layout, cdp3d::LayoutShape shape) {
+    UsbStyle style;
+    style.finish = finish_;
+    style.textureDir = textureDir_;
+    // Les contacts tiennent une référence sur layout_ : ils sont remplacés avec elle
+    interaction_.reset();
+    renderer_.reset();
+    layout_ = std::move(layout);
+    shape_ = shape;
+    renderer_ = std::make_unique<UsbRenderer>(layout_, style);
+    interaction_ = std::make_unique<usbsurf::UsbInteraction>(layout_);
+    signature_.clear();
+}
+
+bool UsbAppliance::setShape(cdp3d::LayoutShape shape, cdp3d::Quality quality, std::string& error) {
+    if (!renderer_ || shape == shape_) {
+        return true;
+    }
+    usbsurf::FacadeLayout layout;
+    if (!readLayout(shape, layout, error)) {
+        return false;
+    }
+    usbsurf::Inputs dropped;   // l'appui en cours portait sur l'ancienne façade
+    interaction_->pointerCancel(dropped);
+    if (runtime_) {
+        send(dropped);
+    }
+    renderer_->destroy();
+    useLayout(std::move(layout), shape);
+    return renderer_->create(quality, error);
 }
 
 bool UsbAppliance::isOn() const { return runtime_ && runtime_->controller().isOn(); }

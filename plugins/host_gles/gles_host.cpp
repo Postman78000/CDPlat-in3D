@@ -55,6 +55,8 @@ constexpr double kScreenshotDelayMs = 1500;
 constexpr double kLogIntervalMs = 60000;
 // Cadence maximale, même quand la synchronisation verticale ne bloque pas
 // (fenêtre masquée, pilote sans vsync)
+// Redessins continus après un changement de taille de la fenêtre (rotation sur Android)
+constexpr double kResizeRedrawMs = 1500;
 constexpr double kMinFrameMs = 1000.0 / 62;
 // La dérive du parallaxe au repos est lente : 30 images/s suffisent
 constexpr double kDriftFrameMs = 1000.0 / 31;
@@ -118,10 +120,14 @@ public:
         // Format compact : trois appareils empilés
         pile_ = cd_->config().format.width != cdp3d::kStandardFormat.width ||
                 cd_->config().format.height != cdp3d::kStandardFormat.height;
+        // Format portrait du tuner et du lecteur USB (cahier Android, EF-AND-30) : sur bureau, à
+        // la demande, pour essayer la mise en page ; sur Android, d'après la fenêtre
+        portrait_ = !pile_ && environmentFlag("CDPLAT_IN3D_PORTRAIT");
         if (!createGraphics()) {
             shutdown();
             return false;
         }
+        portrait_ = portraitWanted();
         createAppliances();
         running_ = true;
         return true;
@@ -197,16 +203,16 @@ private:
         std::vector<cdphost::IAppliance*> appliances{cd_.get()};
         all_ = {cd_.get()};
         // Format compact : les trois appareils sont empilés (mode pile)
-        const bool compact = pile_;
+        const cdp3d::LayoutShape shape = applianceShape();
 #if CDP_HAS_RADIO
-        createRadio(requestSwitch, compact);
+        createRadio(requestSwitch, shape);
         if (radio_) {
             appliances.push_back(radio_.get());
             all_.push_back(radio_.get());
         }
 #endif
 #if CDP_HAS_USB
-        createUsb(requestSwitch, compact);
+        createUsb(requestSwitch, shape);
         if (usb_) {
             appliances.push_back(usb_.get());
             all_.push_back(usb_.get());
@@ -238,23 +244,72 @@ private:
     }
 
     // Format d'un appareil, et de la scène cadrée : l'appareil seul, ou la pile
-    cdp3d::SceneFormat applianceFormat() const { return cd_->config().format; }
+    cdp3d::SceneFormat applianceFormat() const {
+        return portrait_ ? cdp3d::kPortraitFormat : cd_->config().format;
+    }
     cdp3d::SceneFormat sceneFormat() const {
         return pile_ ? cdp3d::pileFormat(applianceFormat()) : applianceFormat();
+    }
+    cdp3d::LayoutShape applianceShape() const {
+        return pile_       ? cdp3d::LayoutShape::Compact
+               : portrait_ ? cdp3d::LayoutShape::Portrait
+                           : cdp3d::LayoutShape::Standard;
+    }
+    // Boîtier du tuner et du lecteur USB : celui du lecteur de CD, au format de leur façade
+    cdp3d::SequenceConfig applianceBody() const {
+        cdp3d::SequenceConfig body = cd_->config().sequence;
+        body.format = applianceFormat();
+        return body;
+    }
+
+    // Portrait voulu : sur Android, fenêtre plus haute que large (téléphone tenu droit) ; le
+    // paysage garde le format standard. Sur bureau, le choix fait au lancement
+    bool portraitWanted() const {
+#if CDP_OS_ANDROID
+        int width = 0, height = 0;
+        window_.pixelSize(width, height);
+        return !pile_ && height > width;
+#else
+        return portrait_;
+#endif
+    }
+
+    // Rotation de l'écran : le tuner et le lecteur USB changent de façade sans s'arrêter (la
+    // station ou le morceau continue)
+    void applyPortrait(bool portrait) {
+        portrait_ = portrait;
+        const cdp3d::LayoutShape shape = applianceShape();
+        std::string error;
+#if CDP_HAS_RADIO
+        if (radio_) {
+            if (!radio_->setShape(shape, cd_->quality(), error)) {
+                report(cdpack::journalText("journal.hote.tuner_indisponible", {{"detail", error}}));
+            }
+            radio_->setBody(applianceBody(), cd_->config().buttonShape.height);
+        }
+#endif
+#if CDP_HAS_USB
+        if (usb_) {
+            if (!usb_->setShape(shape, cd_->quality(), error)) {
+                report(cdpack::journalText("journal.hote.usb_indisponible", {{"detail", error}}));
+            }
+            usb_->setBody(applianceBody(), cd_->config().buttonShape.height);
+        }
+#endif
     }
 
 #if CDP_HAS_RADIO
     // Un tuner impossible à créer laisse le lecteur de CD utilisable
-    void createRadio(const std::function<void(const std::string&)>& requestSwitch, bool compact) {
+    void createRadio(const std::function<void(const std::string&)>& requestSwitch, cdp3d::LayoutShape shape) {
         const fs::path root =
             cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         const webradio::RadioSetup setup = webradio::loadRadioSetup(
             root, cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
             environment("CDPLAT_IN3D_RADIO_FINISH"));
         auto radio = std::make_unique<radio3d::RadioAppliance>(
-            setup, cdp3d::kFinishTextureFolder, requestSwitch, compact,
-            compact && cd_->leftHanded());
-        radio->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
+            setup, cdp3d::kFinishTextureFolder, requestSwitch, shape,
+            shape == cdp3d::LayoutShape::Compact && cd_->leftHanded());
+        radio->setBody(applianceBody(), cd_->config().buttonShape.height);
         std::string error;
         if (!radio->valid(error) || !radio->createGraphics(cd_->quality(), error)) {
             report(cdpack::journalText("journal.hote.tuner_indisponible", {{"detail", error}}));
@@ -266,13 +321,13 @@ private:
 
 #if CDP_HAS_USB
     // Un lecteur USB impossible à créer laisse les autres appareils utilisables
-    void createUsb(const std::function<void(const std::string&)>& requestSwitch, bool compact) {
+    void createUsb(const std::function<void(const std::string&)>& requestSwitch, cdp3d::LayoutShape shape) {
         const fs::path root = cdpui::findResourceRoot(fs::path("assets") / "ressources.json");
         auto usb = std::make_unique<usb3d::UsbAppliance>(
             cd_->config().finish, cdp3d::kFinishTextureFolder, requestSwitch,
-            [this] { wake(); }, std::string(), compact,
-            compact && cd_->leftHanded());
-        usb->setBody(cd_->config().sequence, cd_->config().buttonShape.height);
+            [this] { wake(); }, std::string(), shape,
+            shape == cdp3d::LayoutShape::Compact && cd_->leftHanded());
+        usb->setBody(applianceBody(), cd_->config().buttonShape.height);
         usb->setReduceMotion(environmentFlag("CDPLAT_IN3D_REDUCE_MOTION"));
         std::string error;
         if (!usb->valid(error) || !usb->createGraphics(cd_->quality(), error)) {
@@ -343,6 +398,10 @@ private:
         std::vector<cdp3d::StackBox> boxes;
         for (size_t i = 0; i < all_.size(); ++i) {
             cdphost::IAppliance3d* appliance = all_[i];
+            // Portrait : le lecteur de CD, sans façade portrait, n'est pas dans la mini-chaîne
+            if (portrait_ && appliance == cd_.get() && &shown != appliance) {
+                continue;
+            }
             // Séquence sur place : seul l'appareil affiché est cadré ; en mode pile, la pile
             // entière reste cadrée
             const bool framed = pile_ || !(shown.ownSequenceInPlace() && appliance != &shown);
@@ -614,6 +673,8 @@ private:
         SDL_FingerID finger = 0;
         bool fingerDown = false;
         bool eqFinger = false;
+        bool resized = false;
+        double redrawUntil = 0;
 
         while (!stopRequested_) {
             // Attente bloquante entre deux images, au plus 50 ms pour les minuteries
@@ -637,8 +698,15 @@ private:
                     case SDL_EVENT_USER:
                         wakePending_ = false;
                         break;
-                    case SDL_EVENT_WINDOW_EXPOSED:
                     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                        resized = true;
+                        // Android : la surface d'affichage est recréée à la rotation ; les images
+                        // dessinées avant qu'elle soit prête sont perdues, d'où des redessins
+                        // continus un instant
+                        redrawUntil = nowMs() + kResizeRedrawMs;
+                        dirty = true;
+                        break;
+                    case SDL_EVENT_WINDOW_EXPOSED:
                     case SDL_EVENT_WINDOW_RESTORED:
                         dirty = true;
                         break;
@@ -808,7 +876,31 @@ private:
                 }
                 dirty = true;
             }
+            // Rotation de l'écran (Android) : portrait ou paysage, une fois la bascule terminée
+            if (resized && !stacked && portraitWanted() != portrait_) {
+                resized = false;
+                for (cdphost::IAppliance3d* appliance : all_) {
+                    appliance->pointerCancel();
+                }
+                pressed = nullptr;
+                fingerDown = false;
+                applyPortrait(!portrait_);
+                redrawUntil = nowMs() + kResizeRedrawMs;
+                runtime_log::infof("[GLES] %s", cdpack::journalText(portrait_ ? "journal.hote.format_portrait"
+                                                                         : "journal.hote.format_paysage")
+                                                    .c_str());
+                departureY_ = stackOffset(*shown);
+                camera = Camera(cameraConfig, sceneFormat());
+                parallax = std::make_unique<Parallax>(cameraConfig, !reduceMotion,
+                                                      quality != Quality::Low, sceneFormat());
+                dirty = true;
+            } else if (!stacked) {
+                resized = false;
+            }
             const double now = nowMs();
+            if (now < redrawUntil) {
+                dirty = true;
+            }
             if (eq_.update(now)) {
                 dirty = true;
             }
@@ -1164,6 +1256,7 @@ private:
     bool videoUsed_{false};
     bool forced_{false};
     bool pile_{false};   // trois appareils compacts empilés
+    bool portrait_{false};   // tuner et lecteur USB au format portrait (cahier Android)
     std::vector<std::unique_ptr<cdp3d::FeetRenderer>> feet_;
     std::unique_ptr<cdp3d::CdAppliance> cd_;
 #if CDP_HAS_RADIO

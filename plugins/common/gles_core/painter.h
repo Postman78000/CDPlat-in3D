@@ -117,7 +117,7 @@ public:
     size_t gpuBytes() const;
 
 private:
-    static float sheenScale() { return currentFormat().width == kStandardFormat.width ? 1.0f : 0.0f; }
+    static float sheenScale() { return isCompactFormat(currentFormat()) ? 0.0f : 1.0f; }
     void useMetal(Program& program, const Texture& brush, float opacity);
 
     Quality quality_{Quality::Low};

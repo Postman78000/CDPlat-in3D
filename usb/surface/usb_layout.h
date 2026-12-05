@@ -112,5 +112,7 @@ void applyFinishControls(FacadeLayout& layout, const std::string& finishName);
 const std::string& builtInLayoutJson();
 // usb_compact.json : lecteur de 1920 x 300, commandes à gauche
 const std::string& builtInCompactLayoutJson();
+// portrait.json : lecteur de 600 x 1024, téléphone tenu droit (cahier Android, EF-AND-30)
+const std::string& builtInPortraitLayoutJson();
 
 } // namespace usbsurf

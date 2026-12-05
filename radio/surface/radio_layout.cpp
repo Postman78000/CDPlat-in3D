@@ -211,6 +211,10 @@ void swapBlocks(FacadeLayout& layout) {
 }
 
 PopupLayout popupsFor(const FacadeLayout& layout) {
+    // Scène plus haute que large : format portrait
+    if (layout.format.height > layout.format.width) {
+        return portraitPopups(layout.format);
+    }
     const Element* lcd = layout.first(Kind::Lcd);
     if (!lcd || layout.displaysSpan.width <= 0) {
         return PopupLayout();
@@ -224,6 +228,10 @@ const std::string& builtInCompactLayoutJson() {
 
 const std::string& builtInLayoutJson() {
     return cdpack::sharedTextRef("appareils/tuner/standard.json");
+}
+
+const std::string& builtInPortraitLayoutJson() {
+    return cdpack::sharedTextRef("appareils/tuner/portrait.json");
 }
 
 bool parseFacadeLayout(const std::string& source, int facade, FacadeLayout& out,

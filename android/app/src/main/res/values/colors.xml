@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond de l'icône adaptative : l'icône de Windows (resources/icon) est posée au centre -->
+    <color name="ic_launcher_background">#1E1E22</color>
+</resources>

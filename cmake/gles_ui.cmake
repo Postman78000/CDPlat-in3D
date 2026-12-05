@@ -128,7 +128,13 @@ target_include_directories(cdp_cd_appliance PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Hôte 3D des deux appareils. Ne lie pas player_engine : il ne voit que
 # l'interface IPlayerEngine. Le nom du plugin est conservé pour le programme
-add_library(player_champagne_gles MODULE
+# Android : liaison statique dans libmain.so (cmake/android.cmake), pas de plugin à charger
+if(CDP_OS_ANDROID)
+    set(_cdp_host_type STATIC)
+else()
+    set(_cdp_host_type MODULE)
+endif()
+add_library(player_champagne_gles ${_cdp_host_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_gles/gles_host.cpp")
 target_link_libraries(player_champagne_gles PRIVATE
     cdp_cd_appliance cdp_host cdp_platform Threads::Threads)
