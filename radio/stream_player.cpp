@@ -11,6 +11,7 @@
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/log.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 }
@@ -18,6 +19,8 @@ extern "C" {
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 
 namespace webradio {
@@ -26,6 +29,27 @@ namespace {
 
 constexpr size_t kChunkFrames = kOutputRate / 20;   // 50 ms
 constexpr int kMaxDecodeErrors = 5;
+
+// Messages d'avertissement et d'erreur de FFmpeg (HTTP, TLS, démultiplexage) dans le journal.
+// Ceux qui contiennent une adresse sont écartés : elles ne sont jamais journalisées
+void onFfmpegLog(void*, int level, const char* format, va_list args) {
+    if (level > AV_LOG_WARNING) {
+        return;
+    }
+    char text[512];
+    va_list copy;
+    va_copy(copy, args);
+    vsnprintf(text, sizeof(text), format, copy);
+    va_end(copy);
+    std::string line = text;
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) {
+        line.pop_back();
+    }
+    if (line.empty() || line.find("://") != std::string::npos) {
+        return;
+    }
+    runtime_log::warningf("ffmpeg : %s", line.c_str());
+}
 
 double seconds(std::chrono::steady_clock::duration duration) {
     return std::chrono::duration<double>(duration).count();
@@ -155,6 +179,7 @@ float StreamPlayer::gainFor(int volume, bool muted) {
 StreamPlayer::StreamPlayer(IAudioSink& sink, AacDecoderChain& aac, const Options& options,
                            Callbacks callbacks)
     : sink_(sink), aac_(aac), options_(options), callbacks_(std::move(callbacks)) {
+    av_log_set_callback(onFfmpegLog);
     capacity_ = std::max<size_t>(kChunkFrames * 4,
                                  static_cast<size_t>(options_.bufferCapacityS * kOutputRate));
     ring_.resize(capacity_ * kOutputChannels);
@@ -557,6 +582,11 @@ StreamPlayer::Outcome StreamPlayer::runStream(unsigned generation, const Station
                 options_.allowFiles ? "file,http,https,tcp,tls,crypto,httpproxy,data"
                                     : "http,https,tcp,tls,crypto,httpproxy,data",
                 0);
+    // Android : FFmpeg ignore SSL_CERT_FILE, le fichier des certificats du système lui est
+    // donc remis par son option (voir android_main.cpp)
+    if (const char* caFile = std::getenv("SSL_CERT_FILE"); caFile && caFile[0] != '\0') {
+        av_dict_set(&options, "ca_file", caFile, 0);
+    }
     av_dict_set(&options, "probesize", "131072", 0);
     av_dict_set(&options, "analyzeduration", "1500000", 0);
 
@@ -575,18 +605,31 @@ StreamPlayer::Outcome StreamPlayer::runStream(unsigned generation, const Station
     };
 
     // avformat_open_input libère le contexte en cas d'échec
-    if (avformat_open_input(&format, url.c_str(), nullptr, &options) < 0) {
+    const Clock::time_point openStart = Clock::now();
+    const int openResult = avformat_open_input(&format, url.c_str(), nullptr, &options);
+    if (openResult < 0) {
+        char reason[AV_ERROR_MAX_STRING_SIZE] = {};
+        av_strerror(openResult, reason, sizeof(reason));
+        runtime_log::warningf("tuner : ouverture du flux impossible (%s, code %d) après %.1f s",
+                              reason, openResult, seconds(Clock::now() - openStart));
         return finish(Outcome::OpenFailed);
     }
+    runtime_log::infof("tuner : flux ouvert en %.1f s (%s)", seconds(Clock::now() - openStart),
+                       format->iformat ? format->iformat->name : "?");
     interrupt.deadline = Clock::now() + timeout;
     // AAC brut : sans décodeur, FFmpeg lirait jusqu'à sa limite d'analyse (une
     // quinzaine de secondes de radio) sans trouver la fréquence, que les
     // en-têtes ADTS donnent au décodeur. L'analyse est donc omise
     const bool rawAac = format->iformat && std::strcmp(format->iformat->name, "aac") == 0 &&
                         format->nb_streams > 0;
+    const Clock::time_point probeStart = Clock::now();
     if (!rawAac && avformat_find_stream_info(format, nullptr) < 0 && format->nb_streams == 0) {
+        runtime_log::warningf("tuner : analyse du flux impossible après %.1f s",
+                              seconds(Clock::now() - probeStart));
         return finish(Outcome::OpenFailed);
     }
+    runtime_log::infof("tuner : flux analysé en %.1f s%s", seconds(Clock::now() - probeStart),
+                       rawAac ? " (AAC brut, analyse omise)" : "");
     int index = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
     // av_find_best_stream écarte les flux à la fréquence inconnue, comme l'AAC
     // sans décodeur : le premier flux audio est alors pris
@@ -722,7 +765,17 @@ StreamPlayer::Outcome StreamPlayer::runStream(unsigned generation, const Station
             }
             continue;
         }
+        if (read < 0 && (!current(generation) || quit_)) {
+            runtime_log::infof("tuner : lecture arrêtée (station changée ou arrêt demandé)");
+            break;
+        }
         if (read < 0) {
+            char reason[AV_ERROR_MAX_STRING_SIZE] = {};
+            av_strerror(read, reason, sizeof(reason));
+            runtime_log::infof("tuner : lecture du flux terminée (%s, code %d%s), %lld octets reçus",
+                               read == AVERROR_EOF ? "fin de flux" : reason, read,
+                               Clock::now() > interrupt.deadline ? ", délai dépassé" : "",
+                               static_cast<long long>(received));
             break;
         }
         if (packet->stream_index != index) {
@@ -819,6 +872,12 @@ StreamPlayer::Outcome StreamPlayer::runStream(unsigned generation, const Station
         }
         av_packet_unref(packet);
         if (!ok) {
+            if (current(generation) && !quit_) {
+                runtime_log::warningf("tuner : lecture interrompue par la conversion audio ou le tampon (%s)",
+                                      isAac ? "AAC" : "autre codec");
+            } else {
+                runtime_log::infof("tuner : lecture arrêtée (station changée ou arrêt demandé)");
+            }
             break;
         }
     }

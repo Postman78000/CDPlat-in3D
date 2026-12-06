@@ -7,12 +7,14 @@
 
 #include "core/plugin_interface.h"
 #include "core/platform_env.h"
+#include "core/system_certificates.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -98,12 +100,19 @@ int main(int, char*[]) {
     cdp::setEnv("XDG_CACHE_HOME", cache);
     cdp::setEnv("CDPLAT_IN3D_STATE_DIR", (files / "state").string().c_str());
     cdp::setEnv("CDPLAT_IN3D_UI_PACK", pack.string().c_str());
-    // Certificats des flux https lus par FFmpeg (OpenSSL n'a pas de magasin par défaut sous
-    // Android) : magasin du système, celui du module Conscrypt à partir d'Android 14
-    for (const char* dir : {"/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"}) {
-        if (fs::is_directory(dir, ec)) {
-            cdp::setEnv("SSL_CERT_DIR", dir);
-            break;
+    // Certificats des flux https lus par FFmpeg : le magasin du système (noms hachés à
+    // l'ancienne) n'est pas retrouvé par la recherche par répertoire d'OpenSSL 3. Ses
+    // certificats sont donc réunis dans un fichier PEM, refait à chaque démarrage pour suivre
+    // les mises à jour du système, que SSL_CERT_FILE désigne à FFmpeg
+    {
+        const std::string& bundle = cdp::systemCertificateBundle();
+        const fs::path bundleFile = fs::path(cache) / "cacerts.pem";
+        std::ofstream out(bundleFile, std::ios::binary | std::ios::trunc);
+        if (!bundle.empty() && out.write(bundle.data(), static_cast<std::streamsize>(bundle.size()))) {
+            out.close();
+            cdp::setEnv("SSL_CERT_FILE", bundleFile.string().c_str());
+        } else {
+            logError("Magasin de certificats du système illisible : les flux https échoueront");
         }
     }
     cdp::setEnv("CDPLAT_IN3D_UI", "3d");

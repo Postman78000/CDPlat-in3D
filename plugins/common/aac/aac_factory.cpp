@@ -8,8 +8,8 @@ std::vector<std::string> defaultAacOrder() {
 #if CDP_OS_WINDOWS
     return {"mediafoundation", "ffmpeg"};
 #elif CDP_OS_ANDROID
-    // MediaCodec viendra en tête au jalon A2 (EF-AND-50)
-    return {"ffmpeg"};
+    // Décodeur du système en tête (EF-AND-50) ; FFmpeg est livré sans AAC
+    return {"mediacodec", "ffmpeg"};
 #else
     return {"ffmpeg", "fdk", "gstreamer"};
 #endif
@@ -23,7 +23,11 @@ std::unique_ptr<IAacDecoder> makeAacDecoder(const std::string& name, const AacOp
     if (name == "mediafoundation") {
         return makeMediaFoundationAac();
     }
-#elif !CDP_OS_ANDROID
+#elif CDP_OS_ANDROID
+    if (name == "mediacodec") {
+        return makeMediaCodecAac();
+    }
+#else
     if (name == "fdk") {
         return makeLibavAac(name, "libfdk_aac", options);
     }

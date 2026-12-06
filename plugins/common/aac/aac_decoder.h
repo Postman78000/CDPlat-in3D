@@ -59,7 +59,7 @@ struct AacOptions {
     std::string ffmpegDir;   // Windows : dossier du FFmpeg de l'utilisateur
 };
 
-// « mediafoundation », « ffmpeg », « fdk » ou « gstreamer » ; nul si le nom est
+// « mediafoundation », « mediacodec », « ffmpeg », « fdk » ou « gstreamer » ; nul si le nom est
 // inconnu ou sans objet sur ce système
 std::unique_ptr<IAacDecoder> makeAacDecoder(const std::string& name, const AacOptions& options);
 // Ordre d'essai par défaut du système
@@ -70,6 +70,7 @@ std::unique_ptr<IAacDecoder> makeLibavAac(const std::string& name, const std::st
                                           const AacOptions& options);
 std::unique_ptr<IAacDecoder> makeMediaFoundationAac();
 std::unique_ptr<IAacDecoder> makeGstreamerAac();
+std::unique_ptr<IAacDecoder> makeMediaCodecAac();   // Android
 
 // Trame brute (AudioSpecificConfig) précédée d'un en-tête ADTS. false :
 // configuration non représentable en ADTS

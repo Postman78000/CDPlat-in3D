@@ -60,8 +60,9 @@ if(CDP_OS_WINDOWS)
     # mfplat.dll est chargée à l'exécution
     target_link_libraries(cdp_aac PUBLIC ole32 mfuuid wmcodecdspuuid)
 elseif(CDP_OS_ANDROID)
-    # Décodeur AAC du système (MediaCodec) : jalon A2, en attendant, aucun décodeur
-    target_link_libraries(cdp_aac PUBLIC ${CMAKE_DL_LIBS})
+    # Décodeur AAC du système (MediaCodec du NDK, EF-AND-50)
+    target_sources(cdp_aac PRIVATE ${_aac}/mediacodec_aac.cpp)
+    target_link_libraries(cdp_aac PUBLIC ${CMAKE_DL_LIBS} mediandk)
 else()
     target_sources(cdp_aac PRIVATE ${_aac}/gstreamer_aac.cpp)
     target_link_libraries(cdp_aac PUBLIC ${CMAKE_DL_LIBS})
