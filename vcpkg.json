@@ -1,6 +1,6 @@
 {
   "name": "cdplat-in3d",
-  "version": "3.4.4",
+  "version": "3.4.5",
   "dependencies": [
     {
       "name": "curl",
