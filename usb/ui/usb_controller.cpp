@@ -364,7 +364,14 @@ void UsbController::pointerUp(const std::string& target, int row) {
 
 // Clic court sur l'afficheur : la ligne touchée de la liste des sources ou de la navigation
 void UsbController::lcdClick(int row) {
-    if (row < 0 || helpOpen_ || rename_.active || keyMenu_.open) {
+    if (helpOpen_ || rename_.active || keyMenu_.open) {
+        return;
+    }
+    if (!key_ && !sourceList_ && !bluetooth_.visible()) {
+        openSourceList();                         // « INSERER UNE CLE » : un toucher, où qu'il tombe, ouvre le choix de la clé
+        return;
+    }
+    if (row < 0) {
         return;
     }
     if (bluetooth_.visible()) {
@@ -1358,6 +1365,7 @@ void UsbController::closeNavigation() {
 
 void UsbController::cycleNavigation() {
     if (!key_) {
+        openSourceList();                         // sans clé, DOSS. propose le choix du dossier
         return;
     }
     if (!nav_.active) {
@@ -1666,6 +1674,11 @@ void UsbController::drainOnlineCovers() {
         if (result.contactRequired && !contactNoticeShown_) {
             // Une seule fois : « POCHETTES EN LIGNE : ADRESSE REQUISE » (EF-COV-10)
             contactNoticeShown_ = true;
+            if (services_.contactPrompt) {
+                // Android : plutôt qu'une erreur, la boîte de saisie de l'adresse est rouverte
+                askContact();
+                continue;
+            }
             errorTitle_ = message("pochettes.titre");
             errorDetail_ = message("pochettes.adresse_requise");
             errorUntil_ = now_ + std::chrono::seconds(4);

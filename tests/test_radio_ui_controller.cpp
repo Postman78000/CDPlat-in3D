@@ -66,12 +66,15 @@ void testPowerAndStandby() {
     Tuner t;
     CHECK(!t.view().power && t.view().station.empty());
     CHECK(t.view().button("power").enabled && !t.view().button("next").enabled);
-    // En veille, seuls la marche et Ctrl+Q répondent
+    // En veille, seuls la marche, les boutons de choix d'appareil et Ctrl+Q répondent
     t.tap("next");
-    t.tap("cd");
     t.key(" ");
     t.input(Type::VolumeDelta, "volume", 5);
     CHECK(t.switches == 0 && t.view().volume == 50);
+    t.tap("cd");
+    t.tap("usb");
+    CHECK(t.switches == 2);
+    t.switches = 0;
     CHECK(t.backend.count("play") == 0 && t.backend.count("bande") == 0);
     t.key("q", false, true);
     CHECK(t.ui->quitRequested());
@@ -451,8 +454,8 @@ void testVolumeMuteAndSwitch() {
     t.key("Tab", false, true);
     CHECK(t.switches == 2);
     t.tap("power");
-    t.tap("cd");
-    CHECK(t.switches == 2);
+    t.tap("cd");        // en veille, le choix d'appareil reste actif (cahier §E1)
+    CHECK(t.switches == 3);
     CHECK(t.backend.saved.volume == 96);
 }
 

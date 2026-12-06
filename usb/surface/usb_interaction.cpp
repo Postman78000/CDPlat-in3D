@@ -47,7 +47,8 @@ bool UsbInteraction::commandEnabled(const std::string& command, const UsbView& v
         return true;
     }
     if (!view.power) {
-        return false;                    // en veille, seule la touche Marche répond
+        // En veille, la touche Marche et les touches de choix d'appareil répondent (cahier §E1)
+        return command.rfind("switch:", 0) == 0 && view.button(command).enabled;
     }
     return view.button(command).enabled;
 }
@@ -92,7 +93,8 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
     // Appui long sur le nom d'une clé dans la liste des sources : sous-menu (P16)
     // et clic sur une ligne de la liste des sources ou de la navigation (une ligne : validée)
     if (target == "lcd" && view.screen != cdpusb::Screen::SourceSelect &&
-        view.screen != cdpusb::Screen::Navigation && view.screen != cdpusb::Screen::Bluetooth) {
+        view.screen != cdpusb::Screen::Navigation && view.screen != cdpusb::Screen::Bluetooth &&
+        view.screen != cdpusb::Screen::NoKey) {
         return;
     }
     active_ = true;

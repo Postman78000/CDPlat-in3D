@@ -46,7 +46,7 @@ public:
     // Pastille « Paramètres » discrète dans le coin ; vrai si le contact l'a touchée
     void renderBadge(const Viewport& viewport, SceneFormat format);
     static Rect badgeRect(SceneFormat format);
-    static bool badgeHit(SceneFormat format, Point at) { return badgeRect(format).contains(at); }
+    static bool badgeHit(SceneFormat format, Point at);
 
     struct Layout {
         Rect panel, title, section, close;

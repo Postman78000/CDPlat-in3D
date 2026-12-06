@@ -165,27 +165,32 @@ Function WriteUsb
   Pop $0
 FunctionEnd
 
-; Champ ajouté à la page de la finition, sous les quatre choix
-Function UsbContactFieldCreate
+; Page dédiée, affichée à chaque installation (mise à jour comprise). L'adresse est obligatoire :
+; elle est préremplie avec celle de l'installation précédente. Installation silencieuse : pas de
+; page, l'option /USB_CONTACT= fait foi
+Function UsbContactPageCreate
   Call DefaultUsbContact
-  ${NSD_CreateLabel} 0 84u 100% 30u "Adresse e-mail pour les pochettes en ligne (facultative). Elle est envoyée à MusicBrainz et à Cover Art Archive pour retrouver les pochettes des albums du lecteur USB. Sans adresse, seules les pochettes locales sont utilisées."
+  !insertmacro MUI_HEADER_TEXT "Adresse e-mail" "Requise pour les pochettes en ligne du lecteur USB."
+  nsDialogs::Create 1018
   Pop $0
-  ${NSD_CreateText} 0 116u 90% 12u "$UsbContact"
+  ${If} $0 == error
+    Abort
+  ${EndIf}
+  ${NSD_CreateLabel} 0 0 100% 40u "Saisissez votre adresse e-mail. Elle est envoyée à MusicBrainz et à Cover Art Archive, comme ces services l'exigent, pour retrouver les pochettes des albums du lecteur USB."
+  Pop $0
+  ${NSD_CreateText} 0 48u 90% 12u "$UsbContact"
   Pop $UsbContactField
+  nsDialogs::Show
 FunctionEnd
 
-; À la sortie de la page : forme de l'adresse vérifiée. false : la page reste affichée
-Function UsbContactFieldLeave
+; À la sortie de la page : adresse obligatoire et de la forme nom@domaine. Sinon la page reste affichée
+Function UsbContactPageLeave
   ${NSD_GetText} $UsbContactField $0
-  ${If} $0 == ""
-    StrCpy $UsbContact ""
-    Return
-  ${EndIf}
   Push $0
   Call CheckContact
   Pop $1
   ${If} $1 == ""
-    MessageBox MB_ICONEXCLAMATION "L'adresse n'a pas la forme nom@domaine.fr (sans espace). Corrigez-la ou videz le champ."
+    MessageBox MB_ICONEXCLAMATION "Saisissez une adresse e-mail de la forme nom@domaine.fr (sans espace)."
     Abort
   ${EndIf}
   StrCpy $UsbContact $1

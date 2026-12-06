@@ -269,10 +269,16 @@ void testStandby() {
     Pad pad;
     pad.view = UsbView();                                    // veille : seule Marche répond
     pad.view.buttons["power"].enabled = true;
+    pad.view.buttons["switch:cd"].enabled = false;
     pad.tap(pad.center("lecture"));
-    pad.tap(pad.center("bascule-cd"));
+    pad.tap(pad.center("bascule-cd"));      // touche de choix d'appareil non activée : inerte
     pad.tap(pad.center("alea"));
     CHECK(pad.out.empty());
+    // Les touches de choix d'appareil restent cliquables en veille (cahier §E1)
+    pad.view.buttons["switch:cd"].enabled = true;
+    pad.tap(pad.center("bascule-cd"));
+    CHECK(!pad.out.empty() && pad.out[0].text == "switch:cd");
+    pad.out.clear();
     pad.tap(pad.center("marche"));
     CHECK(pad.out.size() == 2 && pad.out[0].text == "power");
     // Le curseur et le muet ne réagissent pas en veille (EF-VOL-08)

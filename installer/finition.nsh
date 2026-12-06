@@ -121,13 +121,10 @@ Function FinishPageCreate
   ${Else}
     ${NSD_Check} $FinitionChampagne
   ${EndIf}
-  ; Adresse de contact du lecteur USB, à la même étape (EF-COV-10)
-  Call UsbContactFieldCreate
   nsDialogs::Show
 FunctionEnd
 
 Function FinishPageLeave
-  Call UsbContactFieldLeave
   StrCpy $Finition "champagne"
   ${NSD_GetState} $FinitionArgent $0
   ${If} $0 == ${BST_CHECKED}

@@ -333,8 +333,9 @@ void RadioUiController::handle(const RadioInput& input) {
         key(input);
         return;
     }
-    // En veille, seul le bouton de marche répond (§3.9)
-    if (!power_ && input.text != "power" && input.type != RadioInput::Type::PointerCancel) {
+    // En veille, seuls le bouton de marche et les boutons de choix d'appareil répondent (§3.9, §E1)
+    const bool selector = input.text == "cd" || input.text == "usb" || input.text == "radio";
+    if (!power_ && input.text != "power" && !selector && input.type != RadioInput::Type::PointerCancel) {
         return;
     }
     switch (input.type) {

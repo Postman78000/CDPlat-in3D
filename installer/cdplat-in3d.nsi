@@ -55,6 +55,8 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_COMPONENTS
 ; Après le choix du dossier : une installation précédente propose son réglage
 Page custom FinishPageCreate FinishPageLeave
+; Adresse e-mail pour MusicBrainz : page à part, obligatoire, à chaque installation (EF-COV-10)
+Page custom UsbContactPageCreate UsbContactPageLeave
 Page custom DisplayScreenPageCreate DisplayScreenPageLeave
 Page custom DisplayHandPageCreate DisplayHandPageLeave
 Page custom RadioCountryPageCreate RadioCountryPageLeave

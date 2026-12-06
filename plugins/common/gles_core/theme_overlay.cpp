@@ -13,7 +13,8 @@ namespace cdp3d {
 namespace {
 
 constexpr float kMargin = 14.0f;
-constexpr float kBadge = 44.0f;        // côté de la pastille, assez grand pour le doigt
+constexpr float kBadgePortrait = 24.0f;    // côté de la pastille (portrait)
+constexpr float kBadgeLandscape = 16.0f;   // côté de la pastille (paysage)
 
 Rgba rgba(glm::vec3 color, float alpha = 1.0f) {
     const auto channel = [](float v) {
@@ -28,7 +29,19 @@ glm::vec3 vec(Rgb c) { return {c.r, c.g, c.b}; }
 
 // ------------------------------------------------------------------ géométrie
 Rect ThemeOverlay::badgeRect(SceneFormat format) {
-    return {format.width - kBadge - 10.0f, 10.0f, kBadge, kBadge};
+    // Les façades laissent libre un liseré au bord de la scène (22 unités en bas en portrait, 16
+    // à droite en paysage) : la pastille s'y loge, loin du bouton marche/arrêt
+    if (format.height > format.width) {
+        return {format.width - kBadgePortrait - 4.0f, format.height - kBadgePortrait - 1.0f, kBadgePortrait,
+                kBadgePortrait};
+    }
+    return {format.width - kBadgeLandscape, format.height / 2 - kBadgeLandscape / 2, kBadgeLandscape,
+            kBadgeLandscape};
+}
+
+bool ThemeOverlay::badgeHit(SceneFormat format, Point at) {
+    const Rect r = badgeRect(format);
+    return r.inset(-4.0f).contains(at);   // zone de toucher un peu plus large que le dessin
 }
 
 ThemeOverlay::Layout ThemeOverlay::layoutFor(SceneFormat format, size_t themeCount) {
@@ -309,7 +322,7 @@ void ThemeOverlay::renderBadge(const Viewport& viewport, SceneFormat format) {
         }
         badge_.commit();
     }
-    drawQuad(viewport, format, rect, badge_.texture, glm::vec4(1), 0.8f);
+    drawQuad(viewport, format, rect, badge_.texture, glm::vec4(1), 0.55f);
 }
 
 } // namespace cdp3d
