@@ -64,6 +64,7 @@ private:
         Tween led;
         Tween enabled{1};
         bool held{false};
+        bool blinkWave{false};   // Lecture/Pause en pause : clignote à 1 Hz, 50 % (core/transport_leds.h)
         bool initialised{false};
         double heldSince{0};
         float travel{1};

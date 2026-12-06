@@ -95,7 +95,7 @@ public:
 
 private:
     struct NavEntry {
-        enum class Kind { All, Artist, Album, Track, Folder, File } kind{Kind::All};
+        enum class Kind { All, Artist, Album, Track, Folder, File, Parent } kind{Kind::All};
         std::string text;
         std::string value;      // nom d'artiste, clé d'album, dossier ou chemin de piste
     };
@@ -300,7 +300,7 @@ private:
     TimePoint interactionAt_{};
     std::string errorTitle_, errorDetail_;
     TimePoint errorUntil_{};
-    int volume_{80};
+    int volume_{50};
     bool muted_{false};
     cdpbt::BluetoothPicker bluetooth_;
     TimePoint volumeUntil_{};

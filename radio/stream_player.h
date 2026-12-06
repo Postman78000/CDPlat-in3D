@@ -62,10 +62,13 @@ struct StreamSnapshot {
 class StreamPlayer {
 public:
     struct Options {
-        double bufferStartS{2.0};
+        double bufferStartS{1.0};
         double bufferCapacityS{8.0};
         std::vector<double> retryDelaysS{2, 5, 15, 30};
-        int failuresBeforeRefresh{3};
+        // Une station jamais jointe : un premier échec, un dernier essai avec l'adresse à jour de
+        // l'annuaire, puis « STATION INJOIGNABLE » (au plus ~2 x timeoutS, jamais bloqué sur
+        // « CONNEXION »)
+        int failuresBeforeRefresh{1};
         int timeoutS{10};          // ouverture et silence du réseau
         bool allowFiles{false};    // tests et diagnostic : fichiers locaux
     };
@@ -106,7 +109,7 @@ public:
     // (bascule vers l'autre appareil). false : délai dépassé
     bool waitReleased(int timeoutMs);
 
-    // Gain appliqué au PCM : courbe logarithmique de -60 dB à 0 dB, 0 = silence
+    // Gain appliqué au PCM : courbe quadratique (v/100)², 0 = silence, 100 = gain 1
     static float gainFor(int volume, bool muted);
 
 private:

@@ -629,6 +629,7 @@ if(CDP_BUILD_TESTS)
 
     # Logique d'interface, sans WebView
     cdp_add_test(test_text_utils cdp_ui_core)
+    cdp_add_test(test_transport_leds)
     cdp_add_test(test_online_common cdp_online)
     cdp_add_test(test_runtime_log cdp_platform)
     # Matrice de traçabilité du lecteur USB à jour (exige Python 3)

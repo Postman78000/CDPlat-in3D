@@ -13,6 +13,8 @@
 #endif
 
 #include "gles_core/eq_overlay.h"
+#include "gles_core/theme.h"
+#include "gles_core/theme_overlay.h"
 #include "gles_core/feet.h"
 #include "gles_core/gl_window.h"
 #include "gles_core/layout_fit.h"
@@ -165,6 +167,7 @@ public:
         running_ = false;
         switcher_.reset();
         eq_.destroy();
+        theme_.destroy();
         if (cd_) {
             cd_->disconnect();
         }
@@ -762,6 +765,7 @@ private:
         SDL_FingerID finger = 0;
         bool fingerDown = false;
         bool eqFinger = false;
+        bool themeFinger = false;
         bool resized = false;
         double redrawUntil = 0;
 
@@ -802,7 +806,16 @@ private:
                     case SDL_EVENT_FINGER_DOWN:
                         // Pendant la séquence, la façade n'est plus là où se
                         // trouvent ses zones tactiles : les contacts sont ignorés
-                        if (eq_.isOpen()) {
+                        if (theme_.isOpen()) {
+                            theme_.pointerDown(fingerAt(event.tfinger.x, event.tfinger.y));
+                            themeFinger = true;
+                            finger = event.tfinger.fingerID;
+                            dirty = true;
+                        } else if (!eq_.isOpen() && !fingerDown && !stacked && badgeShown() &&
+                                   cdp3d::ThemeOverlay::badgeHit(sceneFormat(), fingerAt(event.tfinger.x, event.tfinger.y))) {
+                            theme_.open();
+                            dirty = true;
+                        } else if (eq_.isOpen()) {
                             eq_.pointerDown(fingerAt(event.tfinger.x, event.tfinger.y));
                             eqFinger = true;
                             finger = event.tfinger.fingerID;
@@ -822,7 +835,10 @@ private:
                         }
                         break;
                     case SDL_EVENT_FINGER_MOTION:
-                        if (eqFinger && event.tfinger.fingerID == finger) {
+                        if (themeFinger && event.tfinger.fingerID == finger) {
+                            theme_.pointerMove(fingerAt(event.tfinger.x, event.tfinger.y));
+                            dirty = true;
+                        } else if (eqFinger && event.tfinger.fingerID == finger) {
                             eq_.pointerMove(fingerAt(event.tfinger.x, event.tfinger.y));
                             dirty = true;
                         } else if (fingerDown && event.tfinger.fingerID == finger && pressed) {
@@ -833,7 +849,15 @@ private:
                         break;
                     case SDL_EVENT_FINGER_UP:
                     case SDL_EVENT_FINGER_CANCELED:
-                        if (eqFinger && event.tfinger.fingerID == finger) {
+                        if (themeFinger && event.tfinger.fingerID == finger) {
+                            if (event.type == SDL_EVENT_FINGER_UP) {
+                                theme_.pointerUp(fingerAt(event.tfinger.x, event.tfinger.y));
+                            } else {
+                                theme_.pointerCancel();
+                            }
+                            themeFinger = false;
+                            dirty = true;
+                        } else if (eqFinger && event.tfinger.fingerID == finger) {
                             if (event.type == SDL_EVENT_FINGER_UP) {
                                 eq_.pointerUp(fingerAt(event.tfinger.x, event.tfinger.y));
                             } else {
@@ -856,7 +880,11 @@ private:
                         }
                         break;
                     case SDL_EVENT_MOUSE_MOTION:
-                        if (event.motion.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
+                        if (event.motion.which != SDL_TOUCH_MOUSEID && theme_.isOpen()) {
+                            SDL_ShowCursor();
+                            theme_.pointerMove(mouseAt(event.motion.x, event.motion.y));
+                            dirty = true;
+                        } else if (event.motion.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
                             SDL_ShowCursor();
                             if (eq_.pointerMove(mouseAt(event.motion.x, event.motion.y))) {
                                 dirty = true;
@@ -873,7 +901,17 @@ private:
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                        if (event.button.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
+                        if (event.button.which != SDL_TOUCH_MOUSEID && theme_.isOpen()) {
+                            if (event.button.button == SDL_BUTTON_LEFT) {
+                                theme_.pointerDown(mouseAt(event.button.x, event.button.y));
+                            }
+                            dirty = true;
+                        } else if (event.button.which != SDL_TOUCH_MOUSEID && !eq_.isOpen() && !stacked &&
+                                   event.button.button == SDL_BUTTON_LEFT && badgeShown() &&
+                                   cdp3d::ThemeOverlay::badgeHit(sceneFormat(), mouseAt(event.button.x, event.button.y))) {
+                            theme_.open();
+                            dirty = true;
+                        } else if (event.button.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
                             if (event.button.button == SDL_BUTTON_LEFT) {
                                 eq_.pointerDown(mouseAt(event.button.x, event.button.y));
                             }
@@ -890,7 +928,12 @@ private:
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_UP:
-                        if (event.button.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
+                        if (event.button.which != SDL_TOUCH_MOUSEID && theme_.isOpen()) {
+                            if (event.button.button == SDL_BUTTON_LEFT) {
+                                theme_.pointerUp(mouseAt(event.button.x, event.button.y));
+                            }
+                            dirty = true;
+                        } else if (event.button.which != SDL_TOUCH_MOUSEID && eq_.isOpen()) {
                             if (event.button.button == SDL_BUTTON_LEFT) {
                                 eq_.pointerUp(mouseAt(event.button.x, event.button.y));
                             }
@@ -908,7 +951,9 @@ private:
                         break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // SDL : y positif quand la molette tourne vers le haut
-                        if (eq_.isOpen()) {
+                        if (theme_.isOpen()) {
+                            // aucune liste à faire défiler : la molette est absorbée
+                        } else if (eq_.isOpen()) {
                             eq_.wheel(mouseAt(event.wheel.mouse_x, event.wheel.mouse_y),
                                       event.wheel.y > 0 ? -1 : 1);
                             dirty = true;
@@ -934,11 +979,18 @@ private:
                     case SDL_EVENT_KEY_DOWN:
                         if (event.key.key == SDLK_AC_BACK) {
                             // Bouton Retour d'Android : ferme l'égaliseur, sinon quitte l'application
-                            if (eq_.isOpen()) {
+                            if (theme_.isOpen()) {
+                                theme_.close();
+                            } else if (eq_.isOpen()) {
                                 eq_.key(cdp3d::keyName(SDLK_ESCAPE));
+                            } else if (shown->handleBack()) {
+                                // une fenêtre de l'appareil (recherche, liste, aide) est fermée
                             } else {
                                 stopRequested_ = true;
                             }
+                            dirty = true;
+                        } else if (theme_.isOpen()) {
+                            theme_.close();
                             dirty = true;
                         } else if (eq_.isOpen()) {
                             std::string name = cdp3d::keyName(event.key.key);
@@ -1033,6 +1085,19 @@ private:
                     const std::array<float, 3> ink = shown->eqInk();
                     eq_.open({ink[0], ink[1], ink[2]});
                     dirty = true;
+                } else if (!stacked && !pile_ && !shown->isOn() && !switcher_->switching()) {
+                    // Mode 4/3, appareil affiché éteint : les boutons CD, USB et TUNER restent
+                    // actifs. L'appareil choisi est affiché, mis sous tension sans lecture
+                    if (target != shown->id() && switcher_->select(target)) {
+                        shown = &active();
+                        departureY_ = stackOffset(*shown);
+                    }
+                    if (target == shown->id() && !shown->isOn()) {
+                        shown->activateIdle();
+                    }
+                    shown->update(now);
+                    fingerDown = false;
+                    dirty = true;
                 } else if (!stacked && switcher_->requestSwitch(target)) {
                     shown = &active();
                     departureY_ = from;
@@ -1120,6 +1185,11 @@ private:
                 }
                 if (eq_.isOpen()) {
                     eq_.render(viewport(), sceneFormat());
+                }
+                if (theme_.isOpen()) {
+                    theme_.render(viewport(), sceneFormat());
+                } else if (badgeShown() && !stacked && !eq_.isOpen()) {
+                    theme_.renderBadge(viewport(), sceneFormat());
                 }
                 renderTimes.push_back(nowMs() - start);
 
@@ -1242,6 +1312,7 @@ private:
     }
 
     bool applyInterface(std::string& error) {
+        cdp3d::reloadThemes();   // liste du pack relue, choix mémorisé conservé
         const cdp3d::Quality quality = cd_->quality();
         switcher_.reset();
 #if CDP_HAS_RADIO
@@ -1289,6 +1360,14 @@ private:
             wake();
             return;
         }
+        // Ctrl+T : écran Paramètres (thèmes), comme la pastille d'Android
+        if (ctrl && (name == "t" || name == "T")) {
+            if (!eq_.isOpen()) {
+                theme_.open();
+                wake();
+            }
+            return;
+        }
         if (!ctrl && (name == "f" || name == "F")) {
             const bool full = (SDL_GetWindowFlags(window_.window()) & SDL_WINDOW_FULLSCREEN) != 0;
             SDL_SetWindowFullscreen(window_.window(), !full);
@@ -1310,6 +1389,9 @@ private:
         return true;
     }
 
+    // Pastille « Paramètres » : sous Android, où aucun clavier n'ouvre l'écran des thèmes
+    bool badgeShown() const { return CDP_OS_ANDROID && !pile_; }
+
     // Fenêtre de l'égaliseur : à recréer avec le contexte graphique
     void rebuildEqualizer() {
         std::string error;
@@ -1317,6 +1399,35 @@ private:
         if (!eq_.create(error)) {
             report(error);
         }
+        // Écran Paramètres : mêmes ressources graphiques, recréées avec le contexte ; reste ouvert
+        // si un changement de thème a provoqué la reconstruction
+        const bool wasOpen = theme_.isOpen();
+        theme_.destroy();
+        error.clear();
+        if (!theme_.create(error)) {
+            report(error);
+        } else if (wasOpen) {
+            theme_.open();
+        }
+        theme_.onSelect = [this](const std::string& id) { chooseTheme(id); };
+    }
+
+    // Thème touché dans les Paramètres : mémorisé puis appliqué par la relecture de l'interface
+    // (libère les textures de l'ancienne finition, recrée les appareils et leurs textures)
+    void chooseTheme(const std::string& id) {
+        if (id == cdp3d::activeTheme().id && cdp3d::themeChosen()) {
+            return;
+        }
+        std::string error;
+        if (!cdp3d::setActiveTheme(id, error) && !error.empty()) {
+            report(cdpack::journalText("journal.hote.theme_refuse", {{"detail", error}}));
+            return;
+        }
+        if (!error.empty()) {
+            report(error);   // thème appliqué, mais non mémorisé
+        }
+        reloadRequested_ = true;
+        wake();
     }
 
     std::string statistics(const cdphost::IAppliance3d& appliance,
@@ -1382,6 +1493,7 @@ private:
     float departureY_{0};
     std::string switchTarget_;
     cdp3d::EqOverlay eq_;
+    cdp3d::ThemeOverlay theme_;   // écran Paramètres : thèmes (Android : pastille du coin)
 
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};

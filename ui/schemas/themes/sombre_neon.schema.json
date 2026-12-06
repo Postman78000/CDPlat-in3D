@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "Schéma d'un thème (themes/<id>.json). Un thème choisit une finition (jeu de textures) et peut en surcharger les couleurs ; tout champ de `style` omis garde la valeur de commun/finitions.json. Les couleurs sont des triplets 0..255.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "integer",
+      "description": "Version du schéma : 1"
+    },
+    "id": {
+      "type": "string",
+      "description": "Identifiant stable, mémorisé dans theme.json ; égal au nom du fichier"
+    },
+    "nom": {
+      "type": "string",
+      "description": "Clé de message du nom affiché (ui/messages/<langue>.json)"
+    },
+    "finition": {
+      "type": "string",
+      "enum": [
+        "champagne",
+        "argent",
+        "noir",
+        "acajou"
+      ],
+      "description": "Textures de la façade (images/textures)"
+    },
+    "apercu": {
+      "type": "object",
+      "description": "Couleurs de la vignette de l'écran Paramètres",
+      "properties": {
+        "facade": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "voyant": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "texte": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      },
+      "required": [
+        "facade",
+        "voyant",
+        "texte"
+      ]
+    },
+    "style": {
+      "type": "object",
+      "description": "Surcharges facultatives des couleurs de la finition",
+      "properties": {
+        "reflets": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "encre": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "encre_alpha": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "voyant_eteint": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        }
+      }
+    }
+  },
+  "required": [
+    "format",
+    "id",
+    "nom",
+    "finition",
+    "apercu"
+  ]
+}

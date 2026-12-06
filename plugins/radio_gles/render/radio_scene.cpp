@@ -1,3 +1,4 @@
+#include "core/transport_leds.h"
 #include "plugins/common/ui_pack/messages.h"
 #include "gles_core/scene_colors.h"
 #include "radio_scene.h"
@@ -152,6 +153,8 @@ struct RadioRenderer::Impl {
     std::vector<float> levels;
     double levelsAt{0};
     bool animating{false};
+    bool blinking{false};
+    cdp::TransportLeds transportLeds;   // voyants Précédent / Lecture / Suivant / Arrêt (§0.1)
     double now{0};
 
     Impl(FacadeLayout l, RadioStyle s)
@@ -300,6 +303,9 @@ struct RadioRenderer::Impl {
         bool& was = held[command];
         if (down != was) {
             was = down;
+            if (down) {
+                transportLeds.press(command, now);   // flash bref des touches Précédent, Suivant, Arrêt
+            }
             tween.to(down ? 1.0f : 0.0f, now, down ? 70.0f : 160.0f,
                      down ? cdp3d::Curve::CubicOut : cdp3d::Curve::Spring, down ? 0 : 0.08f);
         }
@@ -708,6 +714,18 @@ struct RadioRenderer::Impl {
     }
 
     // ---------------------------------------------------------- commandes
+    // État réel du flux pour les voyants de transport ; Connexion et mise en tampon : le son n'a
+    // pas encore démarré
+    static cdp::TransportState transportOf(const RadioView& view) {
+        switch (view.state) {
+            case webradio::StreamState::Live: return cdp::TransportState::Playing;
+            case webradio::StreamState::Paused: return cdp::TransportState::Paused;
+            case webradio::StreamState::Connecting:
+            case webradio::StreamState::Buffering: return cdp::TransportState::Connecting;
+            default: return cdp::TransportState::Stopped;
+        }
+    }
+
     glm::vec3 keyTint() const { return painter.finishTint(0.95f * look.keyTone); }
 
     void drawKey(const Element& e, const RadioView& view) {
@@ -753,6 +771,20 @@ struct RadioRenderer::Impl {
         paint.ledOn = coloured ? vec(e.color) : litInk();
         paint.ledOff = look.keyInk;
         paint.led = muting ? 1.0f : backlit ? 1.0f : 0.0f;
+        const bool transport = cdp::isTransportCommand(e.command);
+        const bool source = e.command == "cd" || e.command == "usb" || e.command == "radio";
+        if (transport) {
+            // Voyant piloté par l'état réel du flux, pas par le clic ni la mise sous tension (§0.1) ;
+            // pendant la connexion, Lecture/Pause reste éteint jusqu'au premier son
+            bool animated = false;
+            paint.led = transportLeds.level(e.command, transportOf(view), view.power, now, &animated);
+            blinking = blinking || animated;
+            paint.ledOn = litInk();
+        } else if (source) {
+            // Sélecteur de source : seul l'appareil affiché (le tuner) est allumé (§0.3)
+            paint.led = e.command == "radio" && view.power ? 1.0f : 0.0f;
+            paint.ledOn = litInk();
+        }
         if (isPower && !view.power) {
             // En veille, seul ce voyant reste faiblement allumé
             paint.ledOff = glm::mix(look.keyInk, paint.ledOn, 0.35f);
@@ -768,31 +800,33 @@ struct RadioRenderer::Impl {
                                   memory ? 1.5f : 2.5f, height, -3),
                     glm::translate(glm::mat4(1), worldPoint({r.cx(), r.cy()}, -sink)), paint);
 
-        const glm::vec3 ink = backlit && !isPower ? litInk()
-                              : muting            ? litInk()
-                                                  : look.keyInk;
+        // Libellé : plein et lumineux quand la touche est active, atténué au repos (§0.2)
+        const bool labelOn = (transport || source) ? paint.led > 0.5f : (backlit || muting);
+        const float labelOpacity = cdp::labelAlpha(labelOn || isPower || (view.power && !transport && !source));
+        const glm::vec3 ink = (labelOn && !isPower) ? litInk() : look.keyInk;
         const float textZ = topZ + 0.4f;
         if (valued) {
             text(e.id + "-valeur", {r.x + r.w * 0.52f, r.y, r.w * 0.40f, r.h}, textZ,
-                 view.country, 15, 1.5f, ink, Align::Left);
+                 view.country, 15, 1.5f, ink, Align::Left, labelOpacity);
         }
         if (e.dot && caption) {
             // Pastille et texte (Android) : allumés quand la fonction est en cours
             const bool lit = view.power && (e.command == "radio" ||
                                             (e.command == "search" && view.search.visible) ||
-                                            (e.command == "country" && view.countries.visible));
+                                            (e.command == "country" && view.countries.visible) ||
+                                            (e.command == "genre" && view.countries.visible && view.countries.genreMode));
             painter.led({r.x + 12, r.cy()}, textZ - 0.2f, 3.0f, litInk() * 1.2f, lit ? 1.0f : 0.0f);
             text(e.id + "-texte", {r.x + 20, r.y, r.w - 24, r.h}, textZ, e.text, e.size, 1.4f,
-                 lit ? litInk() : look.keyInk, Align::Center);
+                 lit ? litInk() : look.keyInk, Align::Center, cdp::labelAlpha(lit));
         } else if (!memory && caption) {
             if (paint.icon >= 0 && wide) {
                 text(e.id + "-texte", {r.x + r.w * 0.50f, r.y, r.w * 0.44f, r.h}, textZ, e.text,
-                     12.5f, 2, ink, Align::Left);
+                     12.5f, 2, ink, Align::Left, labelOpacity);
             } else if (paint.icon < 0) {
-                text(e.id + "-texte", r, textZ, e.text, 13, 1.5f, ink);
+                text(e.id + "-texte", r, textZ, e.text, 13, 1.5f, ink, Align::Center, labelOpacity);
             } else {
                 text(e.id + "-texte", {r.x + 2, r.y + r.h * 0.68f, r.w - 4, r.h * 0.22f}, textZ,
-                     e.text, 10.5f, 2.2f, ink);
+                     e.text, 10.5f, 2.2f, ink, Align::Center, labelOpacity);
             }
         }
         if (memory) {
@@ -1201,6 +1235,8 @@ struct RadioRenderer::Impl {
                     caption = cdpack::text("tuner.fenetre.recherche.espace");
                 } else if (name == "effacer") {
                     caption = cdpack::text("tuner.fenetre.recherche.effacer");
+                } else if (name == "annuler") {
+                    caption = cdpack::text("tuner.fenetre.recherche.annuler");
                 } else if (enter) {
                     caption = cdpack::text("tuner.fenetre.recherche.entree");
                 }
@@ -1322,6 +1358,7 @@ void RadioRenderer::draw(const RadioView& view, const glm::mat4& viewProjection,
     const cdp3d::FormatScope formatScope(impl_->layout.format);
     impl_->now = nowMs;
     impl_->animating = false;
+    impl_->blinking = false;
     impl_->painter.begin(viewProjection, eye, rotation, 0, pixelScale);
     impl_->draw(view, eye);
 }
@@ -1376,7 +1413,7 @@ bool RadioRenderer::needsFrame(const RadioView& view, double nowMs) const {
         falling = falling || level > 0;
     }
     (void)nowMs;
-    return impl_->animating || impl_->nameScroll.moving || impl_->titleScroll.moving ||
+    return impl_->animating || impl_->blinking || impl_->nameScroll.moving || impl_->titleScroll.moving ||
            falling || view.state == StreamState::Live;
 }
 

@@ -12,6 +12,10 @@ namespace cdpui {
 
 namespace {
 // Étapes d'apprentissage IR (IRLearningStage)
+constexpr int kStartVolume = 50;
+// Boutons de choix d'appareil : cliquables même appareil éteint
+bool isSourceButton(const std::string& name) { return name == "cd" || name == "usb" || name == "tuner"; }
+
 constexpr int kIrRequired = 0;
 constexpr int kIrStep = 1;
 constexpr int kIrCompleted = 2;
@@ -37,10 +41,13 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
         }
         Button button;
         button.spec = spec;
-        // Seul Power répond tant que l'appareil est éteint
-        button.enabled = spec.name == "power";
+        // Seul Power répond tant que l'appareil est éteint, avec les boutons de choix d'appareil
+        // (CD, USB, TUNER), toujours cliquables (cahier §E1)
+        button.enabled = spec.name == "power" || isSourceButton(spec.name);
         buttons_.push_back(button);
     }
+    // Le curseur démarre à 50 % (cahier §0.4)
+    engine_.setVolume(kStartVolume);
     volume_ = std::clamp(engine_.volume(), 0, 100);
     muted_ = engine_.isMuted();
 }
@@ -301,6 +308,7 @@ void UiController::switchOff() {
         return;
     }
     power->on = false;
+    paused_ = false;
     applyPowerState(false, false);
     powerOffUntil_ = TimePoint{};
     bt_ = BtPopup{};
@@ -317,11 +325,14 @@ void UiController::toggleButton(Button& button) {
     if (button.spec.momentary) {
         // La bascule revient à l'hôte, pas au moteur : le bouton ne reste pas
         // allumé
-        if (button.spec.name == "tuner" || button.spec.name == "usb" || button.spec.name == "eq") {
-            if (isPowerOn() && hooks_.switchSource) {
-                // « eq » : fenêtre de l'égaliseur, tenue par l'hôte
+        if (isSourceButton(button.spec.name) || button.spec.name == "eq") {
+            // Les boutons de choix d'appareil agissent aussi appareil éteint : l'hôte affiche
+            // l'appareil choisi et le met sous tension sans lecture. « eq » : fenêtre de
+            // l'égaliseur, tenue par l'hôte, réservée à l'appareil allumé
+            if (hooks_.switchSource && (isPowerOn() || button.spec.name != "eq")) {
                 hooks_.switchSource(button.spec.name == "tuner" ? "radio"
-                                    : button.spec.name == "eq"  ? "eq" : "usb");
+                                    : button.spec.name == "eq"  ? "eq"
+                                    : button.spec.name == "cd"  ? "cd" : "usb");
             }
             return;
         }
@@ -344,13 +355,14 @@ void UiController::applyPowerState(bool on, bool detectDisc) {
     if (!on) {
         for (Button& button : buttons_) {
             if (button.spec.name != "power") {
-                button.enabled = false;
+                button.enabled = isSourceButton(button.spec.name);
                 button.on = false;
                 button.pressed = false;
                 button.autoOffAt = TimePoint{};
             }
         }
         detectDiscAt_ = TimePoint{};
+        paused_ = false;
         powerOffUntil_ = now_ + cdpack::delays().cd.powerOffCountdown;
         engine_.enterStandby();
         return;
@@ -661,6 +673,9 @@ void UiController::handleEvent(const PlayerEvent& event) {
             if (Button* play = findButton("play")) {
                 play->on = event.boolValue;
             }
+            // Pause : le moteur garde la piste courante (intValue > 0) ; l'arrêt la remet à 0.
+            // Lecture/Pause clignote en pause et reste éteint à l'arrêt (cahier §0.1)
+            paused_ = !event.boolValue && event.intValue > 0;
             if (event.trackCount > 0) {
                 trackCount_ = event.trackCount;
             }
@@ -728,6 +743,7 @@ void UiController::handleEvent(const PlayerEvent& event) {
         }
 
         case PlayerEvent::CD_EJECTED:
+            paused_ = false;
             forgetDisc();
             lcdTop_ = tr("cd.afficheur.aucun_disque");
             lcdBottom_.clear();
@@ -872,9 +888,13 @@ json UiController::viewModel() const {
     json buttons = json::object();
     for (const Button& button : buttons_) {
         buttons[button.spec.name] = {
-            {"on", button.spec.name == "mute" ? (muted_ && power) : button.on},
+            // Sélecteur de source : seul le bouton de l'appareil affiché (CD) est allumé (§0.3)
+            {"on", button.spec.name == "mute" ? (muted_ && power)
+                   : button.spec.name == "cd" ? power : button.on},
             {"enabled", button.enabled},
-            {"blinking", button.spec.name == "bluetooth" && btListening_}};
+            // Lecture/Pause clignote en pause (le rythme est donné par la façade)
+            {"blinking", (button.spec.name == "bluetooth" && btListening_) ||
+                         (button.spec.name == "play" && power && paused_ && !button.on)}};
     }
 
     json items = json::array();

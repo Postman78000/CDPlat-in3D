@@ -55,12 +55,12 @@ struct PopupLayout {
     }
 };
 
-// Touches du clavier de recherche : A à Z, 0 à 9, espace, effacer, entrée
+// Touches du clavier de recherche : A à Z, 0 à 9, espace, effacer, entrée, annuler
 constexpr int kSearchColumns = 13;
 constexpr int kSearchRows = 4;
-constexpr int kSearchKeys = 39;
+constexpr int kSearchKeys = 40;
 
-// Identifiant de la touche (« A », « 7 », « espace », « effacer », « entree »)
+// Identifiant de la touche (« A », « 7 », « espace », « effacer », « entree », « annuler »)
 inline std::string searchKeyName(int index) {
     if (index < 26) {
         return std::string(1, static_cast<char>('A' + index));
@@ -68,11 +68,11 @@ inline std::string searchKeyName(int index) {
     if (index < 36) {
         return std::string(1, static_cast<char>('0' + index - 26));
     }
-    return index == 36 ? "espace" : index == 37 ? "effacer" : "entree";
+    return index == 36 ? "espace" : index == 37 ? "effacer" : index == 38 ? "entree" : "annuler";
 }
 
-// Rectangle d'une touche : deux rangées de lettres, les chiffres et l'espace, puis effacer et
-// entrée en largeur
+// Rectangle d'une touche : deux rangées de lettres, les chiffres et l'espace, puis effacer,
+// annuler et entrée en largeur
 inline Rect searchKey(const PopupLayout& p, int index) {
     const float w = p.searchGrid.w / kSearchColumns;
     const float h = p.searchGrid.h / kSearchRows;
@@ -92,13 +92,17 @@ inline Rect searchKey(const PopupLayout& p, int index) {
         row = 2;
         column = 10;
         span = 3;
-    } else if (index == 37) {
+    } else if (index == 37) {          // effacer : colonnes 0 à 3
         row = 3;
-        span = 6;
-    } else {
+        span = 4;
+    } else if (index == 39) {          // annuler : colonnes 4 à 7, ferme sans appliquer
         row = 3;
-        column = 6;
-        span = 7;
+        column = 4;
+        span = 4;
+    } else {                           // entrée : colonnes 8 à 12
+        row = 3;
+        column = 8;
+        span = 5;
     }
     return {p.searchGrid.x + column * w + 2, p.searchGrid.y + static_cast<float>(row) * h + 2,
             span * w - 4, h - 4};

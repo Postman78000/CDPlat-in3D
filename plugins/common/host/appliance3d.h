@@ -27,6 +27,9 @@ public:
     virtual void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) = 0;
     virtual void key(const std::string& name, bool ctrl, bool shift) = 0;
     virtual bool pointerActive() const = 0;
+    // Bouton Retour d'Android et fermeture des fenêtres : true si l'appareil a fermé une fenêtre
+    // ouverte (recherche, liste, aide), false : rien à fermer, l'hôte traite le Retour
+    virtual bool handleBack() { return false; }
     // Commande (« power », « play »...) sous ce point de l'écran, sans l'exécuter ; vide : aucune.
     // Sert, en mode pile, à reconnaître un appui sur le bouton marche d'un appareil en veille
     virtual std::string commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const {

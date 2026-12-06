@@ -95,6 +95,8 @@ add_library(cdp_gles_core STATIC
     ${_core}/stack.cpp
     ${_core}/surface.cpp
     ${_core}/texgen.cpp
+    ${_core}/theme.cpp
+    ${_core}/theme_overlay.cpp
     ${_core}/ui_assets.cpp
     ${_core}/ui_settings.cpp
     "${_generated}/embedded.h")
@@ -196,6 +198,7 @@ if(CDP_BUILD_TESTS)
     endforeach()
 
     cdp_add_test(test_ui_textures cdp_gles_core)
+    cdp_add_test(test_theme cdp_gles_core)
     if(CDP_BUILD_RADIO AND CDP_BUILD_USB)
         cdp_add_test(test_ui_settings cdp_cd_gles_core cdp_radio_surface cdp_usb_surface)
     endif()

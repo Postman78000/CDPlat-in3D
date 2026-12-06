@@ -403,6 +403,11 @@ void UsbController::activate(const std::string& target, int row) {
         return;
     }
     if (!power_) {
+        // Les boutons de choix d'appareil restent cliquables appareil éteint : l'hôte affiche
+        // l'appareil choisi et le met sous tension, sans lecture (cahier §E1)
+        if (target.rfind("switch:", 0) == 0 && hooks_.switchTo) {
+            hooks_.switchTo(target.substr(7));
+        }
         return;
     }
     interactionAt_ = now_;
@@ -488,7 +493,7 @@ void UsbController::command(const std::string& name) {
         cycleNavigation();
     } else if (name == "mute") {
         toggleMute();
-    } else if (name == "switch:radio" || name == "switch:cd") {
+    } else if (name == "switch:radio" || name == "switch:cd" || name == "switch:usb") {
         if (hooks_.switchTo) {
             hooks_.switchTo(name.substr(7));
         }
@@ -1413,7 +1418,10 @@ void UsbController::navRebuild() {
             }
         }
     } else {
-        nav_.entries.push_back({NavEntry::Kind::All, allFolder(), nav_.folder});
+        // Première ligne : « <parent> » remonte d'un niveau ; masqué à la racine de la clé
+        if (!nav_.folder.empty()) {
+            nav_.entries.push_back({NavEntry::Kind::Parent, message("navigation.parent"), parentOf(nav_.folder)});
+        }
         const FolderListing listing = snap.folder(nav_.folder);
         for (const std::string& name : listing.folders) {
             nav_.entries.push_back({NavEntry::Kind::Folder, name + "/", joinPath(nav_.folder, name)});
@@ -1472,8 +1480,19 @@ void UsbController::navEnter() {
         startPlayback(ScopeKind::Album, nav_.albumKey, entry.value, 0);
         break;
     case NavEntry::Kind::Folder:
-        nav_.folder = entry.value;
-        descend();
+        // Un dossier qui contient des pistes à sa racine devient l'album courant : l'écran de
+        // lecture montre l'artiste, l'album et la liste des pistes. Sinon, ses sous-dossiers
+        if (snapshot_ && !snapshot_->folder(entry.value).tracks.empty()) {
+            nav_.folder = entry.value;
+            cuePlayback(ScopeKind::Folder, entry.value);
+            closeNavigation();
+        } else {
+            nav_.folder = entry.value;
+            descend();
+        }
+        break;
+    case NavEntry::Kind::Parent:
+        navUp();
         break;
     case NavEntry::Kind::File:
         startPlayback(ScopeKind::Folder, nav_.folder, entry.value, 0);
@@ -1511,7 +1530,7 @@ void UsbController::navType(char letter) {
     nav_.typedAt = now_;
     const std::string wanted = foldKey(nav_.typed);
     for (size_t i = 0; i < nav_.entries.size(); ++i) {
-        if (nav_.entries[i].kind == NavEntry::Kind::All) {
+        if (nav_.entries[i].kind == NavEntry::Kind::All || nav_.entries[i].kind == NavEntry::Kind::Parent) {
             continue;
         }
         const std::string name = foldKey(nav_.entries[i].text);
@@ -1787,6 +1806,10 @@ void UsbController::buildView() {
         v.position = status.position;
         v.duration = status.info.duration;
         v.paused = status.state == EngineState::Paused || cued_;
+        v.transport = !power_                                       ? cdp::TransportState::Stopped
+                      : (status.state == EngineState::Paused || cued_) ? cdp::TransportState::Paused
+                      : status.state == EngineState::Playing            ? cdp::TransportState::Playing
+                                                                        : cdp::TransportState::Stopped;
         v.format = formatLabel(status.info);
         if (track) {
             v.artist = track->artist.value;
@@ -1795,15 +1818,17 @@ void UsbController::buildView() {
         } else {
             v.title = fileName(engineItems_[status.index].path);
         }
-        // Les pistes qui suivent, pour la liste « À SUIVRE » de la façade Android
-        constexpr size_t kUpcoming = 200;
+        // Toute la file, piste en cours comprise, pour la liste des pistes de la façade Android :
+        // la piste en cours est en surbrillance et la liste défile pour la garder visible
+        constexpr size_t kUpcoming = 500;
         if (status.index != queueScrollTrack_) {
             queueScrollTrack_ = status.index;
-            queueScroll_ = 0;                  // nouvelle piste : la liste repart du début
+            queueScroll_ = static_cast<int>(status.index) > 0 ? static_cast<int>(status.index) - 1 : 0;
         }
-        for (size_t i = status.index + 1; i < engineItems_.size() && v.upcoming.size() < kUpcoming; ++i) {
+        for (size_t i = 0; i < engineItems_.size() && v.upcoming.size() < kUpcoming; ++i) {
             UpcomingView next;
             next.number = static_cast<int>(i) + 1;
+            next.current = i == status.index;
             if (const ResolvedTrack* other = trackAt(engineItems_[i].path)) {
                 next.title = other->title.value;
                 next.duration = other->duration;
@@ -1835,11 +1860,13 @@ void UsbController::buildView() {
 
     // Boutons
     for (const char* name : {"previous", "play", "next", "stop", "source", "power", "shuffle",
-                             "repeat", "navigate", "switch:radio", "switch:cd", "bluetooth",
-                             "mute", "eq"}) {
+                             "repeat", "navigate", "switch:radio", "switch:cd", "switch:usb",
+                             "bluetooth", "mute", "eq"}) {
         ButtonView b;
         b.pressed = pressed_ == name;
-        b.enabled = power_ || std::string(name) == "power";
+        // Seul Power répond appareil éteint, avec les boutons de choix d'appareil (§E1)
+        b.enabled = power_ || std::string(name) == "power" ||
+                    std::string(name).rfind("switch:", 0) == 0;
         v.buttons[name] = b;
     }
     v.buttons["shuffle"].on = power_ && shuffle_ != 0;

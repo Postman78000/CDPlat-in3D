@@ -41,6 +41,8 @@ public:
     void pointerCancel() override;
     void wheel(cdp3d::Point at, int direction, const cdp3d::Camera& camera) override;
     void key(const std::string& name, bool ctrl, bool shift) override;
+    bool handleBack() override;
+    void activateIdle() override;
     bool pointerActive() const override;
     std::string commandAt(cdp3d::Point at, const cdp3d::Camera& camera) const override;
     std::array<float, 3> eqInk() const override {

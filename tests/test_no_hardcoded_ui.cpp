@@ -28,9 +28,12 @@ struct Allowed {
 const std::vector<Allowed> kTextAllowed = {
     {"plugins/common/gles_core/keymap.cpp", "", "noms de touches du standard KeyboardEvent.key, pas du texte affiché"},
     {"usb/ui/usb_controller.cpp", "Escape", "nom de touche KeyboardEvent.key"},
+    {"plugins/radio_gles/radio_appliance.cpp", "Escape", "nom de touche KeyboardEvent.key (bouton Retour)"},
+    {"plugins/usb_gles/usb_appliance.cpp", "Escape", "nom de touche KeyboardEvent.key (bouton Retour)"},
     {"usb/ui/usb_controller.cpp", "Backspace", "nom de touche KeyboardEvent.key"},
     {"plugins/host_gles/gles_host.cpp", "R", "touche Ctrl+R de l'hôte (nom de touche)"},
     {"plugins/host_gles/gles_host.cpp", "F", "touche F (plein écran) de l'hôte (nom de touche)"},
+    {"plugins/host_gles/gles_host.cpp", "T", "touche Ctrl+T de l'hôte, écran Paramètres (nom de touche)"},
     {"radio/countries_fr.cpp", "", "codes pays ISO 3166 ; les noms viennent des messages (Q1)"},
     {"radio/ui/radio_ui_controller.h", "FR", "code pays ISO par défaut, donnée et non texte"},
     {"plugins/common/gles_core/player_sequence.cpp", "", "noms d'états de séquence, restent dans le code (Q6)"},

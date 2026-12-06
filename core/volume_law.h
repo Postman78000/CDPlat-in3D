@@ -8,16 +8,19 @@
 
 namespace cdp {
 
-// 100 : gain 1 exactement ; 1 à 99 : de -59,4 à -0,6 dB ; 0 ou muet : silence
+// Courbe perceptive quadratique : gain = (v / 100)². 100 : gain 1 exactement (niveau maximal,
+// sans amplification donc sans saturation) ; 50 : -12 dB ; 10 : -40 dB ; 0 ou muet : silence.
+// L'ancienne loi (-60 dB à 0 dB linéaire en dB) mettait le milieu de course à -30 dB, d'où un
+// son trop faible sur presque toute la course du curseur.
 inline float volumeGain(int volume, bool muted) {
     if (muted || volume <= 0) {
         return 0.0f;
     }
     if (volume >= 100) {
-        return 1.0f;   // exactement : 0.6f * 100 n'est pas 60 en virgule flottante
+        return 1.0f;
     }
-    const float db = -60.0f + 0.6f * static_cast<float>(std::min(volume, 100));
-    return std::pow(10.0f, db / 20.0f);
+    const float x = static_cast<float>(volume) / 100.0f;
+    return x * x;
 }
 
 } // namespace cdp

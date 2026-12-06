@@ -3,6 +3,7 @@
 // Modèle de vue du lecteur USB : tout ce que les façades (3D et 2D) affichent. Il ne
 // dépend pas de la façade : chacune y prend ce qu'elle montre
 
+#include "core/transport_leds.h"
 #include "usb/sources/usb_key.h"
 
 #include <nlohmann/json.hpp>
@@ -48,10 +49,12 @@ struct SourceEntryView {
 };
 
 // Piste à venir dans la file de lecture (liste « À SUIVRE »)
+// Ligne de la liste des pistes (toute la file, piste en cours comprise)
 struct UpcomingView {
     int number{0};                  // numéro dans la portée
     std::string title;
     double duration{0};             // secondes ; 0 : inconnue
+    bool current{false};            // piste en cours : mise en surbrillance
 };
 
 // Image de pochette décodée (RGBA, alpha non prémultiplié)
@@ -82,6 +85,8 @@ struct UsbView {
 
     // Lecture
     bool paused{false};
+    // État réel du lecteur pour les voyants de transport (core/transport_leds.h)
+    cdp::TransportState transport{cdp::TransportState::Stopped};
     int number{0};                  // numéro de la piste dans la portée
     int total{0};
     double position{0};
@@ -93,7 +98,7 @@ struct UsbView {
     int shuffle{0};                 // 0 arrêté, 1 pistes, 2 albums
     int repeat{0};                  // 0 arrêtée, 1 piste, 2 portée
     std::string replayGain;         // « AUTO », « PISTE », « ALBUM », « OFF »
-    std::vector<UpcomingView> upcoming;   // les pistes qui suivent, dans l'ordre de lecture
+    std::vector<UpcomingView> upcoming;   // toutes les pistes de la file, dans l'ordre de lecture ; la piste en cours est marquée
     int queueScroll{0};                   // première ligne affichée de la liste (molette, doigt)
 
     // Reprise proposée (EF-PLY-12)
@@ -131,7 +136,7 @@ struct UsbView {
     std::string errorDetail;
 
     // Volume (§9.7)
-    int volume{80};
+    int volume{50};
     bool muted{false};
     bool volumeShown{false};        // « VOLUME 42 » pendant le réglage puis 2 s
 

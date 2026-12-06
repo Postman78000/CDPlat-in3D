@@ -13,11 +13,11 @@ int main() {
     CHECK(parseSceneResources(readResources(), layout, config, error));
 
     // Onze boutons, dont la touche muet, les deux touches de bascule (USB puis tuner) à gauche du tiroir et la touche EQ
-    CHECK(layout.buttons.size() == 11);
+    CHECK(layout.buttons.size() == 12);   // et la touche CD du sélecteur de source
     CHECK(layout.button("usb") != nullptr);
-    CHECK(layout.button("usb")->rect.x == 26 && layout.button("usb")->rect.y == 40);
+    CHECK(layout.button("usb")->rect.x == 26 && layout.button("usb")->rect.y == 36);
     CHECK(layout.button("tuner") != nullptr);
-    CHECK(layout.button("tuner")->rect.x == 26 && layout.button("tuner")->rect.y == 78);
+    CHECK(layout.button("tuner")->rect.x == 26 && layout.button("tuner")->rect.y == 74);
     CHECK(layout.button("play") != nullptr);
     CHECK(layout.button("play")->rect.x == 357 && layout.button("play")->rect.y == 435);
     CHECK(layout.lcdFrame.w == 552 && layout.lcdFrame.h == 202);

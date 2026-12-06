@@ -47,7 +47,7 @@ struct ResumeState {
     int repeat{0};             // RepeatMode
     int replayGain{0};         // ReplayGainMode
     uint64_t seed{0};
-    int volume{80};
+    int volume{50};
     uint32_t orderPos{0};      // position de la piste en cours dans `order`
     uint32_t scopeSize{0};
     std::vector<uint32_t> order;   // ordre en cours : indices dans la portée

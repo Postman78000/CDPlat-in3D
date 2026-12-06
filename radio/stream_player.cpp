@@ -165,7 +165,7 @@ const char* streamStateText(StreamState state) {
         case StreamState::Buffering: return "MISE EN TAMPON";
         case StreamState::Live: return "EN DIRECT";
         case StreamState::Paused: return "PAUSE";
-        case StreamState::Error: return "FLUX INDISPONIBLE";
+        case StreamState::Error: return "STATION INJOIGNABLE";
         case StreamState::Offline: return "HORS LIGNE";
         case StreamState::NoDecoder: return "D\xC3\x89""CODEUR AAC ABSENT";
     }

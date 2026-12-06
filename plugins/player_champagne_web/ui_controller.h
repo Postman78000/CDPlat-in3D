@@ -204,6 +204,7 @@ private:
 
     // Bluetooth
     bool btListening_{false};
+    bool paused_{false};              // lecture en pause (voyant Lecture/Pause clignotant)
     bool btBlinkOn_{false};
     bool btIgnoreRelease_{false};
     bool btAnyConnected_{false};

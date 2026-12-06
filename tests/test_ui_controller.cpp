@@ -122,7 +122,7 @@ void testLayout(const LayoutModel& layout) {
 void testPower(const LayoutModel& layout) {
     Fixture f(layout);
     CHECK(f.vm()["lcd"]["top"] == "CD PLAYER" && f.vm()["lcd"]["bottom"] == "READY");
-    CHECK(!f.enabled("tuner"));
+    CHECK(f.enabled("tuner") && f.enabled("usb") && f.enabled("cd"));   // sélecteur d'appareil actif en veille (§E1)
     CHECK(!f.enabled("play") && f.enabled("power"));
     f.click("play");
     CHECK(f.engine.take().empty());          // éteint : aucun effet
@@ -158,10 +158,10 @@ void testButtons(const LayoutModel& layout) {
     f.advance(100);
     f.input(Type::PointerUp, "next");
     CHECK(f.on("next"));
-    f.advance(999);
+    f.advance(199);
     CHECK(f.on("next"));
     f.advance(1);
-    CHECK(!f.on("next"));                    // auto-off après 1000 ms
+    CHECK(!f.on("next"));                    // flash bref : auto-off après 200 ms
 
     f.click("play");
     CHECK(f.engine.take() == "p");
@@ -573,10 +573,10 @@ void testIrEntry(const LayoutModel& layout) {
 void testVolume(const LayoutModel& layout) {
     CHECK(layout.button("mute") && !layout.button("mute")->momentary);
     Fixture f(layout);
-    CHECK(f.vm()["volume"]["value"] == 100 && !f.vm()["volume"]["muted"]);
+    CHECK(f.vm()["volume"]["value"] == 50 && !f.vm()["volume"]["muted"]);
     CHECK(!f.vm()["volume"]["enabled"]);
     f.input(Type::Volume, "", 40);
-    CHECK(f.engine.vol == 100);                      // en veille, sans effet
+    CHECK(f.engine.vol == 50);                       // en veille, sans effet
 
     f.powerOn();
     CHECK(f.vm()["volume"]["enabled"] && f.enabled("mute"));
@@ -594,7 +594,7 @@ void testVolume(const LayoutModel& layout) {
     f.click("mute");
     CHECK(f.engine.muted && f.vm()["volume"]["muted"] && f.on("mute"));
     CHECK(f.vm()["lcd"]["bottom"] == "MUET");
-    CHECK(f.engine.vol == 100);                      // le volume est conservé
+    CHECK(f.engine.vol == 100);                      // le volume est conservé (réglé à 100 plus haut)
     f.input(Type::Volume, "", 70);
     CHECK(!f.engine.muted && !f.on("mute"));
     f.click("mute");

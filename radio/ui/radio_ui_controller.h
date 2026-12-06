@@ -74,6 +74,9 @@ public:
     void flush();
     RadioView view() const;
     bool quitRequested() const { return quit_; }
+    // Retour Android / Échap : ferme la fenêtre ouverte (recherche, pays, genres, décodeur) ;
+    // vrai si une fenêtre a été fermée
+    bool closePopups();
 
     // Rotation rapide du bouton STATION : à partir de ce nombre de crans par
     // seconde, chaque cran avance de cdpack::delays().tuner.fastStep stations
@@ -87,7 +90,11 @@ private:
     void activate(const std::string& target);
     void stationSteps(int notches);
     void move(int delta);             // commande de ⏮ et ⏭
-    void nextGenre();                 // commande GENRE (Android) : première station du genre suivant
+    void nextGenre();                 // première station du genre suivant (non reliée au bouton)
+    // Bouton GENRE : liste « Tous les genres » / genres de la bande / « Annuler »
+    void openGenres();
+    void fillGenres();
+    void chooseGenre(int index);
     void select(const Station& station);
     void tune();                      // lit la station choisie
     void playPause();
@@ -168,6 +175,7 @@ private:
     std::vector<Station> matches_;          // stations dont le nom commence par searchText_
     int searchSelected_{0};
     bool filterActive_{false};
+    std::string genreFilter_;               // genre filtré (liste GENRE) ; vide : tous
     std::string filterText_;
     std::vector<Station> filtered_;         // filtre validé
     std::string searchPressed_;

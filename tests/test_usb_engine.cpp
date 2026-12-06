@@ -120,8 +120,8 @@ void testVolume() {
         // Au-delà de la rampe de 20 ms : l'effet est immédiat (ENF-05)
         return peak(rig, from + kRate / 40, rig.frames());
     };
-    rig.engine->setVolume(80);   // -12 dB selon la loi commune
-    CHECK(std::fabs(levelAfter() - kAmplitude * std::pow(10.0, -12.0 / 20)) < 0.001);
+    rig.engine->setVolume(80);   // 0,8² = 0,64 selon la loi commune (quadratique)
+    CHECK(std::fabs(levelAfter() - kAmplitude * 0.64) < 0.001);
     rig.engine->setMuted(true);
     CHECK(levelAfter() == 0);
     rig.engine->setVolume(100);   // un changement de volume rétablit le son

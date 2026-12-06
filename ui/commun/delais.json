@@ -2,7 +2,7 @@
   "_commentaire": "Durées (ms) et pas des contrôleurs des trois appareils, repris des anciennes constantes du code.",
   "cd": {
     "appui_long_ms": 3000,
-    "impulsion_ms": 1000,
+    "impulsion_ms": 200,
     "compte_a_rebours_arret_ms": 5000,
     "detection_disque_ms": 500,
     "ecoute_bluetooth_ms": 30000,

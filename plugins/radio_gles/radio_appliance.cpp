@@ -3,6 +3,7 @@
 
 #include "camera_projection.h"
 #include "gles_core/finish.h"
+#include "gles_core/theme.h"
 #include "src/runtime_log.h"
 
 #include <cstdio>
@@ -64,6 +65,7 @@ void RadioAppliance::useLayout(FacadeLayout layout, const cdp3d::LayoutRequest& 
     if (!cdp3d::parseFinish(setup_.choices.finish, style.finish)) {
         style.finish = cdp3d::Finish::Champagne;
     }
+    cdp3d::themeFinish(style.finish);   // thème choisi dans les Paramètres
     style.textureDir = textureDir_;
     runtime_log::infof("[GLES] %s", cdpack::journalText("journal.tuner.facade_finition",
                                                          {{"facade", std::to_string(setup_.choices.facade)},
@@ -108,6 +110,11 @@ bool RadioAppliance::isOn() const { return controller_ && controller_->isOn(); }
 
 void RadioAppliance::activate() {
     controller_->powerOn(true);
+}
+
+// Mise sous tension par le sélecteur de source : ni reprise de la dernière station, ni lecture
+void RadioAppliance::activateIdle() {
+    controller_->powerOn(false);
 }
 
 void RadioAppliance::deactivate() {
@@ -175,6 +182,15 @@ void RadioAppliance::wheel(cdp3d::Point at, int direction, const cdp3d::Camera& 
 void RadioAppliance::key(const std::string& name, bool ctrl, bool shift) {
     controller_->enqueueInput(
         {webradio::RadioInput::Type::Key, name, 0, ctrl, shift});
+}
+
+// Retour / Échap : ferme la recherche, la liste des pays ou des genres, ou l'avis du décodeur
+bool RadioAppliance::handleBack() {
+    if (!view_.search.visible && !view_.countries.visible && !view_.decoder.visible) {
+        return false;
+    }
+    controller_->enqueueInput({webradio::RadioInput::Type::Key, "Escape", 0, false, false});
+    return true;
 }
 
 bool RadioAppliance::pointerActive() const { return interaction_->pointerActive(); }

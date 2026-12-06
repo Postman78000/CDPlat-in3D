@@ -1,4 +1,5 @@
 #include "finish.h"
+#include "theme.h"
 
 #include "../../../core/platform.h"
 #include "plugins/common/ui_pack/ui_pack.h"
@@ -127,6 +128,10 @@ Finish resolveFinish(const std::string& requested, const fs::path& installed) {
     if (parseFinish(requested, finish)) {
         return finish;
     }
+    // Thème choisi par l'utilisateur (écran Paramètres) : avant le fichier de l'installeur
+    if (themeFinish(finish)) {
+        return finish;
+    }
     std::ifstream in(installed, std::ios::binary);
     std::string word;
     if (in >> word) {
@@ -148,7 +153,7 @@ fs::path installedFinishFile(const fs::path& executableDir) {
 #endif
 }
 
-FinishStyle finishStyle(Finish finish) { return packFinishStyle(finish); }
+FinishStyle finishStyle(Finish finish) { return themedStyle(finish, packFinishStyle(finish)); }
 
 bool loadFinishTextures(const BytesReader& read, Finish finish, int size, bool withNormals,
                         FinishTextures& out, std::string& error) {

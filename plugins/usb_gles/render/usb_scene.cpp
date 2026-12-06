@@ -1,5 +1,7 @@
 #include "usb_scene.h"
 
+#include "core/transport_leds.h"
+#include "plugins/common/text_utils.h"
 #include "usb/messages/messages.h"
 #include "usb/surface/usb_interaction.h"
 #include "usb/surface/usb_lcd.h"
@@ -178,6 +180,7 @@ struct UsbRenderer::Impl {
     double levelsAt{0};
     bool animating{false};
     bool blinking{false};
+    cdp::TransportLeds transportLeds;   // voyants Précédent / Lecture / Suivant / Arrêt (§0.1)
     double now{0};
 
     Impl(usbsurf::FacadeLayout l, UsbStyle s)
@@ -196,8 +199,19 @@ struct UsbRenderer::Impl {
     enum class Align { Left, Center, Right };
 
     // Texte TrueType posé sur la façade ; redessiné quand il change
+    // Texte qui dépasse la zone : réduit pour y tenir ; avec `ellipsis`, la police reste fixe et le
+    // texte est tronqué par « … », la largeur en pixels, points de suspension compris, restant
+    // dans la zone visible (liste des pistes)
+    static std::string ellipsize(cdp3d::TrueTypeFont& font, const std::string& value, float size,
+                                 float spacing, float maxWidth) {
+        return cdpui::ellipsizeToWidth(value, maxWidth, [&](const std::string& s) {
+            return font.textWidth(s, size, spacing);
+        });
+    }
+
     void text(const std::string& id, const Rect& r, float z, const std::string& value, float size,
-              float spacing, glm::vec3 color, Align align = Align::Center, float opacity = 1) {
+              float spacing, glm::vec3 color, Align align = Align::Center, float opacity = 1,
+              bool ellipsis = false) {
         if (value.empty()) {
             return;
         }
@@ -207,15 +221,19 @@ struct UsbRenderer::Impl {
         if (out.begin(key, r.w, r.h, painter.pixelScale())) {
             cdp3d::TrueTypeFont& font = painter.font();
             float fit = size;
+            std::string shown = value;
             float width = font.textWidth(value, fit, spacing);
-            if (width > r.w) {
+            if (width > r.w && ellipsis) {
+                shown = ellipsize(font, value, fit, spacing, r.w);
+                width = font.textWidth(shown, fit, spacing);
+            } else if (width > r.w) {
                 fit = std::max(6.0f, fit * r.w / width);
                 width = font.textWidth(value, fit, spacing);
             }
             const float x = align == Align::Left    ? 0
                             : align == Align::Right ? r.w - width
                                                     : (r.w - width) / 2;
-            font.draw(out.surface, value, x, r.h / 2, fit, ink, spacing);
+            font.draw(out.surface, shown, x, r.h / 2, fit, ink, spacing);
             out.commit();
         }
         painter.image(r, z, out.texture, opacity, false);
@@ -423,6 +441,9 @@ struct UsbRenderer::Impl {
         bool& was = held[command];
         if (down != was) {
             was = down;
+            if (down) {
+                transportLeds.press(command, now);   // flash bref des touches Précédent, Suivant, Arrêt
+            }
             tween.to(down ? 1.0f : 0.0f, now, down ? 70.0f : 160.0f,
                      down ? cdp3d::Curve::CubicOut : cdp3d::Curve::Spring, down ? 0 : 0.08f);
         }
@@ -569,13 +590,20 @@ struct UsbRenderer::Impl {
             }
             const cdpusb::UpcomingView& item = view.upcoming[static_cast<size_t>(first + i)];
             const std::string id = "file-" + std::to_string(i);
+            if (item.current) {
+                // Piste en cours : bandeau lumineux derrière la ligne
+                painter.solid({r.x + 4, y + 1, r.w - 8 - gutter, rowHeight - 2}, z + 0.15f,
+                              glm::vec4(litInk(), 1), 0.22f);
+            }
             char number[16];
             std::snprintf(number, sizeof(number), "%02d", item.number);
             const float timeWidth = size * 3.6f;
             text(id + "-n", {r.x + 14, y, size * 2.4f, rowHeight}, z + 0.3f, number, size, 0.5f,
                  look.ink * 0.7f, Align::Left, 0.9f);
+            // Police fixe : un titre trop long est tronqué par « … », jamais réduit
             text(id + "-t", {r.x + 14 + size * 3.0f, y, r.w - 28 - size * 3.0f - timeWidth - 6 - gutter, rowHeight},
-                 z + 0.3f, item.title, size, 0.5f, look.ink, Align::Left, 0.95f);
+                 z + 0.3f, item.title, size, 0.5f, item.current ? litInk() * 1.15f : look.ink, Align::Left,
+                 item.current ? 1.0f : 0.8f, true);
             if (item.duration > 0) {
                 text(id + "-d", {r.x + r.w - 14 - gutter - timeWidth, y, timeWidth, rowHeight}, z + 0.3f,
                      cdpusb::formatClock(item.duration), size, 0.5f, look.ink * 0.7f, Align::Right, 0.9f);
@@ -920,7 +948,18 @@ struct UsbRenderer::Impl {
         const bool lit = view.power && view.bluetooth;
         paint.ledOn = litInk();
         paint.ledOff = look.keyInk;
-        paint.led = (view.power && !isPower && !mode && e.command != "bluetooth") ? 1.0f : 0.0f;
+        const bool transport = cdp::isTransportCommand(e.command);
+        const bool source = e.command.rfind("switch:", 0) == 0;
+        paint.led = (view.power && !isPower && !mode && !transport && !source && e.command != "bluetooth") ? 1.0f : 0.0f;
+        if (transport) {
+            // Voyant piloté par l'état réel du lecteur, pas par la mise sous tension (§0.1)
+            bool animated = false;
+            paint.led = transportLeds.level(e.command, view.transport, view.power, now, &animated);
+            blinking = blinking || animated;
+        } else if (source) {
+            // Sélecteur de source : seul l'appareil affiché est allumé (§0.3)
+            paint.led = e.command == "switch:usb" && view.power ? 1.0f : 0.0f;
+        }
         if (e.command == "mute") {
             paint.led = view.power && view.muted ? 1.0f : 0.0f;   // allumée seulement quand le son est coupé
         }
@@ -941,20 +980,25 @@ struct UsbRenderer::Impl {
         painter.key(painter.plate(r.w, r.h, e.radius > 0 ? e.radius : (mode ? 5.0f : 9.0f),
                                   mode ? 1.5f : 2.5f, height, -3),
                     glm::translate(glm::mat4(1), worldPoint({r.cx(), r.cy()}, base - sink)), paint);
-        const bool backlit = view.power;
-        const glm::vec3 ink = backlit && !isPower ? litInk() : look.keyInk;
+        // Libellé : plein et lumineux quand la touche est active, atténué au repos (§0.2)
+        const bool labelOn = (transport || source) ? paint.led > 0.5f : (view.power && !isPower);
+        const bool backlit = labelOn;
+        const glm::vec3 ink = backlit ? litInk() : look.keyInk;
+        const float labelOpacity = cdp::labelAlpha(labelOn);
         const float textZ = topZ + 0.4f;
         if (caption && wide && paint.icon >= 0) {
             text(e.id + "-texte", {r.x + r.w * 0.48f, r.y, r.w * 0.46f, r.h}, textZ, e.text, 12.5f, 2,
-                 ink, Align::Left);
+                 ink, Align::Left, labelOpacity);
         } else if (caption && paint.icon < 0) {
-            text(e.id + "-texte", r, textZ, e.text, 13, 1.5f, ink, Align::Center);   // touche sans icône
+            text(e.id + "-texte", r, textZ, e.text, 13, 1.5f, ink, Align::Center, labelOpacity);   // touche sans icône
         }
         if (mode) {
-            const bool on = view.button(e.command).on;
+            const bool on = (e.command == "switch:usb" || e.command == "source") ? view.power
+                                                                                    : view.button(e.command).on;
             painter.led({r.x + 12, r.cy()}, textZ - 0.2f, 3.0f, litInk() * 1.2f, on ? 1.0f : 0.0f);
-            text(e.id + "-texte", {r.x + 20, r.y, r.w - 24, r.h}, textZ, e.text, e.size, 1.4f, ink,
-                 Align::Center);
+            // Libellé des touches de mode et de source : lumineux seulement si la touche est allumée
+            text(e.id + "-texte", {r.x + 20, r.y, r.w - 24, r.h}, textZ, e.text, e.size, 1.4f,
+                 on ? litInk() : look.keyInk, Align::Center, cdp::labelAlpha(on));
         }
     }
 

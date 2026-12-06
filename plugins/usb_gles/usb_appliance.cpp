@@ -114,6 +114,12 @@ void UsbAppliance::activate() {
     displayed_ = true;
 }
 
+void UsbAppliance::activateIdle() {
+    keyShow_.settle();
+    runtime_->controller().powerOn(false);   // aucune proposition de reprise : rien ne démarre
+    displayed_ = true;
+}
+
 void UsbAppliance::deactivate() {
     displayed_ = false;
     keyShow_.settle();
@@ -191,6 +197,22 @@ void UsbAppliance::key(const std::string& name, bool ctrl, bool shift) {
         return;
     }
     runtime_->controller().enqueueInput({cdpusb::UsbInput::Type::Key, name, 0, ctrl, shift});
+}
+
+// Retour / Échap : ferme la liste, la navigation ou l'aide ouverte
+bool UsbAppliance::handleBack() {
+    switch (view_.screen) {
+        case cdpusb::Screen::Navigation:
+        case cdpusb::Screen::SourceSelect:
+        case cdpusb::Screen::SourceMenu:
+        case cdpusb::Screen::Rename:
+        case cdpusb::Screen::DecoderHelp:
+        case cdpusb::Screen::Bluetooth:
+            runtime_->controller().enqueueInput({cdpusb::UsbInput::Type::Key, "Escape", 0, false, false});
+            return true;
+        default:
+            return false;
+    }
 }
 
 bool UsbAppliance::pointerActive() const { return interaction_->pointerActive(); }

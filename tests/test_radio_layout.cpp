@@ -53,7 +53,8 @@ int main() {
         // Mêmes commandes sur les trois façades (§2.4) ; STATION en plus sur les
         // façades 2 et 3
         std::set<std::string> expected = {"power", "cd",   "usb",  "country", "previous",
-                                          "next",  "play", "stop", "mute",    "volume", "bluetooth", "search", "eq"};
+                                          "next",  "play", "stop", "mute",    "volume", "bluetooth", "search", "eq",
+                                          "radio"};
         for (int i = 1; i <= 8; ++i) {
             expected.insert("preset" + std::to_string(i));
         }

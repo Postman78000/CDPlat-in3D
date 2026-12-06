@@ -1,3 +1,4 @@
+#include "core/transport_leds.h"
 #include "plugins/common/ui_pack/messages.h"
 #include "gles_core/scene_colors.h"
 #include "scene.h"
@@ -517,6 +518,7 @@ struct SceneRenderer::Impl {
     static std::string captionOf(const std::string& name) {
         return name == "tuner" ? cdpack::text("commun.legende.tuner")
                : name == "usb" ? cdpack::text("commun.legende.usb")
+               : name == "cd" ? cdpack::text("commun.legende.cd")
                : name == "eq" ? cdpack::text("commun.legende.egaliseur") : std::string();
     }
 
@@ -536,7 +538,7 @@ struct SceneRenderer::Impl {
                 slot = std::make_unique<Label>();
             }
             // La touche EQ n'a pas d'icône : son libellé est centré
-            const bool plain = item.name == "eq";
+            const bool plain = item.name == "eq" || item.name == "cd";
             const Rect area = plain ? body : Rect{body.x + body.w * 0.48f, body.y, body.w * 0.46f, body.h};
             const glm::vec3 off = config.finish == Finish::Champagne ? vec(style.ledOff)
                                                                       : vec(finishColors.ledOff);
@@ -551,8 +553,9 @@ struct SceneRenderer::Impl {
                           plain ? 1.5f : 2.0f);
                 slot->commit();
             }
-            label(glm::mat4(1), area, shape.height - sink + 0.4f, *slot, visual.enabled > 0 ? 1.0f : 0.8f,
-                  dim);
+            // Libellé plein quand la touche est allumée, atténué au repos (§0.2)
+            label(glm::mat4(1), area, shape.height - sink + 0.4f, *slot,
+                  cdp::labelAlpha(visual.led > 0.5f || (item.name == "eq" && visual.enabled > 0.5f)), dim);
         }
     }
 

@@ -66,14 +66,15 @@
     { "id": "repet", "type": "touche_mode", "rect": [724, 80, 74, 40], "commande": "repeat", "texte": "@usb.gravure.repetition" },
     { "id": "navig", "type": "touche_mode", "rect": [808, 80, 74, 40], "commande": "navigate", "texte": "@usb.gravure.navigation" },
 
-    { "id": "bascule-tuner", "type": "touche", "rect": [26, 40, 106, 32], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
-    { "id": "bascule-cd", "type": "touche", "rect": [26, 78, 106, 32], "commande": "switch:cd", "icone": "disc", "texte": "@commun.legende.cd" },
+    { "id": "bascule-usb", "type": "touche", "rect": [26, 36, 106, 32], "commande": "switch:usb", "texte": "@commun.legende.usb" },
+    { "id": "bascule-tuner", "type": "touche", "rect": [26, 74, 106, 32], "commande": "switch:radio", "icone": "tuner", "texte": "@commun.legende.tuner" },
+    { "id": "bascule-cd", "type": "touche", "rect": [26, 112, 106, 32], "commande": "switch:cd", "icone": "disc", "texte": "@commun.legende.cd" },
 
     { "id": "pochette", "type": "pochette", "rect": [130, 185, 202, 202] },
     { "id": "afficheur", "type": "afficheur", "rect": [342, 185, 552, 202] },
 
     { "id": "egaliseur", "type": "touche", "rect": [926, 150, 56, 30], "commande": "eq", "texte": "@commun.legende.egaliseur" },
-    { "id": "bluetooth", "type": "touche", "rect": [54, 119, 51, 51], "commande": "bluetooth", "icone": "bluetooth", "rayon": 25.5 },
+    { "id": "bluetooth", "type": "touche", "rect": [54, 162, 51, 51], "commande": "bluetooth", "icone": "bluetooth", "rayon": 25.5 },
     { "id": "precedent", "type": "touche", "rect": [257, 435, 90, 90], "commande": "previous", "icone": "previous" },
     { "id": "lecture", "type": "touche", "rect": [357, 435, 90, 90], "commande": "play", "icone": "playpause" },
     { "id": "suivant", "type": "touche", "rect": [457, 435, 90, 90], "commande": "next", "icone": "next" },

@@ -1,0 +1,37 @@
+{
+  "_commentaire": "Thème Aluminium brossé : finition argent, encre sombre et reflets froids.",
+  "format": 1,
+  "id": "aluminium",
+  "nom": "parametres.theme.aluminium",
+  "finition": "argent",
+  "apercu": {
+    "facade": [
+      178,
+      180,
+      183
+    ],
+    "voyant": [
+      255,
+      170,
+      40
+    ],
+    "texte": [
+      42,
+      46,
+      52
+    ]
+  },
+  "style": {
+    "reflets": [
+      236,
+      244,
+      255
+    ],
+    "encre": [
+      34,
+      40,
+      48
+    ],
+    "encre_alpha": 0.78
+  }
+}

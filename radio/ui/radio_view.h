@@ -47,6 +47,7 @@ struct CountryPopupView {
     std::vector<CountryItem> items;
     int selected{0};
     std::string title;       // vide : « PAYS » ; « BLUETOOTH » pour la liste des enceintes
+    bool genreMode{false};   // liste des genres (bouton GENRE) : « Tous les genres », genres, « Annuler »
 };
 
 // Recherche d'une station par les premières lettres : clavier affiché sur l'afficheur
@@ -92,7 +93,7 @@ struct RadioView {
     bool streamLed{false};    // clignote à 2 Hz pendant la connexion
     bool recordLed{false};    // station mémorisée à l'instant
 
-    int volume{42};
+    int volume{50};
     bool muted{false};
 
     std::map<std::string, ButtonView> buttons;   // power, cd, country, previous…

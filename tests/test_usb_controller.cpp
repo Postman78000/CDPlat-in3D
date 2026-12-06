@@ -401,11 +401,9 @@ void testNavigation() {
     f.press("navigate");
     f.press("navigate");
     CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
-    CHECK(f.view().navEntries[0] == "TOUT LE DOSSIER");
-    f.press("next");
-    CHECK(f.view().navEntries[0] == "Alice/");
+    CHECK(f.view().navEntries[0] == "Alice/");          // racine : pas de « <parent> »
     f.press("play");
-    CHECK(f.view().navEntries[0] == "TOUT LE DOSSIER");
+    CHECK(f.view().navEntries[0] == "<parent>");         // toujours la première ligne hors racine
     f.press("next");
     CHECK(f.view().navEntries[0] == "Hits/");
     f.press("stop");                                                // remonte
@@ -554,7 +552,7 @@ void testSwitchKeys() {
 void testVolume() {
     Fixture f;
     f.ready();
-    CHECK(f.view().volume == 80 && !f.view().volumeShown);
+    CHECK(f.view().volume == 50 && !f.view().volumeShown);
     f.input(UsbInput::Type::Volume, "", 42);
     f.tick();
     CHECK(f.view().volume == 42 && f.view().volumeShown);

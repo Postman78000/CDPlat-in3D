@@ -61,7 +61,7 @@ std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::st
     options.replayGain.preampDb = loaded.settings.preampDb;
     options.replayGain.untaggedDb = loaded.settings.untaggedDb;
     parseReplayGainMode(loaded.settings.replayGain, options.replayGain.mode);
-    options.volume = 80;
+    options.volume = 50;
     runtime->engine_ = std::make_unique<AudioEngine>(
         std::make_unique<SystemOutput>(),
         std::make_unique<cdpaac::AacDecoderChain>(cdpaac::AacDecoderChain::system({}, {})), options);

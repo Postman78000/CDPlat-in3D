@@ -18,7 +18,7 @@ int main() {
     std::string warning;
 
     RadioState state = store.load(warning);
-    CHECK(warning.empty() && state.volume == 42 && !state.muted && state.autoResume);
+    CHECK(warning.empty() && state.volume == 50 && !state.muted && state.autoResume);
     CHECK(!state.lastStation && state.presetOf("a") == -1);
 
     Station station;
@@ -48,7 +48,7 @@ int main() {
 
     CHECK(writeFileAtomic(file, "{ tronqu"));
     const RadioState broken = store.load(warning);
-    CHECK(!warning.empty() && broken.volume == 42 && broken.presetOf("a") == -1);
+    CHECK(!warning.empty() && broken.volume == 50 && broken.presetOf("a") == -1);
     CHECK(fs::exists(directory / "etat.json.corrompu") && !fs::exists(file));
 
     CHECK(writeFileAtomic(file, R"({"version":1,"volume":500,"pays_actif":"nimporte","memoires":[1,{}]})"));

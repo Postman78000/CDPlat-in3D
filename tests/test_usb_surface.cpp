@@ -57,7 +57,7 @@ void testLayout() {
     CHECK(tuner && cd && tuner->command == "switch:radio" && cd->command == "switch:cd");
     CHECK(tuner && cd && tuner->rect.y < cd->rect.y);
     CHECK(layout.byCommand("shuffle") && layout.byCommand("repeat") && layout.byCommand("navigate"));
-    CHECK(layout.controls().size() == 14);                 // 7 + Bluetooth rond + EQ + 2 + 3
+    CHECK(layout.controls().size() == 15);                 // 7 + Bluetooth rond + EQ + 3 + 3 (USB, TUNER, CD)
     const Element* bluetooth = layout.find("bluetooth");
     CHECK(bluetooth && bluetooth->radius > 0);
     // Plaque, pochette, afficheur, port, voyant

@@ -14,7 +14,7 @@ namespace webradio {
 constexpr int kPresets = 8;
 
 struct RadioState {
-    int volume{42};
+    int volume{50};
     bool muted{false};
     std::string activeCountry;               // vide : pays de prédilection
     std::optional<Station> lastStation;

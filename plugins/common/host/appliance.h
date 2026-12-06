@@ -15,6 +15,9 @@ public:
     virtual bool isOn() const = 0;
     // Mise en marche à l'arrivée par bascule
     virtual void activate() = 0;
+    // Mise sous tension demandée par un bouton de choix d'appareil (mode 4/3, appareil affiché
+    // éteint) : l'appareil s'allume sans démarrer la lecture (cahier §E1)
+    virtual void activateIdle() { activate(); }
     // Arrêt, enregistrement de l'état, mise en veille et libération de la sortie
     // audio : l'autre appareil peut l'ouvrir ensuite
     virtual void deactivate() = 0;

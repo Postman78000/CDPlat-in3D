@@ -57,7 +57,7 @@ struct EngineOptions {
     bool shuffledTracks{false};   // pour le ReplayGain Auto
     double bufferSeconds{2.0};
     double preopenSeconds{10.0};  // ouverture anticipée de la piste suivante
-    int volume{80};
+    int volume{50};
     IoPolicy io{IoPolicy::local()};   // lecture par le fil d'E/S ; réseau : IoPolicy::network()
     SourceIo::BackendFactory ioBackend;   // tests : lecture de fichier remplacée
 };

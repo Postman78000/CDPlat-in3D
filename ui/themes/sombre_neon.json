@@ -1,0 +1,42 @@
+{
+  "_commentaire": "Thème Sombre/néon : façade anthracite, inscriptions et reflets néon cyan.",
+  "format": 1,
+  "id": "sombre_neon",
+  "nom": "parametres.theme.sombre_neon",
+  "finition": "noir",
+  "apercu": {
+    "facade": [
+      28,
+      28,
+      30
+    ],
+    "voyant": [
+      0,
+      255,
+      200
+    ],
+    "texte": [
+      0,
+      230,
+      255
+    ]
+  },
+  "style": {
+    "reflets": [
+      90,
+      240,
+      255
+    ],
+    "encre": [
+      0,
+      230,
+      255
+    ],
+    "encre_alpha": 0.9,
+    "voyant_eteint": [
+      0,
+      150,
+      170
+    ]
+  }
+}

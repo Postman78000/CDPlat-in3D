@@ -1,3 +1,4 @@
+#include "core/transport_leds.h"
 #include "plugins/common/gles_core/ui_settings.h"
 #include "animator.h"
 
@@ -37,6 +38,7 @@ void Animator::update(const ViewState& view, const std::string& pressed, double 
         anim.held = held;
         updatePress(anim.press, held, nowMs);
         anim.travel = state.enabled ? 1.0f : 0.5f;
+        anim.blinkWave = state.blinking && name == "play" && state.enabled;
 
         const float led = state.on ? 1.0f : 0.0f;
         const float enabled = state.enabled ? 1.0f : 0.0f;
@@ -143,6 +145,10 @@ ButtonVisual Animator::button(const std::string& name, double nowMs) const {
             visual.ring = static_cast<float>(std::min(1.0, held / config_.longPressMs));
         }
     }
+    // Lecture/Pause en pause : clignotement franc (allumé / éteint), sans fondu
+    if (anim.blinkWave) {
+        visual.led = cdp::transportBlinkLevel(nowMs);
+    }
     // Voyant marche/arrêt pulsé à 1 Hz pendant le compte à rebours
     if (name == "power" && countdownStart_ >= 0 && !reduceMotion_) {
         const float phase = static_cast<float>((nowMs - countdownStart_) / 1000.0) * 2 * kPi;
@@ -191,7 +197,7 @@ float Animator::dim(double nowMs) const {
 bool Animator::active(double nowMs) const {
     for (const auto& item : buttons_) {
         const ButtonAnim& a = item.second;
-        if (a.press.active(nowMs) || a.led.active(nowMs) || a.enabled.active(nowMs) ||
+        if (a.press.active(nowMs) || a.led.active(nowMs) || a.enabled.active(nowMs) || a.blinkWave ||
             (a.held && item.first == "bluetooth" && !reduceMotion_ &&
              nowMs - a.heldSince < config_.longPressMs + 50)) {
             return true;

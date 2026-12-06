@@ -71,7 +71,7 @@ void testPowerAndStandby() {
     t.tap("cd");
     t.key(" ");
     t.input(Type::VolumeDelta, "volume", 5);
-    CHECK(t.switches == 0 && t.view().volume == 42);
+    CHECK(t.switches == 0 && t.view().volume == 50);
     CHECK(t.backend.count("play") == 0 && t.backend.count("bande") == 0);
     t.key("q", false, true);
     CHECK(t.ui->quitRequested());
@@ -165,7 +165,7 @@ void testPlaybackAndDisplay() {
     // Échec : un appui sur lecture réessaie au lieu de mettre en pause
     t.backend.state(StreamState::Error);
     t.step();
-    CHECK(t.view().stateText == "FLUX INDISPONIBLE");
+    CHECK(t.view().stateText == "STATION INJOIGNABLE");
     const int plays = t.backend.count("play");
     t.tap("play");
     CHECK(t.backend.count("play") == plays + 1);
@@ -427,8 +427,8 @@ void testVolumeMuteAndSwitch() {
     Tuner t;
     t.powerUp();
     t.input(Type::VolumeDelta, "volume", 5);
-    CHECK(t.view().volume == 47 && t.view().volumeMessage == "VOLUME 47");
-    CHECK(t.backend.calls.back() == "volume 47");
+    CHECK(t.view().volume == 55 && t.view().volumeMessage == "VOLUME 55");
+    CHECK(t.backend.calls.back() == "volume 55");
     t.step(2100);
     CHECK(t.view().volumeMessage.empty());
     t.input(Type::VolumeDelta, "volume", 500);

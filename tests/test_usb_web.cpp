@@ -74,7 +74,7 @@ int main(int argc, char* argv[]) {
         keys += e["kind"] == "key" ? 1 : 0;
         modes += e["kind"] == "modekey" ? 1 : 0;
     }
-    CHECK(keys == 11 && modes == 3);
+    CHECK(keys == 12 && modes == 3);
 
     // État : modèle de vue, contenu de l'afficheur et libellé du nom de la clé
     const UsbView view = playing();

@@ -1,5 +1,7 @@
 #include "text_utils.h"
 
+#include <vector>
+
 #include <cstdint>
 #include <cstdio>
 
@@ -96,6 +98,39 @@ std::string toLcdAscii(const std::string& utf8) {
         out += transliterate(code);
     }
     return out;
+}
+
+std::string ellipsizeToWidth(const std::string& text, float maxWidth,
+                             const std::function<float(const std::string&)>& width) {
+    if (width(text) <= maxWidth) {
+        return text;
+    }
+    const std::string dots = "\xE2\x80\xA6";   // ellipse U+2026
+    // Début de chaque caractère UTF-8 : on ne coupe jamais au milieu d'un caractère
+    std::vector<size_t> starts;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80) {
+            starts.push_back(i);
+        }
+    }
+    const auto prefix = [&](size_t characters) {
+        return text.substr(0, characters < starts.size() ? starts[characters] : text.size());
+    };
+    size_t low = 0;
+    size_t high = starts.size();
+    while (low < high) {
+        const size_t mid = (low + high + 1) / 2;
+        if (width(prefix(mid) + dots) <= maxWidth) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    std::string head = prefix(low);
+    while (!head.empty() && head.back() == ' ') {
+        head.pop_back();
+    }
+    return head + dots;
 }
 
 } // namespace cdpui

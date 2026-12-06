@@ -24,6 +24,7 @@ const char* const kCommands[] = {"power", "cd",   "usb",  "country", "previous",
 
 // Nombre maximal de lettres saisies pour la recherche
 constexpr size_t kSearchLength = 24;
+const std::string kGenreCancel = "<annuler>";   // code de l'entrée « Annuler » de la liste des genres
 
 int presetIndex(const std::string& target) {
     return target.size() == 7 && target.compare(0, 6, "preset") == 0 && target[6] >= '1' &&
@@ -281,6 +282,9 @@ void RadioUiController::handle(const RadioEvent& event) {
             if (!selected_ && !band_.empty()) {
                 select(band_.stations.front());
             }
+            if (popup_.visible && popup_.genreMode) {
+                fillGenres();                // la liste attendait les genres de la bande
+            }
             break;
         case RadioEvent::Type::FullListLoaded:
             if (event.band.country == activeCountry()) {
@@ -396,6 +400,11 @@ void RadioUiController::activate(const std::string& target) {
         return;
     }
     if (!power_) {
+        // Les boutons de choix d'appareil restent cliquables appareil éteint : l'hôte affiche
+        // l'appareil choisi et le met sous tension, sans lecture (cahier §E1)
+        if ((target == "cd" || target == "usb" || target == "radio") && hooks_.switchSource) {
+            hooks_.switchSource(target);
+        }
         return;
     }
     if (decoderPopup_) {
@@ -415,7 +424,7 @@ void RadioUiController::activate(const std::string& target) {
         } else if (target == "play" || target == "ok") {
             searchValidate();
         } else if (target == "stop" || target == "search" || target == "country" ||
-                   target == "bluetooth") {
+                   target == "bluetooth" || target == "genre") {
             closeSearch();
         }
         return;
@@ -436,13 +445,14 @@ void RadioUiController::activate(const std::string& target) {
             moveCountry(1);
         } else if (target == "play" || target == "ok") {
             chooseCountry(popup_.selected);
-        } else if (target == "stop" || target == "country" || target == "bluetooth") {
+        } else if (target == "stop" || target == "country" || target == "bluetooth" ||
+                   target == "genre") {
             closeCountries();
         }
         return;
     }
     if (target == "radio") {
-        return;                          // onglet de l'appareil en cours (façade Android)
+        return;                          // bouton de l'appareil en cours : déjà affiché et allumé
     }
     if (target == "bluetooth") {
         openBluetooth();
@@ -453,7 +463,7 @@ void RadioUiController::activate(const std::string& target) {
         return;
     }
     if (target == "genre") {
-        nextGenre();
+        openGenres();
         return;
     }
     if (target == "eq") {
@@ -781,6 +791,23 @@ void RadioUiController::closeCountries() {
         syncBluetooth();
     }
     popup_.visible = false;
+    popup_.genreMode = false;
+}
+
+bool RadioUiController::closePopups() {
+    if (decoderPopup_) {
+        decoderPopup_ = false;
+        return true;
+    }
+    if (searchOpen_) {
+        closeSearch();
+        return true;
+    }
+    if (popup_.visible) {
+        closeCountries();
+        return true;
+    }
+    return false;
 }
 
 void RadioUiController::closeBluetooth() {
@@ -822,6 +849,73 @@ void RadioUiController::syncBluetooth() {
         popup_.items.push_back({"", name, -1, false});
     }
     popup_.selected = list.selected;
+}
+
+// ------------------------------------------------------------------ genres
+// Liste de sélection du bouton GENRE. Entrées : « Tous les genres » (retire le filtre), un genre
+// par zone de la bande, puis « Annuler » ; la fenêtre se ferme après le choix
+void RadioUiController::openGenres() {
+    if (!power_ || decoderPopup_) {
+        return;
+    }
+    closeBluetooth();
+    closeSearch();
+    popup_ = {};
+    popup_.visible = true;
+    popup_.genreMode = true;
+    popup_.title = cdpack::text("tuner.fenetre.genre.titre");
+    popupSelectionMoved_ = false;
+    fillGenres();
+}
+
+void RadioUiController::fillGenres() {
+    popup_.items.clear();
+    popup_.items.push_back({"", cdpack::text("tuner.fenetre.genre.tous"), -1, false});
+    int selected = 0;
+    for (const Zone& zone : band_.zones) {
+        if (zone.genre == genreFilter_ && !genreFilter_.empty()) {
+            selected = static_cast<int>(popup_.items.size());
+        }
+        popup_.items.push_back({zone.genre, zone.genre, zone.count, false});
+    }
+    popup_.items.push_back({kGenreCancel, cdpack::text("tuner.fenetre.genre.annuler"), -1, false});
+    // Bande pas encore reçue : seules les deux entrées fixes ; l'arrivée de la bande remplit la liste
+    popup_.loading = band_.empty() && bandLoading_;
+    popup_.selected = popupSelectionMoved_ ? std::clamp(popup_.selected, 0, static_cast<int>(popup_.items.size()) - 1)
+                                           : selected;
+}
+
+void RadioUiController::chooseGenre(int index) {
+    const std::string code = popup_.items[static_cast<size_t>(index)].code;
+    closeCountries();
+    if (code == kGenreCancel) {
+        return;
+    }
+    if (code.empty()) {                  // « Tous les genres » : le filtre est retiré
+        filterActive_ = false;
+        filtered_.clear();
+        filterText_.clear();
+        genreFilter_.clear();
+        changed();
+        return;
+    }
+    for (const Zone& zone : band_.zones) {
+        if (zone.genre != code || zone.count <= 0) {
+            continue;
+        }
+        const int first = std::clamp(zone.first, 0, band_.size() - 1);
+        const int last = std::clamp(zone.first + zone.count, first + 1, band_.size());
+        filtered_.assign(band_.stations.begin() + first, band_.stations.begin() + last);
+        filterActive_ = true;
+        filterText_ = zone.genre;
+        genreFilter_ = zone.genre;
+        select(filtered_.front());
+        splashUntil_ = kNever;
+        resumeAfterSplash_ = false;
+        tuneAt_ = wantPlay_ ? now_ + cdpack::delays().tuner.tune : kNever;
+        changed();
+        return;
+    }
 }
 
 void RadioUiController::moveCountry(int lines) {
@@ -928,6 +1022,7 @@ void RadioUiController::searchValidate() {
         return;   // la fenêtre indique « aucune radio » : la saisie reste à corriger
     }
     filterActive_ = true;
+    genreFilter_.clear();
     filterText_ = searchText_;
     filtered_ = matches_;
     const Station station = matches_[searchSelected_];
@@ -939,6 +1034,8 @@ void RadioUiController::searchValidate() {
 void RadioUiController::searchPress(const std::string& name) {
     if (name == "effacer") {
         searchErase();
+    } else if (name == "annuler") {
+        closeSearch();                   // ferme sans appliquer la recherche
     } else if (name == "entree") {
         searchValidate();
     } else if (name == "espace") {
@@ -957,11 +1054,16 @@ void RadioUiController::chooseCountry(int index) {
     if (popup_.loading || index < 0 || index >= static_cast<int>(popup_.items.size())) {
         return;
     }
+    if (popup_.genreMode) {
+        chooseGenre(index);
+        return;
+    }
     const std::string code = popup_.items[index].code;
     closeCountries();
     if (code != activeCountry() || band_.empty()) {
         filterActive_ = false;
         filtered_.clear();
+        genreFilter_.clear();
         saved_.activeCountry = code;
         band_ = {};
         loadBand();
@@ -984,7 +1086,9 @@ RadioView RadioUiController::view() const {
     for (const char* name : kCommands) {
         ButtonView button;
         button.pressed = pressed_ == name;
-        button.enabled = power_ || std::string(name) == "power";
+        // Seul Power répond appareil éteint, avec les boutons de choix d'appareil (§E1)
+        const std::string id = name;
+        button.enabled = power_ || id == "power" || id == "cd" || id == "usb" || id == "radio";
         button.on = power_;
         v.buttons[name] = button;
     }

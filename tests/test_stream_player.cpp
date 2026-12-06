@@ -141,7 +141,7 @@ int main() {
             std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
         std::printf("premier son apres %.2f s, tampon %.2f s\n", delay, log.bufferAtLive);
         CHECK(delay < 4.0);
-        CHECK(log.bufferAtLive >= 1.9);   // démarrage à 2 s de réserve
+        CHECK(log.bufferAtLive >= 0.9);   // démarrage à 1 s de réserve
         CHECK(waitFor([&] { return sink.frames > kOutputRate; }));
         CHECK(waitFor([&] {
             std::lock_guard<std::mutex> lock(log.mutex);
@@ -191,7 +191,7 @@ int main() {
         CHECK(player.snapshot().listenSeconds < 0.5);
     }
 
-    {   // Station injoignable : trois essais, adresse de l'annuaire, puis erreur
+    {   // Station injoignable : un essai, adresse de l'annuaire, puis erreur
         FakeSink sink;
         Log log;
         StreamPlayer* self = nullptr;
@@ -199,7 +199,7 @@ int main() {
         player.play(station(server.url("/absent")));
         CHECK(waitFor([&] { return player.snapshot().state == StreamState::Error; }));
         std::this_thread::sleep_for(std::chrono::milliseconds(600));
-        CHECK(server.requests("/absent") == 4);
+        CHECK(server.requests("/absent") == 2);
         CHECK(log.refreshes == 1);
 
         // Adresse à jour fournie par l'annuaire : la station repart
@@ -241,11 +241,11 @@ int main() {
         CHECK(waitFor([&] { return player.snapshot().state == StreamState::Live; }));
     }
 
-    {   // Volume : courbe logarithmique
+    {   // Volume : courbe perceptive quadratique (v/100)²
         CHECK(StreamPlayer::gainFor(0, false) == 0);
         CHECK(StreamPlayer::gainFor(80, true) == 0);
         CHECK(StreamPlayer::gainFor(100, false) > 0.999f);
-        CHECK(StreamPlayer::gainFor(50, false) > 0.031f && StreamPlayer::gainFor(50, false) < 0.032f);
+        CHECK(StreamPlayer::gainFor(50, false) > 0.249f && StreamPlayer::gainFor(50, false) < 0.251f);
     }
 
     {   // AAC sans aucun décodeur : état dédié, une seule connexion
