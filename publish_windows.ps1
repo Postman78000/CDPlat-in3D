@@ -78,6 +78,17 @@ $buildDir = Join-Path $root "build\$preset"
 
 function Write-Step([string]$text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 
+# Chemin de la clé privée officielle de signature du pack d'interface : demandé d'entrée,
+# pour échouer tout de suite plutôt qu'après les étapes git. Entrée seule conserve la valeur
+# déjà définie. La variable ne vit que dans ce processus (rien n'est écrit ni journalisé).
+$prompt = 'Chemin de la clé privée de signature du pack (CDPLAT_IN3D_PACK_KEY)'
+if ($env:CDPLAT_IN3D_PACK_KEY) { $prompt += ' [Entrée = valeur actuelle]' }
+$keyInput = (Read-Host $prompt).Trim().Trim('"')
+if ($keyInput) { $env:CDPLAT_IN3D_PACK_KEY = $keyInput }
+if (-not $env:CDPLAT_IN3D_PACK_KEY -or -not (Test-Path -LiteralPath $env:CDPLAT_IN3D_PACK_KEY)) {
+    throw 'CDPLAT_IN3D_PACK_KEY doit désigner un fichier existant (clé privée officielle de signature du pack d''interface).'
+}
+
 function Invoke-Tool {
     param([string]$Program, [string[]]$Arguments)
     & $Program @Arguments
