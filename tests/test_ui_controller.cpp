@@ -5,6 +5,7 @@
 #include "../plugins/player_champagne_web/ui_controller.h"
 #include "../plugins/player_champagne_web/volume_slider.h"
 #include "test_check.h"
+#include "fake_system_volume.h"
 
 #include <fstream>
 #include <memory>
@@ -61,8 +62,10 @@ struct Fixture {
     std::unique_ptr<UiController> ui;
     UiController::TimePoint now{milliseconds(1000000)};
 
-    explicit Fixture(const LayoutModel& layout, bool debug = false) {
+    explicit Fixture(const LayoutModel& layout, bool debug = false,
+                     std::shared_ptr<cdp::ISystemVolume> system = nullptr) {
         UiHooks hooks;
+        hooks.systemVolume = std::move(system);
         hooks.savePin = [this](const std::string& pin) { savedPin = pin; return true; };
         hooks.preferredBluetoothAddress = [this] { return preferred; };
         hooks.requestCover = [this](const std::string& id, const std::string&, const std::string&) {
@@ -672,6 +675,25 @@ void testSliderGesture(const LayoutModel& layout) {
     CHECK(out.empty() && !gesture.held());
 }
 
+void testSystemVolume(const LayoutModel& layout) {
+    auto system = std::make_shared<FakeSystemVolume>();
+    Fixture f(layout, false, system);
+    f.powerOn();
+    // Le curseur reprend le volume de l'appareil, sans le modifier ; gain interne entier
+    CHECK(f.vm()["volume"]["value"] == 30 && system->current.level == 30);
+    CHECK(f.engine.vol == 100);
+    f.input(Type::Volume, "", 70);
+    CHECK(system->current.level == 70 && f.engine.vol == 100);
+    system->external(55);
+    f.advance(16);
+    CHECK(f.vm()["volume"]["value"] == 55);
+    // Télécommande : le moteur transmet le pas
+    PlayerEvent remote = make(PlayerEvent::VOLUME_CHANGED, 95, false);
+    remote.volumeStep = -5;
+    f.event(remote);
+    CHECK(system->current.level == 50 && f.vm()["volume"]["value"] == 50 && f.engine.vol == 100);
+}
+
 int main() {
     std::ifstream in(CDP_TEST_LAYOUT, std::ios::binary);
     std::ostringstream content;
@@ -697,5 +719,6 @@ int main() {
     testIrEntry(layout);
     testVolume(layout);
     testSliderGesture(layout);
+    testSystemVolume(layout);
     return TEST_RESULT();
 }

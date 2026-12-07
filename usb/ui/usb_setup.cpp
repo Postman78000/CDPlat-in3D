@@ -74,6 +74,7 @@ std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::st
     runtime->services_.picker = runtime->picker_.get();
     runtime->services_.settings = loaded.settings;
     runtime->services_.settingsFile = usbSettingsFile();
+    runtime->services_.systemVolume = cdp::deviceVolume();
     runtime->services_.decoderMessages = decoderMessages;
     // Pochettes en ligne : le vrai réseau, jamais depuis les tests (CDPLAT_IN3D_MUSICBRAINZ_SERVER)
     runtime->services_.coverHttp = makeCurlClient();

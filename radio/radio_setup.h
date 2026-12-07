@@ -21,10 +21,18 @@ struct RadioSetup {
     // CDPLAT_IN3D_STATE_DIR et CDPLAT_IN3D_RADIO_SERVER (tests, diagnostic)
     std::filesystem::path stateDir;
     std::string directoryServer;
+    // Mémoires et état du tuner, hors du cache pour survivre à son nettoyage ;
+    // vide : stateDir/webradio/etat.json (tests, diagnostic, Android)
+    std::filesystem::path stateFile;
 };
 
 // Dossier des états de la mini-chaîne : CDPLAT_IN3D_STATE_DIR, sinon le cache
 std::filesystem::path stateDirectory();
+
+// Reprend une fois dans `file` l'état laissé dans `legacy` par les versions précédentes.
+// Rend le fichier à utiliser : `legacy` si la copie échoue
+std::filesystem::path adoptStateFile(const std::filesystem::path& legacy,
+                                     const std::filesystem::path& file);
 
 // `facade` et `finish` : valeurs des options ou des variables d'environnement,
 // vides si absentes. Une valeur invalide est ignorée

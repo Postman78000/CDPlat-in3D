@@ -4,6 +4,7 @@
 #include "radio/files.h"
 #include "radio/network_status.h"
 #include "radio/preset_store.h"
+#include "radio/radio_setup.h"
 
 #include <filesystem>
 
@@ -54,6 +55,20 @@ int main() {
     CHECK(writeFileAtomic(file, R"({"version":1,"volume":500,"pays_actif":"nimporte","memoires":[1,{}]})"));
     const RadioState bounded = store.load(warning);
     CHECK(bounded.volume == 100 && bounded.activeCountry.empty() && !bounded.presets[1]);
+
+    // Mémoires des versions précédentes : reprises du cache une seule fois, puis conservées
+    // même si le cache est vidé
+    const fs::path legacy = directory / "cache" / "webradio" / "etat.json";
+    const fs::path settings = directory / "reglages" / "webradio" / "etat.json";
+    CHECK(adoptStateFile(legacy, settings) == settings && !fs::exists(settings));
+    CHECK(PresetStore(legacy).save(state));
+    CHECK(adoptStateFile(legacy, settings) == settings);
+    CHECK(PresetStore(settings).load(warning).presetOf("a") == 2);
+    state.presets[2].reset();
+    CHECK(PresetStore(legacy).save(state));
+    CHECK(adoptStateFile(legacy, settings) == settings);
+    fs::remove_all(directory / "cache");
+    CHECK(PresetStore(settings).load(warning).presetOf("a") == 2);
     fs::remove_all(directory);
 
     // Réseau et qualité de réception (§3.7)

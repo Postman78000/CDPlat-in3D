@@ -201,7 +201,8 @@ void AudioPlayer::audioThread() {
     int16_t buffer[kCdSectorBytes / sizeof(int16_t)];
     std::vector<int16_t> gain_buffer;
     std::vector<int16_t> eq_buffer;
-    cdp::Equalizer equalizer;   // un lecteur de CD lit à 44,1 kHz
+    // un lecteur de CD lit à 44,1 kHz
+    cdp::Equalizer equalizer(cdp::equalizerSettings(cdp::EqDevice::Cd));
     float applied_gain = target_gain_.load();
     
     first_lsn = drive_.getTrackFirstSector(track);
@@ -265,7 +266,7 @@ void AudioPlayer::audioThread() {
             
             // Egaliseur, avant le volume ; le spectre reste avant lui
             const int16_t* sound_ptr = data_ptr;
-            if (cdp::equalizerSettings().active()) {
+            if (cdp::equalizerSettings(cdp::EqDevice::Cd).active()) {
                 eq_buffer.assign(data_ptr, data_ptr + static_cast<size_t>(frames_to_write) * 2);
                 equalizer.process(eq_buffer.data(), static_cast<size_t>(frames_to_write), 44100);
                 sound_ptr = eq_buffer.data();

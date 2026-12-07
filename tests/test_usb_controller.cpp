@@ -5,11 +5,14 @@
 // EF-VOL-01 à 05, 08, EF-PLY-12 et 13 (reprise, fondu), EF-COV-01, 07, 08, 10 (pochettes en ligne)
 
 #include "usb/ui/usb_controller.h"
+#include "usb/ui/genre_style.h"
+#include "core/platform_env.h"
 #include "usb_library_support.h"
 #include "usb_io_support.h"
 #include "usb_sources_support.h"
 #include "usb_test_support.h"
 #include "usb_cover_support.h"
+#include "fake_system_volume.h"
 #include "plugins/common/online/request_gate.h"
 
 #define STB_IMAGE_WRITE_STATIC
@@ -87,6 +90,7 @@ struct Fixture {
         t.artist = "Miles Davis";
         t.album = "Kind of Blue";
         t.year = 1959;
+        t.genre = genre;
         const char* const files[] = {"sinus1.flac", "sinus2.flac", "sinus3.flac"};
         for (int i = 0; i < 3; ++i) {
             t.title = "Piste " + std::to_string(i + 1);
@@ -97,6 +101,7 @@ struct Fixture {
         a.artist = "Alice";
         a.album = "Hits";
         a.year = 2001;
+        a.genre = genre;
         a.title = "Tube";
         a.track = 1;
         CHECK(makeTrack(library.path(), "Alice/Hits/01.mp3", "sinus1.mp3", a));
@@ -110,9 +115,14 @@ struct Fixture {
     std::string contact;
     bool contactAsked{true};
     bool localCovers{true};
+    std::shared_ptr<FakeSystemVolume> system;
+    bool autoEqualizer{false};
+    std::string genre;
 
     void make() {
         UsbServices services;
+        services.systemVolume = system;
+        services.autoEqualizer = autoEqualizer;
         if (http) {
             services.coverHttp = http;
             services.cover.cacheDir = state / "cache";
@@ -547,6 +557,61 @@ void testSwitchKeys() {
     CHECK(!f.controller->quitRequested());
     f.key("q", true);
     CHECK(f.controller->quitRequested());
+}
+
+void testSystemVolume() {
+    Fixture f(true, false);
+    f.system = std::make_shared<FakeSystemVolume>();
+    f.make();
+    f.ready();
+    // La reprise de la clé ne modifie pas le volume de l'appareil
+    CHECK(f.view().volume == 30 && f.system->current.level == 30);
+    CHECK(f.rig.engine->volume() == 100);
+    f.input(UsbInput::Type::Volume, "", 45);
+    f.tick();
+    CHECK(f.system->current.level == 45 && f.rig.engine->volume() == 100);
+    f.system->external(70);
+    f.tick();
+    CHECK(f.view().volume == 70 && f.view().volumeShown);
+}
+
+void testAlbumEqualizer() {
+    const auto styled = [](const char* genre, const char* style) {
+        const int found = eqStyleForGenre(genre);
+        return found >= 0 && std::string(cdp::eqStyleId(found)) == style;
+    };
+    CHECK(styled("Rock", "rock") && styled("Classic Rock", "rock") && styled("Hard Rock", "rock"));
+    CHECK(styled("Heavy Metal", "metal") && styled("Hip-Hop/Rap", "hiphop"));
+    CHECK(styled("Latin Jazz", "jazz") && styled("Bossa Nova", "jazz"));
+    CHECK(styled("Musique classique", "classique") && styled("Op\xC3\xA9ra", "classique"));
+    CHECK(styled("\xC3\x89lectro", "electro") && styled("Deep House", "danse"));
+    CHECK(styled("Soul", "blues") && styled("Folk", "country") && styled("Chanson franÃ§" "aise", "pop"));
+    CHECK(styled("Indie", "rock") && styled("Indie Pop", "pop"));
+    CHECK(eqStyleForGenre("") == -1 && eqStyleForGenre("Other") == -1);
+
+    Fixture f(true, false);
+    f.autoEqualizer = true;
+    f.genre = "Jazz";
+    f.fill();
+    f.make();
+    f.ready();
+    f.play();
+    int style = -2;
+    CHECK(f.until([&] { return cdp::albumCurve(style); }));
+    CHECK(style >= 0 && std::string(cdp::eqStyleId(style)) == "jazz");
+    // Retouche de l'utilisateur : mémorisée pour l'album
+    cdp::EqualizerSettings& eq = cdp::equalizerSettings(cdp::EqDevice::Usb);
+    eq.setGain(0, -7.0f);
+    cdp::saveEqualizerToDisk(cdp::EqDevice::Usb);
+    f.tick();
+    f.press("power");
+    CHECK(!cdp::albumCurve(style));
+    f.press("power");
+    CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning; }));
+    f.press("stop");
+    f.play();
+    CHECK(f.until([&] { return cdp::albumCurve(style); }));
+    CHECK(style == -1 && eq.gain(0) == -7.0f);
 }
 
 void testVolume() {
@@ -1076,6 +1141,10 @@ void testNeighbourCovers() {
 }
 
 int main() {
+    // Les réglages de l'égaliseur vont dans un dossier temporaire
+    const auto eqState = std::filesystem::temp_directory_path() / "cdplat-test-usb-eq";
+    std::filesystem::remove_all(eqState);
+    cdp::setEnv("CDPLAT_IN3D_STATE_DIR", cdp::pathToUtf8(eqState).c_str());
     testPowerAndNoKey();
     testInsertAndScan();
     testInsertWhileStandby();
@@ -1088,6 +1157,8 @@ int main() {
     testLcdClick();
     testSwitchKeys();
     testVolume();
+    testSystemVolume();
+    testAlbumEqualizer();
     testResume();
     testResumeMissingTrack();
     testRemoval();

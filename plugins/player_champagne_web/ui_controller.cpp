@@ -46,10 +46,39 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
         button.enabled = spec.name == "power" || isSourceButton(spec.name);
         buttons_.push_back(button);
     }
-    // Le curseur démarre à 50 % (cahier §0.4)
-    engine_.setVolume(kStartVolume);
-    volume_ = std::clamp(engine_.volume(), 0, 100);
+    // Le curseur reprend le volume de l'appareil ; à défaut, il démarre à 50 % (cahier §0.4)
+    systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
+    const bool linked = systemVolume_.follow(volume_);
+    engine_.setVolume(linked ? 100 : kStartVolume);
+    if (!linked) {
+        volume_ = std::clamp(engine_.volume(), 0, 100);
+    }
     muted_ = engine_.isMuted();
+}
+
+void UiController::applyVolume(int volume) {
+    volume_ = std::clamp(volume, 0, 100);
+    systemVolume_.set(volume_);
+    engine_.setVolume(systemVolume_.gain(volume_));
+}
+
+void UiController::followSystemVolume() {
+    int level = volume_;
+    if (!systemVolume_.follow(level)) {
+        return;
+    }
+    engine_.setVolume(100);
+    if (level == volume_) {
+        return;
+    }
+    volume_ = level;
+    if (muted_ && volume_ > 0) {
+        muted_ = false;
+        engine_.setMuted(false);
+    }
+    if (isPowerOn()) {
+        showVolume();
+    }
 }
 
 void UiController::showVolume() {
@@ -60,8 +89,7 @@ void UiController::changeVolume(int volume) {
     if (!isPowerOn()) {
         return;                              // le curseur ne répond pas en veille
     }
-    volume_ = std::clamp(volume, 0, 100);
-    engine_.setVolume(volume_);
+    applyVolume(volume);
     if (muted_ && volume_ > 0) {
         muted_ = false;                      // régler le volume lève le muet
         engine_.setMuted(false);
@@ -97,6 +125,7 @@ void UiController::tick(TimePoint now) {
         events.swap(events_);
         inputs.swap(inputs_);
     }
+    followSystemVolume();
     for (const UiInput& input : inputs) {
         handleInput(input);
     }
@@ -654,7 +683,14 @@ void UiController::handlePinKey(const std::string& key) {
 void UiController::handleEvent(const PlayerEvent& event) {
     switch (event.type) {
         case PlayerEvent::VOLUME_CHANGED:
-            volume_ = std::clamp(event.intValue, 0, 100);
+            // Liée au système, la télécommande n'indique que le pas à lui appliquer
+            if (!systemVolume_.linked()) {
+                volume_ = std::clamp(event.intValue, 0, 100);
+            } else if (event.volumeStep != 0) {
+                applyVolume(volume_ + event.volumeStep);
+            } else {
+                engine_.setVolume(100);
+            }
             muted_ = event.boolValue;
             if (isPowerOn()) {
                 showVolume();

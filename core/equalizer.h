@@ -2,9 +2,8 @@
 
 // Égaliseur graphique à 31 bandes (tiers d'octave, 20 Hz à 20 kHz, ±12 dB), commun au lecteur
 // de CD, au tuner et au lecteur USB. Réglages : EqualizerSettings (lisibles sans verrou par le
-// fil audio) ; traitement : Equalizer, une instance par chaîne audio. Les réglages courants et
-// le fichier de préréglage sont enregistrés dans le dossier des réglages de l'utilisateur ;
-// chaque appareil relit le fichier à sa mise en marche, pour suivre les autres
+// fil audio) ; traitement : Equalizer, une instance par chaîne audio. Chaque appareil a ses
+// réglages et son préréglage, enregistrés dans le dossier des réglages de l'utilisateur
 
 #include <array>
 #include <atomic>
@@ -48,7 +47,7 @@ public:
     // true : au moins une bande est réglée
     bool active() const;
 
-    // Réglages courants (egaliseur.json) et préréglage (egaliseur_preset.json) dans `directory`
+    // Réglages courants ou préréglage, lus et écrits dans `file`
     bool load(const std::filesystem::path& file);
     bool save(const std::filesystem::path& file) const;
 
@@ -58,22 +57,35 @@ private:
     std::atomic<unsigned> version_{1};
 };
 
-// Réglages de ce module, relus de egaliseur.json par syncEqualizerFromDisk()
-EqualizerSettings& equalizerSettings();
-std::filesystem::path equalizerFile();
-std::filesystem::path equalizerPresetFile();
-void syncEqualizerFromDisk();
-bool saveEqualizerToDisk();
+enum class EqDevice { Cd, Tuner, Usb };
+
+// Réglages de l'appareil dans ce module (programme ou plugin), relus par syncEqualizerFromDisk().
+// Fichiers egaliseur_<appareil>.json et egaliseur_preset_<appareil>.json ; un appareil sans
+// fichier reprend celui, commun, des versions précédentes
+EqualizerSettings& equalizerSettings(EqDevice device);
+std::filesystem::path equalizerFile(EqDevice device);
+std::filesystem::path equalizerPresetFile(EqDevice device);
+void syncEqualizerFromDisk(EqDevice device);
+bool saveEqualizerToDisk(EqDevice device);
 // Préréglage : enregistre les réglages courants / les remplace par ceux du fichier
-bool savePreset();
-bool loadPreset();
-bool presetExists();
+bool savePreset(EqDevice device);
+bool loadPreset(EqDevice device);
+bool presetExists(EqDevice device);
+
+// Courbe propre à l'album en cours (lecteur USB). Elle remplace les réglages de l'utilisateur
+// sans les écraser : tant qu'elle est en place, le fichier du lecteur USB garde les siens (seul
+// l'interrupteur y est mis à jour) et ses retouches sont à reprendre par takeAlbumCurveEdit().
+// `style` : style prédéfini appliqué ; -1 : courbe retouchée par l'utilisateur pour cet album
+void beginAlbumCurve(const EqGains& gains, int style);
+void endAlbumCurve();   // remet les réglages de l'utilisateur
+bool albumCurve(int& style);
+bool takeAlbumCurveEdit(EqGains& gains);
 
 // Filtre : bandes en cascade (biquads « peaking »), deux voies. Sans allocation après
 // construction ; à appeler depuis un seul fil
 class Equalizer {
 public:
-    explicit Equalizer(EqualizerSettings& settings = equalizerSettings());
+    explicit Equalizer(EqualizerSettings& settings);
     // Trames stéréo entrelacées ; `rate` : taux d'échantillonnage (Hz)
     void process(float* frames, size_t frameCount, unsigned rate) noexcept;
     void process(int16_t* frames, size_t frameCount, unsigned rate) noexcept;

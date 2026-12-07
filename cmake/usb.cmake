@@ -124,6 +124,7 @@ target_compile_options(cdp_usb_cover PRIVATE ${CDP_WARNING_FLAGS})
 # ---------------------------------------------------------------- logique d'écran
 # Écran du lecteur USB : états, navigation, reprise, volume. Sans fenêtre
 add_library(cdp_usb_ui STATIC
+    ${_usb}/ui/genre_style.cpp
     ${_usb}/ui/local_cover.cpp
     ${_usb}/ui/usb_controller.cpp
     ${_usb}/ui/usb_setup.cpp

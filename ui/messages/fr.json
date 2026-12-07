@@ -135,6 +135,8 @@
   "tuner.fenetre.recherche.aucun": "AUCUNE RADIO",
   "egaliseur.valeur": "{freq} Hz   {gain} dB",
   "egaliseur.titre": "ÉGALISEUR",
+  "egaliseur.titre_style": "ÉGALISEUR · {style}",
+  "egaliseur.album": "ALBUM",
   "egaliseur.plat": "PLAT",
   "egaliseur.actif": "ACTIF",
   "egaliseur.coupe": "COUPÉ",

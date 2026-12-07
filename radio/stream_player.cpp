@@ -344,7 +344,7 @@ void StreamPlayer::outputLoop() {
     const size_t startFrames = std::min(
         capacity_, static_cast<size_t>(options_.bufferStartS * kOutputRate));
     bool sinkFailed = false;
-    cdp::Equalizer equalizer;
+    cdp::Equalizer equalizer(cdp::equalizerSettings(cdp::EqDevice::Tuner));
     while (true) {
         unsigned generation = 0;
         float gain = 0;
@@ -420,7 +420,7 @@ void StreamPlayer::outputLoop() {
         }
         if (frames > 0) {
             // Egaliseur, avant le volume (le spectre reste avant lui, plus bas)
-            if (cdp::equalizerSettings().active()) {
+            if (cdp::equalizerSettings(cdp::EqDevice::Tuner).active()) {
                 equalizer.process(chunk.data(), frames, static_cast<unsigned>(kOutputRate));
             }
             for (int16_t& sample : chunk) {

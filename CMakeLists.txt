@@ -168,6 +168,7 @@ if(CDP_BUILD_TESTS)
 
     cdp_add_test(test_platform)
     cdp_add_test(test_equalizer)
+    cdp_add_test(test_system_volume cdp_audio)
     # Bibliothèque commune du choix de la sortie Bluetooth (en-tête seul)
     add_executable(test_bluetooth_picker tests/test_bluetooth_picker.cpp)
     target_include_directories(test_bluetooth_picker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -313,6 +314,7 @@ add_library(cdp_audio STATIC
     core/spectrum_lcd_adapter.cpp
     src/AudioOutput.cpp
     src/PcmOutput.cpp
+    src/SystemVolume.cpp
 )
 set_target_properties(cdp_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(cdp_audio PUBLIC cdp_platform Threads::Threads ${CDP_AUDIO_LIBS})
@@ -464,7 +466,7 @@ if(CDP_BUILD_WEB_PLUGIN)
     add_library(cdp_cd_web STATIC plugins/player_champagne_web/cd_web_appliance.cpp)
     set_target_properties(cdp_cd_web PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_link_libraries(cdp_cd_web PUBLIC
-        cdp_web_core cdp_ui_core cdp_ui_services cdp_host)
+        cdp_web_core cdp_ui_core cdp_ui_services cdp_host cdp_audio)
     list(APPEND CDP_TARGETS cdp_cd_web)
 
     # Hôte 2D des deux appareils. Ne lie pas player_engine : il ne voit que

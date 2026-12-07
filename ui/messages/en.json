@@ -135,6 +135,8 @@
   "tuner.fenetre.recherche.aucun": "NO STATION",
   "egaliseur.valeur": "{freq} Hz   {gain} dB",
   "egaliseur.titre": "EQUALIZER",
+  "egaliseur.titre_style": "EQUALIZER · {style}",
+  "egaliseur.album": "ALBUM",
   "egaliseur.plat": "FLAT",
   "egaliseur.actif": "ON",
   "egaliseur.coupe": "OFF",

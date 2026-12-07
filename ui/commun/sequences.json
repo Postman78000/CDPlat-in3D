@@ -8,6 +8,7 @@
   "yaw_deg": -45,
   "pitch_deg": 30,
   "depth_ratio": 0.8,
+  "depth_ratio_telephone": 0.05,
   "body_color": [128, 132, 138],
   "body_roughness": 0.45,
   "fit_margin": 0.1,

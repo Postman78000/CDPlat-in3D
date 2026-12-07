@@ -23,6 +23,7 @@ RadioAppliance::RadioAppliance(const webradio::RadioSetup& setup, const std::str
     engine_ = webradio::makeRadioEngine(setup);
     webradio::RadioHooks hooks;
     hooks.switchSource = std::move(requestSwitch);
+    hooks.systemVolume = cdp::deviceVolume();
     controller_ = std::make_unique<webradio::RadioUiController>(
         *engine_, webradio::RadioSettings{setup.choices.country}, std::move(hooks));
     update(0);

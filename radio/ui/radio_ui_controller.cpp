@@ -93,7 +93,10 @@ RadioUiController::RadioUiController(IRadioBackend& backend, RadioSettings setti
     : backend_(backend), settings_(std::move(settings)), hooks_(std::move(hooks)),
       saved_(backend.loadState()) {
     selected_ = saved_.lastStation;
-    backend_.setVolume(saved_.volume);
+    // Le volume de l'appareil prime sur celui qui a été enregistré
+    systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
+    systemVolume_.follow(saved_.volume);
+    backend_.setVolume(systemVolume_.gain(saved_.volume));
     backend_.setMuted(saved_.muted);
 }
 
@@ -202,6 +205,7 @@ void RadioUiController::tick(TimePoint now) {
         showMessage(cdpack::text("tuner.afficheur.echec_bluetooth"));
     }
     askThumbnails();
+    followSystemVolume();
     for (const RadioEvent& event : backend_.takeEvents()) {
         handle(event);
     }
@@ -720,9 +724,31 @@ void RadioUiController::changeVolume(int delta) {
         saved_.muted = false;
         backend_.setMuted(false);
     }
-    backend_.setVolume(saved_.volume);
+    systemVolume_.set(saved_.volume);
+    backend_.setVolume(systemVolume_.gain(saved_.volume));
     volumeUntil_ = now_ + cdpack::delays().tuner.message;
     messageUntil_ = kNever;
+    changed();
+}
+
+void RadioUiController::followSystemVolume() {
+    int level = saved_.volume;
+    if (!systemVolume_.follow(level)) {
+        return;
+    }
+    backend_.setVolume(100);
+    if (level == saved_.volume) {
+        return;
+    }
+    saved_.volume = level;
+    if (saved_.muted && level > 0) {
+        saved_.muted = false;
+        backend_.setMuted(false);
+    }
+    if (power_) {
+        volumeUntil_ = now_ + cdpack::delays().tuner.message;
+        messageUntil_ = kNever;
+    }
     changed();
 }
 

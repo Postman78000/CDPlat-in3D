@@ -164,6 +164,12 @@ int main() {
     CHECK(cfg.recoilMs == 1000 && cfg.openMs == 800 && cfg.discMs == 800 &&
           cfg.closeMs == 800 && cfg.returnMs == 1000);
     CHECK(near(playerDepth(cfg), 0.8f * kSceneWidth));
+    // Android : épaisseur de smartphone, proportionnelle au grand côté de chaque façade
+    SequenceConfig phone = cfg;
+    phone.format = kPortraitFormat;
+    CHECK(near(playerDepth(phoneBody(phone)), 0.05f * kPortraitFormat.height));
+    phone.format = kWideFormat;
+    CHECK(near(playerDepth(phoneBody(phone)), 0.05f * kWideFormat.width));
     CHECK(cfg.yawDeg == -45 && cfg.pitchDeg == 30);
 
     testStates(cfg);

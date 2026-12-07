@@ -28,6 +28,9 @@
     "depth_ratio": {
       "type": "number"
     },
+    "depth_ratio_telephone": {
+      "type": "number"
+    },
     "body_color": {
       "type": "array",
       "items": {
@@ -58,6 +61,7 @@
     "yaw_deg",
     "pitch_deg",
     "depth_ratio",
+    "depth_ratio_telephone",
     "body_color",
     "body_roughness",
     "fit_margin",

@@ -72,13 +72,13 @@ int main(int argc, char* argv[]) {
         EqOverlay overlay;
         CHECK(overlay.create(error));
         for (const Case& c : cases) {
-            equalizerSettings().reset();
+            equalizerSettings(EqDevice::Usb).reset();
             for (int b = 0; b < kEqBands; ++b) {
-                equalizerSettings().setGain(b, 8.0f * std::sin(b * 0.4f));
+                equalizerSettings(EqDevice::Usb).setGain(b, 8.0f * std::sin(b * 0.4f));
             }
-            equalizerSettings().setEnabled(true);
-            saveEqualizerToDisk();
-            overlay.open(c.ink);
+            equalizerSettings(EqDevice::Usb).setEnabled(true);
+            saveEqualizerToDisk(EqDevice::Usb);
+            overlay.open(c.ink, EqDevice::Usb);
             const Rect col = EqOverlay::column(EqOverlay::layoutFor(shape.format), 10);
             overlay.pointerDown({col.cx(), col.cy()});
             overlay.pointerUp({col.cx(), col.cy()});

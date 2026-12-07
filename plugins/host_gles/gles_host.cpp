@@ -112,6 +112,11 @@ public:
 
     bool initialize(IPlayerEngine* engine) override {
         engine_ = engine;
+        // Réglages de chaque appareil appliqués dès le démarrage
+        for (const cdp::EqDevice device : {cdp::EqDevice::Cd, cdp::EqDevice::Tuner, cdp::EqDevice::Usb}) {
+            cdp::syncEqualizerFromDisk(device);
+        }
+        sendCdEqualizer();
         if (!cdpack::sharedResources()) {
             stopForInvalidPack(cdpack::sharedErrors());
         }
@@ -262,7 +267,7 @@ private:
         for (size_t i = 0; i < all_.size(); ++i) {
             auto feet = std::make_unique<cdp3d::FeetRenderer>();
             std::string error;
-            if (!feet->create(applianceFormat(), cdp3d::playerDepth(cd_->config().sequence), error)) {
+            if (!feet->create(applianceFormat(), cdp3d::playerDepth(applianceBody()), error)) {
                 report(cdpack::journalText("journal.hote.pieds_indisponibles", {{"detail", error}}));
                 feet.reset();
             }
@@ -279,7 +284,7 @@ private:
     cdp3d::SequenceConfig applianceBody() const {
         cdp3d::SequenceConfig body = cd_->config().sequence;
         body.format = unit_;
-        return body;
+        return dynamic_ ? cdp3d::phoneBody(body) : body;
     }
 
     // Disposition choisie pour l'écran : mode (pile ou appareil seul), forme de la mise en page,
@@ -470,7 +475,7 @@ private:
 
     // Réglages de la pile : ceux du lecteur de CD, avec les angles propres de l'appareil
     cdp3d::SequenceConfig stackConfig(const cdphost::IAppliance3d& shown) const {
-        cdp3d::SequenceConfig config = cd_->config().sequence;
+        cdp3d::SequenceConfig config = applianceBody();   // même épaisseur que les boîtiers
         config.format = sceneFormat();   // la pile tourne autour de son centre
         float yaw = 0, pitch = 0;
         if (shown.ownAngles(yaw, pitch)) {
@@ -1059,6 +1064,7 @@ private:
             if (now < redrawUntil) {
                 dirty = true;
             }
+            sendCdEqualizer();
             if (eq_.update(now)) {
                 dirty = true;
             }
@@ -1083,7 +1089,10 @@ private:
                 if (target == "eq") {
                     // Touche EQ : la fenêtre de l'égaliseur, aux couleurs de l'appareil affiché
                     const std::array<float, 3> ink = shown->eqInk();
-                    eq_.open({ink[0], ink[1], ink[2]});
+                    const std::string id = shown->id();
+                    eq_.open({ink[0], ink[1], ink[2]}, id == "radio" ? cdp::EqDevice::Tuner
+                                                      : id == "usb" ? cdp::EqDevice::Usb
+                                                                    : cdp::EqDevice::Cd);
                     dirty = true;
                 } else if (!stacked && !pile_ && !shown->isOn() && !switcher_->switching()) {
                     // Mode 4/3, appareil affiché éteint : les boutons CD, USB et TUNER restent
@@ -1389,6 +1398,17 @@ private:
         return true;
     }
 
+    // Transmet au moteur les réglages du lecteur de CD quand ils changent
+    void sendCdEqualizer() {
+        const cdp::EqualizerSettings& settings = cdp::equalizerSettings(cdp::EqDevice::Cd);
+        const unsigned version = settings.version();
+        if (version != cdEqualizerSent_) {
+            const cdp::EqGains gains = settings.gains();
+            engine_->setEqualizer(gains.data(), cdp::kEqBands, settings.enabled());
+            cdEqualizerSent_ = version;
+        }
+    }
+
     // Pastille « Paramètres » : sous Android, où aucun clavier n'ouvre l'écran des thèmes
     bool badgeShown() const { return CDP_OS_ANDROID && !pile_; }
 
@@ -1493,6 +1513,7 @@ private:
     float departureY_{0};
     std::string switchTarget_;
     cdp3d::EqOverlay eq_;
+    unsigned cdEqualizerSent_{0};
     cdp3d::ThemeOverlay theme_;   // écran Paramètres : thèmes (Android : pastille du coin)
 
     std::atomic<bool> running_{false};

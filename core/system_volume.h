@@ -1,0 +1,105 @@
+#pragma once
+
+// Volume de l'appareil physique (système), commun au lecteur de CD, au tuner et au lecteur USB.
+// Quand il est accessible, le bouton de volume des appareils le lit et le règle, et leur gain
+// interne reste à 100. Sinon, chaque appareil garde son propre volume logiciel.
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+namespace cdp {
+
+// Ce que voient les contrôleurs. Appelable depuis n'importe quel fil, sans attente
+class ISystemVolume {
+public:
+    struct State {
+        int level{-1};         // 0 à 100 ; -1 : volume du système inaccessible
+        unsigned revision{0};  // change à chaque nouveau niveau, d'où qu'il vienne
+    };
+    virtual ~ISystemVolume() = default;
+    virtual State state() const = 0;
+    virtual void setLevel(int level) = 0;
+};
+
+// Accès au mixeur d'une plateforme, utilisé par un seul fil
+class IVolumeBackend {
+public:
+    virtual ~IVolumeBackend() = default;
+    virtual int read() = 0;             // 0 à 100 ; -1 : inaccessible
+    virtual void write(int level) = 0;  // lève aussi la coupure du système si level > 0
+};
+
+// Fil qui applique les réglages et relève les changements faits en dehors du programme.
+// Le niveau demandé est conservé même si le mixeur l'arrondit (Android : une quinzaine de crans)
+class SystemVolumeSync : public ISystemVolume {
+public:
+    using Factory = std::function<std::unique_ptr<IVolumeBackend>()>;
+
+    // `factory` est appelée sur le fil de synchronisation (COM, JNI) ; attend la première lecture
+    SystemVolumeSync(Factory factory, std::chrono::milliseconds period);
+    ~SystemVolumeSync() override;
+    SystemVolumeSync(const SystemVolumeSync&) = delete;
+    SystemVolumeSync& operator=(const SystemVolumeSync&) = delete;
+
+    State state() const override;
+    void setLevel(int level) override;
+
+private:
+    void run(const Factory& factory, std::chrono::milliseconds period);
+
+    mutable std::mutex mutex_;
+    std::condition_variable wake_;
+    State state_;
+    int pending_{-1};  // réglage à appliquer
+    bool ready_{false};
+    bool stop_{false};
+    std::thread thread_;
+};
+
+// Volume de cet appareil, partagé par tous les appareils du programme. Nul si
+// CDPLAT_IN3D_SYSTEM_VOLUME vaut 0 (tests) ou si la plateforme n'a pas de mixeur
+std::shared_ptr<ISystemVolume> deviceVolume();
+
+// Suivi du volume du système par un contrôleur
+class VolumeLink {
+public:
+    VolumeLink() = default;
+    explicit VolumeLink(std::shared_ptr<ISystemVolume> system) : system_(std::move(system)) {}
+
+    bool linked() const { return system_ && system_->state().level >= 0; }
+    // Gain interne à appliquer pour le niveau affiché
+    int gain(int level) const { return linked() ? 100 : level; }
+
+    // Vrai si un niveau nouveau est arrivé depuis le dernier appel ; il est alors dans `level`
+    bool follow(int& level) {
+        if (!system_) {
+            return false;
+        }
+        const ISystemVolume::State now = system_->state();
+        if (now.level < 0 || now.revision == seen_) {
+            return false;
+        }
+        seen_ = now.revision;
+        level = now.level;
+        return true;
+    }
+
+    // Réglage fait dans le programme
+    void set(int level) {
+        if (linked()) {
+            system_->setLevel(std::clamp(level, 0, 100));
+            seen_ = system_->state().revision;
+        }
+    }
+
+private:
+    std::shared_ptr<ISystemVolume> system_;
+    unsigned seen_{0};
+};
+
+} // namespace cdp

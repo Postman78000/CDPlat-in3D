@@ -169,13 +169,14 @@ SectionEnd
 Section "Uninstall"
   !insertmacro RequireClosed
   ; Seuls les fichiers installés sont supprimés ; un dossier n'est retiré que
-  ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) est conservé.
+  ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) et les réglages
+  ; (%APPDATA%\CDPlat-in3D) sont conservés.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\finition.txt"
   Delete "$INSTDIR\langue.txt"
   Delete "$INSTDIR\usb.conf"
   Delete "$INSTDIR\affichage.conf"
-  ; Les mémoires de l'utilisateur, dans le cache, sont conservées
+  ; Les mémoires de l'utilisateur, dans les réglages, sont conservées
   Delete "$INSTDIR\webradio.conf"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"

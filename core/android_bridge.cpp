@@ -71,6 +71,25 @@ int wifiPercent() {
     return Call().callInt("wifiPercent", -1);
 }
 
+int mediaVolume() {
+    return Call().callInt("mediaVolume", -1);
+}
+
+void setMediaVolume(int percent) {
+    Call call;
+    if (!call.ok()) {
+        return;
+    }
+    const jmethodID id = call.method("setMediaVolume", "(I)V");
+    if (!id) {
+        return;
+    }
+    call.env->CallVoidMethod(call.activity, id, static_cast<jint>(percent));
+    if (call.env->ExceptionCheck()) {
+        call.env->ExceptionClear();
+    }
+}
+
 bool startFolderPicker() {
     Call call;
     if (!call.ok()) {

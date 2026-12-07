@@ -118,6 +118,7 @@ int main(int argc, char* argv[]) {
     }
     // Forcée : ni mesure de démarrage ni refus d'un rendu logiciel
     cdp::setEnv("CDPLAT_IN3D_UI", "3d");
+    cdp::setEnv("CDPLAT_IN3D_SYSTEM_VOLUME", "0");   // les clics ne règlent pas la machine
     // Ni le cache de l'utilisateur ni Internet : états dans un dossier temporaire
     // et annuaire sur un port fermé de la machine
     const std::filesystem::path state =

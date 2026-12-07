@@ -67,7 +67,7 @@ void AudioEngine::render(float* frames, size_t frameCount) noexcept {
                         std::memory_order_relaxed);
 
     // Egaliseur, après le spectre et avant le volume
-    if (cdp::equalizerSettings().active()) {
+    if (cdp::equalizerSettings(cdp::EqDevice::Usb).active()) {
         equalizer_.process(frames, filled, renderRate_.load(std::memory_order_relaxed));
     }
     // Volume avec une courte rampe, pour éviter les clics

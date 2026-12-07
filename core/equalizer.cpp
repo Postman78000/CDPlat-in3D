@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
+#include <mutex>
 
 namespace cdp {
 
@@ -186,28 +188,142 @@ bool EqualizerSettings::save(const std::filesystem::path& file) const {
 }
 
 // ------------------------------------------------------------------ fichiers
-EqualizerSettings& equalizerSettings() {
-    static EqualizerSettings settings;
-    return settings;
+EqualizerSettings& equalizerSettings(EqDevice device) {
+    static EqualizerSettings cd, tuner, usb;
+    return device == EqDevice::Cd ? cd : device == EqDevice::Tuner ? tuner : usb;
 }
 
-std::filesystem::path equalizerFile() { return settingsDir() / "egaliseur.json"; }
-std::filesystem::path equalizerPresetFile() { return settingsDir() / "egaliseur_preset.json"; }
+namespace {
 
-void syncEqualizerFromDisk() { equalizerSettings().load(equalizerFile()); }
-bool saveEqualizerToDisk() { return equalizerSettings().save(equalizerFile()); }
-bool savePreset() { return equalizerSettings().save(equalizerPresetFile()); }
-bool presetExists() {
+// CDPLAT_IN3D_STATE_DIR (tests, diagnostic) remplace le dossier des réglages
+std::filesystem::path settingsPath(const std::string& name) {
+    const char* state = std::getenv("CDPLAT_IN3D_STATE_DIR");
+    return (state && *state ? pathFromUtf8(state) : settingsDir()) / name;
+}
+
+const char* deviceName(EqDevice device) {
+    return device == EqDevice::Cd ? "cd" : device == EqDevice::Tuner ? "tuner" : "usb";
+}
+
+// Fichier à lire : celui de l'appareil, à défaut le fichier commun des versions précédentes
+std::filesystem::path existing(const std::filesystem::path& file, const char* shared) {
     std::error_code ignored;
-    return std::filesystem::exists(equalizerPresetFile(), ignored);
+    return std::filesystem::exists(file, ignored) ? file : settingsPath(shared);
 }
-bool loadPreset() {
-    EqualizerSettings& settings = equalizerSettings();
+
+struct AlbumCurve {
+    std::mutex mutex;
+    bool active{false};
+    bool edited{false};   // à reprendre par le lecteur USB
+    int style{-1};
+    EqGains applied{};    // dernière courbe de l'album
+    EqGains user{};       // réglages de l'utilisateur, à remettre
+};
+
+AlbumCurve& album() {
+    static AlbumCurve curve;
+    return curve;
+}
+
+bool loadDevice(EqDevice device) {
+    return equalizerSettings(device).load(existing(equalizerFile(device), "egaliseur.json"));
+}
+
+} // namespace
+
+std::filesystem::path equalizerFile(EqDevice device) {
+    return settingsPath(std::string("egaliseur_") + deviceName(device) + ".json");
+}
+
+std::filesystem::path equalizerPresetFile(EqDevice device) {
+    return settingsPath(std::string("egaliseur_preset_") + deviceName(device) + ".json");
+}
+
+void syncEqualizerFromDisk(EqDevice device) {
+    AlbumCurve& a = album();
+    std::lock_guard<std::mutex> lock(a.mutex);
+    if (!(a.active && device == EqDevice::Usb)) {
+        loadDevice(device);
+    }
+}
+
+bool saveEqualizerToDisk(EqDevice device) {
+    AlbumCurve& a = album();
+    std::lock_guard<std::mutex> lock(a.mutex);
+    EqualizerSettings& settings = equalizerSettings(device);
+    if (!(a.active && device == EqDevice::Usb)) {
+        return settings.save(equalizerFile(device));
+    }
+    if (settings.gains() != a.applied) {
+        a.applied = settings.gains();
+        a.style = -1;
+        a.edited = true;
+    }
+    EqualizerSettings user;
+    user.setGains(a.user);
+    user.setEnabled(settings.enabled());
+    return user.save(equalizerFile(device));
+}
+
+bool savePreset(EqDevice device) {
+    return equalizerSettings(device).save(equalizerPresetFile(device));
+}
+
+bool presetExists(EqDevice device) {
+    std::error_code ignored;
+    return std::filesystem::exists(existing(equalizerPresetFile(device), "egaliseur_preset.json"),
+                                   ignored);
+}
+
+bool loadPreset(EqDevice device) {
+    EqualizerSettings& settings = equalizerSettings(device);
     const bool wasEnabled = settings.enabled();
-    if (!settings.load(equalizerPresetFile())) {
+    if (!settings.load(existing(equalizerPresetFile(device), "egaliseur_preset.json"))) {
         return false;
     }
     settings.setEnabled(wasEnabled);   // un préréglage ne change pas l'interrupteur
+    return true;
+}
+
+void beginAlbumCurve(const EqGains& gains, int style) {
+    AlbumCurve& a = album();
+    std::lock_guard<std::mutex> lock(a.mutex);
+    EqualizerSettings& settings = equalizerSettings(EqDevice::Usb);
+    if (!a.active) {
+        loadDevice(EqDevice::Usb);
+        a.user = settings.gains();
+        a.active = true;
+    }
+    settings.setGains(gains);
+    a.applied = settings.gains();
+    a.style = style;
+    a.edited = false;
+}
+
+void endAlbumCurve() {
+    AlbumCurve& a = album();
+    std::lock_guard<std::mutex> lock(a.mutex);
+    if (a.active) {
+        equalizerSettings(EqDevice::Usb).setGains(a.user);
+        a.active = a.edited = false;
+    }
+}
+
+bool albumCurve(int& style) {
+    AlbumCurve& a = album();
+    std::lock_guard<std::mutex> lock(a.mutex);
+    style = a.style;
+    return a.active;
+}
+
+bool takeAlbumCurveEdit(EqGains& gains) {
+    AlbumCurve& a = album();
+    std::lock_guard<std::mutex> lock(a.mutex);
+    if (!a.active || !a.edited) {
+        return false;
+    }
+    a.edited = false;
+    gains = a.applied;
     return true;
 }
 

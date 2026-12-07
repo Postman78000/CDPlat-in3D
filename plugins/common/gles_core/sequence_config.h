@@ -10,7 +10,8 @@ namespace cdp3d {
 
 struct SequenceConfig {
     // Format de la façade (1024x600 sauf scène compacte). Sert au centre de rotation et aux points
-    // à cadrer ; la profondeur du boîtier reste celle du format standard (EF-GEO-03)
+    // à cadrer ; la profondeur du boîtier reste celle du format standard (EF-GEO-03), sauf sur
+    // l'écran d'un téléphone (phoneBody)
     SceneFormat format{kStandardFormat};
 
     // Durées des phases, dans l'ordre. Chacune est adoucie (ease-in-out)
@@ -31,6 +32,7 @@ struct SequenceConfig {
 
     // Boîtier
     float depthRatio{};      // profondeur / largeur de la façade
+    float phoneDepthRatio{}; // écran Android : épaisseur / grand côté de la façade
     Rgb bodyColor{};             // gris métallique
     float bodyRoughness{};  // éclat spéculaire léger
 

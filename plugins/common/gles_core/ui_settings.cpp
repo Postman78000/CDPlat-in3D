@@ -44,6 +44,7 @@ void readSequence(const nlohmann::json& doc, SequenceConfig& out, std::vector<st
     f.num("yaw_deg", out.yawDeg, -80, 80);
     f.num("pitch_deg", out.pitchDeg, -80, 80);
     f.num("depth_ratio", out.depthRatio, 0.1f, 2);
+    f.num("depth_ratio_telephone", out.phoneDepthRatio, 0.02f, 0.5f);
     f.num("body_roughness", out.bodyRoughness, 0.05f, 1);
     f.num("fit_margin", out.fitMargin, 0, 0.5f);
     f.num("disc_drop_height", out.discDropHeight, 0, 3000);

@@ -38,6 +38,20 @@ std::string decibels(float db) {
     return out;
 }
 
+// Titre de la fenêtre : l'appareil réglé et, au lecteur USB, la courbe de l'album en cours
+std::string eqTitle(cdp::EqDevice device) {
+    const char* legend = device == cdp::EqDevice::Cd      ? "commun.legende.cd"
+                         : device == cdp::EqDevice::Tuner ? "commun.legende.tuner"
+                                                          : "commun.legende.usb";
+    std::string name = cdpack::text(legend);
+    int style = -1;
+    if (device == cdp::EqDevice::Usb && cdp::albumCurve(style)) {
+        name = style < 0 ? cdpack::text("egaliseur.album")
+                         : cdpack::text("egaliseur.style." + std::string(cdp::eqStyleId(style)));
+    }
+    return cdpack::text("egaliseur.titre_style", {{"style", name}});
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ géométrie
@@ -48,9 +62,10 @@ EqOverlay::Layout EqOverlay::layoutFor(SceneFormat format) {
     const float height = std::min(format.height - 24.0f, format.height > format.width ? 760.0f : 500.0f);
     l.panel = {(format.width - width) / 2, (format.height - height) / 2, width, height};
     const bool tight = height < 320.0f;
-    const float titleHeight = tight ? 26.0f : 34.0f;
-    const float buttonHeight = tight ? 30.0f : 40.0f;
     const bool portrait = format.height > format.width;
+    // Format portrait : titre et valeur sur deux lignes, trop longs pour la largeur
+    const float titleHeight = tight ? 26.0f : (portrait ? 56.0f : 34.0f);
+    const float buttonHeight = tight ? 30.0f : 40.0f;
     const float labelHeight = tight ? 14.0f : (portrait ? kScrollStrip : 18.0f);
     const Rect inner = l.panel.inset(kMargin);
     l.title = {inner.x, inner.y, inner.w, titleHeight};
@@ -166,8 +181,9 @@ void EqOverlay::destroy() {
     program_.destroy();
 }
 
-void EqOverlay::open(glm::vec3 ink) {
-    cdp::syncEqualizerFromDisk();
+void EqOverlay::open(glm::vec3 ink, cdp::EqDevice device) {
+    device_ = device;
+    cdp::syncEqualizerFromDisk(device_);
     ink_ = ink;
     open_ = true;
     dragBand_ = -1;
@@ -205,7 +221,7 @@ void EqOverlay::showFocus() {
 
 void EqOverlay::close() {
     if (open_ && changed_) {
-        cdp::saveEqualizerToDisk();
+        cdp::saveEqualizerToDisk(device_);
     }
     open_ = false;
     dragBand_ = -1;
@@ -232,13 +248,13 @@ void EqOverlay::setBand(int band, float db) {
     if (band < 0) {
         return;
     }
-    cdp::equalizerSettings().setGain(band, std::fabs(db) < cdp::kEqStepDb ? 0.0f : db);
+    cdp::equalizerSettings(device_).setGain(band, std::fabs(db) < cdp::kEqStepDb ? 0.0f : db);
     focus_ = band;
     changed_ = true;
 }
 
 void EqOverlay::press(int button) {
-    cdp::EqualizerSettings& settings = cdp::equalizerSettings();
+    cdp::EqualizerSettings& settings = cdp::equalizerSettings(device_);
     switch (button) {
         case Flat:
             settings.reset();
@@ -249,17 +265,17 @@ void EqOverlay::press(int button) {
             changed_ = true;
             break;
         case Save:
-            cdp::saveEqualizerToDisk();
-            say(cdp::savePreset() ? cdpack::text("egaliseur.enregistre")
+            cdp::saveEqualizerToDisk(device_);
+            say(cdp::savePreset(device_) ? cdpack::text("egaliseur.enregistre")
                                   : cdpack::text("egaliseur.erreur"));
             break;
         case Styles:
             styleListOpen_ = !styleListOpen_;
             break;
         case Load:
-            if (!cdp::presetExists()) {
+            if (!cdp::presetExists(device_)) {
                 say(cdpack::text("egaliseur.preset_absent"));
-            } else if (cdp::loadPreset()) {
+            } else if (cdp::loadPreset(device_)) {
                 changed_ = true;
                 say(cdpack::text("egaliseur.charge"));
             } else {
@@ -287,9 +303,9 @@ bool EqOverlay::pointerDown(Point at) {
     if (styleListOpen_ && layout_.styleList.contains(at)) {
         const int style = styleAt(layout_, at);
         if (style >= 0) {
-            cdp::equalizerSettings().setGains(cdp::eqStyleGains(style));
-            cdp::equalizerSettings().setEnabled(true);
-            cdp::saveEqualizerToDisk();
+            cdp::equalizerSettings(device_).setGains(cdp::eqStyleGains(style));
+            cdp::equalizerSettings(device_).setEnabled(true);
+            cdp::saveEqualizerToDisk(device_);
             say(cdpack::text("egaliseur.style." + std::string(cdp::eqStyleId(style))));
         }
         styleListOpen_ = false;
@@ -341,7 +357,7 @@ bool EqOverlay::pointerUp(Point at) {
     pressedButton_ = -1;
     scrolling_ = false;
     if (dragging_ && changed_) {
-        cdp::saveEqualizerToDisk();
+        cdp::saveEqualizerToDisk(device_);
         changed_ = false;
     }
     dragging_ = false;
@@ -365,8 +381,8 @@ bool EqOverlay::wheel(Point at, int direction) {
     const int band = bandAt(layout, at);
     if (band >= 0) {
         // Vers le haut (direction < 0) : le curseur monte
-        setBand(band, cdp::equalizerSettings().gain(band) - static_cast<float>(direction) * cdp::kEqStepDb);
-        cdp::saveEqualizerToDisk();
+        setBand(band, cdp::equalizerSettings(device_).gain(band) - static_cast<float>(direction) * cdp::kEqStepDb);
+        cdp::saveEqualizerToDisk(device_);
         changed_ = false;
     }
     return true;
@@ -376,7 +392,7 @@ bool EqOverlay::key(const std::string& name) {
     if (!open_) {
         return false;
     }
-    cdp::EqualizerSettings& settings = cdp::equalizerSettings();
+    cdp::EqualizerSettings& settings = cdp::equalizerSettings(device_);
     const std::string action = cdpack::keyCommand("egaliseur", "fenetre", name);
     if (styleListOpen_ && action == "fermer") {
         styleListOpen_ = false;   // la liste des styles se ferme avant la fenêtre
@@ -390,15 +406,15 @@ bool EqOverlay::key(const std::string& name) {
         showFocus();
     } else if (action == "plus" || action == "moins") {
         setBand(focus_, settings.gain(focus_) + (action == "plus" ? 1 : -1) * cdp::kEqStepDb);
-        cdp::saveEqualizerToDisk();
+        cdp::saveEqualizerToDisk(device_);
         changed_ = false;
     } else if (action == "zero") {
         setBand(focus_, 0);
-        cdp::saveEqualizerToDisk();
+        cdp::saveEqualizerToDisk(device_);
         changed_ = false;
     } else if (action == "plat") {
         press(Flat);
-        cdp::saveEqualizerToDisk();
+        cdp::saveEqualizerToDisk(device_);
         changed_ = false;
     }
     return true;   // le clavier reste à la fenêtre tant qu'elle est ouverte
@@ -406,7 +422,7 @@ bool EqOverlay::key(const std::string& name) {
 
 // ------------------------------------------------------------------ dessin
 void EqOverlay::paint(Surface& surface, const Layout& layout) {
-    const cdp::EqualizerSettings& settings = cdp::equalizerSettings();
+    const cdp::EqualizerSettings& settings = cdp::equalizerSettings(device_);
     const float ox = layout.panel.x;
     const float oy = layout.panel.y;
     const auto at = [&](const Rect& r) { return Rect{r.x - ox, r.y - oy, r.w, r.h}; };
@@ -437,10 +453,18 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
 
     // Titre et valeur de la bande suivie, ou message
     const Rect title = at(layout.title);
-    font_.draw(surface, cdp::equalizerSettings().enabled() ? cdpack::text("egaliseur.titre")
-                                                           : cdpack::text("egaliseur.titre") + "  -  " +
-                                                                 cdpack::text("egaliseur.coupe"),
-               title.x, title.y + title.h / 2, std::min(22.0f, title.h * 0.7f), rgba(ink), 3);
+    const bool stacked = title.h > 40.0f;
+    std::string heading = eqTitle(device_);
+    if (!enabled) {
+        heading += "  -  " + cdpack::text("egaliseur.coupe");
+    }
+    float headingSize = std::min(22.0f, title.h * 0.7f);
+    const float headingWidth = font_.textWidth(heading, headingSize, 3);
+    if (headingWidth > title.w) {
+        headingSize *= title.w / headingWidth;
+    }
+    font_.draw(surface, heading, title.x, title.y + title.h * (stacked ? 0.28f : 0.5f), headingSize,
+               rgba(ink), 3);
     std::string note = message_;
     if (note.empty() && focus_ >= 0) {
         note = cdpack::text("egaliseur.valeur",
@@ -448,8 +472,8 @@ void EqOverlay::paint(Surface& surface, const Layout& layout) {
     }
     const float noteSize = std::min(18.0f, title.h * 0.6f);
     const float noteWidth = font_.textWidth(note, noteSize, 1.5f);
-    font_.draw(surface, note, title.x + title.w - noteWidth, title.y + title.h / 2, noteSize,
-               rgba(message_.empty() ? ink * 0.7f + glm::vec3(0.3f) : glm::vec3(1)), 1.5f);
+    font_.draw(surface, note, title.x + title.w - noteWidth, title.y + title.h * (stacked ? 0.76f : 0.5f),
+               noteSize, rgba(message_.empty() ? ink * 0.7f + glm::vec3(0.3f) : glm::vec3(1)), 1.5f);
 
     // Échelle et lignes de repère
     const Rect scale = at(layout.scale);
@@ -558,8 +582,8 @@ void EqOverlay::render(const Viewport& viewport, SceneFormat format) {
     layout_ = layoutFor(format);
     scroll_ = std::clamp(scroll_, 0.0f, maxScroll(layout_));
     layout_.scroll = scroll_;
-    cdp::EqualizerSettings& settings = cdp::equalizerSettings();
-    const std::string key = std::to_string(settings.version()) + '|' + std::to_string(scroll_) + '|' + (styleListOpen_ ? 'S' : 's') + '|' + std::to_string(focus_) + '|' +
+    cdp::EqualizerSettings& settings = cdp::equalizerSettings(device_);
+    const std::string key = std::to_string(static_cast<int>(device_)) + std::to_string(settings.version()) + '|' + std::to_string(scroll_) + '|' + (styleListOpen_ ? 'S' : 's') + '|' + std::to_string(focus_) + '|' +
                             std::to_string(dragBand_) + '|' + std::to_string(pressedButton_) + '|' +
                             message_ + '|' + std::to_string(ink_.r + ink_.g * 3 + ink_.b * 7) + '|' +
                             std::to_string(format.width);

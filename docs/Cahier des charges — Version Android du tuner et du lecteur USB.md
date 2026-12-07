@@ -187,7 +187,7 @@ Le code C++ reste unique. Android est une **nouvelle plateforme** au même titre
 
 - **EF-AND-25** Les façades du tuner (trois) et du lecteur USB, leurs finitions et leurs animations sont celles du pack, sans code de dessin propre à Android.
 - **EF-AND-26** La touche CD est masquée sur Android ; la touche Bluetooth est également retirée de toutes les mises en page (décision : pas de Bluetooth piloté par l'application, EF-AND-69). Le masquage passe par le pack (élément `disabled` ou variante de mise en page), pas par du code.
-- **EF-AND-27** La bascule tuner ↔ USB garde la séquence de la mini-chaîne ; elle est déclenchée par la touche de la façade (USB ou Tuner).
+- **EF-AND-27** La bascule tuner ↔ USB garde la séquence de la mini-chaîne ; elle est déclenchée par la touche de la façade (USB ou Tuner). En mode dynamique, les boîtiers ont l'épaisseur d'un smartphone, en proportion du grand côté de leur façade (`depth_ratio_telephone` de `commun/sequences.json`, 5 %), et non la profondeur d'un appareil de salon.
 
 ### 9.2 Formats et orientation
 

@@ -38,6 +38,7 @@ public:
     // IPlayerEngine implementation
     void executeCommand(char cmd) override;
     void setVolume(int volume) override;
+    void setEqualizer(const float* gains, int count, bool enabled) override;
     void setMuted(bool muted) override;
     int volume() const override { return volume_; }
     bool isMuted() const override { return muted_; }

@@ -1,6 +1,7 @@
 // Logique d'écran du tuner : textes, voyants, connexion différée, mémoires,
 // popups, volume, veille et clavier
 #include "test_check.h"
+#include "fake_system_volume.h"
 #include "radio_mock_backend.h"
 
 #include "plugins/common/aac/decoder_help.h"
@@ -21,9 +22,11 @@ struct Tuner {
     std::unique_ptr<RadioUiController> ui;
     RadioUiController::TimePoint now{RadioUiController::TimePoint{} + std::chrono::hours(1)};
 
-    explicit Tuner(const RadioState& stored = {}) {
+    explicit Tuner(const RadioState& stored = {},
+                   std::shared_ptr<cdp::ISystemVolume> system = nullptr) {
         backend.stored = stored;
         RadioHooks hooks;
+        hooks.systemVolume = std::move(system);
         hooks.switchSource = [this](const std::string& target) {
             ++switches;
             lastTarget = target;
@@ -585,6 +588,21 @@ void testSearch() {
 
 } // namespace
 
+void testSystemVolume() {
+    auto system = std::make_shared<FakeSystemVolume>();
+    RadioState stored;
+    stored.volume = 90;
+    Tuner t(stored, system);
+    t.powerUp();
+    // Le volume enregistré ne s'impose pas à l'appareil
+    CHECK(t.ui->view().volume == 30 && system->current.level == 30);
+    t.input(Type::VolumeDelta, "volume", 4);
+    CHECK(system->current.level == 34 && t.ui->view().volume == 34);
+    system->external(60);
+    t.step(16);
+    CHECK(t.ui->view().volume == 60);
+}
+
 int main() {
     testPowerAndStandby();
     testResume();
@@ -598,5 +616,6 @@ int main() {
     testVolumeMuteAndSwitch();
     testDecoderPopupAndOffline();
     testSearch();
+    testSystemVolume();
     return TEST_RESULT();
 }

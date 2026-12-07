@@ -7,6 +7,7 @@
 #include "layout_model.h"
 #include "plugins/common/ui_pack/messages.h"
 #include "../../core/plugin_interface.h"
+#include "core/system_volume.h"
 
 #include <nlohmann/json.hpp>
 
@@ -52,6 +53,8 @@ struct UiHooks {
     // Boutons « tuner » et « usb », Ctrl+Tab : bascule vers l'appareil désigné
     // (« radio » ou « usb »), faite par l'hôte
     std::function<void(const std::string&)> switchSource;
+    // Volume de l'appareil physique ; nul : volume propre au lecteur
+    std::shared_ptr<cdp::ISystemVolume> systemVolume;
 };
 
 class UiController {
@@ -140,6 +143,8 @@ private:
     void changeVolume(int volume);
     void toggleMute();
     void showVolume();
+    void applyVolume(int volume);     // réglage vers le système ou le moteur
+    void followSystemVolume();        // réglage fait en dehors du programme
 
     void toggleButton(Button& button);
     void applyPowerState(bool on, bool detectDisc);
@@ -198,7 +203,8 @@ private:
     int currentTrack_{0};
     int lookupStatus_{PlayerEvent::LOOKUP_NONE};
 
-    // Volume et muet, tenus par le moteur ; ici, leur reflet pour l'affichage
+    // Volume et muet : ceux du système ou, à défaut, du moteur ; ici, leur reflet pour l'affichage
+    cdp::VolumeLink systemVolume_;
     int volume_{100};
     bool muted_{false};
 

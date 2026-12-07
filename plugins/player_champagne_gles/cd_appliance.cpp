@@ -177,6 +177,7 @@ void CdAppliance::connect(std::function<void(const std::string&)> requestSwitch,
         runtime_log::errorf("[GLES] %s", message.c_str());
     };
     hooks.switchSource = std::move(requestSwitch);
+    hooks.systemVolume = cdp::deviceVolume();
     controller_ = std::make_unique<cdpui::UiController>(
         engine_, model_, std::move(hooks), environmentFlag("CDPLAT_IN3D_VERBOSE"));
     // Tiroir animé : identification dès la mise sous tension, pour avoir la

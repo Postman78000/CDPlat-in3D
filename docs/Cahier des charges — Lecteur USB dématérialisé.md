@@ -693,3 +693,9 @@ La proposition P12 (volume par glissement sur l'afficheur) est remplacée par la
 - [MusicBrainz API – Rate Limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting)
 - [Cover Art Archive – API](https://musicbrainz.org/doc/Cover_Art_Archive/API)
 - Code de CDPlat-in3D 3.1.0 (§2.2) et [cahier des charges du tuner](docs/CDC_tuner_webradio_3D.md)
+
+## Égaliseur : un réglage par appareil, choix d'après le genre
+
+- Le lecteur de CD, le tuner et le lecteur USB ont chacun leurs réglages et leur préréglage (`egaliseur_<appareil>.json`, `egaliseur_preset_<appareil>.json`). Un appareil sans fichier reprend l'ancien fichier commun.
+- En 3D, le lecteur USB choisit pour chaque album le style de l'égaliseur le plus proche du genre le plus fréquent de ses pistes. Genre absent ou inconnu : les réglages de l'utilisateur.
+- Une retouche faite pendant un album est mémorisée pour cet album et passe ensuite avant le genre. Elle ne modifie pas les réglages généraux du lecteur USB.

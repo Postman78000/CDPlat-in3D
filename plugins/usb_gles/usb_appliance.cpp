@@ -31,6 +31,7 @@ UsbAppliance::UsbAppliance(cdp3d::Finish finish, const std::string& textureDir,
     cdpusb::UsbHooks hooks;
     hooks.switchTo = std::move(requestSwitch);
     hooks.wake = std::move(wake);
+    runtime_->followAlbumGenre();   // l'égaliseur se retouche dans la fenêtre de l'hôte 3D
     runtime_->start(std::move(hooks));
     runtime_->controller().askContactIfNeeded();   // première mise en marche d'Android (EF-COV-10)
     update(0);

@@ -27,6 +27,8 @@ public:
     // Avertissements de lecture des réglages
     const std::vector<std::string>& warnings() const { return warnings_; }
 
+    // Avant start() : égaliseur choisi d'après le genre de l'album
+    void followAlbumGenre() { services_.autoEqualizer = true; }
     // Raccorde les hooks de l'hôte puis lance la surveillance des clés
     void start(UsbHooks hooks);
 

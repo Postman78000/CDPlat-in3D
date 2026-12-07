@@ -1,4 +1,5 @@
 #include "player_engine.h"
+#include "equalizer.h"
 #include "platform_paths.h"
 #include "../src/CDDrive.hpp"
 #include "../src/AudioOutput.hpp"
@@ -613,6 +614,14 @@ void PlayerEngine::applyVolume() {
         player_->setVolume(volume_);
         player_->setMuted(muted_);
     }
+}
+
+void PlayerEngine::setEqualizer(const float* gains, int count, bool enabled) {
+    cdp::EqualizerSettings& settings = cdp::equalizerSettings(cdp::EqDevice::Cd);
+    for (int band = 0; band < count && band < cdp::kEqBands; ++band) {
+        settings.setGain(band, gains[band]);
+    }
+    settings.setEnabled(enabled);
 }
 
 void PlayerEngine::setVolume(int volume) {
@@ -1569,16 +1578,19 @@ void PlayerEngine::processCommand(char cmd) {
         {
             // Telecommande : volume par pas de 5, muet bascule ; un reglage
             // au-dessus de zero leve le muet
+            int requested = 0;
             if (normalizedCmd == 'm') {
                 muted_ = !muted_;
             } else {
                 const int step = normalizedCmd == '+' ? kRemoteVolumeStep : -kRemoteVolumeStep;
                 volume_ = std::clamp(volume_.load() + step, 0, 100);
                 muted_ = false;
+                requested = step;
             }
             applyVolume();
             saveVolume();
             PlayerEvent event{PlayerEvent::VOLUME_CHANGED, volume_, muted_, ""};
+            event.volumeStep = requested;
             sendEvent(event);
             break;
         }

@@ -12,6 +12,10 @@ int networkType();
 // Qualité du Wi-Fi de 0 à 100 ; -1 si inconnue
 int wifiPercent();
 
+// Volume du flux « musique », de 0 à 100 ; -1 si inconnu
+int mediaVolume();
+void setMediaVolume(int percent);
+
 // Sélecteur de dossier du système : lance le choix, interroge l'état, récupère le chemin
 bool startFolderPicker();
 enum class PickerState { Idle, Running, Done };

@@ -5,6 +5,8 @@
 // mêmes pour la 3D et la 2D. Sans fenêtre : testable seule, avec un moteur audio
 // sans périphérique
 
+#include "core/equalizer.h"
+#include "core/system_volume.h"
 #include "plugins/common/ui_pack/delays.h"
 #include "local_cover.h"
 #include "usb_input.h"
@@ -58,6 +60,8 @@ struct UsbServices {
     CoverServiceOptions cover;                 // `contact` vide : celui de `settings`
     bool contactAsked{true};                   // l'installeur a demandé l'adresse : pas de popup (EF-COV-10)
     std::shared_ptr<IContactPrompt> contactPrompt;   // saisie de l'adresse à la première mise en marche ; peut être nul
+    std::shared_ptr<cdp::ISystemVolume> systemVolume;  // volume de l'appareil physique ; nul : volume propre au lecteur
+    bool autoEqualizer{false};                 // égaliseur choisi d'après le genre de l'album (interface 3D)
 };
 
 class UsbController {
@@ -171,6 +175,10 @@ private:
 
     // Volume
     void setVolume(int volume, bool show = true);
+    void followSystemVolume();        // réglage fait en dehors du programme
+    void applyAlbumEqualizer(size_t index);   // album de la piste qui commence
+    void keepAlbumEqualizerEdit();    // retouche de l'utilisateur, mémorisée pour l'album
+    void endAlbumEqualizer();
     void toggleMute();
     void buildView();
 
@@ -304,6 +312,8 @@ private:
     bool muted_{false};
     cdpbt::BluetoothPicker bluetooth_;
     TimePoint volumeUntil_{};
+    cdp::VolumeLink systemVolume_;
+    std::string eqAlbum_;             // album dont la courbe est choisie ; vide : aucun
     std::shared_ptr<Pending> pending_;
     std::thread pickerThread_;
 

@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -81,6 +82,43 @@ public class CdplatActivity extends SDLActivity {
             return Math.max(0, Math.min(100, WifiManager.calculateSignalLevel(info.getRssi(), 101)));
         } catch (RuntimeException e) {
             return -1;
+        }
+    }
+
+    // ---- Volume ------------------------------------------------------------------------------
+
+    /** Volume du flux « musique » de 0 à 100 ; -1 si inconnu */
+    public int mediaVolume() {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) {
+                return -1;
+            }
+            int min = am.getStreamMinVolume(AudioManager.STREAM_MUSIC);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            if (max <= min) {
+                return -1;
+            }
+            int index = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+            return Math.round((index - min) * 100f / (max - min));
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** Règle le volume du flux « musique » (0 à 100), sans fenêtre du système */
+    public void setMediaVolume(int percent) {
+        try {
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) {
+                return;
+            }
+            int min = am.getStreamMinVolume(AudioManager.STREAM_MUSIC);
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            int index = min + Math.round((max - min) * percent / 100f);
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0);
+        } catch (RuntimeException e) {
+            // Mode « ne pas déranger » : le système refuse le réglage
         }
     }
 

@@ -77,6 +77,8 @@ private:
 // --------------------------------------------------------------- transformations
 // Profondeur du boîtier, façade comprise
 float playerDepth(const SequenceConfig& config);
+// Boîtier de la façade `config.format` à l'épaisseur d'un smartphone (Android)
+SequenceConfig phoneBody(SequenceConfig config);
 // Centre du boîtier, au repos
 glm::vec3 playerCenter(const SequenceConfig& config);
 // Partie rotative de playerModel : Rx * Ry, à l'avancement `recoil`

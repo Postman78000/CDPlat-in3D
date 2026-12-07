@@ -4,6 +4,7 @@
 // appuis longs, minuteries, popups et mémorisation. Ses commandes sont les mêmes
 // pour les trois façades (§2.4). Sans fenêtre ni réseau : testable seul
 
+#include "core/system_volume.h"
 #include "plugins/common/ui_pack/delays.h"
 #include "radio_view.h"
 #include "vu_ballistics.h"
@@ -51,6 +52,8 @@ struct RadioHooks {
     std::function<void()> quit;           // Ctrl+Q
     std::function<void(bool)> powerChanged;
     std::function<void(const std::string&)> log;
+    // Volume de l'appareil physique ; nul : volume propre au tuner
+    std::shared_ptr<cdp::ISystemVolume> systemVolume;
 };
 
 class RadioUiController {
@@ -101,6 +104,7 @@ private:
     void stopPlayback();
     void toggleMute();
     void changeVolume(int delta);
+    void followSystemVolume();        // réglage fait en dehors du programme
     void recall(int preset);
     void store(int preset);
     void showMessage(const std::string& text);
@@ -188,6 +192,7 @@ private:
     std::string message_;
     TimePoint messageUntil_{};
     TimePoint volumeUntil_{};
+    cdp::VolumeLink systemVolume_;
     TimePoint recordUntil_{};
     TimePoint dirtySince_{};
     std::deque<TimePoint> notches_;

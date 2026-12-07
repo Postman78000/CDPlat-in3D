@@ -2,7 +2,10 @@
 
 // Fenêtre de l'égaliseur graphique (31 curseurs), tenue par l'hôte : elle se pose au-dessus de
 // l'appareil affiché et reprend ses couleurs d'afficheur. Les contacts, le clavier et la molette
-// lui sont tous confiés tant qu'elle est ouverte. Les réglages vont à core/equalizer.h
+// lui sont tous confiés tant qu'elle est ouverte. Les réglages vont à core/equalizer.h, pour le seul
+// appareil affiché
+
+#include "core/equalizer.h"
 
 #include "camera.h"
 #include "gfx.h"
@@ -24,7 +27,7 @@ public:
     void destroy();
 
     // `ink` : couleur de l'afficheur de l'appareil, 0..1 ; relit les réglages enregistrés
-    void open(glm::vec3 ink);
+    void open(glm::vec3 ink, cdp::EqDevice device);
     void close();
     bool isOpen() const { return open_; }
     // true : une image est à redessiner (message qui s'efface, par exemple)
@@ -75,6 +78,7 @@ private:
     void say(const std::string& text);
 
     bool open_{false};
+    cdp::EqDevice device_{cdp::EqDevice::Cd};
     glm::vec3 ink_{0.3f, 0.6f, 1.0f};
     Layout layout_{};
     SceneFormat format_{};

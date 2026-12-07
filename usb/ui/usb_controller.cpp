@@ -9,10 +9,15 @@
 #include "usb/audio/track_source.h"
 #include "usb/library/metadata_resolver.h"
 #include "usb/library/text.h"
+#include "usb/ui/genre_style.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <sstream>
 
 namespace cdpusb {
 
@@ -50,7 +55,10 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
             volume_ = std::clamp(std::atoi(saved.c_str()), 0, 100);
         }
     }
-    engine_.setVolume(volume_);
+    // Le volume de l'appareil prime sur ceux qui ont été enregistrés
+    systemVolume_ = cdp::VolumeLink(services_.systemVolume);
+    systemVolume_.follow(volume_);
+    engine_.setVolume(systemVolume_.gain(volume_));
     scanner_ = std::make_unique<LibraryScanner>(services_.store);
     ReplayGainSettings gain;
     gain.mode = replayGain_;
@@ -97,6 +105,7 @@ UsbController::~UsbController() {
     if (pickerThread_.joinable()) {
         pickerThread_.join();
     }
+    endAlbumEqualizer();
     flush();
     if (scanner_) {
         scanner_->stop();
@@ -174,6 +183,7 @@ void UsbController::powerOff() {
         return;
     }
     // Lecture arrêtée, reprise enregistrée, scan suspendu, sortie libérée (§9.3)
+    endAlbumEqualizer();   // les autres appareils retrouvent les réglages de l'utilisateur
     saveResume();
     engine_.abortIo();
     engine_.stop();
@@ -214,6 +224,8 @@ void UsbController::prepareRemoval(const UsbKey& removed) {
 void UsbController::tick(TimePoint now) {
     now_ = now;
     bluetooth_.tick(now);
+    followSystemVolume();
+    keepAlbumEqualizerEdit();
     std::deque<UsbInput> inputs;
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
@@ -642,7 +654,8 @@ void UsbController::key(const UsbInput& input) {
 void UsbController::setVolume(int volume, bool show) {
     volume_ = std::clamp(volume, 0, 100);
     muted_ = false;
-    engine_.setVolume(volume_);
+    systemVolume_.set(volume_);
+    engine_.setVolume(systemVolume_.gain(volume_));
     engine_.setMuted(false);
     if (show) {
         volumeUntil_ = now_ + cdpack::delays().usb.volumeShown;
@@ -653,6 +666,108 @@ void UsbController::toggleMute() {
     muted_ = !muted_;
     engine_.setMuted(muted_);
     volumeUntil_ = now_ + cdpack::delays().usb.volumeShown;
+}
+
+void UsbController::followSystemVolume() {
+    int level = volume_;
+    if (!systemVolume_.follow(level)) {
+        return;
+    }
+    engine_.setVolume(100);
+    if (level == volume_) {
+        return;
+    }
+    volume_ = level;
+    if (muted_ && level > 0) {
+        muted_ = false;
+        engine_.setMuted(false);
+    }
+    if (power_) {
+        volumeUntil_ = now_ + cdpack::delays().usb.volumeShown;
+    }
+}
+
+// ---------------------------------------------------------------- égaliseur de l'album
+
+namespace {
+
+// Courbe retouchée, dans la table des valeurs diverses : gains séparés par des espaces
+bool parseGains(const std::string& text, cdp::EqGains& gains) {
+    std::istringstream in(text);
+    for (float& gain : gains) {
+        int tenths = 0;
+        if (!(in >> tenths)) {
+            return false;
+        }
+        gain = static_cast<float>(tenths) / 10.0f;
+    }
+    return true;
+}
+
+std::string formatGains(const cdp::EqGains& gains) {
+    std::string out;
+    for (const float gain : gains) {
+        out += std::to_string(std::lround(gain * 10.0f)) + ' ';
+    }
+    return out;
+}
+
+} // namespace
+
+void UsbController::applyAlbumEqualizer(size_t index) {
+    if (!services_.autoEqualizer || !key_ || index >= engineItems_.size()) {
+        return;
+    }
+    const ResolvedTrack* track = trackAt(engineItems_[index].path);
+    if (!track) {
+        return;
+    }
+    const std::string album = "eq|" + key_->id + "|" + track->albumDir;
+    if (album == eqAlbum_) {
+        return;
+    }
+    keepAlbumEqualizerEdit();
+    // La retouche de l'utilisateur pour cet album passe avant le style du genre
+    cdp::EqGains gains{};
+    if (services_.store && parseGains(services_.store->meta(album), gains)) {
+        cdp::beginAlbumCurve(gains, -1);
+        eqAlbum_ = album;
+        return;
+    }
+    // Genre de l'album : le style le plus fréquent parmi ses pistes
+    std::array<int, cdp::kEqStyleCount> votes{};
+    for (const auto& entry : byPath_) {
+        if (entry.second->albumDir == track->albumDir) {
+            const int style = eqStyleForGenre(entry.second->genre.value);
+            if (style >= 0) {
+                ++votes[static_cast<size_t>(style)];
+            }
+        }
+    }
+    const auto best = std::max_element(votes.begin(), votes.end());
+    if (*best == 0) {
+        endAlbumEqualizer();   // genre absent ou inconnu : les réglages de l'utilisateur
+        return;
+    }
+    const int style = static_cast<int>(best - votes.begin());
+    cdp::beginAlbumCurve(cdp::eqStyleGains(style), style);
+    eqAlbum_ = album;
+}
+
+void UsbController::keepAlbumEqualizerEdit() {
+    cdp::EqGains gains{};
+    if (!eqAlbum_.empty() && cdp::takeAlbumCurveEdit(gains) && services_.store) {
+        services_.store->setMeta(eqAlbum_, formatGains(gains));
+    }
+}
+
+void UsbController::endAlbumEqualizer() {
+    if (eqAlbum_.empty()) {
+        return;
+    }
+    keepAlbumEqualizerEdit();
+    cdp::endAlbumCurve();
+    eqAlbum_.clear();
 }
 
 // ---------------------------------------------------------------- sources
@@ -744,8 +859,10 @@ void UsbController::insertKey(const UsbKey& key) {
     refreshSnapshot(true);
     savedResume_ = services_.store->loadResume(key.id);
     if (savedResume_) {
-        volume_ = std::clamp(savedResume_->volume, 0, 100);
-        engine_.setVolume(volume_);
+        if (!systemVolume_.linked()) {
+            volume_ = std::clamp(savedResume_->volume, 0, 100);
+            engine_.setVolume(volume_);
+        }
         shuffle_ = std::clamp(savedResume_->shuffle, 0, 2);
         repeat_ = std::clamp(savedResume_->repeat, 0, 2);
         engine_.setRepeat(repeat_);
@@ -771,6 +888,7 @@ void UsbController::insertKey(const UsbKey& key) {
 }
 
 void UsbController::ejectKey() {
+    endAlbumEqualizer();
     saveResume();
     engine_.abortIo();
     engine_.stop();
@@ -1289,6 +1407,7 @@ void UsbController::handleEngineEvent(const EngineEvent& event) {
                 queue_.setPosition(static_cast<size_t>(position));
             }
         }
+        applyAlbumEqualizer(event.index);
         saveResume();
         break;
     case EngineEvent::Type::TrackSkipped:

@@ -299,7 +299,7 @@ Les correspondances suivent `keymap.cpp` du lecteur de CD.
 
 ### 3.11 Persistance
 
-`cacheDir()/webradio/etat.json`, écrit de façon atomique (fichier temporaire puis renommage) à chaque changement :
+`settingsDir()/webradio/etat.json` (`%APPDATA%\CDPlat-in3D` sous Windows, `~/.config/cdplat-in3d` sous Linux, stockage interne de l'application sous Android), hors du cache pour survivre à son nettoyage, écrit de façon atomique (fichier temporaire puis renommage) à chaque changement :
 
 ```json
 {
@@ -635,7 +635,7 @@ ffmpeg_aac_dossier=
   Noms reconnus dans `decodeurs_aac` : `mediafoundation` (Windows), `ffmpeg` (FFmpeg de l'utilisateur sous Windows, `libavcodec` du système sous Linux), `fdk` (`libfdk_aac` par `libavcodec`, Linux), `gstreamer` (Linux). Valeur par défaut : `mediafoundation,ffmpeg` sous Windows, `ffmpeg,fdk,gstreamer` sous Linux.
 
 - **Installation silencieuse** : options existantes, plus `/PAYS=BE`. La façade et la finition du tuner découlent de la couleur choisie une seule fois pour les trois appareils (`/FINITION=champagne|noir|argent|acajou` : champagne → façade 1, anthracite → façade 2, argenté → façade 3, acajou → façade 1) ; la langue (`/LANGUE=`, sinon langue officielle du pays : français ou anglais) est déduite du pays demandé une seule fois. Une valeur absente garde le choix d'une installation précédente, sinon la valeur par défaut ; une valeur invalide est ignorée, avec la valeur par défaut.
-- La réinstallation présélectionne les choix précédents. La désinstallation retire `webradio.conf`, mais **conserve** les mémoires de l'utilisateur (`cacheDir()`).
+- La réinstallation présélectionne les choix précédents. La désinstallation retire `webradio.conf`, mais **conserve** les mémoires de l'utilisateur (`settingsDir()`).
 - FFmpeg (DLL LGPL) et sa licence sont ajoutés aux fichiers installés et à la liste des fichiers obligatoires de `publish_windows.ps1`. Ce FFmpeg est compilé par un **port vcpkg de surcharge** (`vcpkg-overlay/ffmpeg`) avec `--disable-everything` puis seulement les éléments utiles : protocoles `http`, `https`, `hls` ; démultiplexeurs `mp3`, `aac`, `ogg`, `flac`, `mpegts`, `hls` ; analyseurs `aac`, `mpegaudio`, `opus`, `vorbis`, `flac` ; décodeurs `mp3`, `mp3float`, `vorbis`, `opus`, `flac`. **Aucun décodeur ni encodeur AAC** (`aac`, `aac_fixed`, `aac_latm`), ni aucun autre format breveté.
 - `publish_windows.ps1` **refuse de publier** si une DLL FFmpeg fournie contient un décodeur AAC (contrôle par `test_codecs_fournis`, §9) ou si une bibliothèque AAC (`libfdk-aac`, `faad`) figure parmi les fichiers.
 - Aucun décodeur AAC n'est installé : Media Foundation fait partie de Windows ; un FFmpeg complet reste à la charge de l'utilisateur (§3.14).

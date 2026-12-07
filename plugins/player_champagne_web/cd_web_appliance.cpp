@@ -50,6 +50,7 @@ bool CdWebAppliance::load(const std::filesystem::path& webRoot,
         runtime_log::errorf("[WebUI] %s", message.c_str());
     };
     hooks.switchSource = std::move(requestSwitch);
+    hooks.systemVolume = cdp::deviceVolume();
     slider_ = std::make_unique<VolumeGesture>(layout.slider);
     columns_ = layout.equalizerColumns;
     rows_ = layout.equalizerRows;

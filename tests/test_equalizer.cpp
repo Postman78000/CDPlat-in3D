@@ -2,6 +2,8 @@
 #include "test_check.h"
 
 #include "core/equalizer.h"
+#include "core/platform_env.h"
+#include "core/platform_paths.h"
 
 #include <cmath>
 #include <filesystem>
@@ -91,5 +93,42 @@ int main() {
     CHECK(other.load(file) && !other.enabled());
     std::filesystem::remove(file);
     CHECK(!other.load(file));
+
+    // Chaque appareil a ses réglages ; sans fichier, il reprend l'ancien fichier commun
+    const std::filesystem::path state =
+        std::filesystem::temp_directory_path() / "cdplat-test-eq-appareils";
+    std::filesystem::remove_all(state);
+    cdp::setEnv("CDPLAT_IN3D_STATE_DIR", cdp::pathToUtf8(state).c_str());
+    EqualizerSettings shared;
+    shared.setGain(3, 4.0f);
+    CHECK(shared.save(state / "egaliseur.json"));
+    for (const EqDevice device : {EqDevice::Cd, EqDevice::Tuner, EqDevice::Usb}) {
+        syncEqualizerFromDisk(device);
+        CHECK(equalizerSettings(device).gain(3) == 4.0f);
+    }
+    equalizerSettings(EqDevice::Tuner).setGain(3, -2.0f);
+    CHECK(saveEqualizerToDisk(EqDevice::Tuner));
+    for (const EqDevice device : {EqDevice::Cd, EqDevice::Tuner, EqDevice::Usb}) {
+        syncEqualizerFromDisk(device);
+    }
+    CHECK(equalizerSettings(EqDevice::Tuner).gain(3) == -2.0f);
+    CHECK(equalizerSettings(EqDevice::Cd).gain(3) == 4.0f);
+    CHECK(equalizerSettings(EqDevice::Usb).gain(3) == 4.0f);
+
+    // Courbe d'album : les réglages de l'utilisateur sont conservés, sa retouche est signalée
+    EqualizerSettings& usb = equalizerSettings(EqDevice::Usb);
+    int style = -2;
+    beginAlbumCurve(eqStyleGains(2), 2);
+    CHECK(albumCurve(style) && style == 2 && usb.gains() == eqStyleGains(2));
+    EqGains edit{};
+    CHECK(saveEqualizerToDisk(EqDevice::Usb) && !takeAlbumCurveEdit(edit));
+    usb.setGain(0, 6.0f);
+    CHECK(saveEqualizerToDisk(EqDevice::Usb));
+    CHECK(takeAlbumCurveEdit(edit) && edit[0] == 6.0f && !takeAlbumCurveEdit(edit));
+    CHECK(albumCurve(style) && style == -1);
+    CHECK(other.load(equalizerFile(EqDevice::Usb)) && other.gain(3) == 4.0f);
+    endAlbumCurve();
+    CHECK(!albumCurve(style) && usb.gain(3) == 4.0f && usb.gain(0) == 0.0f);
+    std::filesystem::remove_all(state);
     return TEST_RESULT();
 }

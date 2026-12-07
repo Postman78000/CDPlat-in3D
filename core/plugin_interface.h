@@ -69,6 +69,7 @@ struct PlayerEvent {
     std::vector<BluetoothDeviceInfo> bluetoothDevices{};
     char commandChar{'\0'};           // Command key for REMOTE_COMMAND
     int errorDomain{0};               // PLAYER_ERROR : 0 = générique, 1 = Bluetooth
+    int volumeStep{0};                // VOLUME_CHANGED : pas demandé, 0 pour le muet
 
     // IR_LEARNING fields
     int irLearningStage{0};           // IRLearningStage cast to int
@@ -99,6 +100,14 @@ public:
     virtual void setMuted(bool muted) { (void)muted; }
     virtual int volume() const { return 100; }
     virtual bool isMuted() const { return false; }
+
+    // Égaliseur du lecteur de CD : gains en dB, un par bande (core/equalizer.h). Le moteur est
+    // dans le programme et la fenêtre dans le plugin : chacun a sa copie des réglages
+    virtual void setEqualizer(const float* gains, int count, bool enabled) {
+        (void)gains;
+        (void)count;
+        (void)enabled;
+    }
 
     // Player state
     virtual bool isCDInitialized() const = 0;

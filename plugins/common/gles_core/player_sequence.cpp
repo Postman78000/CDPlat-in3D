@@ -185,6 +185,12 @@ CdTrayPose PlayerSequence::tray(double nowMs) const {
 
 float playerDepth(const SequenceConfig& config) { return config.depthRatio * kSceneWidth; }
 
+SequenceConfig phoneBody(SequenceConfig config) {
+    const float side = std::max(config.format.width, config.format.height);
+    config.depthRatio = config.phoneDepthRatio * side / kSceneWidth;
+    return config;
+}
+
 glm::vec3 playerCenter(const SequenceConfig& config) {
     return {config.format.width / 2, config.format.height / 2, -playerDepth(config) / 2};
 }
