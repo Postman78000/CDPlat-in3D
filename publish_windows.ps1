@@ -458,8 +458,8 @@ if ($apk) {
 ### Android (version préliminaire)
 Tuner de radio Internet et lecteur USB seulement (pas de lecteur de CD). Après le téléchargement, autorisez l'installation depuis cette source quand Android le demande.
 - Le téléphone en portrait utilise une mise en page dédiée ; en paysage, la mise en page standard.
-- Pas encore de décodage AAC, de lecture en arrière-plan ni de choix de dossier pour le lecteur USB (jalons A2 à A4 du cahier Android).
-- Le chargement des listes de stations en HTTPS peut échouer tant que les certificats de l'appareil ne sont pas embarqués.
+- Pas encore de lecture en arrière-plan.
+- Les clés USB ne sont pas détectées automatiquement : touchez l'onglet USB puis ajoutez le dossier de musique.
 "@
     $apkReadme = "`nL'APK ``$apkName`` est la version Android (préliminaire).`n"
 }
