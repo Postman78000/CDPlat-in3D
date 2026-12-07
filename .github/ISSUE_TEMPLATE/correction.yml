@@ -1,0 +1,63 @@
+name: Demande de correction
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Seule une IA modifie le code source.** Donnez le plus de détails possible : l'IA, avec
+        l'accord du propriétaire du dépôt, donne suite ou non à la demande.
+
+        Ce dépôt est **public** : n'indiquez aucune information personnelle.
+  - type: input
+    id: version
+    attributes:
+      label: Version de CDPlat-in3D
+      placeholder: 3.5.0
+    validations:
+      required: true
+  - type: input
+    id: systeme
+    attributes:
+      label: Système et matériel
+      placeholder: Windows 11, Android 15 (modèle du téléphone), Raspberry Pi 4...
+    validations:
+      required: true
+  - type: dropdown
+    id: appareil
+    attributes:
+      label: Appareil concerné
+      multiple: true
+      options:
+        - Lecteur de CD
+        - Tuner de radio Internet
+        - Lecteur USB
+        - Installation ou autre
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: constate
+    attributes:
+      label: Ce qui se passe
+    validations:
+      required: true
+  - type: textarea
+    id: attendu
+    attributes:
+      label: Ce que vous attendiez
+    validations:
+      required: true
+  - type: textarea
+    id: pieces
+    attributes:
+      label: Captures d'écran, journaux et autres précisions

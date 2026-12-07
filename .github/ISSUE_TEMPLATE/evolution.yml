@@ -1,0 +1,48 @@
+name: Demande d'évolution
+description: Proposer une nouvelle fonction ou un changement de comportement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Seule une IA modifie le code source.** Donnez le plus de détails possible : l'IA, avec
+        l'accord du propriétaire du dépôt, donne suite ou non à la demande.
+
+        Ce dépôt est **public** : n'indiquez aucune information personnelle.
+  - type: textarea
+    id: besoin
+    attributes:
+      label: Besoin
+      description: Ce que vous voulez faire, et pourquoi.
+    validations:
+      required: true
+  - type: textarea
+    id: comportement
+    attributes:
+      label: Comportement souhaité
+      description: Décrivez pas à pas ce que vous voyez et ce que vous faites.
+    validations:
+      required: true
+  - type: dropdown
+    id: appareil
+    attributes:
+      label: Appareils concernés
+      multiple: true
+      options:
+        - Lecteur de CD
+        - Tuner de radio Internet
+        - Lecteur USB
+        - Installation ou autre
+    validations:
+      required: true
+  - type: input
+    id: systeme
+    attributes:
+      label: Systèmes concernés
+      placeholder: Windows, Android, Linux, Raspberry Pi...
+    validations:
+      required: true
+  - type: textarea
+    id: pieces
+    attributes:
+      label: Croquis, exemples et autres précisions

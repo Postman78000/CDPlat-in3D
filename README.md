@@ -2,6 +2,15 @@
 
 Lecteur de CD audio connecté.
 
+> [!IMPORTANT]
+> **Seule une IA modifie le code source de ce dépôt.** Aucune modification écrite à la main et aucune
+> pull request ne sont acceptées.
+>
+> Toute demande de correction ou d'évolution **doit impérativement passer par les
+> [issues](https://github.com/Postman78000/CDPlat-in3D/issues/new/choose)**, avec le plus de détails
+> possible. L'IA, avec l'accord du propriétaire du dépôt, donne suite ou non à la demande.
+> Voir [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Compilation et publication : [docs/README_BUILD.md](docs/README_BUILD.md).
 
 <!-- version:debut -->
