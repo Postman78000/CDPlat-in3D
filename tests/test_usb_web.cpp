@@ -1,10 +1,13 @@
 // Page 2D du lecteur USB : description de la façade, état envoyé et gestes transmis aux
 // mêmes contacts qu'en 3D, sans WebView.
-//   test_usb_web [--export dossier] : écrit aussi layout.json et state.json
+//   test_usb_web [--export dossier] : écrit aussi layout.json, state.json, carousel.json (état du
+//   carrousel) et blank_cd.json (image du CD vierge), pour essayer la page hors de l'hôte
 #include "test_check.h"
 
 #include "usb_web_model.h"
 #include "usb/surface/usb_lcd.h"
+#include "usb/surface/usb_style.h"
+#include "usb/ui/blank_cd.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -69,6 +72,12 @@ int main(int argc, char* argv[]) {
     CHECK(description["elements"].size() == layout.elements.size());
     CHECK(description["lcd"]["columns"] == 14 && description["lcd"]["rows"] == 8);
     CHECK(description["slider"]["present"] && description["slider"]["zone"][0] == 926);
+    // Carrousel : géométrie, pose et couleurs du pack, écran qui l'affiche
+    const json& carousel = description["carousel"];
+    CHECK(carousel["screen"] == static_cast<int>(Screen::Carousel));
+    CHECK(carousel["panel"].size() == 4 && carousel["side"].get<float>() > 0);
+    CHECK(carousel["sideAngle"] == usbsurf::usbStyle().carousel.sideAngle);
+    CHECK(carousel["backTop"].get<std::string>().size() == 7 && carousel["ink"] == "#181A34");
     int keys = 0, modes = 0;
     for (const json& e : description["elements"]) {
         keys += e["kind"] == "key" ? 1 : 0;
@@ -142,6 +151,28 @@ int main(int argc, char* argv[]) {
         std::filesystem::create_directories(dir);
         std::ofstream(dir / "layout.json") << model.layoutJson();
         std::ofstream(dir / "state.json") << model.state(view).dump();
+        UsbView shelf = playing();
+        shelf.screen = Screen::Carousel;
+        shelf.carousel.open = true;
+        shelf.carousel.position = 2;
+        shelf.carousel.count = 6;
+        const char* albums[][2] = {{"Art Blakey", "Moanin'"},   {"Bill Evans", "Waltz for Debby"},
+                                   {"Miles Davis", "Kind of Blue"}, {"Chet Baker", "Chet Baker Sings"},
+                                   {"Charles Mingus", "Mingus Ah Um"},
+                                   {"John Coltrane", "A Love Supreme, Live at the Village Vanguard"}};
+        for (int i = 0; i < 6; ++i) {
+            cdpusb::CarouselItemView item;
+            item.offset = i - 2;
+            item.albumKey = "k" + std::to_string(i);
+            item.artist = albums[i][0];
+            item.album = albums[i][1];
+            shelf.carousel.items.push_back(item);
+        }
+        std::ofstream(dir / "carousel.json") << model.state(shelf).dump();
+        const auto blank = cdpusb::blankCdImage();
+        std::string bytes(blank->rgba.begin(), blank->rgba.end());
+        std::ofstream(dir / "blank_cd.raw", std::ios::binary) << bytes;
+        std::ofstream(dir / "blank_cd.json") << json{{"width", blank->width}, {"height", blank->height}}.dump();
     }
     return TEST_RESULT();
 }

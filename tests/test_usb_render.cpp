@@ -2,7 +2,8 @@
 // référence.
 //   test_usb_render [--output dossier] [--update]
 // Une image sans référence est signalée sans échec. Code 77 : aucun contexte OpenGL ES 2.0
-// (test ignoré). Exigences couvertes : EF-UI-01 à 04, EF-ANI-01, 02, EF-VOL-01, EF-VOL-05
+// (test ignoré). Exigences couvertes : EF-UI-01 à 04, EF-ANI-01, 02, EF-VOL-01, EF-VOL-05,
+// EF-CAR-02
 #include "test_check.h"
 #include "render_compare.h"
 
@@ -240,6 +241,31 @@ int main(int argc, char* argv[]) {
         UsbView v = playing();
         v.buttons["next"].pressed = true;
         scenes.push_back({"touche_enfoncee", v});
+    }
+    {
+        // Carrousel des pochettes (issue #25) : une pochette connue au centre, le CD vierge ailleurs
+        UsbView v = base();
+        v.screen = Screen::Carousel;
+        v.carousel.open = true;
+        v.carousel.position = 2;
+        v.carousel.count = 9;
+        const char* const artists[] = {"Art Blakey", "Bill Evans", "Miles Davis", "Chet Baker", "Dave Brubeck",
+                                       "Charles Mingus", "John Coltrane"};
+        const char* const albums[] = {"Moanin'", "Waltz for Debby", "Kind of Blue", "Chet Baker Sings",
+                                      "Time Out", "Mingus Ah Um", "A Love Supreme, Live at the Village Vanguard"};
+        for (int offset = -2; offset <= 4; ++offset) {
+            cdpusb::CarouselItemView item;
+            item.offset = offset;
+            item.albumKey = std::string("album-") + std::to_string(offset + 2);
+            item.artist = artists[offset + 2];
+            item.album = albums[offset + 2];
+            if (offset == 0 || offset == 2) {
+                item.art = sampleCover();
+                item.artRevision = static_cast<uint64_t>(offset + 10);
+            }
+            v.carousel.items.push_back(item);
+        }
+        scenes.push_back({"carrousel", v});
     }
 
     usbsurf::KeySequence sequence;

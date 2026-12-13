@@ -324,6 +324,33 @@
             "saisie"
           ]
         },
+        "carrousel": {
+          "type": "object",
+          "properties": {
+            "fermer": {
+              "type": "array"
+            },
+            "entrer": {
+              "type": "array"
+            },
+            "precedent": {
+              "type": "array"
+            },
+            "suivant": {
+              "type": "array"
+            },
+            "saisie": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "fermer",
+            "entrer",
+            "precedent",
+            "suivant",
+            "saisie"
+          ]
+        },
         "erreur": {
           "type": "object",
           "properties": {
@@ -402,6 +429,7 @@
         "bluetooth",
         "sources",
         "navigation",
+        "carrousel",
         "erreur",
         "principal"
       ]

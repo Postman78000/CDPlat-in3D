@@ -2,10 +2,12 @@
 // choix de la source, reprise, volume, erreurs, retrait de clé. Moteur audio sans
 // périphérique, vraie bibliothèque de fichiers, sources simulées.
 // Exigences couvertes : EF-UI-01 à 06, EF-PLY-01 à 04, EF-PLY-11 à 18, EF-SRC-03, 04, 13,
-// EF-VOL-01 à 05, 08, EF-PLY-12 et 13 (reprise, fondu), EF-COV-01, 07, 08, 10 (pochettes en ligne)
+// EF-VOL-01 à 05, 08, EF-PLY-12 et 13 (reprise, fondu), EF-COV-01, 07, 08, 10 (pochettes en ligne),
+// EF-CAR-01, 03 à 06 (carrousel des pochettes)
 
 #include "usb/ui/usb_controller.h"
 #include "usb/ui/genre_style.h"
+#include "usb/ui/blank_cd.h"
 #include "core/platform_env.h"
 #include "usb_library_support.h"
 #include "usb_io_support.h"
@@ -219,8 +221,9 @@ struct Fixture {
         controller->powerOn();
         watcher->emit(DeviceEvent::Type::Arrived, keyInfo);
         CHECK(until([&] { return view().hasKey && !view().scanning && view().trackCount == 5; }));
-        // L'index prêt, la liste des artistes s'affiche d'elle-même ; ces essais partent de l'écran d'arrêt
-        CHECK(until([&] { return view().screen == Screen::Navigation; }));
+        // L'index prêt, le carrousel des pochettes s'affiche de lui-même (issue #25) ; ces essais
+        // partent de l'écran d'arrêt
+        CHECK(until([&] { return view().screen == Screen::Carousel; }));
         press("stop");
         CHECK(view().screen == Screen::Stopped);
     }
@@ -258,9 +261,9 @@ void testInsertAndScan() {
     // Le scan va à son terme : toutes les pistes, tous les albums
     CHECK(f.until([&] { return !f.view().scanning && f.view().trackCount == 5; }));
     CHECK(f.view().albumCount == 2);
-    // La liste des artistes (puis des albums) est proposée dès que l'index est prêt
-    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
-    CHECK(f.view().navLevel == "ARTISTES" && f.view().led == LedState::Steady);
+    // Le carrousel des pochettes est proposé dès que l'index est prêt (issue #25)
+    CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
+    CHECK(f.view().carousel.count == 2 && f.view().led == LedState::Steady);
     CHECK(f.view().totalSeconds > 1.0);
     // L'insertion ne lance pas la lecture (EF-PLY-18)
     CHECK(f.rig.engine->status().state == EngineState::Stopped);
@@ -278,7 +281,7 @@ void testInsertWhileStandby() {
     CHECK(!f.view().power && f.view().hasKey);
     f.controller->powerOn();
     CHECK(f.until([&] { return f.view().trackCount == 5 && !f.view().scanning; }));
-    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
+    CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
 }
 
 void testPlayback() {
@@ -419,6 +422,9 @@ void testNavigation() {
     CHECK(f.view().navEntries[0] == "Hits/");
     f.press("stop");                                                // remonte
     CHECK(f.view().navEntries[0] == "Alice/");
+    f.press("navigate");                                            // Dossiers -> carrousel (issue #25)
+    CHECK(f.view().screen == Screen::Carousel);
+    CHECK(f.view().carousel.items.size() > 0);
     f.press("navigate");
     CHECK(f.view().screen == Screen::Playing);
 }
@@ -538,8 +544,12 @@ void testLcdClick() {
     click(1);
     click(0);
     CHECK(f.until([&] { return f.view().keyName == music.path().filename().string() && f.view().trackCount == 1; }));
-    // Navigation : un clic sur la ligne sélectionnée y entre, sur une suivante la sélectionne
-    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
+    // Navigation (touche DOSS. depuis le carrousel) : un clic sur la ligne sélectionnée y entre,
+    // sur une suivante la sélectionne
+    CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
+    f.press("stop");
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Navigation);
     CHECK(f.view().navLevel == "ARTISTES");
     click(1);
     CHECK(f.view().navSelected == 1 || f.view().navPosition == 2);
@@ -1019,6 +1029,84 @@ void testLibraryEnrichment() {
     CHECK(f.http->count() == calls);
 }
 
+// Carrousel des pochettes (issue #25) : pochette du cache ou CD vierge, déplacements et entrée
+void testCarousel() {
+    cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
+    Fixture f(true, false);
+    f.http = std::make_shared<usbtest::FakeHttp>();
+    f.contact = "moi@exemple.org";
+    f.http->ok("/release-group/?query=releasegroup:\"Hits\" AND artist:\"Alice\"",
+               releaseGroupReply("rg-hits-1", "Hits", "Alice"));
+    f.http->ok("/release-group/rg-hits-1/front-500", redPng(300));
+    f.make();
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().screen == Screen::Carousel && !f.view().scanning; }));
+    const auto center = [&]() -> CarouselItemView {
+        for (const CarouselItemView& item : f.view().carousel.items) {
+            if (item.offset == 0) {
+                return item;
+            }
+        }
+        return {};
+    };
+    CHECK(f.view().carousel.count == 2 && f.view().carousel.position == 0);
+    CHECK(f.view().carousel.items.size() == 2);                         // le centre et sa voisine de droite
+    CHECK(center().artist == "Alice" && center().album == "Hits");
+    // La pochette trouvée par l'enrichissement arrive, dans sa déclinaison de 256 pixels
+    CHECK(f.until([&] { return center().art != nullptr; }));
+    CHECK(center().art->width == 256 && center().art->rgba[0] > 200);
+    // Kind of Blue n'a pas de pochette : CD vierge (aucune image), artiste et album donnés
+    CHECK(f.view().carousel.items[1].offset == 1 && f.view().carousel.items[1].art == nullptr);
+    CHECK(f.view().carousel.items[1].artist == "Miles Davis" && f.view().carousel.items[1].album == "Kind of Blue");
+    // Déplacements : touches, clavier, molette, toucher d'une pochette latérale
+    f.press("next");
+    CHECK(f.view().carousel.position == 1 && center().album == "Kind of Blue");
+    f.press("next");                                                    // déjà au bout
+    CHECK(f.view().carousel.position == 1);
+    f.key("ArrowLeft");
+    CHECK(f.view().carousel.position == 0);
+    f.input(UsbInput::Type::Wheel, "carousel", 1);
+    f.tick();
+    CHECK(f.view().carousel.position == 1);
+    f.press("carousel:item:-1");
+    CHECK(f.view().carousel.position == 0);
+    f.press("carousel:previous");
+    CHECK(f.view().carousel.position == 0);
+    f.key("m");                                                         // saisie : l'artiste en M
+    CHECK(f.view().carousel.position == 1);
+    f.press("carousel:previous");
+    // La pochette centrale ouvre l'album : file chargée, titres affichés, Lecture le joue
+    f.press("carousel:item:0");
+    CHECK(f.view().screen == Screen::Playing && f.view().paused && !f.view().carousel.open);
+    CHECK(f.view().upcoming.size() == 2 && f.view().album == "Hits");
+    CHECK(f.rig.engine->status().state == EngineState::Stopped);        // placé, sans démarrer
+    f.press("play");
+    CHECK(f.until([&] { return f.rig.engine->status().state == EngineState::Playing; }));
+    CHECK(f.view().album == "Hits");
+    // DOSS. : Artistes, Dossiers, puis le carrousel, centré sur l'album en cours
+    f.press("navigate");
+    f.press("navigate");
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Carousel && center().album == "Hits");
+    f.press("next");
+    f.key("Escape");                                                    // Échap le ferme
+    CHECK(f.view().screen == Screen::Playing && f.view().album == "Hits");
+}
+
+// Image de remplacement : un seul calcul, des pixels opaques
+void testBlankCd() {
+    const auto image = blankCdImage();
+    CHECK(image && image->width == kBlankCdSide && image->height == kBlankCdSide);
+    CHECK(image && image->rgba.size() == static_cast<size_t>(kBlankCdSide) * kBlankCdSide * 4);
+    CHECK(blankCdImage() == image);
+    if (image) {
+        const auto at = [&](int x, int y) { return &image->rgba[(static_cast<size_t>(y) * kBlankCdSide + x) * 4]; };
+        CHECK(at(5, 5)[0] < 60 && at(5, 5)[3] == 255);                 // bord du boîtier : noir
+        CHECK(at(kBlankCdSide / 2 + 120, kBlankCdSide / 2)[0] > 120);  // surface du CD : argentée
+    }
+}
+
 void testOnlineCover() {
     cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
     // Aucune image locale : le cache commun, puis MusicBrainz et Cover Art Archive (EF-COV-01)
@@ -1092,11 +1180,16 @@ void testContactRequired() {
     Fixture f(true, false);
     f.http = std::make_shared<usbtest::FakeHttp>();
     f.make();
-    f.ready();
-    f.play();
+    f.controller->powerOn();
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    // L'enrichissement de la clé (issue #24) rencontre l'absence d'adresse dès l'index prêt
     CHECK(f.until([&] { return f.view().screen == Screen::Error; }));
     CHECK(f.view().errorTitle == "POCHETTES EN LIGNE" && f.view().errorDetail == "ADRESSE REQUISE");
     CHECK(f.until([&] { return f.view().screen != Screen::Error; }, 8000));         // il s'efface
+    CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
+    CHECK(f.view().coverJobsTotal == 2 && f.view().coverJobsDone == 0);            // restent à faire
+    f.press("stop");
+    f.play();
     // Autre album, par la navigation : plus de message
     f.press("navigate");
     f.press("next");
@@ -1159,7 +1252,10 @@ void testNeighbourCovers() {
     f.controller->powerOn();
     f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
     CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 11; }));
-    CHECK(f.until([&] { return f.view().screen == Screen::Navigation; }));
+    CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
+    f.press("stop");
+    f.press("navigate");                                            // la liste des artistes
+    CHECK(f.view().screen == Screen::Navigation);
     for (int i = 0; i < 4; ++i) {
         f.press("next");                                            // Zed
     }
@@ -1204,6 +1300,8 @@ int main() {
     testCoverAndSpectrum();
     testOnlineCover();
     testLibraryEnrichment();
+    testCarousel();
+    testBlankCd();
     testContactRequired();
     testContactPopup();
     testNeighbourCovers();

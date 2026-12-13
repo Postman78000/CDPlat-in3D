@@ -3,6 +3,8 @@
 #include "core/transport_leds.h"
 #include "plugins/common/text_utils.h"
 #include "usb/messages/messages.h"
+#include "usb/ui/blank_cd.h"
+#include "usb/surface/usb_carousel.h"
 #include "usb/surface/usb_interaction.h"
 #include "usb/surface/usb_lcd.h"
 
@@ -431,6 +433,9 @@ struct UsbRenderer::Impl {
         coverTexture.destroy();
         coverRevision = 0;
         coverImage = false;
+        carouselArt.clear();
+        blankCd.destroy();
+        carouselOpen = false;
         painter.destroy();
         ready = false;
     }
@@ -1097,6 +1102,220 @@ struct UsbRenderer::Impl {
         drawSlider(view);
     }
 
+    // ---------------------------------------------------------- carrousel (issue #25)
+    // Par-dessus la façade : fond sombre, pochettes en perspective et leurs reflets, flèches.
+    // Une pochette pas encore connue est le CD vierge, avec l'artiste et l'album écrits dessus
+    struct CarouselArt {
+        cdp3d::Texture texture;
+        uint64_t revision{0};
+        double since{-1e9};
+    };
+    std::map<std::string, std::unique_ptr<CarouselArt>> carouselArt;
+    cdp3d::Texture blankCd;
+    bool carouselOpen{false};
+    int carouselTarget{0};
+    double carouselFrom{0};
+    double carouselShown{0};
+    double carouselAt{-1e9};
+
+    // Pose, glissement et couleurs : appareils/usb/scene.json
+    static const usbsurf::UsbCarouselStyle& carouselStyle() { return usbsurf::usbStyle().carousel; }
+    static glm::vec3 rgb3(const uint8_t (&c)[3]) { return glm::vec3(c[0], c[1], c[2]) / 255.0f; }
+    static Rgba packRgba(const uint8_t (&c)[3], float alpha = 1) {
+        return Rgba{c[0], c[1], c[2], static_cast<uint8_t>(alpha * 255 + 0.5f)};
+    }
+
+    void carouselText(Label& out, const cdpusb::CarouselItemView& item, float side) {
+        if (!out.begin(item.artist + '\n' + item.album, side, side, painter.pixelScale())) {
+            return;
+        }
+        cdp3d::TrueTypeFont& font = painter.font();
+        const float size = side * 0.062f;
+        const float width = side * cdpusb::kBlankCdTextWidth;
+        const size_t maxChars = static_cast<size_t>(std::max(6.0f, width / (size * 0.58f)));
+        const Rgba ink{cdpusb::kBlankCdInk[0], cdpusb::kBlankCdInk[1], cdpusb::kBlankCdInk[2], 255};
+        const auto block = [&](const std::string& value, float centerY, float scale) {
+            const std::vector<std::string> lines = usbsurf::carouselTextLines(value, maxChars);
+            const float lineSize = size * scale;
+            const float step = lineSize * 1.35f;
+            float y = centerY - step * (static_cast<float>(lines.size()) - 1) / 2;
+            for (const std::string& line : lines) {
+                float fit = lineSize;
+                float w = font.textWidth(line, fit, 0.5f);
+                if (w > width) {
+                    fit *= width / w;
+                    w = font.textWidth(line, fit, 0.5f);
+                }
+                font.draw(out.surface, line, (side - w) / 2, y, fit, ink, 0.5f);
+                y += step;
+            }
+        };
+        block(item.artist, side * cdpusb::kBlankCdArtistY, 1.0f);
+        block(item.album, side * cdpusb::kBlankCdAlbumY, 0.9f);
+        out.commit();
+    }
+
+    // Petite icône de lecture posée sur la pochette centrale : disque sombre, triangle clair
+    Label& carouselPlayIcon(float size) {
+        Label& out = label("carousel-lecture");
+        if (out.begin("lecture", size, size, painter.pixelScale())) {
+            const usbsurf::UsbCarouselStyle& style = carouselStyle();
+            out.surface.fillRect(0, 0, size, size, packRgba(style.playBack, style.playBackOpacity), size / 2);
+            const Rgba ink = packRgba(style.play);
+            // Triangle tracé en traits verticaux, de la base à la pointe
+            const float left = size * 0.38f, right = size * 0.72f, half = size * 0.2f;
+            for (float x = left; x <= right; x += 0.5f) {
+                const float h = half * (right - x) / (right - left);
+                out.surface.line(x, size / 2 - h, x, size / 2 + h, 1.0f, ink);
+            }
+            out.commit();
+        }
+        return out;
+    }
+
+    // Bouton rond « ‹ » ou « › »
+    void carouselButton(const std::string& id, const Rect& r, bool left, bool enabled) {
+        Label& out = label(id);
+        if (out.begin(std::string(left ? "<" : ">") + (enabled ? "1" : "0"), r.w, r.h, painter.pixelScale())) {
+            const usbsurf::UsbCarouselStyle& style = carouselStyle();
+            out.surface.fillRect(0, 0, r.w, r.h, packRgba(style.button, style.buttonOpacity), r.w / 2);
+            const Rgba ink = packRgba(enabled ? style.arrow : style.arrowOff);
+            const float cx = r.w / 2, cy = r.h / 2, d = r.w * 0.14f;
+            const float tip = left ? cx - d : cx + d, back = left ? cx + d * 0.7f : cx - d * 0.7f;
+            out.surface.line(back, cy - d * 1.5f, tip, cy, r.w * 0.07f, ink);
+            out.surface.line(tip, cy, back, cy + d * 1.5f, r.w * 0.07f, ink);
+            out.commit();
+        }
+        painter.image(r, carouselStyle().depth + 60, out.texture, 1);
+    }
+
+    void drawCarousel(const UsbView& view) {
+        const cdpusb::CarouselView& c = view.carousel;
+        if (!view.power || view.screen != cdpusb::Screen::Carousel) {
+            carouselOpen = false;
+            return;
+        }
+        if (!carouselOpen) {
+            carouselOpen = true;
+            carouselTarget = c.position;
+            carouselFrom = carouselShown = c.position;
+            carouselAt = -1e9;
+        }
+        if (c.position != carouselTarget) {
+            carouselFrom = carouselShown;
+            carouselTarget = c.position;
+            carouselAt = now;
+        }
+        const usbsurf::UsbCarouselStyle& style = carouselStyle();
+        const double t = style.slideMs > 0 ? std::clamp((now - carouselAt) / style.slideMs, 0.0, 1.0) : 1.0;
+        carouselShown = carouselFrom + (carouselTarget - carouselFrom) * (t * t * (3 - 2 * t));
+        animating = animating || t < 1;
+        if (!blankCd.valid()) {
+            const auto image = cdpusb::blankCdImage();
+            blankCd.upload(image->width, image->height, image->rgba.data(), cdp3d::Wrap::Clamp, true);
+        }
+        const usbsurf::CarouselGeometry g = usbsurf::carouselGeometry(layout);
+        // Fond en dégradé, du haut vers le bas
+        constexpr int kBands = 16;
+        for (int i = 0; i < kBands; ++i) {
+            const float f = std::pow(static_cast<float>(i) / (kBands - 1), 1.6f);
+            const Rect band{g.panel.x, g.panel.y + g.panel.h * i / kBands, g.panel.w, g.panel.h / kBands + 1};
+            painter.solid(band, style.panelDepth,
+                          glm::vec4(glm::mix(rgb3(style.backTop), rgb3(style.backBottom), f), 1));
+        }
+        // Pochettes, de la plus éloignée à la centrale
+        struct Placed {
+            const cdpusb::CarouselItemView* item;
+            float offset;
+        };
+        std::vector<Placed> placed;
+        std::map<std::string, bool> visible;
+        for (const cdpusb::CarouselItemView& item : c.items) {
+            const float offset = static_cast<float>(c.position + item.offset - carouselShown);
+            visible[item.albumKey] = true;
+            if (std::abs(offset) <= usbsurf::kCarouselSide + 0.5f) {
+                placed.push_back({&item, offset});
+            }
+        }
+        std::sort(placed.begin(), placed.end(),
+                  [](const Placed& a, const Placed& b) { return std::abs(a.offset) > std::abs(b.offset); });
+        for (const Placed& p : placed) {
+            const cdpusb::CarouselItemView& item = *p.item;
+            const usbsurf::CarouselPose pose = usbsurf::carouselPose(g, p.offset);
+            const float near = std::min(std::abs(p.offset), 1.0f);
+            const float z = style.depth + 30.0f * (1.0f - near) - 10.0f * std::abs(p.offset);
+            const glm::vec3 pivot = worldPoint(pose.center, z);
+            const glm::mat4 turn = glm::translate(
+                glm::rotate(glm::translate(glm::mat4(1), pivot), glm::radians(pose.angleDeg), {0, 1, 0}), -pivot);
+            const Rect rect{pose.center.x - pose.side / 2, pose.center.y - pose.side / 2, pose.side, pose.side};
+            // Image : la pochette si elle est arrivée (fondu de 300 ms), sinon le CD vierge
+            CarouselArt* art = nullptr;
+            if (item.art && item.art->width > 0) {
+                std::unique_ptr<CarouselArt>& slot = carouselArt[item.albumKey];
+                if (!slot) {
+                    slot = std::make_unique<CarouselArt>();
+                }
+                if (slot->revision != item.artRevision) {
+                    slot->texture.upload(item.art->width, item.art->height, item.art->rgba.data(),
+                                         cdp3d::Wrap::Clamp, true);
+                    slot->revision = item.artRevision;
+                    slot->since = now;
+                }
+                art = slot.get();
+            }
+            const float fade = art ? static_cast<float>(std::clamp((now - art->since) / usbsurf::usbStyle().coverFadeMs,
+                                                                     0.0, 1.0))
+                                   : 0.0f;
+            animating = animating || (art && fade < 1);
+            const glm::vec4 tint(pose.shade, pose.shade, pose.shade, 1);
+            // Reflet sur le sol : l'image retournée sous son bord bas, très atténuée
+            const float bottom = worldPoint({0, pose.center.y + pose.side / 2}, z).y;
+            const glm::mat4 mirror = glm::translate(
+                glm::scale(glm::translate(glm::mat4(1), {0, bottom, 0}), {1, -1, 1}), {0, -bottom, 0});
+            Label& text = label("carousel-texte-" + item.albumKey);
+            if (fade < 1) {
+                carouselText(text, item, g.side);
+                painter.image(rect, z, blankCd, style.reflection, false, mirror * turn, tint);
+                painter.image(rect, z, blankCd, 1, false, turn, tint);
+                painter.image(rect, z + 0.5f, text.texture, 1, false, turn, tint);
+            }
+            if (art) {
+                painter.image(rect, z, art->texture, style.reflection * fade, false, mirror * turn, tint);
+                painter.image(rect, z + 1.0f, art->texture, fade, false, turn, tint);
+            }
+            // Sur la pochette centrale, en bas à droite : l'icône de lecture
+            const float shown = std::clamp(1.0f - std::abs(p.offset) * 3.0f, 0.0f, 1.0f);
+            if (shown > 0) {
+                const float size = pose.side * 0.15f;
+                const Label& play = carouselPlayIcon(size);
+                const Rect at{rect.x + rect.w - size * 1.35f, rect.y + rect.h - size * 1.35f, size, size};
+                painter.image(at, z + 2.0f, play.texture, shown, false, turn, tint);
+            }
+        }
+        // Ce qui n'est plus visible libère sa texture
+        for (auto it = carouselArt.begin(); it != carouselArt.end();) {
+            it = visible.count(it->first) ? std::next(it) : carouselArt.erase(it);
+        }
+        for (auto it = labels.begin(); it != labels.end();) {
+            const bool carouselLabel = it->first.rfind("carousel-texte-", 0) == 0;
+            it = carouselLabel && !visible.count(it->first.substr(15)) ? labels.erase(it) : std::next(it);
+        }
+        carouselButton("carousel-precedent", g.previous, true, c.position > 0);
+        carouselButton("carousel-suivant", g.next, false, c.position + 1 < c.count);
+        // Sous les pochettes : l'album central et sa place dans la liste
+        for (const cdpusb::CarouselItemView& item : c.items) {
+            if (item.offset == 0) {
+                const float y = g.floorY + g.side * 0.16f;
+                text("carousel-legende", {g.panel.w * 0.15f, y, g.panel.w * 0.7f, 30}, style.depth + 50,
+                     item.artist + " - " + item.album, 20, 0.5f, rgb3(style.caption), Align::Center, 1,
+                     true);
+                text("carousel-place", {g.panel.w * 0.35f, y + 30, g.panel.w * 0.3f, 22}, style.depth + 50,
+                     std::to_string(c.position + 1) + " / " + std::to_string(c.count), 14, 1,
+                     rgb3(style.place));
+            }
+        }
+    }
+
     void draw(const UsbView& view, const glm::vec3& eye) {
         painter.setDim(0);
         drawPlate();
@@ -1109,6 +1328,7 @@ struct UsbRenderer::Impl {
         drawMarkings(view);
         drawControls(view);
         drawInsertedKey();
+        drawCarousel(view);
     }
 };
 

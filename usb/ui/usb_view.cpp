@@ -88,6 +88,14 @@ nlohmann::json UsbView::toJson() const {
     out["buttons"] = buttonList;
     out["spectrum"] = spectrum;
     out["coverRevision"] = coverRevision;
+    json carouselItems = json::array();
+    for (const CarouselItemView& item : carousel.items) {
+        carouselItems.push_back({{"offset", item.offset}, {"albumKey", item.albumKey}, {"artist", item.artist},
+                                 {"album", item.album}, {"art", item.art != nullptr},
+                                 {"artRevision", item.artRevision}});
+    }
+    out["carousel"] = {{"open", carousel.open}, {"position", carousel.position}, {"count", carousel.count},
+                       {"items", carouselItems}};
     out["coverJobsDone"] = coverJobsDone;
     out["coverJobsTotal"] = coverJobsTotal;
     return out;

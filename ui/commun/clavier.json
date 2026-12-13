@@ -87,6 +87,13 @@
       "espace": [" "],
       "saisie": ["@alphanum"]
     },
+    "carrousel": {
+      "fermer": ["Escape", "Backspace", "MediaStop"],
+      "entrer": ["Enter", " ", "MediaPlayPause"],
+      "precedent": ["ArrowLeft", "ArrowUp", "MediaTrackPrevious"],
+      "suivant": ["ArrowRight", "ArrowDown", "MediaTrackNext"],
+      "saisie": ["@alphanum"]
+    },
     "erreur": {"acquitter": ["Escape", "Enter"]},
     "principal": {
       "lecture": [" ", "MediaPlayPause"],

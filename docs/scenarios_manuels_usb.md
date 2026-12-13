@@ -49,3 +49,13 @@ Préparation commune :
 | 25 | Choisir un dossier de plusieurs centaines d'albums sans image locale, jouer pendant l'enrichissement, puis basculer sur le tuner *(avec l'accord de l'auteur pour le réseau)* | Lecture et tuner fluides, sans coupure ; les pochettes arrivent peu à peu | EF-COV-11, 12, 15 | à faire | |
 | 26 | Fermer le programme au milieu de l'enrichissement, le relancer | L'enrichissement reprend sans refaire les albums traités | EF-COV-13 | à faire | |
 | 27 | Pendant l'enrichissement d'un dossier, en ajouter un autre et y choisir un album | La pochette et les titres de cet album arrivent tout de suite ; l'enrichissement du premier dossier continue | EF-COV-12 | à faire | |
+
+## Carrousel des pochettes (issue #25)
+
+| # | Scénario | Résultat attendu | Exigences | Résultat | Remarques |
+| --- | --- | --- | --- | --- | --- |
+| 28 | Choisir un dossier d'albums, en 3D puis dans la page 2D | Le carrousel s'ouvre par-dessus la façade ; pochette centrale de face, voisines pivotées avec reflet ; « artiste - album » et « n / total » dessous | EF-CAR-01, 02 | à faire | |
+| 29 | Même dossier, premier passage, pochettes pas encore trouvées *(avec l'accord de l'auteur pour le réseau)* | Les albums inconnus montrent tous le même CD vierge sur fond de boîtier noir, artiste au-dessus du trou, album en dessous ; les pochettes trouvées remplacent le CD en fondu | EF-CAR-03, 04 | à faire | |
+| 30 | Parcourir : flèches du clavier, molette, glissé du doigt ou de la souris, appui sur une voisine, boutons « ‹ » « › », saisie de lettres | La sélection glisse d'une position à l'autre ; la saisie saute au premier album de l'artiste | EF-CAR-05 | à faire | Écran tactile si possible |
+| 31 | Lancer un album par appui sur la pochette centrale, puis NAVIG. trois fois | L'album joue ; le carrousel revient centré sur lui après Artistes et Dossiers ; Échap le ferme | EF-CAR-01, 05 | à faire | |
+| 32 | Sur Android, ouvrir le carrousel puis appuyer sur Retour | Le carrousel se ferme, le lecteur reste affiché | EF-CAR-05 | à faire | |

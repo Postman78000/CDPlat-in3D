@@ -300,7 +300,7 @@ La lecture porte sur une **portée** : un album, un artiste ou la clé entière.
 
 ### 8.1 Navigation par dossiers
 
-- **EF-PLY-01.** La navigation affiche dans l'afficheur matriciel l'arborescence logique Artistes → Albums → Pistes, construite à partir des métadonnées. Une vue « Dossiers » montre l'arborescence physique de la clé. La touche NAVIG. fait défiler : Artistes → Dossiers → retour à l'écran de lecture.
+- **EF-PLY-01.** La navigation affiche dans l'afficheur matriciel l'arborescence logique Artistes → Albums → Pistes, construite à partir des métadonnées. Une vue « Dossiers » montre l'arborescence physique de la clé. La touche NAVIG. fait défiler : Artistes → Dossiers → carrousel des pochettes (§9.8) → retour à l'écran de lecture.
 - **EF-PLY-02.** Touches en navigation : Préc./Suiv. déplacent la sélection, Lecture valide (entre dans un niveau ou lance la lecture), Stop remonte d'un niveau, et quitte la navigation depuis le premier. La molette de la souris et les quatre flèches du clavier déplacent la sélection ; Entrée valide, Retour arrière remonte. Une saisie au clavier saute à la première entrée qui commence par ces lettres (la saisie est oubliée après 1,5 s sans frappe). **En navigation, les lettres et l'espace servent à cette saisie : les raccourcis M, S, N, A, R et G sont inactifs.**
 - **EF-PLY-03.** Sans action pendant 8 s, l'afficheur revient à l'écran de lecture. La pochette de l'élément sélectionné s'affiche pendant la navigation.
 - **EF-PLY-14.** Lancer la lecture depuis un niveau fixe la portée : « TOUT L'ARTISTE » (première entrée de la liste de ses albums) donne l'artiste, un album ou l'une de ses pistes donne l'album, « TOUTE LA CLÉ » (première entrée de la liste des artistes) donne la clé. Dans la vue Dossiers, la portée est le dossier choisi et ses sous-dossiers.
@@ -430,7 +430,7 @@ Messages d'erreur : RÉSEAU INDISPONIBLE, CLÉ NON MONTÉE, AUCUN FICHIER AUDIO,
 
 ### 9.4 Raccourcis clavier
 
-**EF-UI-06.** Espace : lecture/pause. ←/→ : piste précédente/suivante. ↑/↓ : volume. M : muet. S : source. N : navigation. A : aléatoire. R : répétition. G : ReplayGain **[P10]**. Ctrl+Tab : appareil suivant. Échap : ferme la navigation, la sélection de source ou le popup ouvert. Les touches multimédia du clavier agissent comme sur les autres appareils. En navigation, voir EF-PLY-02.
+**EF-UI-06.** Espace : lecture/pause. ←/→ : piste précédente/suivante. ↑/↓ : volume. M : muet. S : source. N : navigation. A : aléatoire. R : répétition. G : ReplayGain **[P10]**. Ctrl+Tab : appareil suivant. Échap : ferme la navigation, le carrousel, la sélection de source ou le popup ouvert. Les touches multimédia du clavier agissent comme sur les autres appareils. En navigation, voir EF-PLY-02.
 
 ### 9.5 Bouton Source
 
@@ -480,6 +480,15 @@ L'ensemble tient dans `[926, 48, 56, 114]`. Le lecteur de CD place ces rectangle
 - **EF-VOL-09. Latence.** L'effet est entendu en moins de 100 ms (ENF-05). Pour le lecteur de CD, mesurer la latence du tampon existant ; si elle dépasse ce seuil, le signaler à l'auteur avant de modifier le tampon.
 
 En Bluetooth, ce volume s'ajoute à celui de l'enceinte ou du casque.
+
+### 9.8 Carrousel des pochettes (issue #25)
+
+- **EF-CAR-01. Ouverture.** Quand une source est prête (clé insérée ou dossier choisi, scan terminé ou en cours), le carrousel des pochettes s'ouvre par-dessus la façade, à la place de la liste des artistes ; sans album, c'est la liste des artistes qui s'ouvre. Il montre tous les albums de la source, dans l'ordre de la navigation par artistes. La touche NAVIG. y passe après la vue Dossiers (EF-PLY-01) ; il s'ouvre alors centré sur l'album en cours de lecture.
+- **EF-CAR-02. Disposition.** La pochette sélectionnée est au centre, de face ; quatre voisines au plus de chaque côté sont pivotées vers le centre, plus petites et plus sombres en s'éloignant, avec un reflet atténué sur le sol. Une petite icône de lecture est posée en bas à droite de la pochette centrale. Sous les pochettes : « artiste - album » de la pochette centrale et sa place (« 3 / 9 »). Deux boutons ronds semi-transparents « ‹ » et « › » de chaque côté. Le passage d'une position à l'autre glisse en 300 ms, avec accélération et ralentissement. La pose, le glissement, l'inertie, le reflet et les couleurs sont dans `appareils/usb/scene.json` (bloc `carrousel`), communs aux façades 3D et 2D.
+- **EF-CAR-03. Pochette commune des albums non identifiés.** Tant que la pochette d'un album n'est pas connue (EF-COV-11), il est représenté par une seule et même image : le fond noir d'un boîtier de CD sur lequel est posé un CD vierge. L'artiste est écrit sur le CD au-dessus du trou central, l'album en dessous, sur deux lignes au plus chacun, coupés aux espaces et terminés par « … » s'ils ne tiennent pas. L'image est calculée une fois par le programme, sans fichier ni réseau.
+- **EF-CAR-04. Pochettes.** Chaque pochette est chargée en 256 pixels (EF-COV-14) hors du fil de rendu : image locale de l'album d'abord, comme pour la vignette (§7.1), puis le cache commun. Une pochette trouvée pendant que le carrousel est ouvert y apparaît en fondu, à sa place. Le carrousel ne demande rien lui-même au réseau : l'album central sans pochette est confié au `CoverService` au rang 0, ses deux voisins au rang 1, avant l'enrichissement de fond (EF-COV-12). Seules les pochettes visibles et quatre de chaque côté sont gardées en mémoire.
+- **EF-CAR-05. Commandes.** Préc./Suiv., ←/→, la molette et un glissé horizontal du doigt ou de la souris déplacent la sélection ; un glissé lancé continue sur sa vitesse (inertie, quelques albums au plus) ; un appui sur une voisine l'amène au centre. Un appui sur la pochette centrale, Lecture ou Entrée ouvre l'album comme la navigation (EF-PLY-14) : le carrousel se ferme, l'écran de lecture montre sa pochette et ses titres, arrêté sur la première piste ; Lecture le joue. Stop, Échap, Retour arrière, un appui sur le fond ou la touche Retour (Android) ferment le carrousel. Une saisie au clavier saute au premier album dont l'artiste commence par ces lettres, comme en navigation (EF-PLY-02). Le volume, le muet et la touche Source restent actifs ; la touche Source ferme le carrousel.
+- **EF-CAR-06. Afficheur.** Pendant le carrousel, l'afficheur matriciel indique « ALBUMS », « artiste - album » de la pochette centrale et sa place.
 
 ## 10. Animation d'insertion et de retrait de la clé USB
 

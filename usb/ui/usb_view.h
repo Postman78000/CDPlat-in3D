@@ -29,7 +29,8 @@ enum class Screen {
     SourceMenu,     // RENOMMER / RETIRER, sur une clé virtuelle (P16)
     Rename,         // saisie du nouveau nom au clavier
     DecoderHelp,    // popup : aucun décodeur AAC (EF-FMT-12)
-    Bluetooth       // choix de la sortie Bluetooth (bibliothèque commune)
+    Bluetooth,      // choix de la sortie Bluetooth (bibliothèque commune)
+    Carousel        // carrousel des pochettes (issue #25)
 };
 
 // Voyant d'activité du panneau (EF-UI-01)
@@ -62,6 +63,24 @@ struct CoverImage {
     int width{0};
     int height{0};
     std::vector<uint8_t> rgba;
+};
+
+// Pochette du carrousel (issue #25). Sans image : le CD vierge (blank_cd.h) portant l'artiste et
+// l'album. `artRevision` change avec l'image
+struct CarouselItemView {
+    int offset{0};                  // position par rapport au centre
+    std::string albumKey;
+    std::string artist;
+    std::string album;
+    std::shared_ptr<const CoverImage> art;
+    uint64_t artRevision{0};
+};
+
+struct CarouselView {
+    bool open{false};
+    int position{0};                // album central, dans toute la liste
+    int count{0};
+    std::vector<CarouselItemView> items;   // au plus kCarouselSide de chaque côté, de gauche à droite
 };
 
 struct UsbView {
@@ -147,6 +166,8 @@ struct UsbView {
     // Pochette de l'album en cours ; `coverRevision` change avec l'image
     std::shared_ptr<const CoverImage> cover;
     uint64_t coverRevision{0};
+    CarouselView carousel;
+
     // Enrichissement de la bibliothèque (issue #24) : albums traités sur le total connu
     size_t coverJobsDone{0};
     size_t coverJobsTotal{0};

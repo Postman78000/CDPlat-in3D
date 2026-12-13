@@ -8,6 +8,7 @@
 #include "core/equalizer.h"
 #include "core/system_volume.h"
 #include "plugins/common/ui_pack/delays.h"
+#include "album_art.h"
 #include "local_cover.h"
 #include "usb_input.h"
 #include "usb_view.h"
@@ -98,6 +99,8 @@ public:
     static constexpr int kSpectrumRows = 12;
     static constexpr double kResumeRewind = 2.0;    // EF-PLY-13
     static constexpr int kNavWindow = 5;
+    static constexpr int kCarouselArtSide = 256;   // côté chargé pour le carrousel (EF-COV-14)
+    static constexpr int kCarouselArtSide2 = 4;    // pochettes visibles de chaque côté du centre
 
 private:
     struct NavEntry {
@@ -309,6 +312,35 @@ private:
     void finishRename(bool accept);
     void renameInput(const std::string& name);
     void showDecoderHelp();
+
+    // Carrousel des pochettes (issue #25) : tous les albums de la clé, dans l'ordre de la
+    // navigation ; les pochettes visibles sont chargées hors du fil de rendu
+    struct Carousel {
+        bool open{false};
+        std::vector<uint32_t> albums;   // indices dans snapshot_->albums
+        int position{0};
+        std::string centerKey;          // album central : gardé quand la liste grandit
+    };
+    struct AlbumArt {
+        enum class State { Wanted, Loading, Found, Missing } state{State::Wanted};
+        std::shared_ptr<const CoverImage> image;
+        uint64_t revision{0};
+    };
+    bool openCarousel();     // false : aucun album
+    void closeCarousel();
+    void carouselRebuild();
+    void carouselMove(int delta);
+    void carouselEnter();
+    void carouselType(char letter);
+    bool carouselCommand(const std::string& name);
+    void updateCarouselArt();
+    void fillCarouselView(UsbView& v) const;
+    const AlbumEntry* carouselAlbum(int position) const;
+    Carousel carousel_;
+    std::unordered_map<std::string, AlbumArt> albumArt_;   // par clé d'album
+    std::unique_ptr<AlbumArtLoader> artLoader_;
+    uint64_t artRevision_{0};
+    std::string carouselRequests_;    // albums déjà demandés au service, autour du centre
 
     // Écrans
     Navigation nav_;

@@ -45,6 +45,110 @@
     },
     "fondu_pochette_ms": {
       "type": "number"
+    },
+    "carrousel": {
+      "type": "object",
+      "properties": {
+        "angle_lateral": {
+          "type": "number"
+        },
+        "ecart_premiere": {
+          "type": "number"
+        },
+        "ecart_suivantes": {
+          "type": "number"
+        },
+        "reduction": {
+          "type": "number"
+        },
+        "assombrissement": {
+          "type": "number"
+        },
+        "glissement_ms": {
+          "type": "number"
+        },
+        "inertie_ms": {
+          "type": "number"
+        },
+        "inertie_max": {
+          "type": "integer"
+        },
+        "hauteur": {
+          "type": "number"
+        },
+        "hauteur_fond": {
+          "type": "number"
+        },
+        "reflet": {
+          "type": "number"
+        },
+        "fond_haut": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "fond_bas": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "bouton": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "opacite_bouton": {
+          "type": "number"
+        },
+        "fleche": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "fleche_inactive": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "legende": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "place": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "lecture": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "fond_lecture": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "opacite_fond_lecture": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "angle_lateral",
+        "ecart_premiere",
+        "ecart_suivantes",
+        "reduction",
+        "assombrissement",
+        "glissement_ms",
+        "inertie_ms",
+        "inertie_max",
+        "hauteur",
+        "hauteur_fond",
+        "reflet",
+        "fond_haut",
+        "fond_bas",
+        "bouton",
+        "opacite_bouton",
+        "fleche",
+        "fleche_inactive",
+        "legende",
+        "place",
+        "lecture",
+        "fond_lecture",
+        "opacite_fond_lecture"
+      ]
     }
   },
   "required": [
@@ -62,7 +166,8 @@
     "vitesse_defilement",
     "chute_spectre",
     "clignotement_voyant_ms",
-    "fondu_pochette_ms"
+    "fondu_pochette_ms",
+    "carrousel"
   ],
   "$schema": "http://json-schema.org/draft-07/schema#",
   "description": "Schéma de appareils\\usb\\scene.json : tous les champs présents sont obligatoires (EF-JSON-06)."

@@ -61,6 +61,7 @@ const std::vector<Allowed> kTextAllowed = {
 const std::vector<Allowed> kConstAllowed = {
     {"radio/surface/radio_interaction.cpp", "kPi", "constante mathématique"},
     {"usb/surface/key_sequence.cpp", "kPi", "constante mathématique"},
+    {"usb/surface/usb_carousel.cpp", "kPi", "constante mathématique"},
     {"usb/surface/key_sequence.h", "kUnitsPerMm", "conversion d'unités de la mise en page, pas un réglage"},
     {"radio/surface/radio_interaction.h", "kDeadZone", "réglage d'interaction (J4 : reste en code, à externaliser)"},
     {"radio/surface/radio_interaction.h", "kNotchDeg", "réglage d'interaction (J4 : reste en code, à externaliser)"},

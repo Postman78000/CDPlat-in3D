@@ -397,6 +397,270 @@
     }
   }
 
+  // ---------------------------------------------------------- carrousel (issue #25)
+  // Par-dessus la façade : pochettes en perspective (tranches verticales), reflets, flèches. Une
+  // pochette pas encore connue est le CD vierge commun, avec l'artiste et l'album écrits dessus.
+  // Géométrie et paramètres : ceux du C++ (usb_carousel.h), reçus avec la mise en page
+  function buildCarousel() {
+    const c = layout.carousel;
+    if (!c) return null;
+    const box = place(el("div", "carousel"), c.panel);
+    const screen = surface(box, c.panel[2], c.panel[3]);
+    const arts = new Map();      // clé d'album -> { revision, canvas, since, pending }
+    const labels = new Map();    // clé d'album -> { key, canvas } : CD vierge annoté
+    let blank = null, blankAsked = false;
+    let open = false, target = 0, from = 0, shown = 0, at = -1e9;
+    const DEPTH = 1400;          // distance de la caméra virtuelle
+    const STRIPS = 28;
+
+    function imageCanvas(value) {
+      const canvas = document.createElement("canvas");
+      canvas.width = value.width;
+      canvas.height = value.height;
+      const bytes = Uint8ClampedArray.from(atob(value.rgba), (ch) => ch.charCodeAt(0));
+      canvas.getContext("2d").putImageData(new ImageData(bytes, value.width, value.height), 0, 0);
+      return canvas;
+    }
+
+    function wrap(text, maxChars) {
+      const lines = [];
+      let rest = String(text || "").trim();
+      while (rest && lines.length < 2) {
+        if ([...rest].length <= maxChars) { lines.push(rest); break; }
+        if (lines.length === 1) {
+          let cut = [...rest].slice(0, maxChars - 1).join("");
+          const space = cut.lastIndexOf(" ");
+          if (space >= maxChars / 2) cut = cut.slice(0, space);
+          lines.push(cut.trim() + "\u2026");
+          break;
+        }
+        const head = [...rest].slice(0, maxChars + 1).join("");
+        const space = head.lastIndexOf(" ");
+        if (space <= 0) {
+          const cut = [...rest].slice(0, maxChars).join("");
+          lines.push(cut);
+          rest = rest.slice(cut.length).trim();
+        } else {
+          lines.push(rest.slice(0, space).trim());
+          rest = rest.slice(space + 1).trim();
+        }
+      }
+      return lines;
+    }
+
+    function labelled(item) {
+      const key = item.artist + "\n" + item.album;
+      const known = labels.get(item.albumKey);
+      if (known && known.key === key) return known.canvas;
+      const size = 512;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(blank, 0, 0, size, size);
+      const fontSize = size * 0.062;
+      const width = size * c.textWidth;
+      const maxChars = Math.max(6, Math.floor(width / (fontSize * 0.58)));
+      ctx.fillStyle = c.ink;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const block = (text, centerY, factor) => {
+        const lines = wrap(text, maxChars);
+        const lineSize = fontSize * factor;
+        const step = lineSize * 1.35;
+        let y = centerY - step * (lines.length - 1) / 2;
+        for (const line of lines) {
+          ctx.font = "bold " + lineSize + "px 'Segoe Print', 'Comic Sans MS', 'Bradley Hand', cursive";
+          ctx.fillText(line, size / 2, y, width);
+          y += step;
+        }
+      };
+      block(item.artist, size * c.artistY, 1);
+      block(item.album, size * c.albumY, 0.9);
+      labels.set(item.albumKey, { key, canvas });
+      return canvas;
+    }
+
+    function pose(offset) {
+      const distance = Math.abs(offset), sign = offset < 0 ? -1 : 1;
+      const near = Math.min(distance, 1), beyond = Math.max(distance - 1, 0);
+      const side = c.side * Math.pow(c.shrink, distance);
+      return {
+        x: c.center[0] + sign * c.side * (c.firstGap * near + c.nextGap * beyond),
+        y: c.center[1] + (c.side - side) * 0.12,
+        side,
+        angle: -sign * c.sideAngle * near * Math.PI / 180,
+        shade: Math.max(0.25, 1 - c.darken * distance)
+      };
+    }
+
+    // Image posée en perspective : tranches verticales, chacune à sa profondeur. Elles sont
+    // assemblées et assombries sur une surface de travail, puis posées d'un seul coup : les
+    // recouvrements entre tranches ne laissent ni joint ni rayure. Le reflet retourne chaque
+    // tranche sous son propre bord bas
+    const work = document.createElement("canvas");
+    const workCtx = work.getContext("2d");
+    function drawTurned(ctx, image, p, alpha, mirrored) {
+      const cos = Math.cos(p.angle), sin = Math.sin(p.angle);
+      const iw = image.width, ih = image.height;
+      const strips = [];
+      let minX = Infinity, maxX = -Infinity, minH = Infinity, maxH = 0;
+      for (let i = 0; i < STRIPS; i++) {
+        const u0 = i / STRIPS - 0.5, u1 = (i + 1) / STRIPS - 0.5;
+        const project = (u) => {
+          const k = DEPTH / (DEPTH - u * p.side * sin);   // bord intérieur plus proche
+          return { x: p.x + u * p.side * cos * k, h: p.side * k };
+        };
+        const a = project(u0), b = project(u1);
+        const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);
+        if (right - left < 0.2) continue;
+        const h = (a.h + b.h) / 2;
+        strips.push({ sx: (u0 + 0.5) * iw, left, width: right - left, h });
+        minX = Math.min(minX, left); maxX = Math.max(maxX, right);
+        minH = Math.min(minH, h); maxH = Math.max(maxH, h);
+      }
+      if (!strips.length) return;
+      const pad = 2;
+      const top = mirrored ? p.y + minH / 2 - pad : p.y - maxH / 2 - pad;
+      const bw = maxX - minX + 2 * pad;
+      const bh = (mirrored ? 1.5 * maxH - 0.5 * minH : maxH) + 2 * pad;
+      const pw = Math.ceil(bw * scale), ph = Math.ceil(bh * scale);
+      if (work.width < pw) work.width = pw;
+      if (work.height < ph) work.height = ph;
+      workCtx.setTransform(1, 0, 0, 1, 0, 0);
+      workCtx.clearRect(0, 0, pw, ph);
+      workCtx.setTransform(scale, 0, 0, scale, 0, 0);
+      const sw = iw / STRIPS;
+      for (const t of strips) {
+        // Un demi-pixel de chaque côté : les tranches se recouvrent
+        const x = t.left - minX + pad - 0.5, w = t.width + 1;
+        if (mirrored) {
+          workCtx.save();
+          workCtx.translate(0, p.y + t.h / 2 - top + t.h);
+          workCtx.scale(1, -1);
+          workCtx.drawImage(image, t.sx, 0, sw, ih, x, 0, w, t.h);
+          workCtx.restore();
+        } else {
+          workCtx.drawImage(image, t.sx, 0, sw, ih, x, p.y - t.h / 2 - top, w, t.h);
+        }
+      }
+      if (p.shade < 1) {
+        workCtx.globalCompositeOperation = "source-atop";
+        workCtx.fillStyle = "rgba(0,0,0," + (1 - p.shade) + ")";
+        workCtx.fillRect(0, 0, bw, bh);
+        workCtx.globalCompositeOperation = "source-over";
+      }
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(work, 0, 0, pw, ph, minX - pad, top, pw / scale, ph / scale);
+      ctx.globalAlpha = 1;
+    }
+
+    function button(ctx, r, left, enabled) {
+      const [x, y, w, h] = r;
+      ctx.globalAlpha = c.buttonOpacity;
+      ctx.fillStyle = c.button;
+      ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, w / 2, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = enabled ? c.arrow : c.arrowOff;
+      ctx.lineWidth = w * 0.07;
+      ctx.lineCap = "round";
+      const cx = x + w / 2, cy = y + h / 2, d = w * 0.14;
+      const tip = left ? cx - d : cx + d, back = left ? cx + d * 0.7 : cx - d * 0.7;
+      ctx.beginPath(); ctx.moveTo(back, cy - d * 1.5); ctx.lineTo(tip, cy); ctx.lineTo(back, cy + d * 1.5); ctx.stroke();
+    }
+
+    function fetchArt(item) {
+      let entry = arts.get(item.albumKey);
+      if (entry && (entry.revision === item.artRevision || entry.pending)) return entry;
+      entry = entry || { revision: -1, canvas: null, since: 0, pending: false };
+      entry.pending = true;
+      arts.set(item.albumKey, entry);
+      window.cdp_usb_getArt(item.albumKey).then((value) => {
+        entry.pending = false;
+        if (!value) return;
+        entry.canvas = imageCanvas(value);
+        entry.revision = item.artRevision;
+        entry.since = null;          // le fondu part de la première image dessinée
+      }, () => { entry.pending = false; });
+      return entry;
+    }
+
+    return (s, now) => {
+      const visible = s.power && s.screen === c.screen && s.carousel && s.carousel.open;
+      box.style.display = visible ? "block" : "none";
+      if (!visible) { open = false; return; }
+      if (!blank && !blankAsked) {
+        blankAsked = true;
+        window.cdp_usb_getBlankCd().then((value) => { blank = imageCanvas(value); });
+      }
+      const car = s.carousel;
+      if (!open) { open = true; target = from = shown = car.position; at = -1e9; }
+      if (car.position !== target) { from = shown; target = car.position; at = now; }
+      const t = Math.min(Math.max((now - at) / c.slideMs, 0), 1);
+      shown = from + (target - from) * t * t * (3 - 2 * t);
+      const ctx = begin(screen);
+      const [, , w, h] = c.panel;
+      const gradient = ctx.createLinearGradient(0, 0, 0, h);
+      gradient.addColorStop(0, c.backTop);
+      gradient.addColorStop(1, c.backBottom);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, w, h);
+      const keys = new Set();
+      const placed = [];
+      for (const item of car.items) {
+        keys.add(item.albumKey);
+        const offset = car.position + item.offset - shown;
+        if (Math.abs(offset) <= c.visible + 0.5) placed.push({ item, offset });
+      }
+      placed.sort((a, b) => Math.abs(b.offset) - Math.abs(a.offset));
+      for (const { item, offset } of placed) {
+        const p = pose(offset);
+        const art = item.art ? fetchArt(item) : null;
+        if (art && art.canvas && art.since === null) art.since = now;
+        const fade = art && art.canvas ? Math.min(Math.max((now - art.since) / COVER_FADE, 0), 1) : 0;
+        if (fade < 1 && blank) {
+          const image = labelled(item);
+          drawTurned(ctx, image, p, c.reflection, true);
+          drawTurned(ctx, image, p, 1, false);
+        }
+        if (fade > 0) {
+          drawTurned(ctx, art.canvas, p, c.reflection * fade, true);
+          drawTurned(ctx, art.canvas, p, fade, false);
+        }
+        // Sur la pochette centrale, en bas à droite : l'icône de lecture
+        const shown = Math.min(Math.max(1 - Math.abs(offset) * 3, 0), 1);
+        if (shown > 0) {
+          const size = p.side * 0.15, r = size / 2;
+          const cx = p.x + p.side / 2 - size * 1.35 + r, cy = p.y + p.side / 2 - size * 1.35 + r;
+          ctx.globalAlpha = shown * c.playBackOpacity;
+          ctx.fillStyle = c.playBack;
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.2832); ctx.fill();
+          ctx.globalAlpha = shown;
+          ctx.fillStyle = c.play;
+          ctx.beginPath();
+          ctx.moveTo(cx - size * 0.12, cy - size * 0.2); ctx.lineTo(cx + size * 0.22, cy);
+          ctx.lineTo(cx - size * 0.12, cy + size * 0.2); ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+      for (const key of [...arts.keys()]) if (!keys.has(key)) arts.delete(key);
+      for (const key of [...labels.keys()]) if (!keys.has(key)) labels.delete(key);
+      button(ctx, c.previous, true, car.position > 0);
+      button(ctx, c.next, false, car.position + 1 < car.count);
+      const centre = car.items.find((item) => item.offset === 0);
+      if (centre) {
+        const y = c.floorY + c.side * 0.16;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = c.caption;
+        ctx.font = "20px 'DejaVu Sans Mono', Consolas, monospace";
+        ctx.fillText(centre.artist + " - " + centre.album, w / 2, y + 15, w * 0.7);
+        ctx.fillStyle = c.place;
+        ctx.font = "14px 'DejaVu Sans Mono', Consolas, monospace";
+        ctx.fillText((car.position + 1) + " / " + car.count, w / 2, y + 41);
+      }
+    };
+  }
+
   // ---------------------------------------------------------- page
   function build() {
     stage.textContent = "";
@@ -413,6 +677,8 @@
     }
     const slider = buildSlider();
     if (slider) views.push(slider);
+    const carousel = buildCarousel();      // par-dessus tout le reste
+    if (carousel) views.push(carousel);
   }
 
   function resize() {

@@ -1,8 +1,10 @@
 // Surface du lecteur USB : mise en page, contenu de l'afficheur et contacts (touches,
 // curseur de volume, molette), sans GPU. Exigences couvertes : EF-UI-01 à 04, EF-UI-06,
-// EF-VOL-01 à 05, EF-NAV-01, EF-NAV-02
+// EF-VOL-01 à 05, EF-NAV-01, EF-NAV-02,
+// EF-CAR-02, 05 (géométrie, contacts et glissé du carrousel)
 
 #include "test_check.h"
+#include "usb/surface/usb_carousel.h"
 #include "usb/surface/usb_interaction.h"
 #include "usb/surface/usb_layout.h"
 #include "usb/surface/usb_lcd.h"
@@ -434,7 +436,97 @@ void testLcdKeyMenuAndHelp() {
           f.bottomRight == "OK");
 }
 
+// Carrousel (issue #25) : géométrie commune, contacts, texte du CD vierge
+void testCarouselGeometry() {
+    FacadeLayout layout;
+    std::string error;
+    CHECK(parseFacadeLayout(builtInLayoutJson(), layout, error));
+    const CarouselGeometry g = carouselGeometry(layout);
+    CHECK(g.side > 100 && g.panel.w == static_cast<float>(layout.format.width));
+    const CarouselPose middle = carouselPose(g, 0);
+    CHECK(middle.angleDeg == 0 && middle.side == g.side && middle.shade == 1);
+    const CarouselPose left = carouselPose(g, -1), right = carouselPose(g, 1);
+    CHECK(left.center.x < middle.center.x && right.center.x > middle.center.x);
+    CHECK(left.angleDeg > 0 && right.angleDeg < 0);                    // tournées vers le centre
+    CHECK(right.side < g.side && right.shade < 1 && right.order < middle.order);
+    const CarouselPose far = carouselPose(g, 3);
+    CHECK(far.center.x > right.center.x && far.side < right.side);
+    // Pendant le glissement, la pose varie sans saut
+    const CarouselPose half = carouselPose(g, 0.5f);
+    CHECK(half.center.x > middle.center.x && half.center.x < right.center.x);
+    // Contacts
+    CHECK(carouselHit(g, middle.center, 2, 2) == "carousel:item:0");
+    CHECK(carouselHit(g, {right.center.x + right.visibleWidth * 0.4f, right.center.y}, 2, 2) == "carousel:item:1");
+    CHECK(carouselHit(g, {g.previous.cx(), g.previous.cy()}, 2, 2) == "carousel:previous");
+    CHECK(carouselHit(g, {g.next.cx(), g.next.cy()}, 2, 2) == "carousel:next");
+    CHECK(carouselHit(g, {right.center.x + right.visibleWidth * 0.4f, right.center.y}, 2, 0) == "carousel");
+    CHECK(carouselHit(g, {-5, -5}, 2, 2).empty());
+    // Texte écrit sur le CD vierge : deux lignes au plus, « … » au bout
+    CHECK(carouselTextLines("Miles Davis", 16) == (std::vector<std::string>{"Miles Davis"}));
+    CHECK(carouselTextLines("The Very Best Of Everything Ever", 12) ==
+          (std::vector<std::string>{"The Very", "Best Of\xE2\x80\xA6"}));
+    CHECK(carouselTextLines("Supercalifragilisticexpialidocious", 10).size() == 2);
+    CHECK(carouselTextLines("  ", 10).empty());
+    CHECK(carouselTextLines("Été à Paris", 20) == (std::vector<std::string>{"Été à Paris"}));
+    // Contacts dans le carrousel : toucher, glissement, molette
+    cdpusb::UsbView view;
+    view.power = true;
+    view.screen = cdpusb::Screen::Carousel;
+    for (const int offset : {-1, 0, 1}) {
+        cdpusb::CarouselItemView item;
+        item.offset = offset;
+        view.carousel.items.push_back(item);
+    }
+    FlatProjection flat;
+    UsbInteraction touch(layout);
+    double clock = 0;
+    touch.setClock([&clock] { return clock; });
+    Inputs out;
+    touch.pointerDown(middle.center, view, flat, out);
+    CHECK(out.empty());                                                 // rien avant de savoir si le doigt glisse
+    touch.pointerUp(middle.center, view, flat, out);
+    CHECK(out.size() == 2 && out[0].type == cdpusb::UsbInput::Type::PointerDown && out[1].text == "carousel:item:0");
+    out.clear();
+    // Glissement lent, relâché bien après : pas d'inertie
+    touch.pointerDown(middle.center, view, flat, out);
+    clock += 500;
+    touch.pointerMove({middle.center.x - g.side * 0.7f, middle.center.y}, view, flat, out);
+    clock += 500;
+    touch.pointerUp({middle.center.x - g.side * 0.7f, middle.center.y}, view, flat, out);
+    CHECK(out.size() == 2 && out[0].type == cdpusb::UsbInput::Type::Wheel && out[0].text == "carousel" &&
+          out[0].index == 1);                                           // vers la gauche : l'album suivant
+    out.clear();
+    // Lancer rapide vers la droite : la vitesse ajoute des albums, au plus inertie_max
+    const auto& style = usbStyle().carousel;
+    touch.pointerDown(middle.center, view, flat, out);
+    clock += 20;
+    touch.pointerMove({middle.center.x + g.side * 0.4f, middle.center.y}, view, flat, out);
+    clock += 20;
+    touch.pointerMove({middle.center.x + g.side * 0.8f, middle.center.y}, view, flat, out);
+    clock += 5;
+    touch.pointerUp({middle.center.x + g.side * 0.8f, middle.center.y}, view, flat, out);
+    CHECK(static_cast<int>(out.size()) == 2 + style.inertiaMax);
+    for (const auto& input : out) {
+        CHECK(input.type == cdpusb::UsbInput::Type::Wheel && input.index == -1);
+    }
+    out.clear();
+    // Doigt arrêté avant le relâchement : rien de plus que le glissement
+    touch.pointerDown(middle.center, view, flat, out);
+    clock += 20;
+    touch.pointerMove({middle.center.x - g.side * 0.7f, middle.center.y}, view, flat, out);
+    for (int i = 0; i < 10; ++i) {
+        clock += 20;
+        touch.pointerMove({middle.center.x - g.side * 0.7f, middle.center.y}, view, flat, out);
+    }
+    touch.pointerUp({middle.center.x - g.side * 0.7f, middle.center.y}, view, flat, out);
+    CHECK(out.size() == 2);
+    out.clear();
+    touch.wheel(middle.center, -1, view, flat, out);
+    CHECK(out.size() == 1 && out[0].text == "carousel" && out[0].index == -1);
+}
+
 int main() {
+    testCarouselGeometry();
     testLcdPress();
     testLcdKeyMenuAndHelp();
     testLayout();

@@ -5,10 +5,12 @@
 
 #include "usb/ui/usb_input.h"
 #include "usb/ui/usb_view.h"
+#include "usb_carousel.h"
 #include "usb_layout.h"
 
 #include "usb_style.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -46,7 +48,11 @@ public:
     static constexpr int kGrooveStep = 10;     // appui sur la rainure : 10 au plus (P20)
     static constexpr int kWheelStep = 2;       // molette et flèches : pas de 2
 
-    explicit UsbInteraction(const FacadeLayout& layout) : layout_(layout) {}
+    explicit UsbInteraction(const FacadeLayout& layout);
+
+    // Horloge en millisecondes (lancer du carrousel) ; horloge monotone par défaut, remplacée par
+    // les tests
+    void setClock(std::function<double()> clock) { clock_ = std::move(clock); }
 
     void pointerDown(Point screen, const cdpusb::UsbView& view, const SurfaceProjection& projection,
                      Inputs& out);
@@ -84,6 +90,20 @@ private:
     float queueLastY_{0};
     float queueCarry_{0};
     int queueScroll_{0};
+    // Carrousel (issue #25) : un glissement horizontal fait tourner les pochettes, un toucher
+    // sans glissement vaut un appui sur la cible
+    bool carouselHeld_{false};
+    bool carouselMoved_{false};
+    float carouselLastX_{0};
+    float carouselCarry_{0};
+    // Derniers points du glissement (temps en ms, abscisse) : vitesse au relâchement (inertie)
+    struct Sample {
+        double at;
+        float x;
+    };
+    std::vector<Sample> carouselSamples_;
+    std::function<double()> clock_;
+    void carouselDrag(float x, Inputs& out);
 };
 
 // Position verticale du centre de la poignée pour un volume (100 en haut)

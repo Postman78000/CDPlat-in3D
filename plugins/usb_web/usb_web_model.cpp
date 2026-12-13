@@ -1,6 +1,9 @@
 #include "usb_web_model.h"
 
 #include "usb/messages/messages.h"
+#include "usb/surface/usb_carousel.h"
+#include "usb/surface/usb_style.h"
+#include "usb/ui/blank_cd.h"
 
 #include <cstdio>
 
@@ -55,8 +58,33 @@ std::string UsbWebModel::layoutJson() const {
     const auto line = [](const usbsurf::LcdLine& l) {
         return nlohmann::json{{"y", l.y}, {"dot", l.dot}};
     };
+    const usbsurf::CarouselGeometry c = usbsurf::carouselGeometry(layout_);
+    const usbsurf::UsbCarouselStyle& style = usbsurf::usbStyle().carousel;
+    const auto colour = [](const uint8_t (&rgb)[3]) {
+        char text[8];
+        std::snprintf(text, sizeof(text), "#%02X%02X%02X", rgb[0], rgb[1], rgb[2]);
+        return std::string(text);
+    };
+    const nlohmann::json carousel{
+        {"panel", rect(c.panel)},          {"center", {c.center.x, c.center.y}},
+        {"side", c.side},                  {"previous", rect(c.previous)},
+        {"next", rect(c.next)},            {"floorY", c.floorY},
+        {"sideAngle", style.sideAngle},    {"firstGap", style.firstGap},
+        {"nextGap", style.nextGap},        {"shrink", style.shrink},
+        {"darken", style.darken},          {"visible", usbsurf::kCarouselSide},
+        {"slideMs", style.slideMs},        {"reflection", style.reflection},
+        {"backTop", colour(style.backTop)}, {"backBottom", colour(style.backBottom)},
+        {"button", colour(style.button)},  {"buttonOpacity", style.buttonOpacity},
+        {"arrow", colour(style.arrow)},    {"arrowOff", colour(style.arrowOff)},
+        {"caption", colour(style.caption)}, {"place", colour(style.place)},
+        {"play", colour(style.play)},      {"playBack", colour(style.playBack)},
+        {"playBackOpacity", style.playBackOpacity},
+        {"artistY", cdpusb::kBlankCdArtistY}, {"albumY", cdpusb::kBlankCdAlbumY},
+        {"textWidth", cdpusb::kBlankCdTextWidth}, {"ink", colour(cdpusb::kBlankCdInk)},
+        {"screen", static_cast<int>(cdpusb::Screen::Carousel)}};
     return nlohmann::json{
         {"finish", finish_},
+        {"carousel", carousel},
         // La texture de la finition sert de fond à la plaque
         {"texture", "assets/textures/metal_brosse_" + finish_ + "_2048.png"},
         {"lcdColor", hex(layout_.lcdColor)},

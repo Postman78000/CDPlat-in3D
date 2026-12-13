@@ -15,6 +15,12 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-ANI-06 | Un clic ou une touche pendant l'animation la termine immédiatement (saut à l'état final) ; ce contact ne dé… | `test_usb_key_sequence.cpp` | 12 |  |
 | EF-ANI-07 | Les événements qui arrivent pendant une animation (autre clé, retrait) sont mis en file et traités à la fin… | `test_usb_key_sequence.cpp` | — |  |
 | EF-ANI-08 | La lecture demandée pendant l'animation démarre aussitôt que la piste est prête ; sinon le lecteur attend (… | — | — | par construction : la lecture ne dépend pas de l'animation |
+| EF-CAR-01 | Ouverture | `test_usb_controller.cpp` | — |  |
+| EF-CAR-02 | Disposition | `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-CAR-03 | Pochette commune des albums non identifiés | `test_usb_controller.cpp` | — |  |
+| EF-CAR-04 | Pochettes | `test_usb_controller.cpp` | — |  |
+| EF-CAR-05 | Commandes | `test_usb_controller.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-CAR-06 | Afficheur | `test_usb_controller.cpp` | — |  |
 | EF-COV-01 |  | `test_usb_controller.cpp`, `test_usb_cover.cpp` | — |  |
 | EF-COV-02 | Requête | `test_usb_cover_service.cpp` | 9 |  |
 | EF-COV-03 | Choix du résultat | `test_usb_cover_service.cpp` | 9 |  |
@@ -25,6 +31,11 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-COV-08 | Affichage | `test_usb_controller.cpp`, `test_usb_cover_service.cpp` | 9 |  |
 | EF-COV-09 | Recherche élargie pour le dématérialisé | `test_usb_cover_service.cpp` | — |  |
 | EF-COV-10 | Adresse de contact | `test_debconf.sh`, `test_usb_controller.cpp`, `test_usb_cover_service.cpp` | — |  |
+| EF-COV-11 | Tâches persistantes | `test_usb_cover_service.cpp`, `test_usb_store.cpp` | — |  |
+| EF-COV-12 | Rang 2 | `test_usb_cover_service.cpp` | — |  |
+| EF-COV-13 | Nouveautés seulement et reprise | `test_usb_cover_service.cpp` | — |  |
+| EF-COV-14 | Déclinaisons d'images | `test_usb_cover_service.cpp` | — |  |
+| EF-COV-15 | Sans gêner la lecture | `test_usb_cover_service.cpp` | — |  |
 | EF-FMT-01 | Un fichier est retenu par son extension, puis validé par `avformat_open_input` au premier accès | `test_usb_audio.cpp`, `test_usb_engine.cpp`, `test_usb_scanner.cpp` | — |  |
 | EF-FMT-02 | *(révisée selon D3)* Le lecteur USB utilise une nouvelle sortie commune, `IPcmOutput`, ajoutée à `cdp_audio… | `test_usb_audio.cpp`, `test_usb_engine.cpp` | — |  |
 | EF-FMT-03 | Mono → stéréo par duplication | `test_usb_audio.cpp` | — |  |
@@ -120,7 +131,7 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | ENF-15 | Le code compile sans avertissement en `-Wall -Wextra` (GCC/Clang) et `/W4` (MSVC), et passe AddressSanitize… | — | — | 0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4 |
 | ENF-16 | Contenu d'une clé considéré comme non fiable : aucune exécution, aucune lecture hors de la racine, images d… | `test_usb_audio.cpp`, `test_usb_cover.cpp`, `test_usb_metadata.cpp`, `test_usb_scanner.cpp`, `test_usb_text.cpp` | — |  |
 
-112 exigences : 96 avec au moins un test automatique, 47 avec au moins un scénario
+123 exigences : 107 avec au moins un test automatique, 47 avec au moins un scénario
 manuel, 9 sans l'un ni l'autre.
 
 ## Sans test automatique ni scénario manuel

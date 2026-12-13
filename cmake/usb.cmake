@@ -125,6 +125,8 @@ target_compile_options(cdp_usb_cover PRIVATE ${CDP_WARNING_FLAGS})
 # ---------------------------------------------------------------- logique d'écran
 # Écran du lecteur USB : états, navigation, reprise, volume. Sans fenêtre
 add_library(cdp_usb_ui STATIC
+    ${_usb}/ui/album_art.cpp
+    ${_usb}/ui/blank_cd.cpp
     ${_usb}/ui/genre_style.cpp
     ${_usb}/ui/local_cover.cpp
     ${_usb}/ui/usb_controller.cpp
@@ -141,6 +143,7 @@ target_compile_options(cdp_usb_ui PRIVATE ${CDP_WARNING_FLAGS})
 # règles servent la 3D et la page 2D. La 3D partage ses types géométriques (en-têtes seuls)
 add_library(cdp_usb_surface STATIC
     ${_usb}/surface/key_sequence.cpp
+    ${_usb}/surface/usb_carousel.cpp
     ${_usb}/surface/usb_interaction.cpp
     ${_usb}/surface/usb_style.cpp
     ${_usb}/surface/usb_layout.cpp

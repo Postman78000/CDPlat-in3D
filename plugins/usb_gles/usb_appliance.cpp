@@ -209,6 +209,7 @@ bool UsbAppliance::handleBack() {
         case cdpusb::Screen::Rename:
         case cdpusb::Screen::DecoderHelp:
         case cdpusb::Screen::Bluetooth:
+        case cdpusb::Screen::Carousel:
             runtime_->controller().enqueueInput({cdpusb::UsbInput::Type::Key, "Escape", 0, false, false});
             return true;
         default:

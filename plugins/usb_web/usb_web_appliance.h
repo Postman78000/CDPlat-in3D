@@ -7,7 +7,9 @@
 #include "usb/ui/usb_setup.h"
 
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace usb2d {
@@ -42,6 +44,14 @@ private:
     cdpusb::UsbView view_;
     std::string lastState_;
     uint64_t coverRevision_{~0ull};
+    // Pochettes du carrousel (issue #25), encodées pour la page qui les demande par
+    // cdp_usb_getArt : la page n'en reçoit pas dans chaque état
+    struct EncodedArt {
+        uint64_t revision{0};
+        std::string json;
+    };
+    std::mutex artMutex_;
+    std::map<std::string, EncodedArt> art_;
     std::chrono::steady_clock::time_point lastPush_{};
 };
 

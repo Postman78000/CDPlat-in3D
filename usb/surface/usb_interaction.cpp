@@ -1,6 +1,7 @@
 #include "usb_interaction.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 namespace usbsurf {
@@ -55,6 +56,15 @@ bool UsbInteraction::commandEnabled(const std::string& command, const UsbView& v
 
 std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
                                     const SurfaceProjection& projection) const {
+    // Le carrousel recouvre toute la façade
+    if (view.power && view.screen == cdpusb::Screen::Carousel) {
+        int left = 0, right = 0;
+        for (const cdpusb::CarouselItemView& item : view.carousel.items) {
+            left = std::max(left, -item.offset);
+            right = std::max(right, item.offset);
+        }
+        return carouselHit(carouselGeometry(layout_), projection.toPlane(screen, usbStyle().carousel.depth), left, right);
+    }
     const SliderLayout& s = layout_.slider;
     if (s.present()) {
         // En veille, le curseur et la touche muet ne réagissent pas (EF-VOL-08)
@@ -84,6 +94,25 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
     return {};
 }
 
+UsbInteraction::UsbInteraction(const FacadeLayout& layout) : layout_(layout) {
+    clock_ = [] {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    };
+}
+
+// Le contenu suit le doigt : glisser vers la gauche amène l'album suivant
+void UsbInteraction::carouselDrag(float x, Inputs& out) {
+    const float step = carouselGeometry(layout_).side * 0.32f;
+    carouselCarry_ += x - carouselLastX_;
+    carouselLastX_ = x;
+    while (step > 0 && std::abs(carouselCarry_) >= step) {
+        const int delta = carouselCarry_ < 0 ? 1 : -1;
+        carouselCarry_ += delta > 0 ? step : -step;
+        carouselMoved_ = true;
+        out.push_back({UsbInput::Type::Wheel, "carousel", delta});
+    }
+}
+
 void UsbInteraction::pointerDown(Point screen, const UsbView& view,
                                  const SurfaceProjection& projection, Inputs& out) {
     const std::string target = hitTest(screen, view, projection);
@@ -98,6 +127,15 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
         return;
     }
     active_ = true;
+    if (target.rfind("carousel", 0) == 0) {
+        carouselHeld_ = true;
+        carouselMoved_ = false;
+        carouselLastX_ = projection.toPlane(screen, usbStyle().carousel.depth).x;
+        carouselCarry_ = 0;
+        carouselSamples_.assign(1, Sample{clock_(), carouselLastX_});
+        pressed_ = target;                // envoyé au relâchement s'il n'y a pas eu de glissement
+        return;
+    }
     if (target == "queue") {
         queueHeld_ = true;
         queueLastY_ = projection.toPlane(screen, 0.0f).y;
@@ -141,6 +179,17 @@ void UsbInteraction::pointerMove(Point screen, const UsbView& view,
     if (!active_) {
         return;
     }
+    if (carouselHeld_) {
+        const float x = projection.toPlane(screen, usbStyle().carousel.depth).x;
+        const double at = clock_();
+        carouselSamples_.push_back({at, x});
+        // Seuls les 100 derniers millisecondes comptent pour la vitesse
+        while (carouselSamples_.size() > 2 && at - carouselSamples_.front().at > 100) {
+            carouselSamples_.erase(carouselSamples_.begin());
+        }
+        carouselDrag(x, out);
+        return;
+    }
     if (queueHeld_) {
         const Element* queue = layout_.first(Kind::Queue);
         const float rowHeight = queue ? queue->rect.h / std::max(1, queue->rows) : 0.0f;
@@ -174,6 +223,35 @@ void UsbInteraction::pointerMove(Point screen, const UsbView& view,
 void UsbInteraction::pointerUp(Point screen, const UsbView& view,
                                const SurfaceProjection& projection, Inputs& out) {
     if (!active_) {
+        return;
+    }
+    if (carouselHeld_) {
+        carouselHeld_ = false;
+        active_ = false;
+        const std::string pressed = pressed_;
+        pressed_.clear();
+        if (!carouselMoved_ && hitTest(screen, view, projection) == pressed) {
+            out.push_back({UsbInput::Type::PointerDown, pressed, 0});
+            out.push_back({UsbInput::Type::PointerUp, pressed, 0});
+        } else if (carouselMoved_ && carouselSamples_.size() >= 2) {
+            // Lancer : la vitesse des derniers instants continue un moment, puis s'arrête sur un
+            // album. Un doigt immobile avant le relâchement ne lance rien
+            const UsbCarouselStyle& style = usbStyle().carousel;
+            const Sample& first = carouselSamples_.front();
+            const Sample& last = carouselSamples_.back();
+            const double span = last.at - first.at;
+            const bool recent = clock_() - last.at <= 60;
+            if (span > 0 && recent && style.inertiaMax > 0) {
+                const float speed = static_cast<float>((last.x - first.x) / span);   // unités par ms
+                const float step = carouselGeometry(layout_).side * 0.32f;
+                const float thrown = carouselCarry_ + speed * static_cast<float>(style.inertiaMs);
+                const int count = std::min(style.inertiaMax, static_cast<int>(std::abs(thrown) / step));
+                for (int i = 0; i < count; ++i) {
+                    out.push_back({UsbInput::Type::Wheel, "carousel", thrown < 0 ? 1 : -1});
+                }
+            }
+        }
+        carouselSamples_.clear();
         return;
     }
     if (queueHeld_) {
@@ -221,12 +299,16 @@ void UsbInteraction::pointerCancel(Inputs& out) {
     if (!active_) {
         return;
     }
+    if (carouselHeld_) {
+        pressed_.clear();                 // rien n'a été envoyé à l'appui
+    }
     if (!pressed_.empty()) {
         out.push_back({UsbInput::Type::PointerCancel, pressed_, 0});
     }
     pressed_.clear();
     sliderHeld_ = false;
     queueHeld_ = false;
+    carouselHeld_ = false;
     active_ = false;
 }
 
@@ -236,6 +318,10 @@ void UsbInteraction::wheel(Point screen, int direction, const UsbView& view,
         return;
     }
     const std::string target = hitTest(screen, view, projection);
+    if (target.rfind("carousel", 0) == 0) {
+        out.push_back({UsbInput::Type::Wheel, "carousel", direction > 0 ? 1 : -1});
+        return;
+    }
     if (target == "slider" || target == "mute") {
         // Vers le haut : le volume monte
         out.push_back({UsbInput::Type::Wheel, "slider", direction > 0 ? kWheelStep : -kWheelStep});

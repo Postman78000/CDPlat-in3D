@@ -5,6 +5,7 @@
 #include "core/platform_paths.h"
 #include "plugins/common/aac/decoder_help.h"
 #include "usb/cover/mb_search.h"
+#include "plugins/common/online/cover_index.h"
 #include "usb/messages/messages.h"
 #include "usb/audio/track_source.h"
 #include "usb/library/metadata_resolver.h"
@@ -78,6 +79,8 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
         });
     }
     makeCoverService();
+    artLoader_ = std::make_unique<AlbumArtLoader>(
+        services_.cover.cacheDir.empty() ? cdp::cacheDir() : services_.cover.cacheDir, kCarouselArtSide);
     // Les clés présentes au démarrage : seule la dernière utilisée est insérée (EF-SRC-03)
     if (services_.sources && services_.store) {
         if (const auto startup = services_.sources->startupKey(services_.store->lastKey())) {
@@ -351,7 +354,9 @@ void UsbController::tick(TimePoint now) {
             engineItems_.empty() && !nav_.active && !sourceList_ && !helpOpen_ && !rename_.active &&
             !keyMenu_.open && resumeUntil_ == TimePoint{}) {
             offerNavigation_ = false;
-            openNavigation();
+            if (!openCarousel()) {      // les pochettes de la clé ; à défaut, la liste des artistes
+                openNavigation();
+            }
         }
         if (nav_.active && indexDirty_.load() == false && nav_.entries.empty()) {
             navRebuild();
@@ -388,7 +393,11 @@ void UsbController::handle(const UsbInput& input) {
             break;
         }
         interactionAt_ = now_;
-        if (input.text == "queue") {
+        if (input.text == "carousel") {
+            if (carousel_.open) {
+                carouselMove(input.index);   // molette et glissement du doigt : une position par cran
+            }
+        } else if (input.text == "queue") {
             queueScroll_ = std::max(0, queueScroll_ + input.index);   // bornée à la reconstruction de la vue
         } else if (input.text == "lcd" && bluetooth_.visible()) {
             bluetooth_.move(input.index > 0 ? 1 : -1);
@@ -539,6 +548,9 @@ void UsbController::command(const std::string& name) {
         }
         return;
     }
+    if (carouselCommand(name)) {
+        return;
+    }
     if (name == "play") {
         if (sourceList_) {
             chooseSource();
@@ -671,6 +683,31 @@ void UsbController::key(const UsbInput& input) {
             navType(' ');
         } else if (action == "saisie") {
             navType(name[0]);
+        }
+        return;
+    }
+    if (carousel_.open && errorUntil_ == TimePoint{}) {
+        const std::string action = cdpack::keyCommand("usb", "carrousel", name);
+        if (action == "fermer") {
+            closeCarousel();
+        } else if (action == "entrer") {
+            carouselEnter();
+        } else if (action == "precedent") {
+            carouselMove(-1);
+        } else if (action == "suivant") {
+            carouselMove(1);
+        } else if (action == "saisie") {
+            carouselType(name[0]);
+        } else {
+            // Le volume, la sourdine et le choix de la source restent accessibles
+            const std::string main = cdpack::keyCommand("usb", "principal", name);
+            if (main == "source") {
+                command("source");
+            } else if (main == "muet") {
+                toggleMute();
+            } else if (main == "volume_plus" || main == "volume_moins") {
+                setVolume(volume_ + (main == "volume_plus" ? 1 : -1) * cdpack::delays().usb.volumeStep);
+            }
         }
         return;
     }
@@ -899,6 +936,8 @@ void UsbController::insertKey(const UsbKey& key) {
     offerNavigation_ = true;      // la liste des artistes et albums s'affiche une fois l'index prêt
     key_ = key;
     enrichedAlbums_.clear();      // les albums de l'autre clé restent dans la file en cours
+    closeCarousel();
+    albumArt_.clear();
     index_.clear();
     snapshot_.reset();
     byPath_.clear();
@@ -1024,6 +1063,9 @@ void UsbController::refreshSnapshot(bool force) {
     if (nav_.active) {
         navRebuild();
     }
+    if (carousel_.open) {
+        carouselRebuild();
+    }
     enrichSnapshot();
 }
 
@@ -1032,6 +1074,7 @@ void UsbController::openSourceList() {
         return;
     }
     closeNavigation();
+    closeCarousel();
     sourceKeys_ = services_.sources->keys();
     sourceEntries_.clear();
     sourceSelected_ = 0;
@@ -1558,7 +1601,8 @@ void UsbController::cycleNavigation() {
         interactionAt_ = now_;
         navRebuild();
     } else {
-        closeNavigation();                        // Dossiers -> écran de lecture
+        closeNavigation();                        // Dossiers -> carrousel (issue #25), puis écran de lecture
+        openCarousel();
     }
 }
 
@@ -1859,6 +1903,19 @@ void UsbController::drainOnlineCovers() {
         if (enricher_) {
             enricher_->settle(result);          // tous rangs : l'album affiché clôt aussi sa tâche
         }
+        if (result.outcome == CoverOutcome::Found && !result.key.empty() && snapshot_) {
+            // Une pochette vient d'arriver : l'album du carrousel qui l'attendait la recharge
+            for (auto& [albumKey, art] : albumArt_) {
+                if (art.state != AlbumArt::State::Missing) {
+                    continue;
+                }
+                for (const AlbumEntry& entry : snapshot_->albums) {
+                    if (entry.key == albumKey && cdp::coverKey(entry.artist, entry.title) == result.key) {
+                        art.state = AlbumArt::State::Wanted;
+                    }
+                }
+            }
+        }
         if (result.contactRequired && !contactNoticeShown_) {
             // Une seule fois : « POCHETTES EN LIGNE : ADRESSE REQUISE » (EF-COV-10)
             contactNoticeShown_ = true;
@@ -2046,6 +2103,8 @@ void UsbController::buildView() {
     updateCover(active, status.index);
     v.cover = cover_;
     v.coverRevision = coverRevision_;
+    updateCarouselArt();
+    fillCarouselView(v);
     if (enricher_) {
         v.coverJobsTotal = enricher_->total();
         v.coverJobsDone = enricher_->done();
@@ -2153,6 +2212,8 @@ void UsbController::buildView() {
         v.screen = Screen::SourceSelect;
     } else if (nav_.active) {
         v.screen = Screen::Navigation;
+    } else if (carousel_.open) {
+        v.screen = Screen::Carousel;
     } else if (resumeUntil_ != TimePoint{} && savedResume_ && !v.resumeTitle.empty()) {
         v.screen = Screen::Resume;
     } else if (!key_) {
@@ -2176,6 +2237,228 @@ void UsbController::buildView() {
     }
     v.bluetooth = bluetooth_.view().connected;
     view_ = std::move(v);
+}
+
+// ---------------------------------------------------------------- carrousel (issue #25)
+
+bool UsbController::openCarousel() {
+    refreshSnapshot(false);
+    closeNavigation();
+    sourceList_ = false;
+    carousel_ = Carousel{};
+    carousel_.open = true;
+    carouselRebuild();
+    if (carousel_.albums.empty()) {
+        carousel_ = Carousel{};                       // pas encore d'album
+        return false;
+    }
+    // L'album en cours, s'il y en a un, est au centre
+    if (!scopeItems_.empty() && scopeKind_ == ScopeKind::Album) {
+        carousel_.centerKey = scopeValue_;
+        carouselRebuild();
+    }
+    interactionAt_ = now_;
+    return true;
+}
+
+void UsbController::closeCarousel() {
+    carousel_ = Carousel{};
+    carouselRequests_.clear();
+}
+
+void UsbController::carouselRebuild() {
+    carousel_.albums.clear();
+    if (!snapshot_) {
+        return;
+    }
+    // Ordre de la navigation : artistes, puis leurs albums
+    for (const ArtistEntry& artist : snapshot_->artists) {
+        for (const uint32_t a : artist.albums) {
+            carousel_.albums.push_back(a);
+        }
+    }
+    const int count = static_cast<int>(carousel_.albums.size());
+    if (!carousel_.centerKey.empty()) {
+        for (int i = 0; i < count; ++i) {
+            if (snapshot_->albums[carousel_.albums[static_cast<size_t>(i)]].key == carousel_.centerKey) {
+                carousel_.position = i;
+                break;
+            }
+        }
+    }
+    carousel_.position = count == 0 ? 0 : std::clamp(carousel_.position, 0, count - 1);
+    if (const AlbumEntry* center = carouselAlbum(carousel_.position)) {
+        carousel_.centerKey = center->key;
+    }
+}
+
+const AlbumEntry* UsbController::carouselAlbum(int position) const {
+    if (!snapshot_ || position < 0 || position >= static_cast<int>(carousel_.albums.size())) {
+        return nullptr;
+    }
+    const uint32_t index = carousel_.albums[static_cast<size_t>(position)];
+    return index < snapshot_->albums.size() ? &snapshot_->albums[index] : nullptr;
+}
+
+void UsbController::carouselMove(int delta) {
+    const int count = static_cast<int>(carousel_.albums.size());
+    if (count == 0 || delta == 0) {
+        return;
+    }
+    carousel_.position = std::clamp(carousel_.position + delta, 0, count - 1);
+    if (const AlbumEntry* center = carouselAlbum(carousel_.position)) {
+        carousel_.centerKey = center->key;
+    }
+    interactionAt_ = now_;
+}
+
+// L'album central : sa file est chargée, arrêtée sur sa première piste ; l'écran de lecture
+// montre sa pochette et la liste de ses titres, Lecture le joue
+void UsbController::carouselEnter() {
+    const AlbumEntry* album = carouselAlbum(carousel_.position);
+    if (!album) {
+        return;
+    }
+    const std::string key = album->key;
+    closeCarousel();
+    cuePlayback(ScopeKind::Album, key);
+}
+
+// Une lettre : premier album dont l'artiste commence par elle, après le centre
+void UsbController::carouselType(char letter) {
+    const int count = static_cast<int>(carousel_.albums.size());
+    const char wanted = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+    for (int step = 1; step <= count; ++step) {
+        const int at = (carousel_.position + step) % count;
+        const AlbumEntry* album = carouselAlbum(at);
+        const std::string folded = album ? foldKey(album->artist) : std::string();
+        if (!folded.empty() && folded[0] == wanted) {
+            carouselMove(at - carousel_.position);
+            return;
+        }
+    }
+}
+
+bool UsbController::carouselCommand(const std::string& name) {
+    if (!carousel_.open) {
+        return false;
+    }
+    if (name == "play") {
+        carouselEnter();
+    } else if (name == "stop") {
+        closeCarousel();
+    } else if (name == "next" || name == "carousel:next") {
+        carouselMove(1);
+    } else if (name == "previous" || name == "carousel:previous") {
+        carouselMove(-1);
+    } else if (name == "navigate") {
+        closeCarousel();                              // fin du cycle DOSS. : écran de lecture
+    } else if (name.rfind("carousel:item:", 0) == 0) {
+        const int offset = std::atoi(name.c_str() + 14);
+        if (offset == 0) {
+            carouselEnter();
+        } else {
+            carouselMove(offset);
+        }
+    } else if (name == "carousel") {
+        closeCarousel();                              // un toucher sur le fond ferme le carrousel
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// Pochettes des albums visibles : chargées une fois, hors du fil de rendu ; l'album central
+// (rang 0) et ses voisins immédiats (rang 1) sans pochette sont aussi demandés au service, avant
+// l'enrichissement de fond : ainsi un album d'une nouvelle source montre vite sa pochette
+void UsbController::updateCarouselArt() {
+    if (artLoader_) {
+        for (AlbumArtLoader::Result& result : artLoader_->take()) {
+            const auto it = albumArt_.find(result.albumKey);
+            if (it == albumArt_.end()) {
+                continue;
+            }
+            it->second.state = result.image ? AlbumArt::State::Found : AlbumArt::State::Missing;
+            if (result.image) {
+                it->second.image = std::move(result.image);
+                it->second.revision = ++artRevision_;
+            }
+        }
+    }
+    if (!carousel_.open || !artLoader_ || !snapshot_) {
+        return;
+    }
+    std::unordered_set<std::string> visible;
+    for (int offset = -kCarouselArtSide2; offset <= kCarouselArtSide2; ++offset) {
+        const AlbumEntry* album = carouselAlbum(carousel_.position + offset);
+        if (!album) {
+            continue;
+        }
+        visible.insert(album->key);
+        AlbumArt& art = albumArt_[album->key];
+        if (art.state == AlbumArt::State::Wanted) {
+            art.state = AlbumArt::State::Loading;
+            AlbumArtLoader::Request request;
+            request.albumKey = album->key;
+            request.coverKey = cdp::coverKey(album->artist, album->title);
+            if (services_.settings.localCovers && !album->tracks.empty() &&
+                album->tracks[0] < snapshot_->tracks.size()) {
+                request.firstTrack = absolute(snapshot_->tracks[album->tracks[0]].relPath);
+            }
+            artLoader_->request(std::move(request));
+        }
+    }
+    artLoader_->keepOnly(visible);
+    // Les albums sortis de la vue libèrent leur image ; une demande en cours se termine
+    for (auto it = albumArt_.begin(); it != albumArt_.end();) {
+        if (!visible.count(it->first) && it->second.state != AlbumArt::State::Loading) {
+            it = albumArt_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    std::string requests;
+    std::vector<std::pair<const AlbumEntry*, int>> missing;   // album, rang
+    for (int offset = -1; offset <= 1; ++offset) {
+        const AlbumEntry* album = carouselAlbum(carousel_.position + offset);
+        const auto art = album ? albumArt_.find(album->key) : albumArt_.end();
+        if (art != albumArt_.end() && art->second.state == AlbumArt::State::Missing) {
+            requests += album->key + '\n';
+            missing.push_back({album, offset == 0 ? 0 : 1});
+        }
+    }
+    if (requests != carouselRequests_ && coverService_) {
+        carouselRequests_ = requests;
+        for (const auto& [album, rank] : missing) {
+            coverService_->request(coverAlbumOf(*album), rank);
+        }
+    }
+}
+
+void UsbController::fillCarouselView(UsbView& v) const {
+    v.carousel.open = carousel_.open;
+    if (!carousel_.open) {
+        return;
+    }
+    v.carousel.position = carousel_.position;
+    v.carousel.count = static_cast<int>(carousel_.albums.size());
+    for (int offset = -kCarouselArtSide2; offset <= kCarouselArtSide2; ++offset) {
+        const AlbumEntry* album = carouselAlbum(carousel_.position + offset);
+        if (!album) {
+            continue;
+        }
+        CarouselItemView item;
+        item.offset = offset;
+        item.albumKey = album->key;
+        item.artist = album->artist;
+        item.album = album->title;
+        const auto art = albumArt_.find(album->key);
+        if (art != albumArt_.end() && art->second.image) {
+            item.art = art->second.image;
+            item.artRevision = art->second.revision;
+        }
+        v.carousel.items.push_back(std::move(item));
+    }
 }
 
 } // namespace cdpusb

@@ -88,3 +88,7 @@ html, body {
 .slider .knob::after { content: ""; position: absolute; left: 5px; right: 5px; top: 50%;
   height: 2px; margin-top: -1px; background: rgba(40, 30, 16, .8); }
 .slider .knob.held { transform: translateY(1px); box-shadow: 0 2px 3px rgba(0,0,0,.55); }
+
+/* Carrousel des pochettes (issue #25) : au-dessus de la façade */
+.carousel { position: absolute; z-index: 50; display: none; }
+.carousel canvas { display: block; }

@@ -1,6 +1,6 @@
 // Store SQLite : index, reprise, base illisible, changement de schéma, arrêt brutal
 // du processus, accès concurrents.
-// Exigences couvertes : EF-SRC-11, EF-SRC-15, EF-PLY-11, ENF-12 (base), ENF-08
+// Exigences couvertes : EF-SRC-11, EF-SRC-15, EF-PLY-11, ENF-12 (base), ENF-08, EF-COV-11 (tâches)
 
 #include "core/platform.h"
 #include "test_check.h"

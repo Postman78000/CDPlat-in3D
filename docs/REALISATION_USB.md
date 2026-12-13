@@ -739,6 +739,66 @@ clé elle-même (visible à l'écran). `loadMessages()` remplace les textes (ess
   nécessaire) : durée, mémoire et absence de saccade (scénario 25).
 - Android, Linux et Raspberry Pi : le code est commun, mais rien n'y a été lancé.
 
+## Issue #25 – Carrousel des pochettes
+
+### Fichiers
+
+| Élément | Fichiers |
+|---|---|
+| Géométrie, pose des pochettes, contacts et coupure du texte, communs aux deux façades | `usb/surface/usb_carousel.*` |
+| Pose, glissement, reflet et couleurs (bloc `carrousel`) et leur lecture | `ui/appareils/usb/scene.json`, `ui/schemas/appareils/usb/scene.schema.json`, `usb/surface/usb_style.*` |
+| Image commune du CD vierge sur fond de boîtier, calculée une fois | `usb/ui/blank_cd.*` |
+| Chargement des pochettes en 256 pixels hors du fil de rendu (image locale, puis cache commun) | `usb/ui/album_art.*` |
+| Écran `Carousel`, ordre des albums, commandes, saisie de lettres, demandes au rang 1, modèle de vue | `usb/ui/usb_controller.*`, `usb/ui/usb_view.*` |
+| Touches du contexte « carrousel » | `ui/commun/clavier.json`, `ui/schemas/commun/clavier.schema.json` |
+| Contacts : boutons, pochettes, fond, glissé horizontal, molette | `usb/surface/usb_interaction.*` |
+| Afficheur matriciel pendant le carrousel | `usb/surface/usb_lcd.cpp` |
+| Dessin 3D (pochettes pivotées autour de l'axe vertical, reflets, fondu) ; touche Retour d'Android | `plugins/usb_gles/render/usb_scene.cpp`, `plugins/usb_gles/usb_appliance.cpp` |
+| Page 2D : description du carrousel, liaisons `cdp_usb_getBlankCd` et `cdp_usb_getArt`, dessin en tranches verticales | `plugins/usb_web/usb_web_model.cpp`, `plugins/usb_web/usb_web_appliance.*`, `plugins/usb_web/web/usb.js`, `plugins/usb_web/web/usb.css` |
+
+### Choix et interprétations à confirmer
+
+- Le carrousel remplace la liste des artistes à l'arrivée d'une source ; la liste reste accessible par
+  Stop puis NAVIG. Le cycle de NAVIG. devient Artistes → Dossiers → carrousel → lecture.
+- « Ouvrir l'album : liste des titres, puis lecture comme dans la navigation actuelle » : comme la
+  navigation, l'album est préparé sur sa première piste, l'écran de lecture montrant sa pochette et
+  ses titres ; Lecture le démarre.
+- « À l'entrée dans la navigation Albums » : le carrousel prend place dans le cycle de NAVIG. (après
+  Dossiers) ; la liste texte des albums d'un artiste reste inchangée, avec son entrée « TOUT
+  L'ARTISTE ».
+- Inertie : au relâchement, la vitesse des 100 dernières millisecondes porte encore 250 ms, six
+  albums au plus (`inertie_ms`, `inertie_max` du pack).
+- Coins arrondis et ombre portée des pochettes ne sont pas faits : le CD vierge a déjà son ombre,
+  et les pochettes restent carrées comme la vignette de la façade.
+- L'ordre est celui de la navigation par artistes ; la saisie de lettres porte sur l'artiste.
+- Le texte du CD vierge est écrit en couleur d'encre bleu nuit, centré au-dessus et au-dessous du
+  trou ; la police est celle de la façade en 3D et une police manuscrite du système dans la page 2D.
+- Dans la page 2D, les images passent par deux liaisons à la demande (encodées une fois par
+  révision) au lieu d'être jointes à chaque état, pour ne pas alourdir les 30 envois par seconde.
+- La touche Source ferme le carrousel avant d'ouvrir la liste des sources.
+
+### Vérifications
+
+- `test_usb_controller` : ouverture à l'insertion, pochette 256 d'un album connu et CD vierge des
+  autres, déplacements par touches, molette et appuis, saisie « m », lecture préparée, cycle NAVIG.
+  revenu centré sur l'album en cours, Échap ; image du CD vierge (taille, opacité, constance).
+- `test_usb_surface` : poses, contacts (boutons, pochettes, fond), coupure du texte, appui, glissé,
+  lancer (inertie bornée, aucune si le doigt s'est arrêté) et molette, avec une horloge simulée.
+- `test_usb_render` : nouvelle image de référence `usb_carrousel_champagne.png` ; les autres images
+  sont inchangées.
+- `test_usb_web` : bloc `carousel` de la description (écran, géométrie, valeurs du pack, encre).
+  `test_usb_web --export <dossier>` écrit aussi l'état d'un carrousel et l'image du CD vierge : la
+  page a été ouverte hors de l'hôte, liaisons simulées, dans un Chromium sans écran, et l'image
+  obtenue relue (perspective, reflets, texte du CD, icône de lecture, fondu d'une pochette).
+- `test_no_hardcoded_ui` : les réglages et couleurs du carrousel sont dans le pack.
+- Tous les tests sont hors ligne. Suite complète : 102 tests réussis (Windows, `dev-check`).
+
+### Non vérifié
+
+- La page 2D dans le vrai hôte WebView2 ou WebKitGTK, et sur écran tactile (scénarios 28 à 30).
+- Android (touche Retour, scénario 32), Linux et Raspberry Pi : rien n'y a été lancé. Le dessin 2D
+  en tranches peut être lourd sur un Raspberry Pi sans accélération ; à mesurer.
+
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 
 1. **Critère d'enchaînement des formats avec perte (§12)** : le seuil de

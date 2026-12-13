@@ -1,6 +1,7 @@
 // Pochettes en ligne : recherche MusicBrainz, Cover Art Archive, cache commun et négatif, file à
 // priorités, file unique des requêtes. Le réseau est remplacé par des réponses enregistrées
-// (tests/data/usb/musicbrainz) : aucun appel réel. Exigences couvertes : EF-COV-02 à 10
+// (tests/data/usb/musicbrainz) : aucun appel réel. Exigences couvertes : EF-COV-02 à 10,
+// EF-COV-11 à 15 (enrichissement de la bibliothèque, déclinaisons)
 #include "test_check.h"
 #include "usb_cover_support.h"
 

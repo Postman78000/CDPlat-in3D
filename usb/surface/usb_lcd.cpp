@@ -242,6 +242,18 @@ LcdFrame lcdFrame(const UsbView& v) {
         f.text = v.errorDetail;
         f.scrolls = true;
         break;
+    case Screen::Carousel: {
+        // Sous le carrousel : l'album central et sa place dans la liste
+        f.stateLeft = message("navigation.niveau.albums");
+        for (const cdpusb::CarouselItemView& item : v.carousel.items) {
+            if (item.offset == 0) {
+                f.text = item.artist + " - " + item.album;
+                f.scrolls = true;
+            }
+        }
+        f.bottomRight = std::to_string(v.carousel.position + 1) + "/" + std::to_string(v.carousel.count);
+        break;
+    }
     case Screen::Standby:
         break;
     }

@@ -2,6 +2,7 @@
 
 #include "plugins/common/web_core/json_args.h"
 #include "src/runtime_log.h"
+#include "usb/ui/blank_cd.h"
 
 namespace usb2d {
 
@@ -26,6 +27,10 @@ std::string base64(const std::vector<uint8_t>& data) {
         out += i + 2 < data.size() ? alphabet[n & 63] : '=';
     }
     return out;
+}
+
+std::string imageJson(const cdpusb::CoverImage& image) {
+    return cdpui::dumpJson({{"width", image.width}, {"height", image.height}, {"rgba", base64(image.rgba)}});
 }
 
 } // namespace
@@ -68,6 +73,18 @@ bool UsbWebAppliance::bind(cdpui::WebBridge& bridge) {
                         static_cast<float>(cdpui::numberField(event, "y")));
         return std::string();
     }) && ok;
+    // Carrousel : l'image de remplacement (une seule), puis la pochette d'un album visible
+    ok = bridge.bind("cdp_usb_getBlankCd", [](const std::string&) {
+        static const std::string json = imageJson(*cdpusb::blankCdImage());
+        return json;
+    }) && ok;
+    ok = bridge.bind("cdp_usb_getArt", [this](const std::string& args) {
+        const nlohmann::json first = cdpui::firstArgument(args);
+        const std::string key = first.is_string() ? first.get<std::string>() : std::string();
+        std::lock_guard<std::mutex> lock(artMutex_);
+        const auto it = art_.find(key);
+        return it == art_.end() ? std::string("null") : it->second.json;
+    }) && ok;
     ok = bridge.bind("cdp_usb_wheel", [this](const std::string& args) {
         const nlohmann::json event = cdpui::firstArgument(args);
         model_->wheel(static_cast<float>(cdpui::numberField(event, "x")),
@@ -89,6 +106,23 @@ void UsbWebAppliance::update(std::chrono::steady_clock::time_point now, cdpui::W
     });
     runtime_->controller().tick(now);
     view_ = runtime_->controller().view();
+    {
+        // Pochettes visibles du carrousel : encodées une fois par révision
+        std::lock_guard<std::mutex> lock(artMutex_);
+        std::map<std::string, EncodedArt> kept;
+        for (const cdpusb::CarouselItemView& item : view_.carousel.items) {
+            if (!item.art) {
+                continue;
+            }
+            auto it = art_.find(item.albumKey);
+            if (it != art_.end() && it->second.revision == item.artRevision) {
+                kept[item.albumKey] = std::move(it->second);
+            } else {
+                kept[item.albumKey] = {item.artRevision, imageJson(*item.art)};
+            }
+        }
+        art_.swap(kept);
+    }
     if (!shown || (!resend && now - lastPush_ < kPushInterval)) {
         return;
     }
