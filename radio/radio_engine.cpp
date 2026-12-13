@@ -15,7 +15,7 @@ constexpr auto kNetworkInterval = std::chrono::seconds(3);
 
 RadioEngine::RadioEngine(Options options)
     : options_(std::move(options)),
-      store_(options_.stateFile.empty() ? options_.cacheDir / "etat.json" : options_.stateFile) {
+      store_(options_.dbFile, options_.stateFile.empty() ? options_.cacheDir / "etat.json" : options_.stateFile) {
     if (!options_.http) {
         options_.http = [this] { return makeCurlClient(&quit_); };
     }

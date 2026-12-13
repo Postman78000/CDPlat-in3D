@@ -1,5 +1,8 @@
 #include "store.h"
 
+#include "core/sqlite_statement.h"
+#include "core/user_db.h"
+
 #include <sqlite3.h>
 
 #include <algorithm>
@@ -13,66 +16,11 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kBusyTimeoutMs = 3000;
-
 // Champs de texte puis champs numériques de ResolvedTrack, dans l'ordre des colonnes
 const char* const kTextFields[] = {"albumartist", "artist", "album", "title", "genre"};
 const char* const kNumberFields[] = {"track", "disc", "year"};
 
-class Statement {
-public:
-    Statement(sqlite3* db, const std::string& sql) {
-        ok_ = sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt_, nullptr) == SQLITE_OK;
-    }
-    ~Statement() { sqlite3_finalize(stmt_); }
-    Statement(const Statement&) = delete;
-    Statement& operator=(const Statement&) = delete;
-
-    bool ok() const { return ok_; }
-    sqlite3_stmt* get() const { return stmt_; }
-
-    void bindText(const std::string& value) {
-        sqlite3_bind_text(stmt_, ++bind_, value.c_str(), static_cast<int>(value.size()),
-                          SQLITE_TRANSIENT);
-    }
-    void bindInt(int64_t value) { sqlite3_bind_int64(stmt_, ++bind_, value); }
-    void bindReal(double value) { sqlite3_bind_double(stmt_, ++bind_, value); }
-    void bindBlob(const std::string& value) {
-        sqlite3_bind_blob(stmt_, ++bind_, value.data(), static_cast<int>(value.size()),
-                          SQLITE_TRANSIENT);
-    }
-
-    // SQLITE_ROW, SQLITE_DONE ou une erreur
-    int step() { return sqlite3_step(stmt_); }
-    void reset() {
-        sqlite3_reset(stmt_);
-        sqlite3_clear_bindings(stmt_);
-        bind_ = 0;
-    }
-
-    std::string text() {
-        const unsigned char* value = sqlite3_column_text(stmt_, column_);
-        const int size = sqlite3_column_bytes(stmt_, column_++);
-        return value ? std::string(reinterpret_cast<const char*>(value),
-                                   static_cast<size_t>(size))
-                     : std::string();
-    }
-    int64_t integer() { return sqlite3_column_int64(stmt_, column_++); }
-    double real() { return sqlite3_column_double(stmt_, column_++); }
-    std::string blob() {
-        const void* value = sqlite3_column_blob(stmt_, column_);
-        const int size = sqlite3_column_bytes(stmt_, column_++);
-        return value ? std::string(static_cast<const char*>(value), static_cast<size_t>(size))
-                     : std::string();
-    }
-    void startRow() { column_ = 0; }
-
-private:
-    sqlite3_stmt* stmt_{nullptr};
-    bool ok_{false};
-    int bind_{0};
-    int column_{0};
-};
+using Statement = cdp::SqlStatement;
 
 std::string trackColumns() {
     std::string columns =
@@ -182,47 +130,43 @@ std::vector<uint32_t> decodeOrder(const std::string& data) {
     return order;
 }
 
-bool isCorruption(int code) {
-    return code == SQLITE_NOTADB || code == SQLITE_CORRUPT;
-}
-
 } // namespace
 
-std::unique_ptr<Store> Store::open(const fs::path& file, std::string& error) {
-    error.clear();
-    std::error_code ec;
-    if (file.has_parent_path()) {
-        fs::create_directories(file.parent_path(), ec);
+std::unique_ptr<Store> Store::open(const fs::path& file, std::string& error, const fs::path& legacy) {
+    std::unique_ptr<cdp::UserDb> userDb = cdp::UserDb::open(file, error, legacy);
+    if (!userDb) {
+        return nullptr;
     }
-    bool setAside = false;
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        std::unique_ptr<Store> store(new Store());
-        bool corrupt = false;
-        if (store->openFile(file, error, corrupt)) {
-            store->recreated_ = store->recreated_ || setAside;
-            return store;
-        }
-        store->close();
-        if (!corrupt || attempt == 1) {
-            return nullptr;
-        }
-        // Base illisible : mise de côté, puis recréée sans empêcher le démarrage
-        fs::path aside = file;
-        aside += ".corrompue";
-        fs::remove(aside, ec);
-        fs::rename(file, aside, ec);
-        if (ec) {
-            fs::remove(file, ec);
-        }
-        for (const char* suffix : {"-wal", "-shm"}) {
-            fs::path extra = file;
-            extra += suffix;
-            fs::remove(extra, ec);
-        }
-        setAside = true;
-        error.clear();
+    std::unique_ptr<Store> store(new Store());
+    store->userDb_ = std::move(userDb);
+    store->db_ = store->userDb_->handle();
+    store->recreated_ = store->userDb_->recreated();
+    Store* self = store.get();
+    cdp::UserDb::Domain domain;
+    domain.name = "usb";
+    domain.version = kSchemaVersion;
+    domain.create = [self](cdp::UserDb&) {
+        std::string ignored;
+        return self->createSchema(ignored);
+    };
+    domain.migrate = [self](cdp::UserDb&, int from) {
+        std::string ignored;
+        return self->migrate(from, ignored);
+    };
+    domain.legacyVersion = [self](cdp::UserDb&) { return self->legacyVersion(); };
+    switch (store->userDb_->ensureDomain(domain, error)) {
+    case cdp::UserDb::Schema::Failed:
+        return nullptr;
+    case cdp::UserDb::Schema::Migrated:
+        store->migrated_ = true;
+        break;
+    case cdp::UserDb::Schema::Newer:
+        store->readOnly_ = true;
+        break;
+    default:
+        break;
     }
-    return nullptr;
+    return store;
 }
 
 Store::~Store() {
@@ -230,10 +174,8 @@ Store::~Store() {
 }
 
 void Store::close() {
-    if (db_) {
-        sqlite3_close(db_);
-        db_ = nullptr;
-    }
+    userDb_.reset();
+    db_ = nullptr;
 }
 
 bool Store::exec(const char* sql) {
@@ -243,87 +185,39 @@ bool Store::exec(const char* sql) {
     return code == SQLITE_OK;
 }
 
-bool Store::openFile(const fs::path& file, std::string& error, bool& corrupt) {
-    corrupt = false;
-    const std::string path = file.u8string();
-    const int code = sqlite3_open_v2(path.c_str(), &db_,
-                                     SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE |
-                                         SQLITE_OPEN_FULLMUTEX,
-                                     nullptr);
-    if (code != SQLITE_OK) {
-        error = std::string("base impossible a ouvrir : ") +
-                (db_ ? sqlite3_errmsg(db_) : sqlite3_errstr(code));
-        corrupt = isCorruption(code);
-        return false;
+// Schéma d'un fichier venu d'avant la base unique (ancien `usb.db`, sans trace du domaine) :
+// 0 rien, 1 à 3 la version de l'index, -1 un schéma inconnu
+int Store::legacyVersion() {
+    const auto hasTable = [this](const char* name) {
+        Statement st(db_, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?");
+        st.bindText(name);
+        return st.ok() && st.step() == SQLITE_ROW;
+    };
+    const bool tracks = hasTable("tracks");
+    if (!tracks && !hasTable("resume") && !hasTable("meta")) {
+        return 0;
     }
-    sqlite3_busy_timeout(db_, kBusyTimeoutMs);
-
-    // Une base qui n'est pas une base SQLite répond à la première requête
+    bool keyed = false;
     {
-        Statement check(db_, "PRAGMA quick_check(1)");
-        if (!check.ok()) {
-            error = std::string("base illisible : ") + sqlite3_errmsg(db_);
-            corrupt = isCorruption(sqlite3_errcode(db_));
-            return false;
-        }
-        const int step = check.step();
-        if (step != SQLITE_ROW) {
-            error = std::string("base illisible : ") + sqlite3_errmsg(db_);
-            corrupt = isCorruption(step) || isCorruption(sqlite3_errcode(db_));
-            return false;
-        }
-        check.startRow();
-        if (check.text() != "ok") {
-            error = "base endommagee";
-            corrupt = true;
-            return false;
-        }
+        Statement st(db_, "SELECT 1 FROM pragma_table_info('tracks') WHERE name='key_id'");
+        keyed = tracks && st.ok() && st.step() == SQLITE_ROW;
     }
-    // WAL : une écriture validée survit à l'arrêt brutal du processus
-    if (!exec("PRAGMA journal_mode=WAL") || !exec("PRAGMA synchronous=NORMAL")) {
-        error = std::string("reglage de la base impossible : ") + sqlite3_errmsg(db_);
-        corrupt = isCorruption(sqlite3_errcode(db_));
-        return false;
+    if (!keyed || !hasTable("resume") || !hasTable("meta")) {
+        return -1;
     }
-
-    int version = 0;
-    {
-        Statement st(db_, "PRAGMA user_version");
-        if (!st.ok() || st.step() != SQLITE_ROW) {
-            error = std::string("version de la base illisible : ") + sqlite3_errmsg(db_);
-            corrupt = isCorruption(sqlite3_errcode(db_));
-            return false;
-        }
-        st.startRow();
-        version = static_cast<int>(st.integer());
+    if (hasTable("cover_jobs")) {
+        return 3;
     }
-    bool hasTables = false;
-    {
-        Statement st(db_, "SELECT count(*) FROM sqlite_master WHERE type='table'");
-        if (st.ok() && st.step() == SQLITE_ROW) {
-            st.startRow();
-            hasTables = st.integer() > 0;
-        }
-    }
-    if (version == kSchemaVersion) {
-        return createSchema(error);
-    }
-    if (version == 0 && !hasTables) {
-        return createSchema(error);
-    }
-    migrated_ = true;
-    return migrate(version, error);
+    return hasTable("cover_miss") ? 2 : 1;
 }
 
+// Appelée dans la transaction ouverte par UserDb
 bool Store::createSchema(std::string& error) {
     const std::string tracks = trackDefinition();
-    const std::string version = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
-    if (!exec("BEGIN") || !exec(kMetaDefinition) || !exec(kCoverMissDefinition) ||
-        !exec(kCoverJobDefinition) || !exec(tracks.c_str()) || !exec(kResumeDefinition) || !exec(kOrderDefinition) ||
-        !exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)") ||
-        !exec(version.c_str()) || !exec("COMMIT")) {
+    if (!exec(kMetaDefinition) || !exec(kCoverMissDefinition) || !exec(kCoverJobDefinition) ||
+        !exec(tracks.c_str()) || !exec(kResumeDefinition) || !exec(kOrderDefinition) ||
+        !exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)")) {
         error = std::string("schema impossible a creer : ") + sqlite3_errmsg(db_);
-        exec("ROLLBACK");
         return false;
     }
     return true;
@@ -333,9 +227,7 @@ bool Store::migrate(int fromVersion, std::string& error) {
     // Versions 1 et 2 -> 3 : seules s'ajoutent les tables des pochettes (cache négatif,
     // tâches d'enrichissement) ; l'index et les reprises restent tels quels (pas de nouveau scan)
     if (fromVersion == 1 || fromVersion == 2) {
-        const std::string upgraded = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
-        if (exec("BEGIN") && exec(kCoverMissDefinition) && exec(kCoverJobDefinition) &&
-            exec(upgraded.c_str()) && exec("COMMIT")) {
+        if (exec("BEGIN") && exec(kCoverMissDefinition) && exec(kCoverJobDefinition) && exec("COMMIT")) {
             return true;
         }
         error = std::string("conversion de la base impossible : ") + sqlite3_errmsg(db_);
@@ -378,13 +270,11 @@ bool Store::migrate(int fromVersion, std::string& error) {
         return exec(("DROP TABLE " + oldName).c_str()) && done;
     };
     const std::string tracks = trackDefinition();
-    const std::string version = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
     bool ok = exec("BEGIN") && exec("DROP TABLE IF EXISTS tracks") && exec(tracks.c_str()) &&
               exec(kMetaDefinition) && exec(kCoverMissDefinition) && exec(kCoverJobDefinition) &&
               keep("resume", kResumeDefinition) &&
               keep("resume_order", kOrderDefinition) &&
-              exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)") &&
-              exec(version.c_str());
+              exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)");
     if (ok) {
         ok = exec("COMMIT");
     }

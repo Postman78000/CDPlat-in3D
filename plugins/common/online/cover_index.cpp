@@ -2,6 +2,8 @@
 
 #include "sha1.h"
 #include "core/platform_paths.h"
+#include "core/sqlite_statement.h"
+#include "core/user_db.h"
 
 #include <nlohmann/json.hpp>
 
@@ -10,6 +12,7 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <sstream>
 
@@ -108,49 +111,116 @@ uint32_t lower(uint32_t cp) {
     return cp;
 }
 
-// Un seul fichier d'index pour tout le programme : verrou commun et copie en mémoire, relue
-// quand le fichier change
+// Connexions du processus : une par base, ouverte à la demande. Toutes les opérations passent
+// par `indexMutex` ; l'ancien `cover_index.json` et les images du dossier de cache sont repris à
+// la première ouverture de chaque base
 std::mutex indexMutex;
 
-struct Loaded {
-    fs::file_time_type stamp{};
-    std::uintmax_t size{static_cast<std::uintmax_t>(-1)};
-    std::map<std::string, std::string> entries;
-};
+constexpr const char* kImportSource = "cover-index-json";
 
-std::map<std::string, Loaded>& loadedFiles() {
-    static std::map<std::string, Loaded> files;
-    return files;
+bool createSchema(UserDb& db) {
+    return db.exec("CREATE TABLE IF NOT EXISTS cover_index (key TEXT PRIMARY KEY, "
+                   "base_name TEXT NOT NULL)");
 }
 
-Loaded& load(const fs::path& file) {
-    Loaded& loaded = loadedFiles()[file.string()];
-    std::error_code error;
-    const auto stamp = fs::last_write_time(file, error);
-    const auto size = error ? static_cast<std::uintmax_t>(-1) : fs::file_size(file, error);
-    if (error) {
-        loaded.entries.clear();
-        loaded.size = static_cast<std::uintmax_t>(-1);
-        return loaded;
+// Ancien index : { "clé": "nom" }. Un nom piégé (chemin) est ignoré
+int importJson(UserDb& db, const fs::path& jsonFile) {
+    std::ifstream in(jsonFile, std::ios::binary);
+    if (!in) {
+        return 0;
     }
-    if (stamp == loaded.stamp && size == loaded.size) {
-        return loaded;
-    }
-    loaded.stamp = stamp;
-    loaded.size = size;
-    loaded.entries.clear();
-    std::ifstream in(file, std::ios::binary);
     std::ostringstream content;
     content << in.rdbuf();
     const nlohmann::json root = nlohmann::json::parse(content.str(), nullptr, false);
-    if (root.is_object()) {
-        for (auto it = root.begin(); it != root.end(); ++it) {
-            if (it.value().is_string() && CoverIndex::validBaseName(it.value().get<std::string>())) {
-                loaded.entries[it.key()] = it.value().get<std::string>();
-            }
+    if (!root.is_object()) {
+        return 0;
+    }
+    if (!db.exec("BEGIN")) {
+        return -1;
+    }
+    int added = 0;
+    SqlStatement st(db.handle(), "INSERT OR IGNORE INTO cover_index (key, base_name) VALUES (?, ?)");
+    for (auto it = root.begin(); st.ok() && it != root.end(); ++it) {
+        if (!it.value().is_string() || !CoverIndex::validBaseName(it.value().get<std::string>()) ||
+            it.key().empty()) {
+            continue;
+        }
+        st.reset();
+        st.bindText(it.key());
+        st.bindText(it.value().get<std::string>());
+        if (st.step() != SQLITE_DONE) {
+            db.exec("ROLLBACK");
+            return -1;
+        }
+        added += sqlite3_changes(db.handle());
+    }
+    if (!st.ok() || !db.exec("COMMIT")) {
+        db.exec("ROLLBACK");
+        return -1;
+    }
+    return added;
+}
+
+// Les images du dossier de cache rejoignent le dossier des pochettes, à côté de la base :
+// déplacées une à une (reprise possible), jamais écrasées
+void moveCoverImages(const fs::path& from, const fs::path& to) {
+    std::error_code ec;
+    if (from == to || !fs::is_directory(from, ec)) {
+        return;
+    }
+    fs::create_directories(to, ec);
+    for (fs::directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().u8string();
+        if (name.rfind("cover_", 0) != 0 || name.rfind("cover_index", 0) == 0 || !it->is_regular_file(ec) ||
+            it->path().extension() == ".json" || it->path().extension() == ".partiel") {
+            continue;
+        }
+        const fs::path target = to / it->path().filename();
+        if (!fs::exists(target, ec)) {
+            fs::rename(it->path(), target, ec);
         }
     }
-    return loaded;
+}
+
+std::map<std::string, std::unique_ptr<UserDb>>& connections() {
+    static std::map<std::string, std::unique_ptr<UserDb>> all;
+    return all;
+}
+
+// À appeler avec `indexMutex` pris
+UserDb* database(const fs::path& file) {
+    auto& all = connections();
+    const auto known = all.find(file.string());
+    if (known != all.end()) {
+        return known->second.get();
+    }
+    std::string error;
+    std::unique_ptr<UserDb> db = UserDb::open(file, error);
+    if (!db) {
+        return nullptr;
+    }
+    UserDb::Domain domain;
+    domain.name = "cover_index";
+    domain.version = 1;
+    domain.create = &createSchema;
+    domain.migrate = [](UserDb&, int) { return false; };
+    const UserDb::Schema schema = db->ensureDomain(domain, error);
+    if (schema == UserDb::Schema::Failed) {
+        return nullptr;
+    }
+    if (schema != UserDb::Schema::Newer && !db->imported(kImportSource)) {
+        const bool application = file == dataDirPath() / "cdplat.db";
+        const fs::path legacyDir = application ? cacheDir() : file.parent_path();
+        if (importJson(*db, legacyDir / "cover_index.json") >= 0) {
+            db->markImported(kImportSource);
+        }
+        if (application) {
+            moveCoverImages(legacyDir, coverDir());
+        }
+    }
+    UserDb* result = db.get();
+    all[file.string()] = std::move(db);
+    return result;
 }
 
 } // namespace
@@ -197,10 +267,19 @@ std::string coverKey(const std::string& artist, const std::string& album) {
     return sha1Hex(normalizeForCover(artist) + "|" + normalizeForCover(album));
 }
 
+fs::path coverIndexFile(const fs::path& imagesDir) {
+    return imagesDir == dataDirPath() / "covers" ? dataDirPath() / "cdplat.db" : imagesDir / "cdplat.db";
+}
+
 CoverIndex::CoverIndex(fs::path file) : file_(std::move(file)) {
     if (file_.empty()) {
-        file_ = cacheFile("cover_index.json");
+        file_ = userDbFile();
     }
+}
+
+void CoverIndex::closeAll() {
+    std::lock_guard<std::mutex> lock(indexMutex);
+    connections().clear();
 }
 
 bool CoverIndex::validBaseName(const std::string& name) {
@@ -212,9 +291,18 @@ bool CoverIndex::validBaseName(const std::string& name) {
 
 std::string CoverIndex::lookup(const std::string& key) const {
     std::lock_guard<std::mutex> lock(indexMutex);
-    const Loaded& loaded = load(file_);
-    const auto it = loaded.entries.find(key);
-    return it == loaded.entries.end() ? std::string() : it->second;
+    UserDb* db = database(file_);
+    if (!db) {
+        return std::string();
+    }
+    SqlStatement st(db->handle(), "SELECT base_name FROM cover_index WHERE key=?");
+    st.bindText(key);
+    if (!st.ok() || st.step() != SQLITE_ROW) {
+        return std::string();
+    }
+    st.startRow();
+    const std::string name = st.text();
+    return validBaseName(name) ? name : std::string();
 }
 
 bool CoverIndex::record(const std::string& key, const std::string& baseName) {
@@ -222,36 +310,17 @@ bool CoverIndex::record(const std::string& key, const std::string& baseName) {
         return false;
     }
     std::lock_guard<std::mutex> lock(indexMutex);
-    Loaded& loaded = load(file_);
-    const auto existing = loaded.entries.find(key);
-    if (existing != loaded.entries.end() && existing->second == baseName) {
-        return true;
-    }
-    loaded.entries[key] = baseName;
-    nlohmann::json root = nlohmann::json::object();
-    for (const auto& [k, v] : loaded.entries) {
-        root[k] = v;
-    }
-    std::error_code error;
-    fs::create_directories(file_.parent_path(), error);
-    fs::path partial = file_;
-    partial += ".partiel";
-    {
-        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
-        out << root.dump();
-        if (!out) {
-            return false;
-        }
-    }
-    fs::rename(partial, file_, error);
-    if (error) {
-        fs::remove(partial, error);
+    UserDb* db = database(file_);
+    if (!db) {
         return false;
     }
-    // Ce qui vient d'être écrit est déjà en mémoire : la signature suit
-    loaded.stamp = fs::last_write_time(file_, error);
-    loaded.size = fs::file_size(file_, error);
-    return true;
+    SqlStatement st(db->handle(), "INSERT OR REPLACE INTO cover_index (key, base_name) VALUES (?, ?)");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindText(key);
+    st.bindText(baseName);
+    return st.step() == SQLITE_DONE;
 }
 
 } // namespace cdp

@@ -263,7 +263,7 @@ void CoverArtService::run() {
 
 std::string CoverArtService::resolve(const Request& request) {
     if (isValidReleaseId(request.releaseId)) {
-        const fs::path base = cdp::cacheFile("cover_" + request.releaseId);
+        const fs::path base = cdp::coverDir() / ("cover_" + request.releaseId);
         // Chaque pochette dont l'artiste et l'album sont connus entre dans l'index commun :
         // le lecteur USB ne la retélécharge pas (EF-COV-06)
         const auto indexed = [&] {

@@ -2,6 +2,8 @@
 // unique des requêtes. Exigences couvertes : EF-COV-05, EF-COV-06
 #include "test_check.h"
 
+#include "core/platform_env.h"
+#include "core/platform_paths.h"
 #include "plugins/common/online/cover_index.h"
 #include "plugins/common/online/request_gate.h"
 #include "plugins/common/online/sha1.h"
@@ -55,7 +57,7 @@ void testNormalize() {
 
 void testIndex() {
     const fs::path dir = tempDir("index");
-    const fs::path file = dir / "cover_index.json";
+    const fs::path file = dir / "cdplat.db";
     cdp::CoverIndex index(file);
     const std::string key = cdp::coverKey("Miles Davis", "Kind of Blue");
     CHECK(index.lookup(key).empty());
@@ -76,16 +78,51 @@ void testIndex() {
     CHECK(!index.record(key, ""));
     CHECK(!index.record("", "cover_1"));
     CHECK(index.lookup(key) == "cover_rg-77");
-    // Fichier illisible ou piégé : ignoré, sans plantage
+    // Base illisible : mise de côté, l'index repart vide, sans plantage
+    cdp::CoverIndex::closeAll();
     {
         std::ofstream out(file, std::ios::binary | std::ios::trunc);
-        out << "{\"" << key << "\": \"../../etc/passwd\", \"x\": 3";
+        out << std::string(4096, 'x');
     }
     cdp::CoverIndex broken(file);
     CHECK(broken.lookup(key).empty());
     CHECK(broken.record(key, "cover_ok"));
     CHECK(broken.lookup(key) == "cover_ok");
-    CHECK(!fs::exists(fs::path(file.string() + ".partiel")));
+    CHECK(fs::exists(fs::path(file.string() + ".corrompue")));
+    cdp::CoverIndex::closeAll();
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+}
+
+// Issue #26 : l'ancien cover_index.json est importé une fois, les noms piégés sont ignorés
+void testIndexImport() {
+    const fs::path dir = tempDir("index_import");
+    {
+        std::ofstream out(dir / "cover_index.json", std::ios::binary);
+        out << "{\"cle-1\": \"cover_rg-1\", \"cle-2\": \"../../etc/passwd\", \"cle-3\": 7, \"cle-4\": \"cover_2\"}";
+    }
+    const fs::path file = dir / "cdplat.db";
+    {
+        cdp::CoverIndex index(file);
+        CHECK(index.lookup("cle-1") == "cover_rg-1");
+        CHECK(index.lookup("cle-4") == "cover_2");
+        CHECK(index.lookup("cle-2").empty() && index.lookup("cle-3").empty());
+        CHECK(index.record("cle-1", "cover_rg-remplace"));
+    }
+    cdp::CoverIndex::closeAll();
+    // Une seconde ouverture ne relit pas l'ancien fichier : le remplacement reste
+    {
+        std::ofstream out(dir / "cover_index.json", std::ios::binary | std::ios::trunc);
+        out << "{\"cle-1\": \"cover_rg-ancien\", \"cle-5\": \"cover_5\"}";
+    }
+    cdp::CoverIndex index(file);
+    CHECK(index.lookup("cle-1") == "cover_rg-remplace" && index.lookup("cle-5").empty());
+    // Le dossier des pochettes de l'application a la base unique ; un autre dossier, la sienne
+    CHECK(cdp::coverIndexFile(dir) == dir / "cdplat.db");
+    cdp::setEnv("CDPLAT_IN3D_DATA_DIR", cdp::pathToUtf8(dir / "donnees").c_str());
+    CHECK(cdp::coverIndexFile(cdp::coverDir()) == cdp::userDbFile());
+    cdp::setEnv("CDPLAT_IN3D_DATA_DIR", "");
+    cdp::CoverIndex::closeAll();
     std::error_code ignored;
     fs::remove_all(dir, ignored);
 }
@@ -135,6 +172,7 @@ int main() {
     testSha1();
     testNormalize();
     testIndex();
+    testIndexImport();
     testGate();
     return TEST_RESULT();
 }

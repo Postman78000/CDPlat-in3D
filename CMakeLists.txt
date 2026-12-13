@@ -149,6 +149,24 @@ if(CDP_OS_WINDOWS)
 endif()
 target_compile_options(cdp_platform PRIVATE ${CDP_WARNING_FLAGS})
 
+# SQLite : base unique de l'utilisateur (CD, lecteur USB, webradios), commune à tous les appareils
+# (issue #26). Sous Windows et Android, port vcpkg ; sous Linux, paquet de la distribution
+add_library(cdp_sqlite INTERFACE)
+if(CDP_OS_WINDOWS OR CDP_OS_ANDROID)
+    find_package(unofficial-sqlite3 CONFIG REQUIRED)
+    target_link_libraries(cdp_sqlite INTERFACE unofficial::sqlite3::sqlite3)
+else()
+    find_package(SQLite3 REQUIRED)
+    target_link_libraries(cdp_sqlite INTERFACE SQLite::SQLite3)
+endif()
+find_package(Threads REQUIRED)
+
+add_library(cdp_userdb STATIC core/user_db.cpp)
+set_target_properties(cdp_userdb PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(cdp_userdb PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_link_libraries(cdp_userdb PUBLIC cdp_platform cdp_sqlite Threads::Threads)
+target_compile_options(cdp_userdb PRIVATE ${CDP_WARNING_FLAGS})
+
 if(CDP_BUILD_TESTS)
     enable_testing()
 
@@ -167,6 +185,7 @@ if(CDP_BUILD_TESTS)
     endfunction()
 
     cdp_add_test(test_platform)
+    cdp_add_test(test_user_db cdp_userdb)
     cdp_add_test(test_equalizer)
     cdp_add_test(test_system_volume cdp_audio)
     # Bibliothèque commune du choix de la sortie Bluetooth (en-tête seul)
@@ -212,7 +231,7 @@ add_library(cdp_online STATIC
     plugins/common/online/cover_index.cpp)
 set_target_properties(cdp_online PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_online PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdp_online PUBLIC cdp_platform Threads::Threads nlohmann_json::nlohmann_json)
+target_link_libraries(cdp_online PUBLIC cdp_platform cdp_userdb Threads::Threads nlohmann_json::nlohmann_json)
 target_compile_options(cdp_online PRIVATE ${CDP_WARNING_FLAGS})
 
 set(CDP_ENGINE_LIBS cdp_platform cdp_online Threads::Threads CURL::libcurl nlohmann_json::nlohmann_json)
@@ -336,13 +355,14 @@ add_library(player_engine STATIC
     src/CDDrive.cpp
     src/AudioPlayer.cpp
     src/MusicBrainzClient.cpp
+    src/CdDiscStore.cpp
     src/BluetoothSppServer.cpp
     src/BluetoothHidHostListener.cpp
     src/BluetoothManager.cpp
 )
 
 set_target_properties(player_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(player_engine PUBLIC cdp_audio ${CDP_ENGINE_LIBS})
+target_link_libraries(player_engine PUBLIC cdp_audio cdp_userdb ${CDP_ENGINE_LIBS})
 target_compile_definitions(player_engine PUBLIC ${CDP_ENGINE_DEFINES})
 
 if(CDP_WITH_BLUETOOTH)

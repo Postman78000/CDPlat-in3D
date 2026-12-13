@@ -24,7 +24,7 @@ add_library(cdp_radio_engine STATIC
     ${_radio}/text.cpp)
 target_include_directories(cdp_radio_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${_radio})
 target_link_libraries(cdp_radio_engine PUBLIC
-    cdp_platform cdp_audio cdp_ffmpeg cdp_aac cdp_ui_shared CURL::libcurl Threads::Threads
+    cdp_platform cdp_userdb cdp_audio cdp_ffmpeg cdp_aac cdp_ui_shared CURL::libcurl Threads::Threads
     nlohmann_json::nlohmann_json)
 # Conversion des logos WebP (bibliothèque commune)
 target_link_libraries(cdp_radio_engine PRIVATE cdp_ui_services)

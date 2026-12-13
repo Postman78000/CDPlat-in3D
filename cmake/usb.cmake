@@ -29,17 +29,14 @@ set_target_properties(cdp_usb_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_audio PRIVATE ${CDP_WARNING_FLAGS})
 
 # ---------------------------------------------------------------- bibliothèque
-# TagLib 2.x (étiquettes) et SQLite (index, reprise). Sous Windows, ports vcpkg ;
+# TagLib 2.x (étiquettes) ; SQLite est commun (CMakeLists.txt, issue #26). Sous Windows, ports vcpkg ;
 # sous Linux, paquets de la distribution. CDP_TAGLIB_ROOT : racine d'en-têtes
 # supplémentaire (paquets de développement extraits sans droits d'administrateur)
 set(CDP_TAGLIB_ROOT "" CACHE PATH "Racine supplémentaire des en-têtes TagLib")
 add_library(cdp_taglib INTERFACE)
-add_library(cdp_sqlite INTERFACE)
 if(CDP_OS_WINDOWS OR CDP_OS_ANDROID)
     find_package(taglib CONFIG REQUIRED)
     target_link_libraries(cdp_taglib INTERFACE TagLib::tag)
-    find_package(unofficial-sqlite3 CONFIG REQUIRED)
-    target_link_libraries(cdp_sqlite INTERFACE unofficial::sqlite3::sqlite3)
 else()
     set(_taglib_hints "")
     if(CDP_TAGLIB_ROOT)
@@ -52,8 +49,6 @@ else()
     endif()
     target_include_directories(cdp_taglib SYSTEM INTERFACE ${CDP_TAGLIB_INCLUDE_DIR})
     target_link_libraries(cdp_taglib INTERFACE ${CDP_TAGLIB_LIB})
-    find_package(SQLite3 REQUIRED)
-    target_link_libraries(cdp_sqlite INTERFACE SQLite::SQLite3)
 endif()
 
 add_library(cdp_usb_library STATIC
@@ -66,7 +61,7 @@ add_library(cdp_usb_library STATIC
     ${_usb}/playback/play_queue.cpp
     ${_usb}/store/store.cpp)
 target_include_directories(cdp_usb_library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(cdp_usb_library PUBLIC cdp_platform cdp_taglib cdp_sqlite Threads::Threads)
+target_link_libraries(cdp_usb_library PUBLIC cdp_platform cdp_userdb cdp_taglib cdp_sqlite Threads::Threads)
 set_target_properties(cdp_usb_library PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(cdp_usb_library PRIVATE ${CDP_WARNING_FLAGS})
 

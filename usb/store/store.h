@@ -17,6 +17,10 @@
 
 struct sqlite3;
 
+namespace cdp {
+class UserDb;
+}
+
 namespace cdpusb {
 
 enum class TrackStatus : int {
@@ -76,10 +80,13 @@ struct CoverJobCounts {
 
 class Store {
 public:
-    // Ouvre ou crée la base. Une base illisible est mise de côté (suffixe
-    // « .corrompue ») et recréée ; un schéma ancien est converti en gardant les
-    // reprises. nullptr : impossible, `error` explique pourquoi
-    static std::unique_ptr<Store> open(const std::filesystem::path& file, std::string& error);
+    // Ouvre ou crée la base unique de l'utilisateur (domaine « usb », issue #26). Une base
+    // illisible est mise de côté (suffixe « .corrompue ») et recréée ; un schéma ancien est
+    // converti en gardant les reprises, après une copie de sauvegarde. `legacy` : ancien
+    // `usb.db` du dossier de cache, recopié si `file` n'existe pas encore. nullptr : impossible,
+    // `error` explique pourquoi
+    static std::unique_ptr<Store> open(const std::filesystem::path& file, std::string& error,
+                                       const std::filesystem::path& legacy = {});
     ~Store();
     Store(const Store&) = delete;
     Store& operator=(const Store&) = delete;
@@ -88,6 +95,11 @@ public:
     bool recreated() const { return recreated_; }
     // Le schéma a été converti à l'ouverture
     bool migrated() const { return migrated_; }
+    // Les données viennent d'une version plus récente du programme : elles se lisent, mais
+    // aucune écriture n'est faite
+    bool readOnly() const { return readOnly_; }
+    // La base unique, pour les imports de l'ancien fichier et le journal des imports
+    cdp::UserDb& userDb() { return *userDb_; }
 
     // ------------------------------------------------ index
     std::vector<IndexedTrack> loadKey(const std::string& keyId);
@@ -134,20 +146,23 @@ public:
     std::optional<CoverJob> coverJob(const std::string& id);
     CoverJobCounts coverJobCounts();
 
+    // Version du domaine « usb » dans la base unique
     static constexpr int kSchemaVersion = 3;
 
 private:
     Store() = default;
-    bool openFile(const std::filesystem::path& file, std::string& error, bool& corrupt);
     bool createSchema(std::string& error);
     bool migrate(int fromVersion, std::string& error);
+    int legacyVersion();
     bool exec(const char* sql);
     void close();
 
     std::mutex mutex_;
-    sqlite3* db_{nullptr};
+    std::unique_ptr<cdp::UserDb> userDb_;
+    sqlite3* db_{nullptr};                 // connexion de userDb_
     bool recreated_{false};
     bool migrated_{false};
+    bool readOnly_{false};
 };
 
 } // namespace cdpusb

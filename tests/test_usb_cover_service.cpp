@@ -435,7 +435,7 @@ void testServiceFlow() {
     CHECK(!r.image.empty() && r.image.compare(1, 3, "PNG") == 0);
     // Enregistrée dans le cache, et inscrite dans l'index commun (EF-COV-06)
     CHECK(fs::exists(rig.cacheDir / "cover_rg-rg-kob-0002.png"));
-    cdp::CoverIndex index(rig.cacheDir / "cover_index.json");
+    cdp::CoverIndex index(cdp::coverIndexFile(rig.cacheDir));
     CHECK(index.lookup(cdp::coverKey("Miles Davis", "Kind of Blue")) == "cover_rg-rg-kob-0002");
     const size_t calls = rig.http->count();
     CHECK(calls == 2);                                                     // une recherche, une image
@@ -554,7 +554,7 @@ void testServiceCommonCache() {
     Rig rig("cdcache");
     const std::string png = makeImage(300, 300, false);
     CHECK(!cdpui::CoverArtService::saveCover(rig.cacheDir / "cover_rel-cd-1", png).empty());
-    CHECK(cdp::CoverIndex(rig.cacheDir / "cover_index.json").record(cdp::coverKey("Miles Davis", "Kind of Blue"), "cover_rel-cd-1"));
+    CHECK(cdp::CoverIndex(cdp::coverIndexFile(rig.cacheDir)).record(cdp::coverKey("Miles Davis", "Kind of Blue"), "cover_rel-cd-1"));
     rig.service->request(kobAlbum(), 0);
     CHECK(rig.results.waitFor(1));
     const CoverResult r = rig.results.at(0);

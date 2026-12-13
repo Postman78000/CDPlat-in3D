@@ -1,4 +1,6 @@
 #include "MusicBrainzClient.hpp"
+
+#include "CdDiscStore.hpp"
 #include "../core/platform.h"
 #include "../core/platform_paths.h"
 #include "Debug.hpp"
@@ -69,10 +71,6 @@ std::string hexField(int value, int width) {
 bool isValidToc(const MusicBrainzToc& toc) {
     return toc.firstTrack >= 1 && toc.lastTrack >= toc.firstTrack && toc.lastTrack <= kMaxTracks &&
            toc.offsets.size() == static_cast<size_t>(toc.lastTrack - toc.firstTrack + 1);
-}
-
-std::filesystem::path cachePath(const std::string& discId) {
-    return cdp::cacheFile("musicbrainz_" + discId + ".json");
 }
 
 std::string stringValue(const json& node, const char* key) {
@@ -317,54 +315,12 @@ bool MusicBrainzClient::parseResponse(const std::string& body, const std::string
 }
 
 bool MusicBrainzClient::loadFromCache(const std::string& discId, MusicBrainzDiscInfo& info) {
-    if (discId.empty()) {
-        return false;
-    }
-    std::ifstream in(cachePath(discId), std::ios::binary);
-    if (!in.is_open()) {
-        return false;
-    }
-
-    // Compatible avec les fichiers écrits par la version précédente
-    const json data = json::parse(in, nullptr, false);
-    if (data.is_discarded() || !data.is_object()) {
-        return false;
-    }
-
-    MusicBrainzDiscInfo cached;
-    cached.discId = discId;
-    cached.artist = stringValue(data, "artist");
-    cached.album = stringValue(data, "album");
-    cached.releaseId = stringValue(data, "releaseid");
-    if (const json* tracks = arrayValue(data, "tracks")) {
-        for (const json& title : *tracks) {
-            cached.trackTitles.push_back(title.is_string() ? title.get<std::string>() : std::string());
-        }
-    }
-    cached.found = !cached.album.empty() || !cached.artist.empty() || !cached.trackTitles.empty();
-    if (!cached.found) {
-        return false;
-    }
-    info = std::move(cached);
-    return true;
+    // Cache permanent : base unique de l'utilisateur (issue #26)
+    return cdp::CdDiscStore::load(discId, info);
 }
 
 void MusicBrainzClient::saveToCache(const MusicBrainzDiscInfo& info) {
-    if (!info.found || info.discId.empty()) {
-        return;
-    }
-    const json data = {
-        {"discid", info.discId},
-        {"musicbrainzid", info.discId},
-        {"releaseid", info.releaseId},
-        {"artist", info.artist},
-        {"album", info.album},
-        {"tracks", info.trackTitles},
-    };
-    std::ofstream out(cachePath(info.discId), std::ios::binary | std::ios::trunc);
-    if (out.is_open()) {
-        out << data.dump(2, ' ', false, json::error_handler_t::replace) << '\n';
-    }
+    cdp::CdDiscStore::save(info);
 }
 
 bool MusicBrainzClient::fetchWithRetry(const FetchFunction& fetch,

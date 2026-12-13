@@ -1,8 +1,10 @@
 // Store SQLite : index, reprise, base illisible, changement de schéma, arrêt brutal
 // du processus, accès concurrents.
-// Exigences couvertes : EF-SRC-11, EF-SRC-15, EF-PLY-11, ENF-12 (base), ENF-08, EF-COV-11 (tâches)
+// Exigences couvertes : EF-SRC-11, EF-SRC-15, EF-PLY-11, ENF-12 (base), ENF-08, EF-COV-11 (tâches),
+// EF-DB-02 à 05 (ancien usb.db, sauvegarde avant conversion, base plus récente)
 
 #include "core/platform.h"
+#include "core/user_db.h"
 #include "test_check.h"
 #include "usb_library_support.h"
 
@@ -255,7 +257,7 @@ void testMigration() {
         exec(db, "INSERT INTO tracks VALUES ('K1', 'a.mp3', 'x')");
         exec(db, "CREATE TABLE resume (key_id TEXT PRIMARY KEY, track_path TEXT, position REAL, volume INTEGER, ancien INTEGER)");
         exec(db, "INSERT INTO resume VALUES ('K1', 'Art/Alb/01.mp3', 42.5, 33, 1)");
-        exec(db, "PRAGMA user_version=99");
+        exec(db, "PRAGMA user_version=7");
         sqlite3_close(db);
     }
     auto store = openStore(dir / "usb.db");
@@ -361,6 +363,7 @@ void testMigrationCoverJobs() {
         const std::string file = (dir / "usb.db").u8string();
         CHECK(sqlite3_open(file.c_str(), &db) == SQLITE_OK);
         exec(db, "DROP TABLE cover_jobs");
+        exec(db, "DELETE FROM domaines");                  // un fichier d'avant la base unique
         exec(db, "PRAGMA user_version=2");
         sqlite3_close(db);
     }
@@ -383,6 +386,94 @@ void testMigrationCoverJobs() {
     CHECK(store->reopenCoverJob("k") && store->pendingCoverJobs().size() == 1);
 }
 
+// Issue #26 : l'ancien usb.db du dossier de cache est recopié dans la base unique, l'index et les
+// reprises sont conservés, l'original reste en place
+void testLegacyDatabase() {
+    TempDir dir("legacy_usb");
+    const fs::path legacy = dir / "cache" / "usb.db";
+    {
+        auto store = openStore(legacy);
+        CHECK(store && store->upsertTracks("K1", {sampleTrack("a.mp3", 1), sampleTrack("b.mp3", 2)}));
+        ResumeState state = sampleResume();
+        state.position = 77.0;
+        CHECK(store->saveResume("K1", state));
+        CHECK(store->setLastKey("K1"));
+        CHECK(store->setCoverMiss("album", 123456));
+    }
+    {
+        // Ce que la version précédente laissait : pas de table des domaines, format 3
+        sqlite3* db = nullptr;
+        CHECK(sqlite3_open(legacy.u8string().c_str(), &db) == SQLITE_OK);
+        exec(db, "DROP TABLE domaines");
+        exec(db, "DROP TABLE import_log");
+        exec(db, "PRAGMA user_version=3");
+        sqlite3_close(db);
+    }
+    const fs::path file = dir / "data" / "cdplat.db";
+    {
+        std::string error;
+        auto store = Store::open(file, error, legacy);
+        CHECK(store && !store->migrated() && !store->recreated() && !store->readOnly());
+        CHECK(store->userDb().copiedFromLegacy());
+        CHECK(store->loadKey("K1").size() == 2);
+        const auto resume = store->loadResume("K1");
+        CHECK(resume && resume->position == 77.0);
+        CHECK(store->lastKey() == "K1");
+        CHECK(store->coverMissActive("album", 100));
+    }
+    CHECK(fs::exists(legacy));                                  // l'original reste en place
+    // Une fois la base unique créée, l'ancien fichier n'est plus relu
+    {
+        std::string error;
+        auto store = Store::open(file, error, legacy);
+        CHECK(store && !store->userDb().copiedFromLegacy() && store->loadKey("K1").size() == 2);
+    }
+    // Ancien format 2 : converti, après une copie de sauvegarde, sans nouveau scan
+    const fs::path old2 = dir / "cache2" / "usb.db";
+    {
+        auto store = openStore(old2);
+        CHECK(store && store->upsertTracks("K2", {sampleTrack("c.mp3", 1)}));
+    }
+    {
+        sqlite3* db = nullptr;
+        CHECK(sqlite3_open(old2.u8string().c_str(), &db) == SQLITE_OK);
+        exec(db, "DROP TABLE cover_jobs");
+        exec(db, "DROP TABLE cover_miss");
+        exec(db, "DROP TABLE domaines");
+        exec(db, "PRAGMA user_version=1");
+        sqlite3_close(db);
+    }
+    const fs::path file2 = dir / "data2" / "cdplat.db";
+    std::string error;
+    auto store = Store::open(file2, error, old2);
+    CHECK(store && store->migrated() && store->loadKey("K2").size() == 1);
+    CHECK(fs::exists(fs::path(file2.u8string() + ".avant-usb-1")));   // sauvegarde avant conversion
+}
+
+// Une base écrite par une version plus récente se lit, mais ne se modifie pas
+void testNewerDatabase() {
+    TempDir dir("newer_usb");
+    const fs::path file = dir / "cdplat.db";
+    {
+        auto store = openStore(file);
+        CHECK(store && !store->readOnly());
+        CHECK(store->upsertTracks("K1", {sampleTrack("a.mp3", 1)}));
+        CHECK(store->saveResume("K1", sampleResume()));
+    }
+    {
+        sqlite3* db = nullptr;
+        CHECK(sqlite3_open(file.u8string().c_str(), &db) == SQLITE_OK);
+        exec(db, "UPDATE domaines SET version=99 WHERE name='usb'");
+        sqlite3_close(db);
+    }
+    auto store = openStore(file);
+    CHECK(store && store->readOnly());
+    CHECK(store->loadKey("K1").size() == 1 && store->loadResume("K1").has_value());
+    CHECK(!store->upsertTracks("K1", {sampleTrack("b.mp3", 2)}));
+    CHECK(!store->saveResume("K1", sampleResume()));
+    CHECK(store->loadKey("K1").size() == 1);
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && std::strcmp(argv[1], "--crash") == 0) {
         return crashChild(argv[2]);
@@ -393,6 +484,8 @@ int main(int argc, char** argv) {
     testCorrupt();
     testMigration();
     testMigrationCoverJobs();
+    testLegacyDatabase();
+    testNewerDatabase();
     testCrash(argv[0]);
     testConcurrency();
     return TEST_RESULT();

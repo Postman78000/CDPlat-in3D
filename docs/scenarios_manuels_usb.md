@@ -59,3 +59,14 @@ Préparation commune :
 | 30 | Parcourir : flèches du clavier, molette, glissé du doigt ou de la souris, appui sur une voisine, boutons « ‹ » « › », saisie de lettres | La sélection glisse d'une position à l'autre ; la saisie saute au premier album de l'artiste | EF-CAR-05 | à faire | Écran tactile si possible |
 | 31 | Lancer un album par appui sur la pochette centrale, puis NAVIG. trois fois | L'album joue ; le carrousel revient centré sur lui après Artistes et Dossiers ; Échap le ferme | EF-CAR-01, 05 | à faire | |
 | 32 | Sur Android, ouvrir le carrousel puis appuyer sur Retour | Le carrousel se ferme, le lecteur reste affiché | EF-CAR-05 | à faire | |
+
+## Base de données unique (issue #26)
+
+| # | Scénario | Résultat attendu | Exigences | Résultat | Remarques |
+| --- | --- | --- | --- | --- | --- |
+| 33 | Premier lancement sur une machine neuve | `cdplat.db` apparaît dans le dossier des données, à côté de `covers` ; le journal indique son emplacement | EF-DB-01 | à faire | |
+| 34 | Désinstaller le programme puis le réinstaller | La bibliothèque, les reprises, les pochettes, les stations et mémoires sont retrouvées | EF-DB-01 | à faire | |
+| 35 | Mettre à jour depuis la 3.5.x avec un cache existant | Tout est repris (bibliothèque, reprises, infos CD, pochettes, stations) ; les anciens fichiers restent en place | EF-DB-02, 03 | à faire | |
+| 36 | Fermer le programme pendant la première importation, relancer | L'importation reprend, sans doublon | EF-DB-02 | à faire | |
+| 37 | Remplacer `cdplat.db` par un fichier quelconque, lancer | L'ancien fichier devient `.corrompue`, une base neuve est créée, le programme démarre | EF-DB-05 | à faire | |
+| 38 | Lire la base d'une version plus récente avec ce programme | Le journal avertit ; la base n'est pas modifiée | EF-DB-04 | à faire | |

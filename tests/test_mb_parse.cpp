@@ -1,4 +1,6 @@
+#include "../src/CdDiscStore.hpp"
 #include "../src/MusicBrainzClient.hpp"
+#include "user_db.h"
 #include "platform_env.h"
 #include "platform_paths.h"
 #include "test_check.h"
@@ -93,29 +95,56 @@ int main() {
         "{\"releases\":[{\"title\":null,\"media\":[1,2],\"artist-credit\":[3]}]}", discId, other));
     CHECK(!other.found);
 
-#if CDP_OS_LINUX
-    // Aller-retour du cache dans un répertoire isolé (sous Windows le cache
-    // utilisateur réel n'est pas touché par les tests)
+    // Cache permanent : base unique de l'utilisateur, dans un dossier de données isolé (issue #26)
     const fs::path root = fs::temp_directory_path() / "cdp_test_mb";
     fs::remove_all(root);
-    cdp::setEnv("XDG_CACHE_HOME", root.c_str());
+    fs::create_directories(root / "ancien");
+    cdp::setEnv("CDPLAT_IN3D_STATE_DIR", "");
+    cdp::setEnv("CDPLAT_IN3D_DATA_DIR", cdp::pathToUtf8(root / "data").c_str());
 
     info.album = "Titre \"cit\xC3\xA9\"";
     MusicBrainzClient::saveToCache(info);
     MusicBrainzDiscInfo cached;
     CHECK(MusicBrainzClient::loadFromCache(discId, cached));
-    CHECK(cached.album == info.album);
+    CHECK(cached.album == info.album && cached.artist == info.artist);
+    CHECK(cached.releaseId == info.releaseId);
     CHECK(cached.trackTitles == info.trackTitles);
+    CHECK(fs::exists(root / "data" / "cdplat.db"));
+    CHECK(!MusicBrainzClient::loadFromCache("absent", cached));
+    // Un disque réécrit remplace le précédent, ses pistes aussi
+    info.trackTitles.resize(2);
+    info.album = "Autre titre";
+    MusicBrainzClient::saveToCache(info);
+    CHECK(MusicBrainzClient::loadFromCache(discId, cached));
+    CHECK(cached.album == "Autre titre" && cached.trackTitles.size() == 2);
 
-    // Format écrit par la version précédente
-    std::ofstream(cdp::cacheFile("musicbrainz_ancien.json"))
+    // Fichiers écrits par la version précédente : importés une fois, laissés en place
+    std::ofstream(root / "ancien" / "musicbrainz_ancien.json")
         << "{\"discid\":\"ancien\",\"musicbrainzid\":\"ancien\",\"releaseid\":\"r1\","
            "\"artist\":\"A\",\"album\":\"B\",\"tracks\":[\"un\",\"deux\"]}";
+    std::ofstream(root / "ancien" / "musicbrainz_casse.json") << "pas du json";
+    std::ofstream(root / "ancien" / "musicbrainz_vide.json") << "{\"artist\":\"\"}";
+    std::ofstream(root / "ancien" / "autre.json") << "{}";
+    std::string error;
+    auto db = cdp::UserDb::open(root / "data" / "cdplat.db", error);
+    CHECK(db != nullptr);
+    CHECK(cdp::CdDiscStore::importLegacy(*db, root / "ancien") == 1);
+    CHECK(cdp::CdDiscStore::importLegacy(*db, root / "ancien") == 0);            // sans doublon
+    CHECK(cdp::CdDiscStore::importLegacy(*db, root / "absent") == 0);
+    db.reset();
     CHECK(MusicBrainzClient::loadFromCache("ancien", cached));
-    CHECK(cached.releaseId == "r1" && cached.trackTitles.size() == 2);
-    CHECK(!MusicBrainzClient::loadFromCache("absent", cached));
+    CHECK(cached.releaseId == "r1" && cached.trackTitles.size() == 2 && cached.artist == "A");
+    CHECK(fs::exists(root / "ancien" / "musicbrainz_ancien.json"));
+    // Un disque déjà connu n'est pas écrasé par l'import
+    std::ofstream(root / "ancien" / ("musicbrainz_" + discId + ".json"))
+        << "{\"artist\":\"X\",\"album\":\"Ancien\",\"tracks\":[\"a\"]}";
+    db = cdp::UserDb::open(root / "data" / "cdplat.db", error);
+    CHECK(cdp::CdDiscStore::importLegacy(*db, root / "ancien") == 0);
+    db.reset();
+    CHECK(MusicBrainzClient::loadFromCache(discId, cached) && cached.album == "Autre titre");
+    cdp::setEnv("CDPLAT_IN3D_DATA_DIR", "");
+    cdp::CdDiscStore::close();                                                    // Windows : base ouverte
     fs::remove_all(root);
-#endif
 
     // Requête réelle, hors de la suite par défaut : CDP_TEST_NETWORK=1
     if (std::getenv("CDP_TEST_NETWORK")) {

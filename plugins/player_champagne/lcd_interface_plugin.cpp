@@ -345,7 +345,7 @@ protected:
 
     // Get cache file path for cover art based on MBID
     std::string getCoverCachePath(const std::string& mbid) const {
-        return getCacheDirectory() + "/cover_" + mbid + ".png";
+        return cdp::pathToUtf8(cdp::coverDir()) + "/cover_" + mbid + ".png";
     }
 
     // Download cover art from coverartarchive.org and cache it
@@ -376,7 +376,7 @@ protected:
     bool downloadAndCacheCover(const std::string& mbid, std::string& outPath) {
         if (mbid.empty()) return false;
 
-        std::string baseCachePath = getCacheDirectory() + "/cover_" + mbid;
+        std::string baseCachePath = cdp::pathToUtf8(cdp::coverDir()) + "/cover_" + mbid;
         
         // Check if already cached (any format)
         for (const auto& ext : {".png", ".jpg", ".webp", ".img"}) {

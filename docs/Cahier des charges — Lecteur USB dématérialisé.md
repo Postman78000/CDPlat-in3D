@@ -560,7 +560,7 @@ Les seuils se mesurent sur une machine de référence (4 cœurs, 8 Go, GPU inté
 | --- | --- | --- |
 | Réglages posés par l'installeur : `usb.conf` (`contact=`) | dossier du programme | `/etc/cdplat-in3d/` |
 | Réglages de l'utilisateur : `usb.json`, prioritaires | `%APPDATA%\CDPlat-in3D\` | `$XDG_CONFIG_HOME/cdplat-in3d/` (défaut `~/.config`) |
-| Cache : pochettes, index, base `usb.db` | `%LOCALAPPDATA%\CDPlat-in3D\cache` (existant) | `$XDG_CACHE_HOME/cdplat-in3d` (existant) |
+| Cache (la base et les pochettes vivent désormais dans le dossier des données, §11.4) | `%LOCALAPPDATA%\CDPlat-in3D\cache` (existant) | `$XDG_CACHE_HOME/cdplat-in3d` (existant) |
 
 La base contient l'index (reconstructible) et les reprises. Un changement de schéma conserve les reprises. Une base illisible est mise de côté et recréée, sans empêcher le démarrage. Le dossier des réglages de l'utilisateur est ajouté à `platform_paths`. Les clés virtuelles enregistrées sont dans `usb.json`.
 
@@ -580,6 +580,27 @@ Le fichier est écrit de façon atomique. Une valeur absente ou invalide donne l
 - **EF-INST-01.** L'installeur Windows et le paquet `.deb` demandent l'adresse de contact à l'étape de la finition (EF-COV-10). Installation silencieuse : option `/USB_CONTACT=` ; Debian : question debconf `cdplat-in3d/usb-contact`. Une réinstallation conserve la valeur. La désinstallation supprime `usb.conf`.
 - **EF-INST-02.** Les nouvelles dépendances sont ajoutées au paquet Windows (et à la liste de contrôle de `publish_windows.ps1`), aux dépendances du `.deb`, à `install_dependencies.sh` et à `THIRD_PARTY.md`.
 - **EF-INST-03.** Un outil en ligne de commande `usb_probe` accompagne le programme, comme `webradio_probe` : liste des clés détectées, scan d'un dossier, métadonnées résolues, décodeurs disponibles, lecture de fichiers, et écriture du résultat dans un fichier WAV pour les tests.
+
+### 11.4 Base de données unique et persistante (issue #26)
+
+Une seule base SQLite, `cdplat.db`, réunit les données de l'utilisateur : informations des CD (MusicBrainz), bibliothèque USB et reprises, index des pochettes, stations, mémoires et dernière station des web radios. Les images restent des fichiers, dans le sous-dossier `covers` à côté de la base.
+
+| Système | Dossier des données |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\CDPlat-in3D\data\` |
+| Linux, Raspberry Pi | `$XDG_DATA_HOME/cdplat-in3d`, sinon `~/.local/share/cdplat-in3d` |
+| Android | emplacement à convenir avec l'auteur (dossier partagé ou sauvegarde automatique) ; en attendant, le dossier privé de l'application |
+
+`CDPLAT_IN3D_DATA_DIR` remplace l'emplacement (tests, usages particuliers).
+
+- **EF-DB-01. Création et emplacement.** La base est créée au premier lancement dans le dossier des données, en mode WAL avec une attente de 3 s sur verrou. `PRAGMA user_version` donne la version du format du fichier ; chaque domaine (USB, CD, index des pochettes, web radios) a sa propre version dans la table `domaines`. Le dossier est distinct du cache : la désinstallation ne le supprime jamais (installeur Windows, paquet `.deb`).
+- **EF-DB-02. Reprise des anciens stockages.** Au premier lancement après mise à jour, l'ancienne base `usb.db` est copiée (API de sauvegarde SQLite), puis `musicbrainz_*.json`, `cover_index.json` et l'état des web radios (`etat.json`) sont importés, et les images de pochettes déplacées vers `covers`. Les anciens fichiers restent en place. Un journal des imports rend l'opération reprenable sans doublon après une interruption.
+- **EF-DB-03. Sauvegarde avant conversion.** Avant de convertir un domaine à un schéma plus récent, une copie `<fichier>.avant-<domaine>-<version>` est faite. Aucune donnée n'est perdue (reprises de lecture comprises).
+- **EF-DB-04. Base plus récente.** Une base écrite par un programme plus récent n'est jamais écrasée : elle est lue si possible (lecture seule), sinon le programme avertit au journal et travaille sans cache.
+- **EF-DB-05. Base illisible.** Une base illisible est mise de côté sous le nom `.corrompue` et recréée ; le démarrage n'est pas empêché.
+- **EF-DB-06. Séparation et fils.** La base vit dans une bibliothèque commune (`cdp_userdb`). Le lecteur de CD ne dépend pas du lecteur USB, ni le tuner du lecteur de CD : chaque domaine ouvre sa propre connexion et ne connaît que ses tables. Aucune écriture n'a lieu sur le fil de rendu ni sur le fil audio.
+
+L'utilisateur peut supprimer volontairement ses données en effaçant le dossier des données (programme fermé) ; elles sont recréées vides au lancement suivant.
 
 ## 12. Tests et critères d'acceptation
 

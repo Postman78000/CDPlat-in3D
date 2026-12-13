@@ -169,8 +169,9 @@ SectionEnd
 Section "Uninstall"
   !insertmacro RequireClosed
   ; Seuls les fichiers installés sont supprimés ; un dossier n'est retiré que
-  ; s'il est vide. Le cache (%LOCALAPPDATA%\CDPlat-in3D) et les réglages
-  ; (%APPDATA%\CDPlat-in3D) sont conservés.
+  ; s'il est vide. Le cache et la base de données (%LOCALAPPDATA%\CDPlat-in3D,
+  ; dont le sous-dossier data) et les réglages (%APPDATA%\CDPlat-in3D) sont
+  ; conservés : la base n'est jamais supprimée à la désinstallation.
   !include "${UNFILES_NSH}"
   Delete "$INSTDIR\finition.txt"
   Delete "$INSTDIR\langue.txt"

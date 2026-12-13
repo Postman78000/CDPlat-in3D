@@ -35,6 +35,10 @@ fs::path usbSettingsFile() {
 }
 
 fs::path usbDatabaseFile() {
+    return cdp::userDbFile();
+}
+
+fs::path usbLegacyDatabaseFile() {
     const fs::path state = stateDirOverride();
     return state.empty() ? cdp::cacheFile("usb.db") : state / "usb.db";
 }
@@ -84,8 +88,8 @@ InstallerConf loadInstallerConf(const fs::path& file) {
 }
 
 fs::path usbCoverCacheDir() {
-    const fs::path state = stateDirOverride();
-    return state.empty() ? cdp::cacheDir() : state / "cache";
+    // Les images restent à côté de la base unique, dans le dossier de données persistant
+    return cdp::coverDir();
 }
 
 LoadedSettings loadSettings(const fs::path& file) {

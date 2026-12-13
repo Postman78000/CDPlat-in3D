@@ -30,9 +30,13 @@ struct UsbSettings {
     bool animations{true};
 };
 
-// Emplacements (ENF-12). CDPLAT_IN3D_STATE_DIR remplace les deux (tests, diagnostic)
+// Emplacements (ENF-12). CDPLAT_IN3D_STATE_DIR remplace les réglages et le dossier de données
+// (tests, diagnostic)
 std::filesystem::path usbSettingsFile();
+// Base unique de l'utilisateur, dans le dossier de données persistant (issue #26)
 std::filesystem::path usbDatabaseFile();
+// Ancien emplacement de la base du lecteur USB (dossier de cache), recopié à la première ouverture
+std::filesystem::path usbLegacyDatabaseFile();
 
 struct LoadedSettings {
     UsbSettings settings;

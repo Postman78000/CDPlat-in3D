@@ -175,6 +175,7 @@ int main(int argc, char* argv[]) {
     std::string cacheError;
     if (cdp::ensureCacheDir(cacheError)) {
         runtime_log::infof("Cache : %s", cdp::pathToUtf8(cdp::cacheDir()).c_str());
+        runtime_log::infof("Base de données : %s", cdp::pathToUtf8(cdp::userDbFile()).c_str());
     } else {
         // Sans dossier inscriptible, le journal peut lui aussi être indisponible
         runtime_log::errorf("%s", cacheError.c_str());

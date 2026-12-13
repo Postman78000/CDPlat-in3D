@@ -251,6 +251,9 @@ publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 Clavier : **Ctrl+Q** quitte, **Espace** lecture/pause, **E** éjecte, touches
 multimédia prises en charge.
 
+Base de données (CD, bibliothèque USB, web radios, pochettes) : `~/.local/share/cdplat-in3d/cdplat.db` (Linux),
+`%LOCALAPPDATA%\CDPlat-in3D\data\cdplat.db` (Windows). Elle survit à la désinstallation ; pour
+la supprimer volontairement, fermer le programme et effacer ce dossier `data`.
 Journal et cache : `~/.cache/cdplat-in3d/` (Linux),
 `%LOCALAPPDATA%\CDPlat-in3D\cache\` (Windows). WebView2 place en plus son
 profil sous `%APPDATA%`.

@@ -36,6 +36,12 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-COV-13 | Nouveautés seulement et reprise | `test_usb_cover_service.cpp` | — |  |
 | EF-COV-14 | Déclinaisons d'images | `test_usb_cover_service.cpp` | — |  |
 | EF-COV-15 | Sans gêner la lecture | `test_usb_cover_service.cpp` | — |  |
+| EF-DB-01 | Création et emplacement | `test_user_db.cpp` | — |  |
+| EF-DB-02 | Reprise des anciens stockages | `test_usb_store.cpp`, `test_user_db.cpp` | — |  |
+| EF-DB-03 | Sauvegarde avant conversion | `test_usb_store.cpp`, `test_user_db.cpp` | — |  |
+| EF-DB-04 | Base plus récente | `test_usb_store.cpp`, `test_user_db.cpp` | — |  |
+| EF-DB-05 | Base illisible | `test_usb_store.cpp`, `test_user_db.cpp` | — |  |
+| EF-DB-06 | Séparation et fils | `test_user_db.cpp` | — |  |
 | EF-FMT-01 | Un fichier est retenu par son extension, puis validé par `avformat_open_input` au premier accès | `test_usb_audio.cpp`, `test_usb_engine.cpp`, `test_usb_scanner.cpp` | — |  |
 | EF-FMT-02 | *(révisée selon D3)* Le lecteur USB utilise une nouvelle sortie commune, `IPcmOutput`, ajoutée à `cdp_audio… | `test_usb_audio.cpp`, `test_usb_engine.cpp` | — |  |
 | EF-FMT-03 | Mono → stéréo par duplication | `test_usb_audio.cpp` | — |  |
@@ -131,7 +137,7 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | ENF-15 | Le code compile sans avertissement en `-Wall -Wextra` (GCC/Clang) et `/W4` (MSVC), et passe AddressSanitize… | — | — | 0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4 |
 | ENF-16 | Contenu d'une clé considéré comme non fiable : aucune exécution, aucune lecture hors de la racine, images d… | `test_usb_audio.cpp`, `test_usb_cover.cpp`, `test_usb_metadata.cpp`, `test_usb_scanner.cpp`, `test_usb_text.cpp` | — |  |
 
-123 exigences : 107 avec au moins un test automatique, 47 avec au moins un scénario
+129 exigences : 113 avec au moins un test automatique, 47 avec au moins un scénario
 manuel, 9 sans l'un ni l'autre.
 
 ## Sans test automatique ni scénario manuel

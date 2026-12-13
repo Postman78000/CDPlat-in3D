@@ -4,6 +4,7 @@
 
 #include "core/platform.h"
 #include "core/platform_paths.h"
+#include "core/platform_env.h"
 #include "test_check.h"
 #include "usb_io_support.h"
 #include "usb_sources_support.h"
@@ -346,7 +347,10 @@ void testSettings() {
     CHECK(!saveSettings(dir / "bloque", s));
     // Emplacements : CDPLAT_IN3D_STATE_DIR remplace les dossiers de l'utilisateur
     CHECK(!usbSettingsFile().empty() && usbSettingsFile().filename() == "usb.json");
-    CHECK(usbDatabaseFile().filename() == "usb.db");
+    // Le dossier de données est isolé : jamais celui de l'utilisateur
+    cdp::setEnv("CDPLAT_IN3D_DATA_DIR", cdp::pathToUtf8(dir / "donnees").c_str());
+    CHECK(usbDatabaseFile() == dir / "donnees" / "cdplat.db");               // base unique (issue #26)
+    CHECK(usbLegacyDatabaseFile().filename() == "usb.db");
     CHECK(usbInstallerFile().filename() == "usb.conf");
     // usb.conf posé par l'installeur (EF-INST-01) : « contact= », commentaires, espaces
     const auto conf = dir / "usb.conf";
@@ -362,7 +366,8 @@ void testSettings() {
     CHECK(read.found && read.contact.empty());                          // demandée, laissée vide
     writeFile(conf, "");
     CHECK(loadInstallerConf(conf).found && loadInstallerConf(conf).contact.empty());
-    CHECK(usbCoverCacheDir().filename() == "cache" || !usbCoverCacheDir().empty());
+    CHECK(usbCoverCacheDir() == dir / "donnees" / "covers");
+    cdp::setEnv("CDPLAT_IN3D_DATA_DIR", "");
 }
 
 void testMountInfo() {

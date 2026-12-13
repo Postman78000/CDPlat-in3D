@@ -809,3 +809,38 @@ clé elle-même (visible à l'écran). `loadMessages()` remplace les textes (ess
    « -60 dBFS non atteint » à titre d'information.
 2. **Propositions P2, P3, P11, P18 et P19** (§14.2) : acceptées.
 3. **J1 validé** ; J2 peut commencer.
+
+## Base de données unique et persistante (issue #26)
+
+### Réalisé
+
+- Bibliothèque commune `cdp_userdb` (`core/user_db.*`, `core/sqlite_statement.h`) : ouverture de
+  `cdplat.db` dans `cdp::dataDir()`, WAL, attente sur verrou, versions par domaine
+  (`domaines`), journal des imports (`import_log`), sauvegarde avant conversion, base
+  plus récente en lecture seule, base illisible mise de côté en `.corrompue`.
+- Chemins : `dataDir`, `dataDirPath` (sans création), `userDbFile`, `coverDir`
+  (`core/platform_paths.*`).
+- Domaines : USB (`tracks`, `resume`, … version 3), CD (`cd_discs`, `cd_tracks`, `src/CdDiscStore.*`),
+  index des pochettes (`cover_index`), web radios (`radio_*`, `radio/preset_store.*`).
+  Chaque domaine ouvre sa propre connexion et ne connaît que ses tables.
+- Reprise : copie de `usb.db` par l'API de sauvegarde, import de `musicbrainz_*.json`,
+  `cover_index.json`, `etat.json`, déplacement des images de pochettes. Anciens fichiers conservés.
+- Installeur Windows : commentaire et comportement (la base n'est jamais supprimée) ; paquet
+  `.deb` : `libsqlite3-0` toujours en dépendance.
+
+### Tests
+
+- `test_user_db` (nouveau) : chemins, premier lancement, cycle d'un domaine, sauvegarde avant
+  conversion, base plus récente, base illisible, copie d'un ancien fichier (contenu WAL compris),
+  journal des imports, quatre fils concurrents.
+- `test_usb_store`, `test_mb_parse`, `test_online_common`, `test_usb_cover_service`,
+  `test_usb_sources`, `test_presets` : adaptés à la base unique, avec import des anciens fichiers.
+- Tous les tests sont hors ligne et isolés (`CDPLAT_IN3D_DATA_DIR`) ; le vrai profil n'est pas touché.
+  Suite complète : 103 tests réussis (Windows, `dev-check`).
+
+### Non vérifié / à décider
+
+- Android : l'emplacement persistant (dossier partagé ou sauvegarde automatique) reste à convenir
+  avec l'auteur ; le dossier privé est utilisé en attendant.
+- Linux et Raspberry Pi : rien n'y a été lancé.
+- Numéro de version à confirmer (évolution).

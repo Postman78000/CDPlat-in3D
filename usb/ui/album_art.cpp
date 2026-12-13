@@ -63,7 +63,7 @@ std::shared_ptr<const CoverImage> AlbumArtLoader::load(const State& state, const
     if (request.coverKey.empty()) {
         return nullptr;
     }
-    const cdp::CoverIndex index(state.cacheDir / "cover_index.json");
+    const cdp::CoverIndex index(cdp::coverIndexFile(state.cacheDir));
     const std::string name = index.lookup(request.coverKey);
     if (name.empty()) {
         return nullptr;

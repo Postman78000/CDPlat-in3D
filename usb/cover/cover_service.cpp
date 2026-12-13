@@ -29,7 +29,7 @@ CoverService::CoverService(Store* store, std::shared_ptr<IHttpClient> http, Cove
                            std::function<void(CoverResult)> onResult)
     : store_(store), http_(std::move(http)), options_(std::move(options)), onResult_(std::move(onResult)) {
     if (options_.cacheDir.empty()) {
-        options_.cacheDir = cdp::cacheDir();
+        options_.cacheDir = cdp::coverDir();
     }
     std::error_code ignored;
     fs::create_directories(options_.cacheDir, ignored);
@@ -209,7 +209,7 @@ CoverResult CoverService::resolve(const Entry& entry) {
     result.key = key;
 
     // 1. Cache commun avec le lecteur de CD : avant toute requête réseau (EF-COV-06)
-    cdp::CoverIndex index(options_.cacheDir / "cover_index.json");
+    cdp::CoverIndex index(cdp::coverIndexFile(options_.cacheDir));
     const std::string known = index.lookup(key);
     if (!known.empty()) {
         std::string image = cdpui::CoverArtService::loadCachedCover(options_.cacheDir / known);

@@ -80,7 +80,7 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     }
     makeCoverService();
     artLoader_ = std::make_unique<AlbumArtLoader>(
-        services_.cover.cacheDir.empty() ? cdp::cacheDir() : services_.cover.cacheDir, kCarouselArtSide);
+        services_.cover.cacheDir.empty() ? cdp::coverDir() : services_.cover.cacheDir, kCarouselArtSide);
     // Les clés présentes au démarrage : seule la dernière utilisée est insérée (EF-SRC-03)
     if (services_.sources && services_.store) {
         if (const auto startup = services_.sources->startupKey(services_.store->lastKey())) {

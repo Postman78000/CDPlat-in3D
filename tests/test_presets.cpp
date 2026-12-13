@@ -11,11 +11,21 @@
 using namespace webradio;
 namespace fs = std::filesystem;
 
+namespace {
+
+const char* const kLegacyState = R"({"version":1,"volume":64,"muet":true,"pays_actif":"BE","reprise_auto":false,
+  "derniere_station":{"stationuuid":"b","name":"Radio B","url":"http://exemple/b"},
+  "memoires":[null,{"stationuuid":"a","name":"Nocturne Jazz","url":"http://exemple/flux","tags":"jazz"},null]})";
+
+}
+
 int main() {
+    // État de la base unique : mémoires, dernière station, volume (issue #26)
     const fs::path directory = fs::temp_directory_path() / "cdplat-test-memoires";
     fs::remove_all(directory);
-    const fs::path file = directory / "etat.json";
-    const PresetStore store(file);
+    fs::create_directories(directory);
+    const fs::path db = directory / "cdplat.db";
+    const PresetStore store(db);
     std::string warning;
 
     RadioState state = store.load(warning);
@@ -27,6 +37,10 @@ int main() {
     station.name = "Nocturne Jazz";
     station.url = "http://exemple/flux";
     station.genre = "JAZZ";
+    station.bitrate = 128;
+    station.hls = true;
+    station.lastCheckOk = false;
+    station.clickCount = 12345678901LL;
     state.presets[2] = station;
     state.lastStation = station;
     state.volume = 77;
@@ -34,41 +48,96 @@ int main() {
     state.activeCountry = "BE";
     state.autoResume = false;
     CHECK(store.save(state));
-    CHECK(!fs::exists(directory / "etat.json.tmp"));
+    CHECK(fs::exists(db));
 
     const RadioState loaded = store.load(warning);
     CHECK(warning.empty() && loaded.volume == 77 && loaded.muted && !loaded.autoResume);
     CHECK(loaded.activeCountry == "BE");
     CHECK(loaded.presetOf("a") == 2 && loaded.presets[2]->genre == "JAZZ");
+    CHECK(loaded.presets[2]->bitrate == 128 && loaded.presets[2]->hls && !loaded.presets[2]->lastCheckOk);
+    CHECK(loaded.presets[2]->clickCount == 12345678901LL);
     CHECK(!loaded.presets[0] && loaded.lastStation && loaded.lastStation->name == "Nocturne Jazz");
+
+    // Les données survivent à la fermeture, et un autre appareil du même processus les voit
+    store.close();
+    CHECK(store.load(warning).presetOf("a") == 2);
+    {
+        const PresetStore other(db);
+        CHECK(other.load(warning).volume == 77);
+    }
 
     // Octets invalides venus de l'annuaire : l'enregistrement aboutit
     state.presets[2]->name = "Caf\xE9";
     CHECK(store.save(state));
     CHECK(store.load(warning).presetOf("a") == 2);
 
-    CHECK(writeFileAtomic(file, "{ tronqu"));
+    // Une mémoire libérée disparaît, la station qui n'est plus nulle part aussi
+    state.presets[2].reset();
+    state.lastStation.reset();
+    CHECK(store.save(state));
+    const RadioState emptied = store.load(warning);
+    CHECK(emptied.presetOf("a") == -1 && !emptied.lastStation && emptied.volume == 77);
+
+    // Base illisible : mise de côté et recréée, valeurs par défaut, avertissement
+    store.close();
+    CHECK(writeFileAtomic(db, std::string(4096, 'x')));
     const RadioState broken = store.load(warning);
     CHECK(!warning.empty() && broken.volume == 50 && broken.presetOf("a") == -1);
-    CHECK(fs::exists(directory / "etat.json.corrompu") && !fs::exists(file));
+    CHECK(fs::exists(fs::path(db.string() + ".corrompue")));
+    CHECK(store.save(state) && store.load(warning).volume == 77);
+    store.close();
 
-    CHECK(writeFileAtomic(file, R"({"version":1,"volume":500,"pays_actif":"nimporte","memoires":[1,{}]})"));
-    const RadioState bounded = store.load(warning);
-    CHECK(bounded.volume == 100 && bounded.activeCountry.empty() && !bounded.presets[1]);
+    // Ancien etat.json : importé une fois, laissé en place, jamais relu ensuite
+    const fs::path legacy = directory / "ancien" / "etat.json";
+    CHECK(writeFileAtomic(legacy, kLegacyState));
+    const fs::path importedDb = directory / "import" / "cdplat.db";
+    {
+        const PresetStore imported(importedDb, legacy);
+        const RadioState read = imported.load(warning);
+        CHECK(warning.empty() && read.volume == 64 && read.muted && !read.autoResume);
+        CHECK(read.activeCountry == "BE" && read.presetOf("a") == 1 && read.presets[1]->tags == "jazz");
+        CHECK(read.lastStation && read.lastStation->uuid == "b");
+        RadioState changed = read;
+        changed.volume = 20;
+        CHECK(imported.save(changed));
+    }
+    CHECK(fs::exists(legacy));
+    CHECK(writeFileAtomic(legacy, R"({"version":1,"volume":99})"));
+    {
+        const PresetStore again(importedDb, legacy);
+        const RadioState read = again.load(warning);
+        CHECK(read.volume == 20 && read.presetOf("a") == 1);       // le fichier n'est pas réimporté
+    }
+    // Valeurs hors limites et mémoires invalides de l'ancien fichier
+    CHECK(writeFileAtomic(legacy, R"({"version":1,"volume":500,"pays_actif":"nimporte","memoires":[1,{}]})"));
+    {
+        const PresetStore bounded(directory / "bornes" / "cdplat.db", legacy);
+        const RadioState read = bounded.load(warning);
+        CHECK(read.volume == 100 && read.activeCountry.empty() && !read.presets[1]);
+    }
+    // Ancien fichier illisible : valeurs par défaut, avertissement, fichier conservé
+    CHECK(writeFileAtomic(legacy, "{ tronqu"));
+    {
+        const PresetStore damaged(directory / "casse" / "cdplat.db", legacy);
+        const RadioState read = damaged.load(warning);
+        CHECK(!warning.empty() && read.volume == 50 && fs::exists(legacy));
+        CHECK(damaged.save(read) && damaged.load(warning).volume == 50);
+    }
 
     // Mémoires des versions précédentes : reprises du cache une seule fois, puis conservées
     // même si le cache est vidé
-    const fs::path legacy = directory / "cache" / "webradio" / "etat.json";
+    const fs::path oldCache = directory / "cache" / "webradio" / "etat.json";
     const fs::path settings = directory / "reglages" / "webradio" / "etat.json";
-    CHECK(adoptStateFile(legacy, settings) == settings && !fs::exists(settings));
-    CHECK(PresetStore(legacy).save(state));
-    CHECK(adoptStateFile(legacy, settings) == settings);
-    CHECK(PresetStore(settings).load(warning).presetOf("a") == 2);
-    state.presets[2].reset();
-    CHECK(PresetStore(legacy).save(state));
-    CHECK(adoptStateFile(legacy, settings) == settings);
+    CHECK(adoptStateFile(oldCache, settings) == settings && !fs::exists(settings));
+    CHECK(writeFileAtomic(oldCache, kLegacyState));
+    CHECK(adoptStateFile(oldCache, settings) == settings);
+    CHECK(fs::exists(settings));
+    CHECK(writeFileAtomic(oldCache, R"({"version":1,"volume":1})"));
+    CHECK(adoptStateFile(oldCache, settings) == settings);
     fs::remove_all(directory / "cache");
-    CHECK(PresetStore(settings).load(warning).presetOf("a") == 2);
+    std::string kept;
+    CHECK(readFile(settings, kept) && kept.find("\"volume\":64") != std::string::npos);
+    PresetStore("", settings);                                   // jamais ouvert : aucune base créée
     fs::remove_all(directory);
 
     // Réseau et qualité de réception (§3.7)

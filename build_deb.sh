@@ -60,6 +60,8 @@ DEPS="$DEPS, libcurl4 | libcurl4t64, libfftw3-double3, libasound2 | libasound2t6
 DEPS="$DEPS, libwebp7"
 DEPS="$DEPS, libcdio19 | libcdio19t64, libcdio-cdda2 | libcdio-cdda2t64"
 DEPS="$DEPS, libcdio-paranoia2 | libcdio-paranoia2t64, libssl3 | libssl3t64"
+# Base de données unique de l'utilisateur (CD, bibliothèque USB, web radios)
+DEPS="$DEPS, libsqlite3-0"
 # SDL3 : paquet du système, sauf si elle a été compilée avec le projet.
 # Aucune dépendance à libegl1 ni libgles2 : SDL les charge à l'exécution, et le
 # pilote propriétaire de l'Orange Pi 4 Pro ne doit pas être masqué (§8.2).
@@ -69,9 +71,9 @@ fi
 # FFmpeg de la distribution : les versions majeures sont celles que lie le tuner.
 # Le paquet n'embarque aucune bibliothèque FFmpeg, donc aucun décodeur AAC
 RECOMMENDS="bluez"
-# Lecteur USB : étiquettes (TagLib 2), index (SQLite) et détection des clés (udev)
+# Lecteur USB : étiquettes (TagLib 2) et détection des clés (udev)
 if cached CDP_BUILD_USB; then
-    DEPS="$DEPS, libtag2, libsqlite3-0, libudev1"
+    DEPS="$DEPS, libtag2, libudev1"
 fi
 if cached CDP_BUILD_RADIO || cached CDP_BUILD_USB; then
     plugin=$(ls "$BUILD_DIR"/plugins/player_champagne_web.so)

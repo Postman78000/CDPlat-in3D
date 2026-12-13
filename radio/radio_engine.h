@@ -28,7 +28,8 @@ class RadioEngine : public IRadioBackend {
 public:
     struct Options {
         std::filesystem::path cacheDir;     // dossier « webradio » du cache
-        std::filesystem::path stateFile;    // vide : cacheDir/etat.json
+        std::filesystem::path dbFile;       // base SQLite ; vide : la base unique de l'utilisateur
+        std::filesystem::path stateFile;    // ancien état JSON, importé une fois ; vide : cacheDir/etat.json
         EngineConfig config;
         InstallChoices choices;             // décodeurs AAC
         std::string decoderMessages;        // contenu de messages_decodeurs.json

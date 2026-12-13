@@ -17,6 +17,20 @@ std::filesystem::path pathFromUtf8(const std::string& utf8);
 std::filesystem::path cacheDir();
 std::filesystem::path cacheFile(const std::string& name);
 
+// Dossier des données de l'utilisateur, conservé à la désinstallation (issue #26) : la base
+// unique, ses sauvegardes et les images des pochettes. Créé au besoin.
+//  CDPLAT_IN3D_DATA_DIR          : remplace tout (tests, diagnostic)
+//  CDPLAT_IN3D_STATE_DIR         : <état>/data (tests, Android : stockage privé de l'application)
+//  Windows : %LOCALAPPDATA%\CDPlat-in3D\data
+//  Linux   : $XDG_DATA_HOME/cdplat-in3d, sinon $HOME/.local/share/cdplat-in3d (repli /tmp)
+std::filesystem::path dataDir();
+// Le même chemin, sans créer le dossier (comparaisons)
+std::filesystem::path dataDirPath();
+// Base SQLite unique (CD, fichiers musicaux, webradios) : <dataDir>/cdplat.db
+std::filesystem::path userDbFile();
+// Images des pochettes, à côté de la base : <dataDir>/covers
+std::filesystem::path coverDir();
+
 // Réglages de l'utilisateur (ENF-12), non créé ici :
 //  Linux   : $XDG_CONFIG_HOME/cdplat-in3d, sinon $HOME/.config/cdplat-in3d
 //  Windows : %APPDATA%\CDPlat-in3D

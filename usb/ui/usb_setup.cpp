@@ -42,7 +42,7 @@ private:
 
 std::unique_ptr<UsbRuntime> UsbRuntime::create(std::string& error, const std::string& decoderMessages) {
     std::unique_ptr<UsbRuntime> runtime(new UsbRuntime());
-    runtime->store_ = Store::open(usbDatabaseFile(), error);
+    runtime->store_ = Store::open(usbDatabaseFile(), error, usbLegacyDatabaseFile());
     if (!runtime->store_) {
         return nullptr;
     }

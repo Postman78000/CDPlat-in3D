@@ -59,6 +59,68 @@ fs::path cacheDir() {
     return dir;
 }
 
+namespace {
+
+// Variable d'environnement non vide, sinon vide
+std::string environmentText(const char* name) {
+    const char* value = std::getenv(name);
+    return value ? std::string(value) : std::string();
+}
+
+} // namespace
+
+fs::path dataDirPath() {
+    fs::path dir;
+    const std::string chosen = environmentText("CDPLAT_IN3D_DATA_DIR");
+    const std::string state = environmentText("CDPLAT_IN3D_STATE_DIR");
+    if (!chosen.empty()) {
+        dir = pathFromUtf8(chosen);
+    } else if (!state.empty()) {
+        dir = pathFromUtf8(state) / "data";
+    } else {
+#if CDP_OS_WINDOWS
+        PWSTR localAppData = nullptr;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData))) {
+            dir = fs::path(localAppData) / L"CDPlat-in3D" / L"data";
+        }
+        CoTaskMemFree(localAppData);
+        if (dir.empty()) {
+            std::error_code ec;
+            dir = fs::temp_directory_path(ec) / L"CDPlat-in3D-data";
+        }
+#else
+        const fs::path xdg = envPath("XDG_DATA_HOME");
+        const fs::path home = envPath("HOME");
+        if (xdg.is_absolute()) {
+            dir = xdg / "cdplat-in3d";
+        } else if (!home.empty()) {
+            dir = home / ".local" / "share" / "cdplat-in3d";
+        } else {
+            dir = "/tmp/cdplat-in3d-data";
+        }
+#endif
+    }
+    return dir;
+}
+
+fs::path dataDir() {
+    const fs::path dir = dataDirPath();
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    return dir;
+}
+
+fs::path userDbFile() {
+    return dataDir() / "cdplat.db";
+}
+
+fs::path coverDir() {
+    const fs::path dir = dataDir() / "covers";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    return dir;
+}
+
 fs::path settingsDir() {
 #if CDP_OS_WINDOWS
     PWSTR roaming = nullptr;
