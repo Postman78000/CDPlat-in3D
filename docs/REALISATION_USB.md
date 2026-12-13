@@ -840,7 +840,8 @@ clé elle-même (visible à l'écran). `loadMessages()` remplace les textes (ess
 
 ### Non vérifié / à décider
 
-- Android : l'emplacement persistant (dossier partagé ou sauvegarde automatique) reste à convenir
-  avec l'auteur ; le dossier privé est utilisé en attendant.
+- Android (choix de l'auteur : sauvegarde automatique) : la base est dans `files/state/data`, que la
+  sauvegarde automatique d'Android (`allowBackup="true"`) inclut ; elle est restaurée à la
+  réinstallation. Non essayé sur appareil.
 - Linux et Raspberry Pi : rien n'y a été lancé.
-- Numéro de version à confirmer (évolution).
+- Version 3.7.0 (évolution), confirmée par l'auteur.

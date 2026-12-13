@@ -589,7 +589,7 @@ Une seule base SQLite, `cdplat.db`, réunit les données de l'utilisateur : info
 | --- | --- |
 | Windows | `%LOCALAPPDATA%\CDPlat-in3D\data\` |
 | Linux, Raspberry Pi | `$XDG_DATA_HOME/cdplat-in3d`, sinon `~/.local/share/cdplat-in3d` |
-| Android | emplacement à convenir avec l'auteur (dossier partagé ou sauvegarde automatique) ; en attendant, le dossier privé de l'application |
+| Android | dossier privé de l'application (`files/state/data`), conservé par la sauvegarde automatique d'Android et restauré à la réinstallation |
 
 `CDPLAT_IN3D_DATA_DIR` remplace l'emplacement (tests, usages particuliers).
 
