@@ -39,6 +39,8 @@ struct CoverTarget {
 struct SearchResult {
     SearchStatus status{SearchStatus::NotFound};
     CoverTarget target;
+    std::string title;    // titre de la sortie retenue sur MusicBrainz ; vide si inconnu
+    int year{0};          // année de la sortie retenue ; 0 si inconnue
     int requests{0};      // requêtes de recherche faites (téléchargements d'images exclus)
 };
 

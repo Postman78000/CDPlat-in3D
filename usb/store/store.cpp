@@ -123,6 +123,12 @@ const char* const kMetaDefinition =
 const char* const kCoverMissDefinition =
     "CREATE TABLE IF NOT EXISTS cover_miss (key TEXT PRIMARY KEY, until INTEGER NOT NULL)";
 
+const char* const kCoverJobDefinition =
+    "CREATE TABLE IF NOT EXISTS cover_jobs (id TEXT PRIMARY KEY, artist TEXT NOT NULL, "
+    "album TEXT NOT NULL, year INTEGER NOT NULL, track_count INTEGER NOT NULL, "
+    "titles TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0, cache_name TEXT NOT NULL DEFAULT '', "
+    "mb_title TEXT NOT NULL DEFAULT '', mb_year INTEGER NOT NULL DEFAULT 0)";
+
 void bindText(Statement& st, const TextField& field) {
     st.bindText(field.value);
     st.bindInt(static_cast<int>(field.source));
@@ -313,7 +319,7 @@ bool Store::createSchema(std::string& error) {
     const std::string tracks = trackDefinition();
     const std::string version = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
     if (!exec("BEGIN") || !exec(kMetaDefinition) || !exec(kCoverMissDefinition) ||
-        !exec(tracks.c_str()) || !exec(kResumeDefinition) || !exec(kOrderDefinition) ||
+        !exec(kCoverJobDefinition) || !exec(tracks.c_str()) || !exec(kResumeDefinition) || !exec(kOrderDefinition) ||
         !exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)") ||
         !exec(version.c_str()) || !exec("COMMIT")) {
         error = std::string("schema impossible a creer : ") + sqlite3_errmsg(db_);
@@ -324,11 +330,12 @@ bool Store::createSchema(std::string& error) {
 }
 
 bool Store::migrate(int fromVersion, std::string& error) {
-    // Version 1 -> 2 : seul le cache négatif des pochettes s'ajoute ; l'index et les reprises
-    // restent tels quels (pas de nouveau scan)
-    if (fromVersion == 1) {
+    // Versions 1 et 2 -> 3 : seules s'ajoutent les tables des pochettes (cache négatif,
+    // tâches d'enrichissement) ; l'index et les reprises restent tels quels (pas de nouveau scan)
+    if (fromVersion == 1 || fromVersion == 2) {
         const std::string upgraded = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
-        if (exec("BEGIN") && exec(kCoverMissDefinition) && exec(upgraded.c_str()) && exec("COMMIT")) {
+        if (exec("BEGIN") && exec(kCoverMissDefinition) && exec(kCoverJobDefinition) &&
+            exec(upgraded.c_str()) && exec("COMMIT")) {
             return true;
         }
         error = std::string("conversion de la base impossible : ") + sqlite3_errmsg(db_);
@@ -373,7 +380,8 @@ bool Store::migrate(int fromVersion, std::string& error) {
     const std::string tracks = trackDefinition();
     const std::string version = "PRAGMA user_version=" + std::to_string(kSchemaVersion);
     bool ok = exec("BEGIN") && exec("DROP TABLE IF EXISTS tracks") && exec(tracks.c_str()) &&
-              exec(kMetaDefinition) && exec(kCoverMissDefinition) && keep("resume", kResumeDefinition) &&
+              exec(kMetaDefinition) && exec(kCoverMissDefinition) && exec(kCoverJobDefinition) &&
+              keep("resume", kResumeDefinition) &&
               keep("resume_order", kOrderDefinition) &&
               exec("CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(key_id, album_dir)") &&
               exec(version.c_str());
@@ -672,6 +680,145 @@ bool Store::clearCoverMiss(const std::string& key) {
     }
     st.bindText(key);
     return st.step() == SQLITE_DONE;
+}
+
+// ---------------------------------------------------------------- enrichissement
+
+namespace {
+
+std::string joinTitles(const std::vector<std::string>& titles) {
+    std::string joined;
+    for (const std::string& title : titles) {
+        joined += (joined.empty() ? "" : "\n") + title;
+    }
+    return joined;
+}
+
+std::vector<std::string> splitTitles(const std::string& joined) {
+    std::vector<std::string> titles;
+    size_t start = 0;
+    while (start <= joined.size() && !joined.empty()) {
+        const size_t end = joined.find('\n', start);
+        titles.push_back(joined.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return titles;
+}
+
+constexpr const char* kCoverJobColumns =
+    "id, artist, album, year, track_count, titles, state, cache_name, mb_title, mb_year";
+
+CoverJob readCoverJob(Statement& st) {
+    CoverJob job;
+    st.startRow();
+    job.id = st.text();
+    job.artist = st.text();
+    job.album = st.text();
+    job.year = static_cast<int>(st.integer());
+    job.trackCount = static_cast<int>(st.integer());
+    job.titles = splitTitles(st.text());
+    job.state = static_cast<int>(st.integer());
+    job.cacheName = st.text();
+    job.mbTitle = st.text();
+    job.mbYear = static_cast<int>(st.integer());
+    return job;
+}
+
+} // namespace
+
+size_t Store::addCoverJobs(const std::vector<CoverJob>& jobs) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    size_t added = 0;
+    if (!exec("BEGIN")) {
+        return 0;
+    }
+    Statement st(db_, "INSERT OR IGNORE INTO cover_jobs (id, artist, album, year, track_count, titles) "
+                      "VALUES (?, ?, ?, ?, ?, ?)");
+    if (!st.ok()) {
+        exec("ROLLBACK");
+        return 0;
+    }
+    for (const CoverJob& job : jobs) {
+        st.bindText(job.id);
+        st.bindText(job.artist);
+        st.bindText(job.album);
+        st.bindInt(job.year);
+        st.bindInt(job.trackCount);
+        st.bindText(joinTitles(job.titles));
+        if (st.step() == SQLITE_DONE && sqlite3_changes(db_) > 0) {
+            ++added;
+        }
+        st.reset();
+    }
+    exec("COMMIT");
+    return added;
+}
+
+std::vector<CoverJob> Store::pendingCoverJobs(size_t limit) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<CoverJob> jobs;
+    std::string sql = std::string("SELECT ") + kCoverJobColumns + " FROM cover_jobs WHERE state=0 ORDER BY rowid";
+    if (limit > 0) {
+        sql += " LIMIT " + std::to_string(limit);
+    }
+    Statement st(db_, sql);
+    while (st.ok() && st.step() == SQLITE_ROW) {
+        jobs.push_back(readCoverJob(st));
+    }
+    return jobs;
+}
+
+bool Store::finishCoverJob(const std::string& id, int state, const std::string& cacheName,
+                           const std::string& mbTitle, int mbYear) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "UPDATE cover_jobs SET state=?, cache_name=?, mb_title=?, mb_year=? WHERE id=?");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindInt(state);
+    st.bindText(cacheName);
+    st.bindText(mbTitle);
+    st.bindInt(mbYear);
+    st.bindText(id);
+    return st.step() == SQLITE_DONE;
+}
+
+bool Store::reopenCoverJob(const std::string& id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, "UPDATE cover_jobs SET state=0 WHERE id=?");
+    if (!st.ok()) {
+        return false;
+    }
+    st.bindText(id);
+    return st.step() == SQLITE_DONE;
+}
+
+std::optional<CoverJob> Store::coverJob(const std::string& id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Statement st(db_, std::string("SELECT ") + kCoverJobColumns + " FROM cover_jobs WHERE id=?");
+    if (!st.ok()) {
+        return std::nullopt;
+    }
+    st.bindText(id);
+    if (st.step() != SQLITE_ROW) {
+        return std::nullopt;
+    }
+    return readCoverJob(st);
+}
+
+CoverJobCounts Store::coverJobCounts() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    CoverJobCounts counts;
+    Statement st(db_, "SELECT count(*), coalesce(sum(state<>0), 0) FROM cover_jobs");
+    if (st.ok() && st.step() == SQLITE_ROW) {
+        st.startRow();
+        counts.total = static_cast<size_t>(st.integer());
+        counts.done = static_cast<size_t>(st.integer());
+    }
+    return counts;
 }
 
 bool Store::setMeta(const std::string& key, const std::string& value) {

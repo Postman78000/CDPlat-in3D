@@ -88,6 +88,8 @@ nlohmann::json UsbView::toJson() const {
     out["buttons"] = buttonList;
     out["spectrum"] = spectrum;
     out["coverRevision"] = coverRevision;
+    out["coverJobsDone"] = coverJobsDone;
+    out["coverJobsTotal"] = coverJobsTotal;
     return out;
 }
 

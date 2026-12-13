@@ -99,9 +99,32 @@ void CoverService::request(const CoverAlbum& album, int priority) {
     wake_.notify_all();
 }
 
+void CoverService::requestBackground(const std::vector<CoverAlbum>& albums) {
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (const CoverAlbum& album : albums) {
+            if (backgroundIds_.insert(album.id).second) {
+                background_.push_back(album);
+            }
+        }
+    }
+    wake_.notify_all();
+}
+
 void CoverService::clear() {
     std::lock_guard<std::mutex> lock(mutex_);
     queue_.clear();
+}
+
+void CoverService::clearBackground() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    background_.clear();
+    backgroundIds_.clear();
+}
+
+size_t CoverService::backgroundPending() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return background_.size();
 }
 
 void CoverService::run() {
@@ -109,12 +132,19 @@ void CoverService::run() {
         Entry entry;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
+            wake_.wait(lock, [this] { return stopping_ || !queue_.empty() || !background_.empty(); });
             if (stopping_) {
                 return;
             }
-            entry = queue_.front();
-            queue_.pop_front();
+            // Les rangs 0 et 1 d'abord : l'enrichissement ne passe jamais devant
+            if (!queue_.empty()) {
+                entry = queue_.front();
+                queue_.pop_front();
+            } else {
+                entry = Entry{std::move(background_.front()), kBackgroundPriority};
+                background_.pop_front();
+                backgroundIds_.erase(entry.album.id);
+            }
         }
         CoverResult result = resolve(entry);
         if (!stopping_ && onResult_) {
@@ -149,12 +179,34 @@ std::string CoverService::download(const CoverTarget& target, bool& transient) {
     return {};
 }
 
+void CoverService::ensureVariants(const std::string& cacheName, const std::string& image) {
+    for (const int side : kCoverSides) {
+        if (side >= kStoredCoverSide || stopping_) {
+            continue;
+        }
+        const fs::path base = options_.cacheDir / coverVariantName(cacheName, side);
+        std::error_code ignored;
+        fs::path png = base;
+        png += ".png";
+        fs::path jpg = base;
+        jpg += ".jpg";
+        if (fs::exists(png, ignored) || fs::exists(jpg, ignored)) {
+            continue;
+        }
+        const std::string small = reduceCoverBytes(image, side);
+        if (!small.empty()) {
+            cdpui::CoverArtService::saveCover(base, small);
+        }
+    }
+}
+
 CoverResult CoverService::resolve(const Entry& entry) {
     CoverResult result;
     result.albumId = entry.album.id;
     result.priority = entry.priority;
     const CoverAlbum& album = entry.album;
     const std::string key = cdp::coverKey(album.artist, album.album);
+    result.key = key;
 
     // 1. Cache commun avec le lecteur de CD : avant toute requête réseau (EF-COV-06)
     cdp::CoverIndex index(options_.cacheDir / "cover_index.json");
@@ -162,19 +214,24 @@ CoverResult CoverService::resolve(const Entry& entry) {
     if (!known.empty()) {
         std::string image = cdpui::CoverArtService::loadCachedCover(options_.cacheDir / known);
         if (!image.empty()) {
+            ensureVariants(known, image);
             result.outcome = CoverOutcome::Found;
             result.image = std::move(image);
             result.fromCache = true;
+            result.settled = true;
+            result.cacheName = known;
             return result;
         }
     }
     // Aucune recherche en ligne pour « Artiste inconnu » (§7.1)
     if (isUnknownArtist(album.artist) || album.album.empty()) {
+        result.settled = true;
         return result;
     }
     // 2. Cache négatif
     const int64_t now = options_.clock();
     if (store_ && store_->coverMissActive(key, now)) {
+        result.settled = true;
         return result;
     }
     // 3. Adresse de contact (EF-COV-10)
@@ -217,8 +274,13 @@ CoverResult CoverService::resolve(const Entry& entry) {
             if (store_) {
                 store_->clearCoverMiss(key);
             }
+            ensureVariants(search.target.cacheName(), image);
             result.outcome = CoverOutcome::Found;
             result.image = std::move(image);
+            result.settled = true;
+            result.cacheName = search.target.cacheName();
+            result.mbTitle = search.title;
+            result.mbYear = search.year;
             return result;
         }
     }
@@ -226,6 +288,7 @@ CoverResult CoverService::resolve(const Entry& entry) {
     if (store_) {
         store_->setCoverMiss(key, now + options_.negativeTtl.count());
     }
+    result.settled = true;
     return result;
 }
 

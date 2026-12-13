@@ -698,6 +698,47 @@ clé elle-même (visible à l'écran). `loadMessages()` remplace les textes (ess
 - Le test `test_usb_controller` attendait la piste 2 après un appui sur Suivant, ce que la fin de la
   lecture (album de deux pistes très courtes) rendait aléatoire sous charge : l'attente est retirée.
 
+## Issue #24 – Enrichissement de toute la bibliothèque en tâche de fond
+
+### Fichiers
+
+| Élément | Fichiers |
+|---|---|
+| Tâches persistantes (table `cover_jobs`, schéma 3, conversion 1 et 2 → 3 sans nouveau scan) | `usb/store/store.*` |
+| Rang 2 du service, déclinaisons 128 et 256, issue définitive (`settled`) et informations MusicBrainz du résultat | `usb/cover/cover_service.*`, `usb/cover/image_reduce.*`, `usb/cover/mb_search.*` |
+| Tâches, nouveautés, reprise (`CoverEnricher`) et fil dédié (`AsyncEnricher`) | `usb/cover/cover_enricher.*` |
+| Albums de la clé confiés à l'enrichissement, résultats, nouvelle passe toutes les 10 minutes, avancement dans la vue | `usb/ui/usb_controller.*`, `usb/ui/usb_view.*` |
+
+### Choix et interprétations à confirmer
+
+- Les informations gardées sont le nom de la pochette, le titre et l'année de la sortie retenue sur
+  MusicBrainz, en plus de l'artiste, de l'album, de l'année et des titres locaux. Elles ne
+  remplacent aucune étiquette et ne sont pas encore affichées.
+- L'enrichissement cherche aussi en ligne les albums qui ont une image locale : l'image locale reste
+  celle affichée (EF-COV-01), mais les informations et les déclinaisons sont prêtes pour le carrousel.
+- L'album sélectionné dans une nouvelle source passe par les rangs 0 et 1 existants, toujours avant
+  le rang 2.
+- L'avancement est exposé dans le modèle de vue (`coverJobsDone`, `coverJobsTotal`) ; aucune façade
+  ne l'affiche encore.
+
+### Vérifications
+
+- `test_usb_cover_service` : noms et tailles des déclinaisons, recréation sans réseau, ordre des rangs
+  (le rang 2 garde tout, dans l'ordre, et ne passe jamais devant), nouveautés seules au lancement
+  suivant, reprise après réseau coupé et après arrêt, album sélectionné d'une nouvelle source traité
+  avant la file, doublons et « Artiste inconnu ».
+- `test_usb_store` : conversion d'une base de schéma 2 (index conservé) et opérations sur les tâches.
+- `test_usb_controller` : toute la clé enrichie sans lecture, déclinaisons présentes, aucune requête
+  au lancement suivant ; une seule recherche pour l'album joué et enrichi.
+- Tous les tests sont hors ligne (réseau remplacé, état dans un dossier temporaire). Suite complète :
+  102 tests réussis (Windows, `dev-check`).
+
+### Non vérifié
+
+- Une vraie bibliothèque de plusieurs milliers d'albums avec le vrai réseau (accord de l'auteur
+  nécessaire) : durée, mémoire et absence de saccade (scénario 25).
+- Android, Linux et Raspberry Pi : le code est commun, mais rien n'y a été lancé.
+
 ## Décisions de l'auteur (1ᵉʳ décembre 2026)
 
 1. **Critère d'enchaînement des formats avec perte (§12)** : le seuil de

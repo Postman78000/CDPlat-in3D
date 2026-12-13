@@ -349,6 +349,40 @@ void testConcurrency() {
 
 } // namespace
 
+// Version 2 -> 3 (issue #24) : la table des tâches de pochettes s'ajoute, l'index reste
+void testMigrationCoverJobs() {
+    TempDir dir("migration3");
+    {
+        auto store = openStore(dir / "usb.db");
+        CHECK(store && store->upsertTracks("K1", {sampleTrack("a.mp3", 1)}));
+    }
+    {
+        sqlite3* db = nullptr;
+        const std::string file = (dir / "usb.db").u8string();
+        CHECK(sqlite3_open(file.c_str(), &db) == SQLITE_OK);
+        exec(db, "DROP TABLE cover_jobs");
+        exec(db, "PRAGMA user_version=2");
+        sqlite3_close(db);
+    }
+    auto store = openStore(dir / "usb.db");
+    CHECK(store && store->migrated() && !store->recreated());
+    CHECK(store->loadKey("K1").size() == 1);                // pas de nouveau scan
+    CoverJob job;
+    job.id = "k";
+    job.artist = "A";
+    job.album = "B";
+    job.titles = {"un", "deux"};
+    CHECK(store->addCoverJobs({job}) == 1);
+    CHECK(store->addCoverJobs({job}) == 0);                 // déjà connue
+    CHECK(store->coverJobCounts().total == 1 && store->coverJobCounts().done == 0);
+    CHECK(store->finishCoverJob("k", CoverJob::Found, "cover_x", "B", 1999));
+    const auto read = store->coverJob("k");
+    CHECK(read && read->state == CoverJob::Found && read->cacheName == "cover_x" && read->mbYear == 1999);
+    CHECK(read && read->titles.size() == 2 && read->titles[1] == "deux");
+    CHECK(store->pendingCoverJobs().empty());
+    CHECK(store->reopenCoverJob("k") && store->pendingCoverJobs().size() == 1);
+}
+
 int main(int argc, char** argv) {
     if (argc == 3 && std::strcmp(argv[1], "--crash") == 0) {
         return crashChild(argv[2]);
@@ -358,6 +392,7 @@ int main(int argc, char** argv) {
     testReopen();
     testCorrupt();
     testMigration();
+    testMigrationCoverJobs();
     testCrash(argv[0]);
     testConcurrency();
     return TEST_RESULT();

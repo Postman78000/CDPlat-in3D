@@ -161,6 +161,8 @@ bool isCompilation(const json& item) {
 struct Candidate {
     std::string id;
     double rank{0};
+    std::string title;
+    int year{0};
 };
 
 // Meilleur résultat d'une liste de groupes de sorties ou de sorties (EF-COV-03)
@@ -208,7 +210,8 @@ bool choose(const json& list, const AlbumQuery& query, bool various, bool releas
             rank += 0.02;
         }
         if (!found || rank > best.rank) {
-            best = {id, rank};
+            best = {id, rank, stringOf(item, "title"),
+                    yearOf(stringOf(item, releases ? "date" : "first-release-date"))};
             found = true;
         }
     }
@@ -472,14 +475,18 @@ SearchResult findCover(IHttpClient& http, const MusicBrainzSettings& settings, c
         result.requests = api.requests();
         return result;
     };
+    Candidate best;
     const auto found = [&](bool releaseGroup, const std::string& id) {
         result.target.releaseGroup = releaseGroup;
         result.target.mbid = id;
+        if (best.id == id) {
+            result.title = best.title;
+            result.year = best.year;
+        }
         return finish(SearchStatus::Found);
     };
     // Une requête de recherche : Ok, ou la fin de la recherche (échec passager, plafond)
     json reply;
-    Candidate best;
     const auto query1 = [&](const std::string& path, const char* list, bool releases, bool filterArtist,
                             Api::Reply& state) {
         state = api.get(path, reply);

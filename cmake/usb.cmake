@@ -110,6 +110,7 @@ target_compile_options(cdp_usb_sources PRIVATE ${CDP_WARNING_FLAGS})
 # IHttpClient, remplaçable dans les tests
 add_library(cdp_usb_cover STATIC
     ${_usb}/cover/cover_service.cpp
+    ${_usb}/cover/cover_enricher.cpp
     ${_usb}/cover/http_curl.cpp
     ${_usb}/cover/image_reduce.cpp
     ${_usb}/cover/mb_search.cpp)

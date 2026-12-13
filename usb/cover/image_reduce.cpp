@@ -32,6 +32,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace cdpusb {
@@ -46,6 +47,19 @@ void append(void* context, void* data, int size) {
 }
 
 } // namespace
+
+int coverSideFor(int displayPixels) {
+    for (const int side : kCoverSides) {
+        if (side >= displayPixels) {
+            return side;
+        }
+    }
+    return kStoredCoverSide;
+}
+
+std::string coverVariantName(const std::string& cacheName, int side) {
+    return side >= kStoredCoverSide ? cacheName : cacheName + "_" + std::to_string(side);
+}
 
 std::string reduceCoverBytes(const std::string& bytes, int maxSide) {
     const unsigned char* data = reinterpret_cast<const unsigned char*>(bytes.data());

@@ -65,6 +65,18 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     gain.preampDb = services_.settings.preampDb;
     gain.untaggedDb = services_.settings.untaggedDb;
     engine_.setReplayGain(gain);
+    if (services_.store) {
+        enricher_ = std::make_unique<AsyncEnricher>(services_.store, [this](std::vector<CoverAlbum> albums) {
+            {
+                std::lock_guard<std::mutex> lock(backgroundMutex_);
+                backgroundOut_.insert(backgroundOut_.end(), std::make_move_iterator(albums.begin()),
+                                      std::make_move_iterator(albums.end()));
+            }
+            if (hooks_.wake) {
+                hooks_.wake();
+            }
+        });
+    }
     makeCoverService();
     // Les clés présentes au démarrage : seule la dernière utilisée est insérée (EF-SRC-03)
     if (services_.sources && services_.store) {
@@ -95,10 +107,57 @@ void UsbController::makeCoverService() {
                 hooks_.wake();
             }
         });
+    // Le nouveau service ne connaît aucune demande : les tâches à faire repartent (reprise au
+    // démarrage, ou après la saisie de l'adresse de contact)
+    if (enricher_) {
+        {
+            std::lock_guard<std::mutex> lock(backgroundMutex_);
+            backgroundOut_.clear();
+        }
+        enrichedAlbums_.clear();
+        enricher_->restart();
+        enrichSnapshot();
+    }
+}
+
+// Albums de la clé pas encore confiés à l'enrichissement : ils deviennent des tâches. Une clé
+// nouvelle s'ajoute ainsi à la file en cours, sans l'interrompre
+void UsbController::enrichSnapshot() {
+    if (!enricher_ || !snapshot_ || !coverService_) {
+        return;
+    }
+    std::vector<CoverAlbum> albums;
+    for (const AlbumEntry& entry : snapshot_->albums) {
+        if (enrichedAlbums_.insert(entry.key).second) {
+            albums.push_back(coverAlbumOf(entry));
+        }
+    }
+    if (!albums.empty()) {
+        enricher_->add(std::move(albums));
+    }
+}
+
+void UsbController::sendBackground() {
+    std::vector<CoverAlbum> albums;
+    {
+        std::lock_guard<std::mutex> lock(backgroundMutex_);
+        albums.swap(backgroundOut_);
+    }
+    if (!albums.empty() && coverService_) {
+        coverService_->requestBackground(albums);
+    }
+    // Réseau revenu ? Une nouvelle passe toutes les 10 minutes reprend les tâches restées à faire
+    if (enricher_ && now_ >= enrichRetryAt_) {
+        if (enrichRetryAt_ != TimePoint{}) {
+            enricher_->retryTransient();
+        }
+        enrichRetryAt_ = now_ + std::chrono::minutes(10);
+    }
 }
 
 UsbController::~UsbController() {
     coverService_.reset();      // avant tout le reste : son fil appelle des membres du contrôleur
+    enricher_.reset();
     if (contactThread_.joinable()) {
         contactThread_.detach();   // la boîte de saisie peut rester ouverte : le fil ne touche à rien d'autre
     }
@@ -839,6 +898,7 @@ void UsbController::insertKey(const UsbKey& key) {
     cued_ = false;
     offerNavigation_ = true;      // la liste des artistes et albums s'affiche une fois l'index prêt
     key_ = key;
+    enrichedAlbums_.clear();      // les albums de l'autre clé restent dans la file en cours
     index_.clear();
     snapshot_.reset();
     byPath_.clear();
@@ -964,6 +1024,7 @@ void UsbController::refreshSnapshot(bool force) {
     if (nav_.active) {
         navRebuild();
     }
+    enrichSnapshot();
 }
 
 void UsbController::openSourceList() {
@@ -1675,25 +1736,30 @@ void UsbController::navType(char letter) {
 
 // ---------------------------------------------------------------- vue
 
+CoverAlbum UsbController::coverAlbumOf(const AlbumEntry& entry) const {
+    CoverAlbum album;
+    album.id = entry.key;
+    album.artist = entry.artist;
+    album.album = entry.title;
+    album.year = entry.year;
+    album.trackCount = static_cast<int>(entry.tracks.size());
+    for (const uint32_t i : entry.tracks) {
+        if (album.titles.size() < 40 && snapshot_ && i < snapshot_->tracks.size()) {
+            album.titles.push_back(snapshot_->tracks[i].title.value);
+        }
+    }
+    return album;
+}
+
 std::optional<CoverAlbum> UsbController::coverAlbumFor(const std::string& albumKey,
                                                        const std::string& firstTrack) const {
     CoverAlbum album;
     album.id = albumKey;
     if (snapshot_) {
         for (const AlbumEntry& entry : snapshot_->albums) {
-            if (entry.key != albumKey) {
-                continue;
+            if (entry.key == albumKey) {
+                return coverAlbumOf(entry);
             }
-            album.artist = entry.artist;
-            album.album = entry.title;
-            album.year = entry.year;
-            album.trackCount = static_cast<int>(entry.tracks.size());
-            for (const uint32_t i : entry.tracks) {
-                if (album.titles.size() < 40 && i < snapshot_->tracks.size()) {
-                    album.titles.push_back(snapshot_->tracks[i].title.value);
-                }
-            }
-            return album;
         }
     }
     // Hors de l'index (le scan n'est pas fini) : les étiquettes de la piste
@@ -1790,6 +1856,9 @@ void UsbController::drainOnlineCovers() {
         results.swap(onlineResults_);
     }
     for (CoverResult& result : results) {
+        if (enricher_) {
+            enricher_->settle(result);          // tous rangs : l'album affiché clôt aussi sa tâche
+        }
         if (result.contactRequired && !contactNoticeShown_) {
             // Une seule fois : « POCHETTES EN LIGNE : ADRESSE REQUISE » (EF-COV-10)
             contactNoticeShown_ = true;
@@ -1863,6 +1932,7 @@ void UsbController::updateCover(bool active, size_t index) {
         }
     }
     drainOnlineCovers();
+    sendBackground();
     if (!active || index >= engineItems_.size()) {
         if (!coverAlbum_.empty()) {
             coverAlbum_.clear();
@@ -1976,6 +2046,10 @@ void UsbController::buildView() {
     updateCover(active, status.index);
     v.cover = cover_;
     v.coverRevision = coverRevision_;
+    if (enricher_) {
+        v.coverJobsTotal = enricher_->total();
+        v.coverJobsDone = enricher_->done();
+    }
     // Spectre du son réellement entendu, à la cadence de l'afficheur
     if (active && status.state == EngineState::Playing) {
         if (spectrum_.empty() || now_ - spectrumAt_ >= cdpack::delays().usb.spectrum) {

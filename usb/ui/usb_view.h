@@ -147,6 +147,9 @@ struct UsbView {
     // Pochette de l'album en cours ; `coverRevision` change avec l'image
     std::shared_ptr<const CoverImage> cover;
     uint64_t coverRevision{0};
+    // Enrichissement de la bibliothèque (issue #24) : albums traités sur le total connu
+    size_t coverJobsDone{0};
+    size_t coverJobsTotal{0};
 
     const ButtonView button(const std::string& name) const {
         const auto it = buttons.find(name);

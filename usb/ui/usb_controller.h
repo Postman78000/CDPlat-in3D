@@ -15,6 +15,7 @@
 #include "usb/library/library_index.h"
 #include "usb/library/scanner.h"
 #include "usb/playback/play_queue.h"
+#include "usb/cover/cover_enricher.h"
 #include "usb/cover/cover_service.h"
 #include "usb/settings/usb_settings.h"
 #include "usb/sources/contact_prompt.h"
@@ -34,6 +35,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace cdpusb {
@@ -246,8 +248,19 @@ private:
     void sendOnlineCover();
     void drainOnlineCovers();
     void prefetchNeighbourCovers();
+    CoverAlbum coverAlbumOf(const AlbumEntry& entry) const;
     std::optional<CoverAlbum> coverAlbumFor(const std::string& albumKey, const std::string& firstTrack) const;
     std::unique_ptr<CoverService> coverService_;
+    // Enrichissement de toute la bibliothèque en tâche de fond (issue #24) : chaque album de
+    // la clé devient une tâche persistante ; les demandes de rang 2 attendent dans
+    // `backgroundOut_` que le fil du contrôleur les confie au service
+    void enrichSnapshot();
+    void sendBackground();
+    std::unique_ptr<AsyncEnricher> enricher_;
+    std::mutex backgroundMutex_;
+    std::vector<CoverAlbum> backgroundOut_;
+    std::unordered_set<std::string> enrichedAlbums_;   // albums de la clé déjà confiés
+    TimePoint enrichRetryAt_{};
     std::mutex onlineMutex_;
     std::vector<CoverResult> onlineResults_;
     std::optional<CoverAlbum> onlineRequest_;   // album en cours, à demander si aucune image locale

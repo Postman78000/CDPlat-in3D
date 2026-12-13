@@ -13,6 +13,7 @@
 #include "usb_test_support.h"
 #include "usb_cover_support.h"
 #include "fake_system_volume.h"
+#include "plugins/common/online/cover_index.h"
 #include "plugins/common/online/request_gate.h"
 
 #define STB_IMAGE_WRITE_STATIC
@@ -983,6 +984,41 @@ std::string releaseGroupReply(const char* id, const char* title, const char* art
            "\",\"primary-type\":\"Album\",\"artist-credit\":[{\"name\":\"" + artist + "\"}]}]}";
 }
 
+// Enrichissement de toute la clé en tâche de fond (issue #24) : chaque album devient une tâche
+// persistante ; au lancement suivant, rien n'est redemandé
+void testLibraryEnrichment() {
+    cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
+    Fixture f(true, false);
+    f.http = std::make_shared<usbtest::FakeHttp>();
+    f.contact = "moi@exemple.org";
+    f.http->ok("/release-group/?query=releasegroup:\"Hits\" AND artist:\"Alice\"",
+               releaseGroupReply("rg-hits-1", "Hits", "Alice"));
+    f.http->ok("/release-group/rg-hits-1/front-500", redPng(300));
+    f.make();
+    f.ready();                                                      // sans lecture : rien n'est affiché
+    CHECK(f.until([&] { return f.view().coverJobsTotal == 2 && f.view().coverJobsDone == 2; }));
+    const auto hits = f.store->coverJob(cdp::coverKey("Alice", "Hits"));
+    CHECK(hits && hits->state == CoverJob::Found && hits->cacheName == "cover_rg-rg-hits-1");
+    CHECK(hits && hits->titles.size() == 2 && hits->year == 2001);
+    const auto kob = f.store->coverJob(cdp::coverKey("Miles Davis", "Kind of Blue"));
+    CHECK(kob && kob->state == CoverJob::None);
+    // Déclinaisons aux tailles de l'interface
+    CHECK(fs::exists(f.state / "cache" / "cover_rg-rg-hits-1.png"));
+    CHECK(fs::exists(f.state / "cache" / "cover_rg-rg-hits-1_128.png"));
+    CHECK(fs::exists(f.state / "cache" / "cover_rg-rg-hits-1_256.png"));
+    // Lancement suivant : la file est vide, aucune requête
+    const size_t calls = f.http->count();
+    f.controller.reset();
+    f.make();
+    f.ready();
+    for (int i = 0; i < 60; ++i) {
+        f.tick();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(f.view().coverJobsTotal == 2 && f.view().coverJobsDone == 2);
+    CHECK(f.http->count() == calls);
+}
+
 void testOnlineCover() {
     cdp::RequestGate::instance().setIntervalForTesting(std::chrono::milliseconds(1));
     // Aucune image locale : le cache commun, puis MusicBrainz et Cover Art Archive (EF-COV-01)
@@ -999,7 +1035,8 @@ void testOnlineCover() {
         CHECK(f.view().album == "Hits");
         CHECK(f.until([&] { return f.view().cover != nullptr; }));
         CHECK(f.view().cover->width == 80 && f.view().cover->rgba[0] > 200 && f.view().cover->rgba[1] < 40);
-        CHECK(f.http->countContaining("/ws/2/release-group/") == 1);
+        // Une seule recherche de l'album, même si l'enrichissement de la clé le demande aussi
+        CHECK(f.http->countContaining("releasegroup:\"Hits\" AND artist") == 1);
         CHECK(f.http->calls()[0].userAgent == "CDPlat-in3D/9.9 ( moi@exemple.org )");
         CHECK(fs::exists(f.state / "cache" / "cover_rg-rg-hits-1.png"));
         // Même album, piste suivante : aucune nouvelle demande
@@ -1024,11 +1061,10 @@ void testOnlineCover() {
         f.play();
         CHECK(f.until([&] { return f.view().cover != nullptr; }));
         CHECK(f.view().cover->width == 60);
-        for (int i = 0; i < 30; ++i) {
-            f.tick();
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        }
-        CHECK(f.http->count() == 0);
+        // L'enrichissement de la clé cherche en ligne en tâche de fond (rien n'est trouvé ici) ;
+        // l'image locale affichée n'est pas remplacée
+        CHECK(f.until([&] { return f.view().coverJobsTotal == 2 && f.view().coverJobsDone == 2; }));
+        CHECK(f.http->countContaining("front") == 0);
     }
     // Réglage « pochettes locales : non » : la pochette vient du réseau même avec une image locale
     {
@@ -1167,6 +1203,7 @@ int main() {
     testKeyMenu();
     testCoverAndSpectrum();
     testOnlineCover();
+    testLibraryEnrichment();
     testContactRequired();
     testContactPopup();
     testNeighbourCovers();

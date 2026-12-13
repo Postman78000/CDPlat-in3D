@@ -7,6 +7,7 @@
 #include "plugins/common/cover_art_service.h"
 #include "plugins/common/online/cover_index.h"
 #include "plugins/common/online/request_gate.h"
+#include "usb/cover/cover_enricher.h"
 #include "usb/cover/cover_service.h"
 #include "usb/cover/image_reduce.h"
 #include "usb/cover/mb_search.h"
@@ -678,6 +679,265 @@ void testStoreMiss() {
     fs::remove_all(dir, ignored);
 }
 
+
+// ------------------------------------------------------------------ enrichissement (issue #24)
+void testVariantNames() {
+    CHECK(coverSideFor(0) == 128);
+    CHECK(coverSideFor(128) == 128);
+    CHECK(coverSideFor(129) == 256);
+    CHECK(coverSideFor(300) == 512);
+    CHECK(coverSideFor(5000) == 512);                                      // jamais plus que la référence
+    CHECK(coverVariantName("cover_rg-x", 512) == "cover_rg-x");
+    CHECK(coverVariantName("cover_rg-x", 128) == "cover_rg-x_128");
+    CHECK(cdp::CoverIndex::validBaseName(coverVariantName("cover_rg-x", 256)));
+}
+
+void testServiceVariants() {
+    // Une pochette trouvée est aussi gardée en 128 et 256 pixels, sans être agrandie
+    Rig rig("variants");
+    rig.service->request(kobAlbum(), 0);
+    CHECK(rig.results.waitFor(1));
+    const CoverResult r = rig.results.at(0);
+    CHECK(r.settled && r.cacheName == "cover_rg-rg-kob-0002");
+    CHECK(r.key == cdp::coverKey("Miles Davis", "Kind of Blue"));
+    CHECK(r.mbTitle == "Kind of Blue");
+    for (const int side : {128, 256}) {
+        const std::string bytes =
+            cdpui::CoverArtService::loadCachedCover(rig.cacheDir / coverVariantName(r.cacheName, side));
+        int w = 0, h = 0;
+        CHECK(dimensions(bytes, w, h) && w == side && h == side);
+    }
+    // Une pochette déjà en cache dont les déclinaisons ont disparu les retrouve, sans réseau
+    std::error_code ignored;
+    fs::remove(rig.cacheDir / "cover_rg-rg-kob-0002_128.png", ignored);
+    const size_t calls = rig.http->count();
+    rig.service->request(kobAlbum(), 0);
+    CHECK(rig.results.waitFor(2));
+    CHECK(fs::exists(rig.cacheDir / "cover_rg-rg-kob-0002_128.png"));
+    CHECK(rig.http->count() == calls);
+}
+
+void testServiceBackgroundRank() {
+    // Le rang 2 ne passe jamais devant les rangs 0 et 1, et garde tout, dans l'ordre
+    Rig rig("background");
+    std::mutex gateMutex;
+    std::condition_variable gateWake;
+    bool open = false;
+    rig.http->holdFirst([&] {
+        std::unique_lock<std::mutex> lock(gateMutex);
+        gateWake.wait(lock, [&] { return open; });
+    });
+    const auto album = [](const std::string& id) {
+        CoverAlbum a;
+        a.id = id;
+        a.artist = "Artiste";
+        a.album = "Album " + id;
+        return a;
+    };
+    std::vector<CoverAlbum> library;
+    for (int i = 0; i < 8; ++i) {
+        library.push_back(album("BG" + std::to_string(i)));
+    }
+    rig.service->requestBackground(library);
+    for (int i = 0; i < 400 && rig.http->count() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(rig.http->count() == 1);                                         // BG0 occupe le fil
+    rig.service->requestBackground({album("BG3"), album("BG9")});         // BG3 attend déjà
+    rig.service->request(album("N1"), 1);
+    rig.service->request(album("CUR"), 0);
+    CHECK(rig.service->backgroundPending() == 8);                          // BG1 à BG7, puis BG9
+    {
+        std::lock_guard<std::mutex> lock(gateMutex);
+        open = true;
+    }
+    gateWake.notify_all();
+    CHECK(rig.results.waitFor(11, 30000));
+    std::vector<std::string> order;
+    for (size_t i = 0; i < rig.results.size(); ++i) {
+        order.push_back(rig.results.at(i).albumId);
+        CHECK(rig.results.at(i).priority == (order.back().rfind("BG", 0) == 0 ? 2 : order.back() == "CUR" ? 0 : 1));
+    }
+    CHECK(order.size() == 11);
+    CHECK(order.size() >= 3 && order[0] == "BG0" && order[1] == "CUR" && order[2] == "N1");
+    for (size_t i = 3; i < order.size() && i < 10; ++i) {
+        CHECK(order[i] == "BG" + std::to_string(i - 2));
+    }
+    CHECK(order.back() == "BG9");
+    CHECK(rig.service->backgroundPending() == 0);
+}
+
+struct EnrichRig {
+    fs::path dir;
+    std::unique_ptr<Store> store;
+    FakeHttp* http{nullptr};
+    std::unique_ptr<CoverService> service;
+    Results results;
+
+    EnrichRig(const fs::path& where, bool online) : dir(where) {
+        std::string error;
+        store = Store::open(dir / "usb.db", error);
+        CHECK(store != nullptr);
+        auto fake = std::make_unique<FakeHttp>();
+        http = fake.get();
+        if (online) {
+            fake->ok("/release-group/?query=releasegroup:\"Kind of Blue\" AND", fixture("rg_kind_of_blue.json"));
+            fake->ok("/release-group/rg-kob-0002/front-500", makeImage(500, 500, false));
+        } else {
+            fake->on("/ws/2/", {{0, ""}});                                 // réseau coupé
+        }
+        CoverServiceOptions options;
+        options.cacheDir = dir / "cache";
+        options.contact = "moi@exemple.org";
+        options.version = "9.9";
+        options.musicBrainzServer = "http://fake";
+        options.coverArtServer = "http://fake-caa";
+        options.backoff = {std::chrono::milliseconds(1)};
+        options.clock = [] { return int64_t{1800000000}; };
+        fs::create_directories(options.cacheDir);
+        service = std::make_unique<CoverService>(store.get(), std::move(fake), std::move(options),
+                                                 [this](CoverResult r) { results.add(std::move(r)); });
+    }
+    ~EnrichRig() {
+        service.reset();
+        store.reset();
+    }
+    // Les résultats attendus passent par l'enrichisseur, comme dans le contrôleur
+    void settleAll(CoverEnricher& enricher, size_t count) {
+        CHECK(results.waitFor(count, 30000));
+        for (size_t i = 0; i < results.size(); ++i) {
+            enricher.settle(results.at(i));
+        }
+    }
+};
+
+std::vector<CoverAlbum> sampleLibrary() {
+    CoverAlbum other = kobAlbum("dir/autre");
+    other.album = "Autre album";                                           // inconnu de MusicBrainz
+    CoverAlbum unknown = kobAlbum("dir/inconnu");
+    unknown.artist = "Artiste inconnu";                                    // aucune recherche possible
+    CoverAlbum twin = kobAlbum("dir/kob-cd2");                             // même album, autre dossier
+    return {kobAlbum("dir/kob"), other, unknown, twin};
+}
+
+void testEnricherIncremental() {
+    const fs::path dir = tempDir("enrich");
+    {
+        EnrichRig rig(dir, true);
+        CoverEnricher enricher(rig.store.get());
+        const std::vector<CoverAlbum> wanted = enricher.add(sampleLibrary());
+        CHECK(wanted.size() == 2);                                         // inconnu écarté, doublon fusionné
+        CHECK(enricher.total() == 2 && enricher.done() == 0);
+        CHECK(enricher.add(sampleLibrary()).empty());                      // déjà demandé
+        rig.service->requestBackground(wanted);
+        rig.settleAll(enricher, 2);
+        CHECK(enricher.total() == 2 && enricher.done() == 2);
+        const auto kob = rig.store->coverJob(cdp::coverKey("Miles Davis", "Kind of Blue"));
+        CHECK(kob && kob->state == CoverJob::Found && kob->cacheName == "cover_rg-rg-kob-0002");
+        CHECK(kob && kob->mbTitle == "Kind of Blue" && kob->titles.size() == 5 && kob->trackCount == 5);
+        const auto other = rig.store->coverJob(cdp::coverKey("Miles Davis", "Autre album"));
+        CHECK(other && other->state == CoverJob::None);
+    }
+    {
+        // Lancement suivant : rien n'est redemandé, seule la nouveauté part
+        EnrichRig rig(dir, true);
+        CoverEnricher enricher(rig.store.get());
+        CHECK(enricher.pending().empty());
+        CHECK(enricher.add(sampleLibrary()).empty());
+        std::vector<CoverAlbum> library = sampleLibrary();
+        CoverAlbum fresh = kobAlbum("dir/nouveau");
+        fresh.album = "Nouvel album";
+        library.push_back(fresh);
+        const std::vector<CoverAlbum> wanted = enricher.add(library);
+        CHECK(wanted.size() == 1 && wanted[0].album == "Nouvel album");
+        CHECK(enricher.total() == 3 && enricher.done() == 2);
+        CHECK(rig.http->count() == 0);
+    }
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+}
+
+void testEnricherResume() {
+    // Interrompu (ici, réseau coupé) : la tâche reste à faire et reprend au lancement suivant
+    const fs::path dir = tempDir("resume");
+    {
+        EnrichRig rig(dir, false);
+        CoverEnricher enricher(rig.store.get());
+        rig.service->requestBackground(enricher.add({kobAlbum("dir/kob")}));
+        rig.settleAll(enricher, 1);
+        CHECK(rig.results.at(0).outcome == CoverOutcome::Offline && !rig.results.at(0).settled);
+        CHECK(enricher.hadTransient());
+        CHECK(enricher.done() == 0 && enricher.total() == 1);
+        const std::string key = cdp::coverKey("Miles Davis", "Kind of Blue");
+        CHECK(!rig.store->coverMissActive(key, 1800000000));              // pas de cache négatif
+    }
+    {
+        // Arrêt du programme avec des tâches jamais traitées : elles aussi reprennent
+        EnrichRig rig(dir, false);
+        CoverEnricher enricher(rig.store.get());
+        CoverAlbum other = kobAlbum("dir/autre");
+        other.album = "Autre album";
+        CHECK(enricher.add({other}).size() == 1);                          // demandé, jamais traité
+    }
+    {
+        EnrichRig rig(dir, true);
+        CoverEnricher enricher(rig.store.get());
+        const std::vector<CoverAlbum> pending = enricher.pending();
+        CHECK(pending.size() == 2);
+        CHECK(pending.size() == 2 && pending[0].album == "Kind of Blue" && pending[0].titles.size() == 5);
+        CHECK(enricher.pending().empty());                                 // déjà confiées au service
+        rig.service->requestBackground(pending);
+        rig.settleAll(enricher, 2);
+        CHECK(enricher.done() == 2);
+    }
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+}
+
+void testEnricherSelectedFirst() {
+    // Nouvelle source pendant l'enrichissement : l'album sélectionné (rang 0) passe devant les
+    // albums en attente, et sa tâche est close par ce résultat
+    const fs::path dir = tempDir("selected");
+    {
+        EnrichRig rig(dir, true);
+        CoverEnricher enricher(rig.store.get());
+        std::mutex gateMutex;
+        std::condition_variable gateWake;
+        bool open = false;
+        rig.http->holdFirst([&] {
+            std::unique_lock<std::mutex> lock(gateMutex);
+            gateWake.wait(lock, [&] { return open; });
+        });
+        std::vector<CoverAlbum> first;
+        for (int i = 0; i < 5; ++i) {
+            CoverAlbum a = kobAlbum("old/" + std::to_string(i));
+            a.album = "Ancien " + std::to_string(i);
+            first.push_back(a);
+        }
+        rig.service->requestBackground(enricher.add(first));
+        for (int i = 0; i < 400 && rig.http->count() == 0; ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        // La nouvelle source s'ajoute à la file ; son album sélectionné est demandé tout de suite
+        const std::vector<CoverAlbum> added = enricher.add({kobAlbum("new/kob")});
+        CHECK(added.size() == 1);
+        rig.service->requestBackground(added);
+        rig.service->request(kobAlbum("new/kob"), 0);
+        {
+            std::lock_guard<std::mutex> lock(gateMutex);
+            open = true;
+        }
+        gateWake.notify_all();
+        rig.settleAll(enricher, 7);
+        CHECK(rig.results.at(1).albumId == "new/kob" && rig.results.at(1).outcome == CoverOutcome::Found);
+        // Son entrée de rang 2 arrive en dernier et vient du cache, sans requête
+        CHECK(rig.results.at(6).priority == 2 && rig.results.at(6).fromCache);
+        CHECK(enricher.total() == 6 && enricher.done() == 6);
+    }
+    std::error_code ignored;
+    fs::remove_all(dir, ignored);
+}
+
 } // namespace
 
 int main() {
@@ -702,5 +962,11 @@ int main() {
     testServicePriorities();
     testServiceRateLimit();
     testStoreMiss();
+    testVariantNames();
+    testServiceVariants();
+    testServiceBackgroundRank();
+    testEnricherIncremental();
+    testEnricherResume();
+    testEnricherSelectedFirst();
     return TEST_RESULT();
 }

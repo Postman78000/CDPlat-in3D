@@ -53,6 +53,27 @@ struct ResumeState {
     std::vector<uint32_t> order;   // ordre en cours : indices dans la portée
 };
 
+// Tâche d'enrichissement d'un album (cache persistant des pochettes et des informations) :
+// identifiée par `coverKey(artiste, album)`, elle survit aux redémarrages
+struct CoverJob {
+    enum State : int { Pending = 0, Found = 1, None = 2 };
+    std::string id;               // sha1(artiste normalisé|album normalisé)
+    std::string artist;
+    std::string album;
+    int year{0};
+    int trackCount{0};
+    std::vector<std::string> titles;
+    int state{Pending};
+    std::string cacheName;        // pochette trouvée : nom de base du cache (« cover_rg-… »)
+    std::string mbTitle;          // informations de MusicBrainz, vides si inconnues
+    int mbYear{0};
+};
+
+struct CoverJobCounts {
+    size_t total{0};
+    size_t done{0};               // trouvés ou sans résultat
+};
+
 class Store {
 public:
     // Ouvre ou crée la base. Une base illisible est mise de côté (suffixe
@@ -99,7 +120,21 @@ public:
     bool coverMissActive(const std::string& key, int64_t nowEpochSeconds);
     bool clearCoverMiss(const std::string& key);
 
-    static constexpr int kSchemaVersion = 2;
+    // ------------------------------------------------ enrichissement des pochettes
+    // Ajoute les tâches inconnues ; une tâche déjà connue garde son état. Renvoie le nombre
+    // de tâches nouvelles
+    size_t addCoverJobs(const std::vector<CoverJob>& jobs);
+    // Tâches à faire, les plus anciennes d'abord (`limit` 0 : toutes)
+    std::vector<CoverJob> pendingCoverJobs(size_t limit = 0);
+    // Clôt une tâche : trouvée (avec ses informations) ou sans résultat
+    bool finishCoverJob(const std::string& id, int state, const std::string& cacheName = {},
+                        const std::string& mbTitle = {}, int mbYear = 0);
+    // Remet une tâche à faire (le réseau a manqué, ou la pochette a disparu du cache)
+    bool reopenCoverJob(const std::string& id);
+    std::optional<CoverJob> coverJob(const std::string& id);
+    CoverJobCounts coverJobCounts();
+
+    static constexpr int kSchemaVersion = 3;
 
 private:
     Store() = default;
