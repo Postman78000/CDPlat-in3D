@@ -1,7 +1,7 @@
 // Surface du lecteur USB : mise en page, contenu de l'afficheur et contacts (touches,
 // curseur de volume, molette), sans GPU. Exigences couvertes : EF-UI-01 à 04, EF-UI-06,
 // EF-VOL-01 à 05, EF-NAV-01, EF-NAV-02,
-// EF-CAR-02, 05 (géométrie, contacts et glissé du carrousel)
+// EF-CAR-02, 05, 07 (géométrie, contacts et glissé du carrousel, zone de la fenêtre)
 
 #include "test_check.h"
 #include "usb/surface/usb_carousel.h"
@@ -9,6 +9,7 @@
 #include "usb/surface/usb_layout.h"
 #include "usb/surface/usb_lcd.h"
 
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -525,8 +526,78 @@ void testCarouselGeometry() {
     CHECK(out.size() == 1 && out[0].text == "carousel" && out[0].index == -1);
 }
 
+// Carrousel sur toute la fenêtre (issue #28) : géométrie calculée sur la zone visible de la fenêtre,
+// qui peut déborder de la scène ; contacts lus dans cette zone
+void testCarouselWindow() {
+    const UsbCarouselStyle& style = usbStyle().carousel;
+    // Zone visible : la scène à l'échelle 2, décalée de (100, 50) dans une fenêtre 1200 x 800
+    const Rect visible = visibleArea(2.0f, 100.0f, 50.0f, 1200.0f, 800.0f);
+    CHECK(visible.x == -50 && visible.y == -25 && visible.w == 600 && visible.h == 400);
+    const Rect unscaled = visibleArea(0, 10, 10, 640, 480);              // échelle inconnue : la fenêtre
+    CHECK(unscaled.x == 0 && unscaled.y == 0 && unscaled.w == 640 && unscaled.h == 480);
+
+    // La pochette centrale suit la plus petite des deux proportions, au centre de la zone
+    const Rect landscape{0, 0, 1000, 600}, portrait{-20, -300, 600, 1024};
+    const CarouselGeometry wide = carouselGeometry(landscape), tall = carouselGeometry(portrait);
+    CHECK(wide.panel.w == 1000 && wide.side == 600 * style.sideByHeight);
+    CHECK(tall.side == 600 * style.sideByWidth);                         // portrait : limitée par la largeur
+    CHECK(tall.center.x == portrait.cx() && tall.center.y == portrait.y + portrait.h * style.centerY);
+    for (const CarouselGeometry* g : {&wide, &tall}) {
+        CHECK(g->panel.contains({g->previous.cx(), g->previous.cy()}) && g->panel.contains({g->next.cx(), g->next.cy()}));
+        CHECK(std::abs(g->previous.cy() - g->center.y) < 0.01f && g->next.cx() > g->center.x);
+        CHECK(g->floorY == g->center.y + g->side / 2);
+    }
+    // Dans la bande compacte de la pile (1920 x 300), le carrousel était petit ; plein fenêtre, il grandit
+    FacadeLayout compact;
+    std::string error;
+    CHECK(parseFacadeLayout(builtInCompactLayoutJson(), compact, error));
+    const CarouselGeometry inStrip = carouselGeometry(compact);
+    const CarouselGeometry fullWindow = carouselGeometry(Rect{0, -390, 1920, 1080});
+    CHECK(inStrip.side < 300 && fullWindow.side > inStrip.side * 3);
+
+    // Contacts : lus en coordonnées de scène dans la zone, hors de la scène comprise
+    const FacadeLayout layout = builtIn();
+    UsbView view;
+    view.power = true;
+    view.screen = Screen::Carousel;
+    for (const int offset : {-1, 0, 1}) {
+        cdpusb::CarouselItemView item;
+        item.offset = offset;
+        view.carousel.items.push_back(item);
+    }
+    FlatProjection flat;
+    UsbInteraction touch(layout);
+    const Point outside{-30, -10};                                       // hors de la scène 1024 x 600
+    CHECK(touch.hitTest(outside, view, flat).empty());                   // sans zone : la scène seule
+    touch.setCarouselArea(Rect{-100, -60, 1224, 720});
+    CHECK(touch.hitTest(outside, view, flat) == "carousel");             // dans la zone : le fond
+    const CarouselGeometry g = touch.carouselGeometry();
+    CHECK(g.panel.x == -100 && g.panel.h == 720);
+    CHECK(touch.hitTest(g.center, view, flat) == "carousel:item:0");
+    CHECK(touch.hitTest({g.previous.cx(), g.previous.cy()}, view, flat) == "carousel:previous");
+    CHECK(touch.hitTest({g.next.cx(), g.next.cy()}, view, flat) == "carousel:next");
+    // Le toucher de la pochette centrale, hors de la scène, est transmis comme dans la scène
+    touch.setCarouselArea(Rect{500, 0, 1000, 600});                      // zone entièrement à droite de la scène
+    const CarouselGeometry shifted = touch.carouselGeometry();
+    Inputs out;
+    touch.pointerDown(shifted.center, view, flat, out);
+    touch.pointerUp(shifted.center, view, flat, out);
+    CHECK(out.size() == 2 && out[0].type == UsbInput::Type::PointerDown && out[1].text == "carousel:item:0");
+    // Le pas du glissement suit la taille de la pochette de cette zone
+    out.clear();
+    double clock = 0;
+    touch.setClock([&clock] { return clock; });
+    touch.pointerDown(shifted.center, view, flat, out);
+    clock += 500;
+    touch.pointerMove({shifted.center.x - shifted.side * 0.7f, shifted.center.y}, view, flat, out);
+    clock += 500;
+    touch.pointerUp({shifted.center.x - shifted.side * 0.7f, shifted.center.y}, view, flat, out);
+    CHECK(out.size() == 2 && out[0].type == UsbInput::Type::Wheel && out[0].index == 1);
+}
+
 int main() {
     testCarouselGeometry();
+    testCarouselWindow();
     testLcdPress();
     testLcdKeyMenuAndHelp();
     testLayout();

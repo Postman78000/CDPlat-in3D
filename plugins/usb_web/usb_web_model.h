@@ -30,6 +30,9 @@ public:
     // « up » ou « cancel » ; coordonnées de la scène 1024x600
     void pointer(const std::string& phase, float x, float y);
     void wheel(float x, float y, int direction);
+    // Zone visible de la fenêtre, en coordonnées de la scène 1024x600 (elle déborde de la scène
+    // quand la fenêtre n'a pas la même proportion) : le carrousel la remplit (issue #28)
+    void setArea(float x, float y, float w, float h);
 
     // Transmet les gestes à la logique d'écran (`send` : UsbController::enqueueInput),
     // depuis le fil de tick()
@@ -51,6 +54,8 @@ private:
     usbsurf::FlatProjection projection_;
     usbsurf::UsbInteraction interaction_;
     std::mutex mutex_;
+    usbsurf::Rect area_;
+    bool areaChanged_{false};
     std::deque<Gesture> gestures_;
     bool sliderHeld_{false};
 };

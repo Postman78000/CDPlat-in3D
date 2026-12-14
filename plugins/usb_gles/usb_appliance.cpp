@@ -278,6 +278,19 @@ void UsbAppliance::render(const cdp3d::Camera& camera, const cdp3d::Viewport& vi
     renderer_->render(view_, camera, viewport, nowMs);
 }
 
+void UsbAppliance::drawOverlay(const cdp3d::Viewport& viewport, double nowMs) {
+    // Le carrousel remplit la fenêtre : ses contacts et son dessin partagent la même zone
+    const usbsurf::Rect area = usbsurf::visibleArea(viewport.scale, viewport.offsetX, viewport.offsetY,
+                                                    static_cast<float>(viewport.windowWidth),
+                                                    static_cast<float>(viewport.windowHeight));
+    interaction_->setCarouselArea(area);
+    renderer_->drawOverlay(view_, area, viewport.windowWidth, viewport.windowHeight, nowMs);
+}
+
+bool UsbAppliance::overlayOpen() const {
+    return view_.power && view_.screen == cdpusb::Screen::Carousel;
+}
+
 std::vector<glm::vec3> UsbAppliance::boundingPoints() const {
     std::vector<glm::vec3> points = cdp3d::playerBoundingPoints(body_, frontHeight_, {});
     if (keyShow_.running(now_)) {

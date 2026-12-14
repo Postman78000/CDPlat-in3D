@@ -19,6 +19,13 @@ struct UsbCarouselStyle {
     int inertiaMax{};         // lancer : albums ajoutés au plus
     float depth{};            // hauteur des pochettes au-dessus de la façade (dessin et contacts)
     float panelDepth{};       // hauteur du fond sombre
+    float sideByHeight{};     // côté de la pochette centrale, en part de la hauteur de la fenêtre
+    float sideByWidth{};      // ... et en part de sa largeur (le plus petit des deux)
+    float centerY{};          // hauteur du centre de la pochette, en part de la hauteur de la fenêtre
+    float buttonMin{};        // côté minimal des flèches
+    float buttonShare{};      // côté des flèches, en part du plus petit côté de la fenêtre
+    float buttonMargin{};     // distance des flèches au bord, en part de la largeur
+    float cameraDistance{};   // caméra virtuelle : distance au plan de la façade
     float reflection{};       // opacité des reflets
     uint8_t backTop[3]{};
     uint8_t backBottom[3]{};

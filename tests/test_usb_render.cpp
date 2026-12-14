@@ -9,6 +9,7 @@
 
 #include "render/usb_scene.h"
 #include "usb/surface/key_sequence.h"
+#include "usb/surface/usb_carousel.h"
 #include "usb/surface/usb_layout.h"
 
 #include <cmath>
@@ -287,8 +288,13 @@ int main(int argc, char* argv[]) {
             // Clé en place, en saillie du port, quand l'écran en suppose une
             renderer.setKey(sequence.restPose(scene.view.hasKey), scene.view.keyName);
             // Deux images : les animations atteignent leur état final
+            // Le carrousel est une surcouche sur toute la fenêtre (issue #28)
+            const usbsurf::Rect area = usbsurf::visibleArea(viewport.scale, viewport.offsetX, viewport.offsetY,
+                                                            1024, 600);
             renderer.render(scene.view, camera, viewport, 100000);
+            renderer.drawOverlay(scene.view, area, 1024, 600, 100000);
             renderer.render(scene.view, camera, viewport, 101000);
+            renderer.drawOverlay(scene.view, area, 1024, 600, 101000);
             const ImageData full = grab(window);
             CHECK(renderer.stats().drawCalls <= 300);
             size_t visible = 0;

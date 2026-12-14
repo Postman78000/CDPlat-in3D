@@ -73,6 +73,15 @@ bool UsbWebAppliance::bind(cdpui::WebBridge& bridge) {
                         static_cast<float>(cdpui::numberField(event, "y")));
         return std::string();
     }) && ok;
+    // Carrousel plein écran : zone visible de la fenêtre, en coordonnées de la scène
+    ok = bridge.bind("cdp_usb_setArea", [this](const std::string& args) {
+        const nlohmann::json area = cdpui::firstArgument(args);
+        model_->setArea(static_cast<float>(cdpui::numberField(area, "x")),
+                        static_cast<float>(cdpui::numberField(area, "y")),
+                        static_cast<float>(cdpui::numberField(area, "w")),
+                        static_cast<float>(cdpui::numberField(area, "h")));
+        return std::string();
+    }) && ok;
     // Carrousel : l'image de remplacement (une seule), puis la pochette d'un album visible
     ok = bridge.bind("cdp_usb_getBlankCd", [](const std::string&) {
         static const std::string json = imageJson(*cdpusb::blankCdImage());

@@ -16,11 +16,12 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-ANI-07 | Les événements qui arrivent pendant une animation (autre clé, retrait) sont mis en file et traités à la fin… | `test_usb_key_sequence.cpp` | — |  |
 | EF-ANI-08 | La lecture demandée pendant l'animation démarre aussitôt que la piste est prête ; sinon le lecteur attend (… | — | — | par construction : la lecture ne dépend pas de l'animation |
 | EF-CAR-01 | Ouverture | `test_usb_controller.cpp` | — |  |
-| EF-CAR-02 | Disposition | `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-CAR-02 | Disposition | `test_usb_carousel_window.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
 | EF-CAR-03 | Pochette commune des albums non identifiés | `test_usb_controller.cpp` | — |  |
 | EF-CAR-04 | Pochettes | `test_usb_controller.cpp` | — |  |
 | EF-CAR-05 | Commandes | `test_usb_controller.cpp`, `test_usb_surface.cpp` | — |  |
 | EF-CAR-06 | Afficheur | `test_usb_controller.cpp` | — |  |
+| EF-CAR-07 | Plein fenêtre (issue #28) | `test_usb_carousel_window.cpp`, `test_usb_surface.cpp`, `test_usb_web.cpp` | — |  |
 | EF-COV-01 |  | `test_usb_controller.cpp`, `test_usb_cover.cpp` | — |  |
 | EF-COV-02 | Requête | `test_usb_cover_service.cpp` | 9 |  |
 | EF-COV-03 | Choix du résultat | `test_usb_cover_service.cpp` | 9 |  |
@@ -137,7 +138,7 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | ENF-15 | Le code compile sans avertissement en `-Wall -Wextra` (GCC/Clang) et `/W4` (MSVC), et passe AddressSanitize… | — | — | 0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4 |
 | ENF-16 | Contenu d'une clé considéré comme non fiable : aucune exécution, aucune lecture hors de la racine, images d… | `test_usb_audio.cpp`, `test_usb_cover.cpp`, `test_usb_metadata.cpp`, `test_usb_scanner.cpp`, `test_usb_text.cpp` | — |  |
 
-129 exigences : 113 avec au moins un test automatique, 47 avec au moins un scénario
+130 exigences : 114 avec au moins un test automatique, 47 avec au moins un scénario
 manuel, 9 sans l'un ni l'autre.
 
 ## Sans test automatique ni scénario manuel

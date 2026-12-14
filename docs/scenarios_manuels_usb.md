@@ -77,3 +77,13 @@ Préparation commune :
 | --- | --- | --- | --- | --- | --- |
 | 27 | DOSS. : appui court source choisie, source débranchée, puis appui long | Carrousel ; choix de la source ; choix de la source sans action au relâchement | #27 | à faire | |
 | 28 | Stop pendant la lecture, Stop encore, Stop jusqu'à la racine ; Lecture sur un dossier, sur une piste ; appui long sur Lecture sur un dossier d'artiste ; clic sur un album du carrousel | Arrêt ; répertoire de l'album ; remontée ; entrée ; lecture ; carrousel sur son premier album ; album affiché et lu ; titre en cours noir, gras, halo bleu | #27 | à faire | |
+
+## Carrousel plein fenêtre (issue #28)
+
+| # | Scénario | Résultat attendu | Exigences | Résultat | Remarques |
+| --- | --- | --- | --- | --- | --- |
+| 39 | Ouvrir le carrousel en 3D, fenêtre paysage puis redimensionnée en portrait | Il occupe toute la fenêtre, façade recouverte ; pochette centrale très grande ; voisines, légende « artiste - album », « n / total » et flèches visibles | EF-CAR-07 | à faire | |
+| 40 | Mode pile (trois appareils), ouvrir le carrousel du lecteur USB | Il recouvre toute la fenêtre, pas seulement la bande du lecteur ; fermé, la pile réapparaît telle quelle | EF-CAR-07 | à faire | |
+| 41 | Dans la page 2D, ouvrir le carrousel, redimensionner la fenêtre (large, haute) | Il suit la fenêtre sans déformation ; le toucher de la pochette centrale, d'une latérale et des flèches agit à l'endroit dessiné, y compris hors de la zone de la façade | EF-CAR-07 | à faire | |
+| 42 | Sur téléphone et tablette Android, en portrait puis en paysage | Carrousel plein écran ; glisser, toucher une latérale (elle se centre), toucher la centrale (l'album est lu) ; Retour ferme | EF-CAR-05, 07 | à faire | |
+| 43 | Carrousel ouvert : Échap, toucher du fond, molette, flèches, saisie d'une lettre, volume au clavier | Fermeture par Échap et par le fond ; les autres gestes comme avant ; le volume reste réglable | EF-CAR-05, 07 | à faire | |

@@ -47,6 +47,13 @@ void read(const nlohmann::json& doc, UsbSceneStyle& out, std::vector<std::string
     c.integer("inertie_max", k.inertiaMax, 0, 50);
     c.num("hauteur", k.depth, 0, 1000);
     c.num("hauteur_fond", k.panelDepth, 0, 1000);
+    c.num("cote_hauteur", k.sideByHeight, 0.1f, 1);
+    c.num("cote_largeur", k.sideByWidth, 0.1f, 1);
+    c.num("centre_vertical", k.centerY, 0.2f, 0.8f);
+    c.num("bouton_min", k.buttonMin, 0, 500);
+    c.num("bouton_part", k.buttonShare, 0.01f, 0.5f);
+    c.num("bouton_marge", k.buttonMargin, 0, 0.3f);
+    c.num("distance_camera", k.cameraDistance, 300, 20000);
     c.num("reflet", k.reflection, 0, 1);
     c.color("fond_haut", k.backTop);
     c.color("fond_bas", k.backBottom);

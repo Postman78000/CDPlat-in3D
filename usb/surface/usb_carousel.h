@@ -1,8 +1,10 @@
 #pragma once
 
-// Carrousel des pochettes (issue #25) : géométrie commune aux façades 3D et 2D, et au test des
-// contacts. La pochette centrale est de face ; ses voisines, pivotées vers l'intérieur, reculent
-// en perspective de chaque côté. Coordonnées de scène (celles de la mise en page)
+// Carrousel des pochettes (issues #25 et #28) : géométrie commune aux façades 3D et 2D, et au test
+// des contacts. La pochette centrale est de face ; ses voisines, pivotées vers l'intérieur, reculent
+// en perspective de chaque côté. Le carrousel occupe toute la fenêtre : ses coordonnées sont celles
+// de la scène (unités de la mise en page), la zone visible de la fenêtre pouvant déborder de la
+// scène de chaque côté
 
 #include "usb_layout.h"
 
@@ -12,7 +14,7 @@
 namespace usbsurf {
 
 struct CarouselGeometry {
-    Rect panel;            // tout le carrousel (la scène entière)
+    Rect panel;            // tout le carrousel (la zone visible de la fenêtre)
     Point center;          // centre de la pochette centrale
     float side{0};         // côté de la pochette centrale
     Rect previous;         // bouton « ‹ »
@@ -20,7 +22,13 @@ struct CarouselGeometry {
     float floorY{0};       // ligne du sol sur lequel se reflètent les pochettes
 };
 
+// `area` : la zone visible de la fenêtre, en coordonnées de scène
+CarouselGeometry carouselGeometry(const Rect& area);
+// Sans fenêtre connue : la scène seule
 CarouselGeometry carouselGeometry(const FacadeLayout& layout);
+// Zone visible d'une fenêtre de `windowWidth` x `windowHeight` pixels dont la scène occupe
+// (`offsetX`, `offsetY`) à l'échelle `scale`
+Rect visibleArea(float scale, float offsetX, float offsetY, float windowWidth, float windowHeight);
 
 // Les paramètres de la pose, du glissement et des couleurs sont dans appareils/usb/scene.json
 // (usbStyle().carousel), communs à la 3D et à la page 2D qui les reçoit avec la mise en page

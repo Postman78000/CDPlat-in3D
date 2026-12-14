@@ -718,6 +718,10 @@ private:
                          : camera;
         };
         const auto targetAt = [&](Point at) -> cdphost::IAppliance3d* {
+            // Une surcouche plein fenêtre (carrousel) prend tous les contacts
+            if (shown->overlayOpen()) {
+                return shown;
+            }
             if (!pile_) {
                 return shown;
             }
@@ -751,6 +755,8 @@ private:
             }
             return false;
         };
+        // La pastille des paramètres (Android) disparaît sous la surcouche plein fenêtre
+        const auto badgeVisible = [&]() { return badgeShown() && !shown->overlayOpen(); };
         arrival_.configure(cd_->config().sequence);
         const bool animations = !reduceMotion && cd_->config().tray.enabled;
         bool stacked = false;
@@ -816,7 +822,7 @@ private:
                             themeFinger = true;
                             finger = event.tfinger.fingerID;
                             dirty = true;
-                        } else if (!eq_.isOpen() && !fingerDown && !stacked && badgeShown() &&
+                        } else if (!eq_.isOpen() && !fingerDown && !stacked && badgeVisible() &&
                                    cdp3d::ThemeOverlay::badgeHit(sceneFormat(), fingerAt(event.tfinger.x, event.tfinger.y))) {
                             theme_.open();
                             dirty = true;
@@ -912,7 +918,7 @@ private:
                             }
                             dirty = true;
                         } else if (event.button.which != SDL_TOUCH_MOUSEID && !eq_.isOpen() && !stacked &&
-                                   event.button.button == SDL_BUTTON_LEFT && badgeShown() &&
+                                   event.button.button == SDL_BUTTON_LEFT && badgeVisible() &&
                                    cdp3d::ThemeOverlay::badgeHit(sceneFormat(), mouseAt(event.button.x, event.button.y))) {
                             theme_.open();
                             dirty = true;
@@ -1192,12 +1198,13 @@ private:
                 } else {
                     shown->render(camera, viewport(), now);
                 }
+                shown->drawOverlay(viewport(), now);
                 if (eq_.isOpen()) {
                     eq_.render(viewport(), sceneFormat());
                 }
                 if (theme_.isOpen()) {
                     theme_.render(viewport(), sceneFormat());
-                } else if (badgeShown() && !stacked && !eq_.isOpen()) {
+                } else if (badgeVisible() && !stacked && !eq_.isOpen()) {
                     theme_.renderBadge(viewport(), sceneFormat());
                 }
                 renderTimes.push_back(nowMs() - start);

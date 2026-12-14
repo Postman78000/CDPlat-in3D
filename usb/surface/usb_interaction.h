@@ -65,6 +65,12 @@ public:
     void wheel(Point screen, int direction, const cdpusb::UsbView& view,
                const SurfaceProjection& projection, Inputs& out) const;
 
+    // Zone visible de la fenêtre, en coordonnées de scène : le carrousel la remplit (issue #28). Sans
+    // appel, la scène seule. Ses contacts sont lus directement en coordonnées de scène, sans la
+    // projection : il est dessiné à plat par-dessus la façade
+    void setCarouselArea(const Rect& area) { carouselArea_ = area; hasCarouselArea_ = true; }
+    CarouselGeometry carouselGeometry() const;
+
     // Commande visée (« next », « mute »…), « slider », « lcd » ; vide : rien
     // Ligne de l'afficheur touchée (0 : la sélectionnée, n : la n-ième suivante, -1 : aucune)
     int lcdRow(Point plane) const;
@@ -81,6 +87,8 @@ private:
     bool queueCanScroll(const Element& queue, const cdpusb::UsbView& view, int scroll, int step) const;
 
     const FacadeLayout& layout_;
+    Rect carouselArea_;
+    bool hasCarouselArea_{false};
     bool active_{false};
     std::string pressed_;       // commande enfoncée
     bool sliderHeld_{false};

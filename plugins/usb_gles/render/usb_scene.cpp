@@ -1199,7 +1199,8 @@ struct UsbRenderer::Impl {
         painter.image(r, carouselStyle().depth + 60, out.texture, 1);
     }
 
-    void drawCarousel(const UsbView& view) {
+    // `area` : la zone visible de la fenêtre, en coordonnées de scène ; le carrousel la remplit
+    void drawCarousel(const UsbView& view, const Rect& area) {
         const cdpusb::CarouselView& c = view.carousel;
         if (!view.power || view.screen != cdpusb::Screen::Carousel) {
             carouselOpen = false;
@@ -1224,12 +1225,16 @@ struct UsbRenderer::Impl {
             const auto image = cdpusb::blankCdImage();
             blankCd.upload(image->width, image->height, image->rgba.data(), cdp3d::Wrap::Clamp, true);
         }
-        const usbsurf::CarouselGeometry g = usbsurf::carouselGeometry(layout);
-        // Fond en dégradé, du haut vers le bas
+        const usbsurf::CarouselGeometry g = usbsurf::carouselGeometry(area);
+        // Fond en dégradé, du haut vers le bas. Plus loin de la caméra que le plan des pochettes,
+        // il est agrandi pour couvrir toute la fenêtre
+        const float spread = (style.cameraDistance + style.depth - style.panelDepth) / style.cameraDistance * 1.05f;
+        const Rect back{g.panel.cx() - g.panel.w * spread / 2, g.panel.cy() - g.panel.h * spread / 2,
+                        g.panel.w * spread, g.panel.h * spread};
         constexpr int kBands = 16;
         for (int i = 0; i < kBands; ++i) {
             const float f = std::pow(static_cast<float>(i) / (kBands - 1), 1.6f);
-            const Rect band{g.panel.x, g.panel.y + g.panel.h * i / kBands, g.panel.w, g.panel.h / kBands + 1};
+            const Rect band{back.x, back.y + back.h * i / kBands, back.w, back.h / kBands + 1};
             painter.solid(band, style.panelDepth,
                           glm::vec4(glm::mix(rgb3(style.backTop), rgb3(style.backBottom), f), 1));
         }
@@ -1316,10 +1321,10 @@ struct UsbRenderer::Impl {
         for (const cdpusb::CarouselItemView& item : c.items) {
             if (item.offset == 0) {
                 const float y = g.floorY + g.side * 0.16f;
-                text("carousel-legende", {g.panel.w * 0.15f, y, g.panel.w * 0.7f, 30}, style.depth + 50,
+                text("carousel-legende", {g.panel.x + g.panel.w * 0.15f, y, g.panel.w * 0.7f, 30}, style.depth + 50,
                      item.artist + " - " + item.album, 20, 0.5f, rgb3(style.caption), Align::Center, 1,
                      true);
-                text("carousel-place", {g.panel.w * 0.35f, y + 30, g.panel.w * 0.3f, 22}, style.depth + 50,
+                text("carousel-place", {g.panel.x + g.panel.w * 0.35f, y + 30, g.panel.w * 0.3f, 22}, style.depth + 50,
                      std::to_string(c.position + 1) + " / " + std::to_string(c.count), 14, 1,
                      rgb3(style.place));
             }
@@ -1338,7 +1343,6 @@ struct UsbRenderer::Impl {
         drawMarkings(view);
         drawControls(view);
         drawInsertedKey();
-        drawCarousel(view);
     }
 };
 
@@ -1416,6 +1420,39 @@ void UsbRenderer::render(const UsbView& view, const cdp3d::Camera& camera,
     impl_->painter.stats() = {};
     draw(view, camera.viewProjection(), camera.eye(), glm::mat4(1), std::max(0.5f, viewport.scale),
          nowMs);
+}
+
+void UsbRenderer::drawOverlay(const UsbView& view, const usbsurf::Rect& area, int windowWidth,
+                              int windowHeight, double nowMs) {
+    using cdp3d::gl;
+    Impl& d = *impl_;
+    if (!d.ready) {
+        return;
+    }
+    if (!view.power || view.screen != cdpusb::Screen::Carousel) {
+        d.carouselOpen = false;
+        return;
+    }
+    if (area.w <= 0 || area.h <= 0 || windowWidth <= 0 || windowHeight <= 0) {
+        return;
+    }
+    const cdp3d::FormatScope formatScope(d.layout.format);
+    d.now = nowMs;
+    // Caméra virtuelle de face : le plan des pochettes remplit exactement la zone visible, donc un
+    // point de la fenêtre est aussi un point de la scène (les contacts n'ont pas de projection)
+    const usbsurf::UsbCarouselStyle& style = usbsurf::usbStyle().carousel;
+    const float distance = style.cameraDistance;
+    const glm::vec3 look = worldPoint({area.cx(), area.cy()}, 0.0f);
+    glm::vec3 eye = look;
+    eye.z += style.depth + distance;
+    const glm::mat4 projection = glm::perspective(2.0f * std::atan(area.h / 2.0f / distance), area.w / area.h,
+                                                  distance * 0.05f, (distance + style.depth) * 3.0f);
+    gl.Viewport(0, 0, windowWidth, windowHeight);
+    gl.DepthMask(GL_TRUE);
+    gl.Clear(GL_DEPTH_BUFFER_BIT);
+    d.painter.begin(projection * glm::lookAt(eye, look, {0.0f, 1.0f, 0.0f}), eye, glm::mat4(1), 0,
+                    std::max(0.5f, static_cast<float>(windowHeight) / area.h));
+    d.drawCarousel(view, area);
 }
 
 void UsbRenderer::drawBody(const glm::mat4& viewProjection, const glm::vec3& eye,

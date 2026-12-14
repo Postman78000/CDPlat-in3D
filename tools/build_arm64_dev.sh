@@ -30,15 +30,17 @@ HOST_PKGS=(build-essential cmake ninja-build pkg-config git curl zip unzip tar
 	gcc-aarch64-linux-gnu g++-aarch64-linux-gnu autoconf autoconf-archive automake libtool
 	nlohmann-json3-dev libglm-dev)
 ARM64_PKGS=(libasound2-dev libssl-dev libcurl4-openssl-dev libfftw3-dev libdiscid-dev
-	libbluetooth-dev libpng-dev libjpeg-dev zlib1g-dev libsqlite3-dev libwebp-dev libtag1-dev
-	libsdl3-dev libavformat-dev libavcodec-dev libswresample-dev libavutil-dev)
+	libbluetooth-dev libpng-dev libjpeg-dev zlib1g-dev libsqlite3-dev libwebp-dev libtag-dev
+	libsdl3-dev libavformat-dev libavcodec-dev libswresample-dev libavutil-dev
+	libcdio-dev libcdio-cdda-dev libcdio-paranoia-dev libgpiod-dev libudev-dev)
 
 missing=()
 for p in "${HOST_PKGS[@]}"; do
 	dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
 done
 for p in "${ARM64_PKGS[@]}"; do
-	dpkg -s "$p:arm64" >/dev/null 2>&1 || missing+=("$p:arm64")
+	# Un paquet « all » (indépendant de l'architecture) n'a pas de variante :arm64
+	dpkg -s "$p:arm64" >/dev/null 2>&1 || dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p:arm64")
 done
 
 if [ ${#missing[@]} -gt 0 ]; then

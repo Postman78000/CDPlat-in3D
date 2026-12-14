@@ -35,6 +35,22 @@ if(CDP_BUILD_TESTS)
         set_tests_properties(test_usb_render PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     endif()
 
+    # Carrousel des pochettes sur toute la fenêtre (issue #28), dans plusieurs formes de fenêtre
+    add_executable(test_usb_carousel_window tests/test_usb_carousel_window.cpp)
+    target_link_libraries(test_usb_carousel_window PRIVATE cdp_usb_gles_render cdp_platform)
+    target_compile_options(test_usb_carousel_window PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_usb_carousel_window PRIVATE
+        CDP_TEST_REFERENCES="${CMAKE_CURRENT_SOURCE_DIR}/tests/references/carrousel"
+        CDP_TEST_TEXTURES="images/textures")
+    if(TARGET player_champagne_gles)
+        add_dependencies(test_usb_carousel_window player_champagne_gles)   # DLL d'ANGLE
+    endif()
+    if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR)
+        add_test(NAME test_usb_carousel_window COMMAND test_usb_carousel_window
+                 --output "${CMAKE_BINARY_DIR}/usb_carousel_captures")
+        set_tests_properties(test_usb_carousel_window PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
+    endif()
+
     # Lecteur USB compact (1920x300), main droite et main gauche
     add_executable(test_usb_compact_render tests/test_usb_compact_render.cpp)
     target_link_libraries(test_usb_compact_render PRIVATE cdp_usb_gles_render cdp_platform)

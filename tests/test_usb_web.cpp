@@ -2,9 +2,11 @@
 // mêmes contacts qu'en 3D, sans WebView.
 //   test_usb_web [--export dossier] : écrit aussi layout.json, state.json, carousel.json (état du
 //   carrousel) et blank_cd.json (image du CD vierge), pour essayer la page hors de l'hôte
+// Exigences couvertes : EF-CAR-07 (zone visible de la fenêtre transmise par la page)
 #include "test_check.h"
 
 #include "usb_web_model.h"
+#include "usb/surface/usb_carousel.h"
 #include "usb/surface/usb_lcd.h"
 #include "usb/surface/usb_style.h"
 #include "usb/ui/blank_cd.h"
@@ -78,6 +80,12 @@ int main(int argc, char* argv[]) {
     CHECK(carousel["panel"].size() == 4 && carousel["side"].get<float>() > 0);
     CHECK(carousel["sideAngle"] == usbsurf::usbStyle().carousel.sideAngle);
     CHECK(carousel["backTop"].get<std::string>().size() == 7 && carousel["ink"] == "#181A34");
+    // Proportions que la page applique à la zone visible de la fenêtre (issue #28)
+    const usbsurf::UsbCarouselStyle& carouselStyle = usbsurf::usbStyle().carousel;
+    CHECK(carousel["sideByHeight"] == carouselStyle.sideByHeight && carousel["sideByWidth"] == carouselStyle.sideByWidth);
+    CHECK(carousel["centerY"] == carouselStyle.centerY && carousel["cameraDistance"] == carouselStyle.cameraDistance);
+    CHECK(carousel["buttonMin"] == carouselStyle.buttonMin && carousel["buttonShare"] == carouselStyle.buttonShare &&
+          carousel["buttonMargin"] == carouselStyle.buttonMargin);
     int keys = 0, modes = 0;
     for (const json& e : description["elements"]) {
         keys += e["kind"] == "key" ? 1 : 0;
@@ -138,6 +146,38 @@ int main(int argc, char* argv[]) {
     model.wheel(s.zone.cx(), s.zone.cy(), 1);
     inputs = run(model, view);
     CHECK(inputs.size() == 1 && inputs[0].type == Type::Wheel && inputs[0].text == "slider");
+
+    // Carrousel sur toute la fenêtre : la page donne la zone visible, qui déborde de la scène
+    {
+        UsbView shelf = playing();
+        shelf.screen = Screen::Carousel;
+        shelf.carousel.open = true;
+        for (const int offset : {-1, 0, 1}) {
+            cdpusb::CarouselItemView item;
+            item.offset = offset;
+            shelf.carousel.items.push_back(item);
+        }
+        const usbsurf::Rect area{-200, -100, 1424, 800};
+        model.setArea(area.x, area.y, area.w, area.h);
+        const usbsurf::CarouselGeometry g = usbsurf::carouselGeometry(area);
+        model.pointer("down", g.center.x, g.center.y);
+        run(model, shelf);
+        model.pointer("up", g.center.x, g.center.y);
+        inputs = run(model, shelf);
+        CHECK(inputs.size() == 2 && inputs[0].type == Type::PointerDown && inputs[1].text == "carousel:item:0");
+        // Un toucher hors de la scène, sur le fond du carrousel
+        model.pointer("down", -150, -60);
+        run(model, shelf);
+        model.pointer("up", -150, -60);
+        inputs = run(model, shelf);
+        CHECK(inputs.size() == 2 && inputs[0].text == "carousel");
+        // Zone invalide : ignorée
+        model.setArea(0, 0, 0, 0);
+        model.pointer("down", g.center.x, g.center.y);
+        run(model, shelf);
+        model.pointer("up", g.center.x, g.center.y);
+        CHECK(run(model, shelf).size() == 2);
+    }
 
     // En veille, seule la touche Marche répond
     const usbsurf::Element* play = layout.find("lecture");

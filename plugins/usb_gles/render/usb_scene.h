@@ -36,6 +36,11 @@ public:
     // exprimés dans le repère de ce boîtier. Une façade en veille a tous ses afficheurs noirs
     void draw(const cdpusb::UsbView& view, const glm::mat4& viewProjection, const glm::vec3& eye,
               const glm::mat4& rotation, float pixelScale, double nowMs);
+    // Carrousel des pochettes (issue #28) : par-dessus tout, sur toute la fenêtre de
+    // `windowWidth` x `windowHeight` pixels (le viewport GL devient la fenêtre entière). `area` :
+    // la zone visible de la fenêtre, en coordonnées de scène. Ne dessine rien hors du carrousel
+    void drawOverlay(const cdpusb::UsbView& view, const usbsurf::Rect& area, int windowWidth, int windowHeight,
+                     double nowMs);
     // Boîtier derrière la façade, dans la même scène
     void drawBody(const glm::mat4& viewProjection, const glm::vec3& eye, const glm::mat4& rotation,
                   float depth, cdp3d::Rgb color, float roughness);

@@ -69,10 +69,14 @@ std::string UsbWebModel::layoutJson() const {
         {"panel", rect(c.panel)},          {"center", {c.center.x, c.center.y}},
         {"side", c.side},                  {"previous", rect(c.previous)},
         {"next", rect(c.next)},            {"floorY", c.floorY},
+        {"sideByHeight", style.sideByHeight}, {"sideByWidth", style.sideByWidth},
+        {"centerY", style.centerY},        {"buttonMin", style.buttonMin},
+        {"buttonShare", style.buttonShare}, {"buttonMargin", style.buttonMargin},
         {"sideAngle", style.sideAngle},    {"firstGap", style.firstGap},
         {"nextGap", style.nextGap},        {"shrink", style.shrink},
         {"darken", style.darken},          {"visible", usbsurf::kCarouselSide},
         {"slideMs", style.slideMs},        {"reflection", style.reflection},
+        {"cameraDistance", style.cameraDistance},
         {"backTop", colour(style.backTop)}, {"backBottom", colour(style.backBottom)},
         {"button", colour(style.button)},  {"buttonOpacity", style.buttonOpacity},
         {"arrow", colour(style.arrow)},    {"arrowOff", colour(style.arrowOff)},
@@ -113,12 +117,24 @@ void UsbWebModel::wheel(float x, float y, int direction) {
     push({"wheel", x, y, direction});
 }
 
+void UsbWebModel::setArea(float x, float y, float w, float h) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (w > 0 && h > 0) {
+        area_ = {x, y, w, h};
+        areaChanged_ = true;
+    }
+}
+
 void UsbWebModel::process(const cdpusb::UsbView& view,
                           const std::function<void(const cdpusb::UsbInput&)>& send) {
     std::deque<Gesture> gestures;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         gestures.swap(gestures_);
+        if (areaChanged_) {
+            interaction_.setCarouselArea(area_);
+            areaChanged_ = false;
+        }
     }
     usbsurf::Inputs inputs;
     for (const Gesture& g : gestures) {

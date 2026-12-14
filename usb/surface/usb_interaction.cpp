@@ -63,7 +63,7 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
             left = std::max(left, -item.offset);
             right = std::max(right, item.offset);
         }
-        return carouselHit(carouselGeometry(layout_), projection.toPlane(screen, usbStyle().carousel.depth), left, right);
+        return carouselHit(carouselGeometry(), screen, left, right);
     }
     const SliderLayout& s = layout_.slider;
     if (s.present()) {
@@ -94,6 +94,10 @@ std::string UsbInteraction::hitTest(Point screen, const UsbView& view,
     return {};
 }
 
+CarouselGeometry UsbInteraction::carouselGeometry() const {
+    return hasCarouselArea_ ? usbsurf::carouselGeometry(carouselArea_) : usbsurf::carouselGeometry(layout_);
+}
+
 UsbInteraction::UsbInteraction(const FacadeLayout& layout) : layout_(layout) {
     clock_ = [] {
         return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -102,7 +106,7 @@ UsbInteraction::UsbInteraction(const FacadeLayout& layout) : layout_(layout) {
 
 // Le contenu suit le doigt : glisser vers la gauche amène l'album suivant
 void UsbInteraction::carouselDrag(float x, Inputs& out) {
-    const float step = carouselGeometry(layout_).side * 0.32f;
+    const float step = carouselGeometry().side * 0.32f;
     carouselCarry_ += x - carouselLastX_;
     carouselLastX_ = x;
     while (step > 0 && std::abs(carouselCarry_) >= step) {
@@ -130,7 +134,7 @@ void UsbInteraction::pointerDown(Point screen, const UsbView& view,
     if (target.rfind("carousel", 0) == 0) {
         carouselHeld_ = true;
         carouselMoved_ = false;
-        carouselLastX_ = projection.toPlane(screen, usbStyle().carousel.depth).x;
+        carouselLastX_ = screen.x;
         carouselCarry_ = 0;
         carouselSamples_.assign(1, Sample{clock_(), carouselLastX_});
         pressed_ = target;                // envoyé au relâchement s'il n'y a pas eu de glissement
@@ -180,7 +184,7 @@ void UsbInteraction::pointerMove(Point screen, const UsbView& view,
         return;
     }
     if (carouselHeld_) {
-        const float x = projection.toPlane(screen, usbStyle().carousel.depth).x;
+        const float x = screen.x;
         const double at = clock_();
         carouselSamples_.push_back({at, x});
         // Seuls les 100 derniers millisecondes comptent pour la vitesse
@@ -243,7 +247,7 @@ void UsbInteraction::pointerUp(Point screen, const UsbView& view,
             const bool recent = clock_() - last.at <= 60;
             if (span > 0 && recent && style.inertiaMax > 0) {
                 const float speed = static_cast<float>((last.x - first.x) / span);   // unités par ms
-                const float step = carouselGeometry(layout_).side * 0.32f;
+                const float step = carouselGeometry().side * 0.32f;
                 const float thrown = carouselCarry_ + speed * static_cast<float>(style.inertiaMs);
                 const int count = std::min(style.inertiaMax, static_cast<int>(std::abs(thrown) / step));
                 for (int i = 0; i < count; ++i) {

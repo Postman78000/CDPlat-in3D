@@ -397,20 +397,34 @@
     }
   }
 
-  // ---------------------------------------------------------- carrousel (issue #25)
-  // Par-dessus la façade : pochettes en perspective (tranches verticales), reflets, flèches. Une
-  // pochette pas encore connue est le CD vierge commun, avec l'artiste et l'album écrits dessus.
-  // Géométrie et paramètres : ceux du C++ (usb_carousel.h), reçus avec la mise en page
+  // ---------------------------------------------------------- carrousel (issues #25 et #28)
+  // Par-dessus la façade, sur toute la fenêtre : pochettes en perspective (tranches verticales),
+  // reflets, flèches. Une pochette pas encore connue est le CD vierge commun, avec l'artiste et
+  // l'album écrits dessus. Paramètres : ceux du C++ (usb_carousel.h), reçus avec la mise en page ;
+  // la géométrie est recalculée sur la zone visible, avec les mêmes formules que le C++
+  // (carouselGeometry), pour que les contacts coïncident avec le dessin
+  function fitCarousel(c, area) {
+    const [x, y, w, h] = area;
+    c.panel = area;
+    c.side = Math.min(h * c.sideByHeight, w * c.sideByWidth);
+    c.center = [x + w / 2, y + h * c.centerY];
+    c.floorY = c.center[1] + c.side / 2;
+    const b = Math.max(c.buttonMin, Math.min(w, h) * c.buttonShare), margin = w * c.buttonMargin;
+    c.previous = [x + margin, c.center[1] - b / 2, b, b];
+    c.next = [x + w - margin - b, c.center[1] - b / 2, b, b];
+  }
+
   function buildCarousel() {
     const c = layout.carousel;
     if (!c) return null;
+    fitCarousel(c, visibleArea());
     const box = place(el("div", "carousel"), c.panel);
     const screen = surface(box, c.panel[2], c.panel[3]);
     const arts = new Map();      // clé d'album -> { revision, canvas, since, pending }
     const labels = new Map();    // clé d'album -> { key, canvas } : CD vierge annoté
     let blank = null, blankAsked = false;
     let open = false, target = 0, from = 0, shown = 0, at = -1e9;
-    const DEPTH = 1400;          // distance de la caméra virtuelle
+    const DEPTH = c.cameraDistance;   // distance de la caméra virtuelle
     const STRIPS = 28;
 
     function imageCanvas(value) {
@@ -584,7 +598,7 @@
       return entry;
     }
 
-    return (s, now) => {
+    const update = (s, now) => {
       const visible = s.power && s.screen === c.screen && s.carousel && s.carousel.open;
       box.style.display = visible ? "block" : "none";
       if (!visible) { open = false; return; }
@@ -598,12 +612,13 @@
       const t = Math.min(Math.max((now - at) / c.slideMs, 0), 1);
       shown = from + (target - from) * t * t * (3 - 2 * t);
       const ctx = begin(screen);
-      const [, , w, h] = c.panel;
-      const gradient = ctx.createLinearGradient(0, 0, 0, h);
+      const [px, py, w, h] = c.panel;
+      ctx.translate(-px, -py);       // le dessin est en coordonnées de la scène
+      const gradient = ctx.createLinearGradient(0, py, 0, py + h);
       gradient.addColorStop(0, c.backTop);
       gradient.addColorStop(1, c.backBottom);
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, w, h);
+      ctx.fillRect(px, py, w, h);
       const keys = new Set();
       const placed = [];
       for (const item of car.items) {
@@ -653,12 +668,23 @@
         ctx.textBaseline = "middle";
         ctx.fillStyle = c.caption;
         ctx.font = "20px 'DejaVu Sans Mono', Consolas, monospace";
-        ctx.fillText(centre.artist + " - " + centre.album, w / 2, y + 15, w * 0.7);
+        ctx.fillText(centre.artist + " - " + centre.album, px + w / 2, y + 15, w * 0.7);
         ctx.fillStyle = c.place;
         ctx.font = "14px 'DejaVu Sans Mono', Consolas, monospace";
-        ctx.fillText((car.position + 1) + " / " + car.count, w / 2, y + 41);
+        ctx.fillText((car.position + 1) + " / " + car.count, px + w / 2, y + 41);
       }
     };
+    // La fenêtre change de taille : le carrousel suit
+    update.refit = () => {
+      fitCarousel(c, visibleArea());
+      place(box, c.panel);
+      screen.width = c.panel[2];
+      screen.height = c.panel[3];
+      screen.canvas.style.width = screen.width + "px";
+      screen.canvas.style.height = screen.height + "px";
+      screen.scale = 0;              // la surface est refaite à la prochaine image
+    };
+    return update;
   }
 
   // ---------------------------------------------------------- page
@@ -681,11 +707,22 @@
     if (carousel) views.push(carousel);
   }
 
+  // La scène 1024x600 est centrée dans la fenêtre et mise à l'échelle ; zone visible de la fenêtre
+  // en coordonnées de la scène (elle déborde de la scène quand les proportions diffèrent)
+  function visibleArea() {
+    const fit = Math.min(window.innerWidth / 1024, window.innerHeight / 600);
+    const offsetX = (window.innerWidth - 1024 * fit) / 2, offsetY = (window.innerHeight - 600 * fit) / 2;
+    return [-offsetX / fit, -offsetY / fit, window.innerWidth / fit, window.innerHeight / fit];
+  }
+
   function resize() {
     const fit = Math.min(window.innerWidth / 1024, window.innerHeight / 600);
     stage.style.transform = "translate(" + (window.innerWidth - 1024 * fit) / 2 + "px," +
       (window.innerHeight - 600 * fit) / 2 + "px) scale(" + fit + ")";
     scale = Math.max(1, fit * (window.devicePixelRatio || 1));
+    for (const view of views) if (view.refit) view.refit();
+    const [x, y, w, h] = visibleArea();
+    if (window.cdp_usb_setArea) window.cdp_usb_setArea({ x, y, w, h });
   }
 
   function scenePoint(event) {

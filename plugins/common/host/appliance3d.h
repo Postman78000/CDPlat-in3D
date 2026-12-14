@@ -51,6 +51,16 @@ public:
     // Image complète, façade vue de face
     virtual void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport,
                         double nowMs) = 0;
+    // Surcouche sur toute la fenêtre (carrousel des pochettes du lecteur USB, issue #28) : dessinée
+    // par l'hôte après la scène, sur la fenêtre entière dont `viewport` donne la place de la scène.
+    // Appelée à chaque image de l'appareil affiché, ouverte ou non (la fenêtre a pu changer de
+    // taille)
+    virtual void drawOverlay(const cdp3d::Viewport& viewport, double nowMs) {
+        (void)viewport;
+        (void)nowMs;
+    }
+    // true : la surcouche est ouverte ; elle reçoit tous les contacts, où qu'ils tombent
+    virtual bool overlayOpen() const { return false; }
     // Mini-chaîne (§3.13) : points à cadrer et dessin du boîtier et de sa
     // façade, éteinte ou non, dans la pile
     virtual std::vector<glm::vec3> boundingPoints() const = 0;

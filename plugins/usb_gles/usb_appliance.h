@@ -57,6 +57,8 @@ public:
     bool animating(double nowMs) const override;
     bool needsFrame(double nowMs) const override;
     void render(const cdp3d::Camera& camera, const cdp3d::Viewport& viewport, double nowMs) override;
+    void drawOverlay(const cdp3d::Viewport& viewport, double nowMs) override;
+    bool overlayOpen() const override;
     std::vector<glm::vec3> boundingPoints() const override;
     void drawInScene(const cdp3d::StackFrame& frame, const cdp3d::Camera& camera,
                      double nowMs) override;

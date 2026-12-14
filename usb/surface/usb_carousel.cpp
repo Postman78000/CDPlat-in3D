@@ -45,18 +45,29 @@ std::string trimmed(const std::string& text) {
 
 } // namespace
 
-CarouselGeometry carouselGeometry(const FacadeLayout& layout) {
+CarouselGeometry carouselGeometry(const Rect& area) {
+    const UsbCarouselStyle& style = usbStyle().carousel;
     CarouselGeometry g;
-    const float width = static_cast<float>(layout.format.width);
-    const float height = static_cast<float>(layout.format.height);
-    g.panel = {0, 0, width, height};
-    g.side = std::min(height * 0.52f, width * 0.32f);
-    g.center = {width * 0.5f, height * 0.47f};
+    g.panel = area;
+    g.side = std::min(area.h * style.sideByHeight, area.w * style.sideByWidth);
+    g.center = {area.x + area.w * 0.5f, area.y + area.h * style.centerY};
     g.floorY = g.center.y + g.side * 0.5f;
-    const float button = std::max(36.0f, std::min(width, height) * 0.085f);
-    g.previous = {width * 0.035f, g.center.y - button / 2, button, button};
-    g.next = {width - width * 0.035f - button, g.center.y - button / 2, button, button};
+    const float button = std::max(style.buttonMin, std::min(area.w, area.h) * style.buttonShare);
+    const float margin = area.w * style.buttonMargin;
+    g.previous = {area.x + margin, g.center.y - button / 2, button, button};
+    g.next = {area.x + area.w - margin - button, g.center.y - button / 2, button, button};
     return g;
+}
+
+CarouselGeometry carouselGeometry(const FacadeLayout& layout) {
+    return carouselGeometry(Rect{0, 0, static_cast<float>(layout.format.width), static_cast<float>(layout.format.height)});
+}
+
+Rect visibleArea(float scale, float offsetX, float offsetY, float windowWidth, float windowHeight) {
+    if (scale <= 0) {
+        return {0, 0, windowWidth, windowHeight};
+    }
+    return {-offsetX / scale, -offsetY / scale, windowWidth / scale, windowHeight / scale};
 }
 
 CarouselPose carouselPose(const CarouselGeometry& g, float offset) {

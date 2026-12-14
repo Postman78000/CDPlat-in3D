@@ -79,6 +79,27 @@
         "hauteur_fond": {
           "type": "number"
         },
+        "cote_hauteur": {
+          "type": "number"
+        },
+        "cote_largeur": {
+          "type": "number"
+        },
+        "centre_vertical": {
+          "type": "number"
+        },
+        "bouton_min": {
+          "type": "number"
+        },
+        "bouton_part": {
+          "type": "number"
+        },
+        "bouton_marge": {
+          "type": "number"
+        },
+        "distance_camera": {
+          "type": "number"
+        },
         "reflet": {
           "type": "number"
         },
@@ -136,6 +157,13 @@
         "inertie_max",
         "hauteur",
         "hauteur_fond",
+        "cote_hauteur",
+        "cote_largeur",
+        "centre_vertical",
+        "bouton_min",
+        "bouton_part",
+        "bouton_marge",
+        "distance_camera",
         "reflet",
         "fond_haut",
         "fond_bas",
