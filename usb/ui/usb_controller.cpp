@@ -322,6 +322,27 @@ void UsbController::tick(TimePoint now) {
         longMenu_ = true;
         openKeyMenu();
     }
+    // Appui long sur DOSS. : choix de la source (issue #27)
+    if (power_ && !pressed_.empty() && !longHandled_ && pressed_ == "navigate" &&
+        now_ - pressedAt_ >= cdpack::delays().usb.longPress && !helpOpen_ && !rename_.active &&
+        !keyMenu_.open && !bluetooth_.visible()) {
+        longHandled_ = true;
+        longMenu_ = true;
+        openSourceList();
+    }
+    // Appui long sur Lecture devant un répertoire : le carrousel, sur le premier album de ce répertoire
+    if (power_ && !pressed_.empty() && !longHandled_ && pressed_ == "play" && nav_.active &&
+        nav_.mode == NavMode::Folders && !sourceList_ && !helpOpen_ && !rename_.active &&
+        !keyMenu_.open && !bluetooth_.visible() && now_ - pressedAt_ >= cdpack::delays().usb.longPress) {
+        longHandled_ = true;
+        longMenu_ = true;
+        std::string folder = nav_.folder;
+        if (nav_.selected >= 0 && nav_.selected < static_cast<int>(nav_.entries.size()) &&
+            nav_.entries[static_cast<size_t>(nav_.selected)].kind == NavEntry::Kind::Folder) {
+            folder = nav_.entries[static_cast<size_t>(nav_.selected)].value;
+        }
+        carouselAtFolder(folder);
+    }
     // Appui long sur Préc. et Suiv. : avance ou retour rapide (EF-PLY-04)
     if (power_ && !pressed_.empty() && !longHandled_ &&
         (pressed_ == "next" || pressed_ == "previous") && now_ - pressedAt_ >= cdpack::delays().usb.longPress &&
@@ -580,7 +601,10 @@ void UsbController::command(const std::string& name) {
     } else if (name == "repeat") {
         cycleRepeat();
     } else if (name == "navigate") {
-        cycleNavigation();
+        folderButton();
+    } else if (name == "navigate:artists") {
+        // Liste des artistes : plus de touche pour elle, gardée pour les essais et les télécommandes
+        key_ ? openNavigation() : openSourceList();
     } else if (name == "mute") {
         toggleMute();
     } else if (name == "switch:radio" || name == "switch:cd" || name == "switch:usb") {
@@ -1347,18 +1371,16 @@ void UsbController::stopPlayback() {
         savedResume_.reset();
         return;
     }
-    const EngineStatus status = engine_.status();
-    if (status.state == EngineState::Stopped && playing_) {
-        cued_ = false;
-        // Second appui : retour au début de la portée (EF-PLY-15)
-        engineItems_.clear();
-        playing_ = false;
+    if (engineItems_.empty()) {
         return;
     }
-    if (!engineItems_.empty()) {
+    const EngineStatus status = engine_.status();
+    if (status.state == EngineState::Playing || status.state == EngineState::Paused) {
         saveResume();
         engine_.stop();
+        return;
     }
+    openCurrentFolder();                          // musique arrêtée ou non démarrée : son répertoire
 }
 
 void UsbController::startPlayback(ScopeKind kind, const std::string& value,
@@ -1586,23 +1608,85 @@ void UsbController::closeNavigation() {
     nav_ = Navigation();
 }
 
-void UsbController::cycleNavigation() {
+bool UsbController::sourceAccessible() const {
     if (!key_) {
-        openSourceList();                         // sans clé, DOSS. propose le choix du dossier
+        return false;
+    }
+    if (services_.sources) {
+        for (const UsbKey& k : services_.sources->keys()) {
+            if (k.id == key_->id) {
+                return k.online;
+            }
+        }
+        return false;
+    }
+    return key_->online;
+}
+
+// DOSS., appui court : le carrousel quand la source choisie est accessible, sinon le choix de la source
+void UsbController::folderButton() {
+    if (!sourceAccessible()) {
+        openSourceList();
         return;
     }
-    if (!nav_.active) {
-        openNavigation();
-    } else if (nav_.mode == NavMode::Artists) {
-        // Artistes -> Dossiers
-        nav_ = Navigation();
-        nav_.active = true;
-        nav_.mode = NavMode::Folders;
-        interactionAt_ = now_;
-        navRebuild();
-    } else {
-        closeNavigation();                        // Dossiers -> carrousel (issue #25), puis écran de lecture
-        openCarousel();
+    if (!openCarousel() && !scanning_) {
+        openSourceList();                         // aucun album : le choix de la source
+    }
+}
+
+// Liste des répertoires, placée sur celui de la piste en cours
+void UsbController::openCurrentFolder() {
+    if (engineItems_.empty()) {
+        return;
+    }
+    const size_t index = std::min(engine_.status().index, engineItems_.size() - 1);
+    const std::string path = engineItems_[index].path;
+    refreshSnapshot(false);
+    closeCarousel();
+    sourceList_ = false;
+    nav_ = Navigation();
+    nav_.active = true;
+    nav_.mode = NavMode::Folders;
+    nav_.folder = parentOf(path);
+    interactionAt_ = now_;
+    navRebuild();
+    for (size_t i = 0; i < nav_.entries.size(); ++i) {
+        if (nav_.entries[i].kind == NavEntry::Kind::File && nav_.entries[i].value == path) {
+            nav_.selected = static_cast<int>(i);
+            break;
+        }
+    }
+}
+
+// Le carrousel sur le premier album (dans l'ordre du carrousel) ayant une piste sous `folder`
+void UsbController::carouselAtFolder(const std::string& folder) {
+    refreshSnapshot(false);
+    std::string wanted;
+    if (snapshot_) {
+        const std::string prefix = folder.empty() ? std::string() : folder + "/";
+        for (const ArtistEntry& artist : snapshot_->artists) {
+            for (const uint32_t a : artist.albums) {
+                for (const uint32_t t : snapshot_->albums[a].tracks) {
+                    if (snapshot_->tracks[t].relPath.compare(0, prefix.size(), prefix) == 0) {
+                        wanted = snapshot_->albums[a].key;
+                        break;
+                    }
+                }
+                if (!wanted.empty()) {
+                    break;
+                }
+            }
+            if (!wanted.empty()) {
+                break;
+            }
+        }
+    }
+    if (!openCarousel()) {
+        return;
+    }
+    if (!wanted.empty()) {
+        carousel_.centerKey = wanted;
+        carouselRebuild();
     }
 }
 
@@ -1712,16 +1796,9 @@ void UsbController::navEnter() {
         startPlayback(ScopeKind::Album, nav_.albumKey, entry.value, 0);
         break;
     case NavEntry::Kind::Folder:
-        // Un dossier qui contient des pistes à sa racine devient l'album courant : l'écran de
-        // lecture montre l'artiste, l'album et la liste des pistes. Sinon, ses sous-dossiers
-        if (snapshot_ && !snapshot_->folder(entry.value).tracks.empty()) {
-            nav_.folder = entry.value;
-            cuePlayback(ScopeKind::Folder, entry.value);
-            closeNavigation();
-        } else {
-            nav_.folder = entry.value;
-            descend();
-        }
+        // Entrer dans un répertoire en montre le contenu ; Lecture sur une piste lance l'album
+        nav_.folder = entry.value;
+        descend();
         break;
     case NavEntry::Kind::Parent:
         navUp();
@@ -1738,6 +1815,7 @@ void UsbController::navUp() {
         closeNavigation();                        // quitte la navigation depuis le premier niveau
         return;
     }
+    const std::string left = nav_.folder;
     if (nav_.mode == NavMode::Artists) {
         --nav_.level;
     } else {
@@ -1749,6 +1827,14 @@ void UsbController::navUp() {
     }
     nav_.typed.clear();
     navRebuild();
+    if (nav_.mode == NavMode::Folders) {
+        for (size_t i = 0; i < nav_.entries.size(); ++i) {   // le répertoire quitté reste sélectionné
+            if (nav_.entries[i].kind == NavEntry::Kind::Folder && nav_.entries[i].value == left) {
+                nav_.selected = static_cast<int>(i);
+                break;
+            }
+        }
+    }
 }
 
 void UsbController::navType(char letter) {
@@ -2321,7 +2407,7 @@ void UsbController::carouselEnter() {
     }
     const std::string key = album->key;
     closeCarousel();
-    cuePlayback(ScopeKind::Album, key);
+    startPlayback(ScopeKind::Album, key, "", 0);       // l'album s'affiche et son premier titre démarre
 }
 
 // Une lettre : premier album dont l'artiste commence par elle, après le centre

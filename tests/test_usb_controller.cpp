@@ -310,10 +310,11 @@ void testPlayback() {
     CHECK(f.until([&] { return f.view().number == 2; }));
     f.press("stop");
     CHECK(f.until([&] { return f.view().screen == Screen::Stopped; }));
-    f.press("stop");
-    f.press("play");
+    f.press("stop");                                                // second appui : le répertoire de l'album (issue #27)
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
+    f.press("play");                                                // la piste sélectionnée est jouée
     CHECK(f.until([&] { return f.view().screen == Screen::Playing; }));
-    CHECK(f.view().number == 1);                                    // début de la portée (EF-PLY-15)
+    CHECK(f.view().number == 2);
     // La liste est jouée jusqu'au bout, puis l'arrêt
     CHECK(f.until([&] { return f.view().screen == Screen::Stopped; }, 30000));
 }
@@ -373,7 +374,7 @@ void testRepeatOne() {
 void testNavigation() {
     Fixture f;
     f.ready();
-    f.press("navigate");
+    f.press("navigate:artists");
     CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "ARTISTES");
     CHECK(f.view().navCount == 3);                                  // TOUTE LA CLE, Alice, Miles Davis
     CHECK(f.view().navEntries[0] == "TOUTE LA CLE");
@@ -401,7 +402,7 @@ void testNavigation() {
     CHECK(f.view().title == "Piste 2" && f.view().total == 3 && !f.view().paused);
 
     // Stop remonte d'un niveau, puis quitte
-    f.press("navigate");
+    f.press("navigate:artists");
     CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "ARTISTES");
     f.press("next");                                                // Alice
     f.press("play");
@@ -411,28 +412,30 @@ void testNavigation() {
     f.press("stop");
     CHECK(f.view().screen == Screen::Playing);
 
-    // Vue Dossiers : NAVIG. fait défiler Artistes -> Dossiers -> retour (EF-PLY-01)
+    // Vue Dossiers : l'appui court sur DOSS. ouvre le carrousel, Stop remonte (issue #27)
     f.press("navigate");
-    f.press("navigate");
-    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
-    CHECK(f.view().navEntries[0] == "Alice/");          // racine : pas de « <parent> »
-    f.press("play");
-    CHECK(f.view().navEntries[0] == "<parent>");         // toujours la première ligne hors racine
-    f.press("next");
-    CHECK(f.view().navEntries[0] == "Hits/");
-    f.press("stop");                                                // remonte
-    CHECK(f.view().navEntries[0] == "Alice/");
-    f.press("navigate");                                            // Dossiers -> carrousel (issue #25)
-    CHECK(f.view().screen == Screen::Carousel);
-    CHECK(f.view().carousel.items.size() > 0);
-    f.press("navigate");
+    CHECK(f.view().screen == Screen::Carousel && f.view().carousel.items.size() > 0);
+    f.press("stop");                                                // ferme le carrousel
     CHECK(f.view().screen == Screen::Playing);
+    f.press("stop");                                                // musique en cours : arrêt
+    f.press("stop");                                                // arrêtée : répertoire de l'album
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
+    CHECK(f.view().navEntries[0] == "Piste 2");                     // la piste en cours est sélectionnée
+    f.press("stop");                                                // un répertoire de moins
+    CHECK(f.view().navEntries[0] == "Kind of Blue/");
+    f.press("stop");
+    CHECK(f.view().navEntries[0] == "Miles Davis/");                // racine : pas de « <parent> »
+    f.press("play");                                                // un répertoire : on y entre, sans lire
+    CHECK(f.view().screen == Screen::Navigation && f.view().navEntries[0] == "<parent>");
+    f.press("stop");
+    f.press("stop");
+    CHECK(f.view().screen != Screen::Navigation);
 }
 
 void testNavigationKeysAndTimeout() {
     Fixture f;
     f.ready();
-    f.key("n");
+    f.press("navigate:artists");
     CHECK(f.view().screen == Screen::Navigation);
     // En navigation, les lettres servent à la saisie : « M » ne coupe pas le son (EF-PLY-02)
     f.key("m");
@@ -449,14 +452,14 @@ void testNavigationKeysAndTimeout() {
     f.key("Escape");
     CHECK(f.view().screen == Screen::Stopped);
     // Sans action pendant 8 s, retour à l'écran de lecture (EF-PLY-03)
-    f.key("n");
+    f.press("navigate:artists");
     CHECK(f.view().screen == Screen::Navigation);
     f.tick(7000);
     CHECK(f.view().screen == Screen::Navigation);
     f.tick(1100);
     CHECK(f.view().screen == Screen::Stopped);
     // La molette de l'afficheur déplace la sélection
-    f.key("n");
+    f.press("navigate:artists");
     f.input(UsbInput::Type::Wheel, "lcd", 1);
     f.tick();
     CHECK(f.view().navEntries[0] == "Alice");
@@ -548,7 +551,7 @@ void testLcdClick() {
     // sur une suivante la sélectionne
     CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
     f.press("stop");
-    f.press("navigate");
+    f.press("navigate:artists");
     CHECK(f.view().screen == Screen::Navigation);
     CHECK(f.view().navLevel == "ARTISTES");
     click(1);
@@ -1078,20 +1081,62 @@ void testCarousel() {
     f.press("carousel:previous");
     // La pochette centrale ouvre l'album : file chargée, titres affichés, Lecture le joue
     f.press("carousel:item:0");
-    CHECK(f.view().screen == Screen::Playing && f.view().paused && !f.view().carousel.open);
+    CHECK(f.until([&] { return f.view().screen == Screen::Playing; }) && !f.view().carousel.open);
     CHECK(f.view().upcoming.size() == 2 && f.view().album == "Hits");
-    CHECK(f.rig.engine->status().state == EngineState::Stopped);        // placé, sans démarrer
-    f.press("play");
+    // Le premier titre démarre tout seul (issue #27)
     CHECK(f.until([&] { return f.rig.engine->status().state == EngineState::Playing; }));
+    CHECK(f.view().upcoming[0].current);
     CHECK(f.view().album == "Hits");
-    // DOSS. : Artistes, Dossiers, puis le carrousel, centré sur l'album en cours
-    f.press("navigate");
-    f.press("navigate");
+    // DOSS. : le carrousel, centré sur l'album en cours
     f.press("navigate");
     CHECK(f.view().screen == Screen::Carousel && center().album == "Hits");
     f.press("next");
     f.key("Escape");                                                    // Échap le ferme
     CHECK(f.view().screen == Screen::Playing && f.view().album == "Hits");
+}
+
+// Boutons DOSS., STOP et LECTURE (issue #27)
+void testFolderButtons() {
+    Fixture f;
+    f.ready();
+    // Appui court sur DOSS. avec une source accessible : le carrousel
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::Carousel);
+    f.press("navigate");                                            // le carrousel se referme
+    CHECK(f.view().screen != Screen::Carousel);
+    // Appui long : le choix de la source, sans l'action de l'appui court au relâchement
+    f.hold("navigate", 3000);
+    CHECK(f.view().screen == Screen::SourceSelect);
+    f.press("stop");
+    // Source inaccessible (clé arrachée) : l'appui court affiche le choix de la source
+    f.watcher->emit(DeviceEvent::Type::Removed, f.keyInfo);
+    f.tick(5000);
+    f.press("navigate");
+    CHECK(f.view().screen == Screen::SourceSelect);
+    f.watcher->emit(DeviceEvent::Type::Arrived, f.keyInfo);
+    CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 5; }));
+    f.press("stop");
+    // Stop sur un album chargé et non démarré : son répertoire, puis on remonte
+    f.press("navigate");
+    f.press("carousel:item:0");                                     // l'album démarre
+    CHECK(f.until([&] { return f.rig.engine->status().state == EngineState::Playing; }));
+    f.press("stop");
+    CHECK(f.until([&] { return f.rig.engine->status().state == EngineState::Stopped; }));
+    f.press("stop");
+    CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
+    CHECK(f.view().navEntries[0] != "<parent>" && f.view().navEntries[0] != "Hits/");   // la piste en cours
+    f.press("stop");
+    CHECK(f.view().navEntries[0] == "Hits/");
+    f.press("stop");
+    CHECK(f.view().navEntries[0] == "Alice/");
+    // Appui long sur Lecture devant le répertoire d'un artiste : carrousel sur son premier album
+    f.hold("play", 3000);
+    CHECK(f.view().screen == Screen::Carousel);
+    bool alice = false;
+    for (const CarouselItemView& item : f.view().carousel.items) {
+        alice = alice || (item.offset == 0 && item.artist == "Alice");
+    }
+    CHECK(alice);
 }
 
 // Image de remplacement : un seul calcul, des pixels opaques
@@ -1191,7 +1236,7 @@ void testContactRequired() {
     f.press("stop");
     f.play();
     // Autre album, par la navigation : plus de message
-    f.press("navigate");
+    f.press("navigate:artists");
     f.press("next");
     f.press("next");
     f.press("play");
@@ -1254,7 +1299,7 @@ void testNeighbourCovers() {
     CHECK(f.until([&] { return f.view().hasKey && !f.view().scanning && f.view().trackCount == 11; }));
     CHECK(f.until([&] { return f.view().screen == Screen::Carousel; }));
     f.press("stop");
-    f.press("navigate");                                            // la liste des artistes
+    f.press("navigate:artists");                                            // la liste des artistes
     CHECK(f.view().screen == Screen::Navigation);
     for (int i = 0; i < 4; ++i) {
         f.press("next");                                            // Zed
@@ -1301,6 +1346,7 @@ int main() {
     testOnlineCover();
     testLibraryEnrichment();
     testCarousel();
+    testFolderButtons();
     testBlankCd();
     testContactRequired();
     testContactPopup();

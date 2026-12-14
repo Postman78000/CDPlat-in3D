@@ -213,13 +213,13 @@ struct UsbRenderer::Impl {
 
     void text(const std::string& id, const Rect& r, float z, const std::string& value, float size,
               float spacing, glm::vec3 color, Align align = Align::Center, float opacity = 1,
-              bool ellipsis = false) {
+              bool ellipsis = false, bool glow = false) {
         if (value.empty()) {
             return;
         }
         Label& out = label(id);
         const Rgba ink = rgba(color);
-        const std::string key = value + std::to_string(ink.r * 65536 + ink.g * 256 + ink.b);
+        const std::string key = value + std::to_string(ink.r * 65536 + ink.g * 256 + ink.b) + (glow ? "*" : "");
         if (out.begin(key, r.w, r.h, painter.pixelScale())) {
             cdp3d::TrueTypeFont& font = painter.font();
             float fit = size;
@@ -235,6 +235,18 @@ struct UsbRenderer::Impl {
             const float x = align == Align::Left    ? 0
                             : align == Align::Right ? r.w - width
                                                     : (r.w - width) / 2;
+            if (glow) {
+                // Titre en cours : halo bleu autour d'un texte gras (tracé deux fois, décalé d'un pixel)
+                const Rgba blue = rgba(glm::vec3(0.25f, 0.55f, 1.0f));
+                for (const float radius : {3.0f, 2.0f}) {
+                    for (int a = 0; a < 12; ++a) {
+                        const float angle = 0.5235988f * a;
+                        font.draw(out.surface, shown, x + radius * std::cos(angle),
+                                  r.h / 2 + radius * std::sin(angle), fit, blue, spacing);
+                    }
+                }
+                font.draw(out.surface, shown, x + 1.0f, r.h / 2, fit, ink, spacing);
+            }
             font.draw(out.surface, shown, x, r.h / 2, fit, ink, spacing);
             out.commit();
         }
@@ -596,9 +608,7 @@ struct UsbRenderer::Impl {
             const cdpusb::UpcomingView& item = view.upcoming[static_cast<size_t>(first + i)];
             const std::string id = "file-" + std::to_string(i);
             if (item.current) {
-                // Piste en cours : bandeau lumineux derrière la ligne
-                painter.solid({r.x + 4, y + 1, r.w - 8 - gutter, rowHeight - 2}, z + 0.15f,
-                              glm::vec4(litInk(), 1), 0.22f);
+                // Piste en cours : texte noir gras, halo bleu (issue #27)
             }
             char number[16];
             std::snprintf(number, sizeof(number), "%02d", item.number);
@@ -607,8 +617,8 @@ struct UsbRenderer::Impl {
                  look.ink * 0.7f, Align::Left, 0.9f);
             // Police fixe : un titre trop long est tronqué par « … », jamais réduit
             text(id + "-t", {r.x + 14 + size * 3.0f, y, r.w - 28 - size * 3.0f - timeWidth - 6 - gutter, rowHeight},
-                 z + 0.3f, item.title, size, 0.5f, item.current ? litInk() * 1.15f : look.ink, Align::Left,
-                 item.current ? 1.0f : 0.8f, true);
+                 z + 0.3f, item.title, size, 0.5f, item.current ? glm::vec3(0) : look.ink, Align::Left,
+                 item.current ? 1.0f : 0.8f, true, item.current);
             if (item.duration > 0) {
                 text(id + "-d", {r.x + r.w - 14 - gutter - timeWidth, y, timeWidth, rowHeight}, z + 0.3f,
                      cdpusb::formatClock(item.duration), size, 0.5f, look.ink * 0.7f, Align::Right, 0.9f);
