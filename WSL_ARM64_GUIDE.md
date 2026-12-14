@@ -48,6 +48,18 @@ Vérification : `file build/linux-arm64-release/cdplayer` doit indiquer `ARM aar
 
 Le paquet officiel utilise `tools/build_debian_arm64.sh` puis `build_deb_arm64.sh`. Ils exigent la clé privée de signature : `CDPLAT_IN3D_PACK_KEY` doit désigner son fichier. Le script de ce guide utilise la clé de développement, pour les essais.
 
+## Paquet Debian d'essai
+
+```bash
+CDP_DEB_DEV=1 ./build_deb.sh "" build/linux-arm64-release
+```
+
+Produit `cdplat-in3d-dev_<version>~dev_arm64.deb` (et son `.sha256`) à la racine du dépôt. Le mode `CDP_DEB_DEV=1` accepte la clé de développement et l'absence d'interface web (3D seule) ; le paquet porte un autre nom (`cdplat-in3d-dev`) pour ne pas être confondu avec une publication. Sur la cible :
+
+```bash
+sudo apt install ./cdplat-in3d-dev_*_arm64.deb
+```
+
 ## Transfert vers la cible
 
 ```bash
