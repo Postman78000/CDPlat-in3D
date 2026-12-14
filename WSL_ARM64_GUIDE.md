@@ -1,149 +1,70 @@
-# Guide WSL Cross-Compilation ARM64
+# Guide : compilation croisée ARM64 (aarch64) depuis Debian ou WSL
 
-## Vue d'ensemble
-
-Ce guide explique comment compiler CDPlat-in3D pour ARM64 using WSL (Windows Subsystem for Linux) depuis Windows.
+Ce guide compile CDPlat-in3D pour aarch64 sur une Debian x86_64, par exemple sous WSL 2 depuis Windows.
 
 ## Prérequis
 
-- Windows 10 ou 11 avec WSL2 installé
-- Distribution Debian configurée dans WSL
-- Projet CDPlat-in3D cloné
+- Debian 13 (trixie) x86_64, ou WSL 2 avec une distribution Debian
+- Un accès réseau (apt, clone de vcpkg et compilation de ses ports)
+- Environ 5 Go d'espace disque
 
-## Configuration initiale (une seule fois)
+## Compilation
 
-Le script de setup est déjà exécuté. Pour reconvertir (si besoin):
-
-```powershell
-wsl --distribution Debian --user root bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && bash tools/setup_wsl_cross_compile.sh"
-```
-
-Cela installe tous les outils et bibliothèques ARM64 nécessaires dans Debian.
-
-## Compilation rapide
-
-### Option 1 : Utiliser le script PowerShell (recommandé)
-
-Depuis PowerShell dans le répertoire du projet:
-
-```powershell
-# Configuration initiale
-.\build_wsl_arm64.ps1 configure
-
-# Compiler
-.\build_wsl_arm64.ps1 build
-
-# Nettoyer
-.\build_wsl_arm64.ps1 clean
-
-# Recompiler complètement
-.\build_wsl_arm64.ps1 rebuild
-
-# Ouvrir un shell WSL
-.\build_wsl_arm64.ps1 shell
-```
-
-### Option 2 : Commandes directes dans PowerShell
-
-```powershell
-# Configuration
-wsl bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake"
-
-# Compilation
-wsl bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && cmake --build build-arm64"
-```
-
-### Option 3 : Depuis WSL directement
+Cloner le dépôt **dans le système de fichiers Linux** (`~/dev`), pas sous `/mnt/c` : c'est beaucoup plus rapide.
 
 ```bash
-cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D
-cmake -S . -B build-arm64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake
-cmake --build build-arm64
+git clone https://github.com/Postman78000/CDPlat-in3D ~/dev/CDPlat-in3D
+cd ~/dev/CDPlat-in3D
+tools/build_arm64_dev.sh
 ```
 
-## Fichiers générés
+Depuis PowerShell :
 
-Les binaires compilés se trouvent dans `build-arm64/`:
+```powershell
+wsl -d Debian -- bash -lc 'cd ~/dev/CDPlat-in3D && tools/build_arm64_dev.sh'
+```
 
-- `build-arm64/cdplayer` - Application principale (ARM64)
-- `build-arm64/plugins/player_champagne.so` - Plugin interface (ARM64)
-- `build-arm64/plugin_harness` - Test harness (ARM64)
-- `build-arm64/auto_pairing_test` - Test Bluetooth (ARM64)
+Le script, relançable à volonté, fait chaque étape seulement si elle n'est pas déjà faite :
 
-## Transfert vers cible ARM64
+1. Installe les paquets Debian host et arm64 manquants (apt, `sudo` si vous n'êtes pas root).
+2. Installe vcpkg dans `~/vcpkg` (`VCPKG_ROOT`), puis miniz, libsodium et json-schema-validator pour arm64 et x64. Ces bibliothèques n'existent sous forme de configs CMake que dans vcpkg.
+3. Construit un `cdpack` x64 dans `~/build-host` (`HOST_BUILD_DIR`). La compilation croisée l'exige (`CDP_HOST_CDPACK`) pour fabriquer le pack d'interface.
+4. Configure et compile le preset `linux-arm64-release`, sans les tests (ils ne peuvent pas s'exécuter sur l'hôte).
 
-Une fois compilé, vous pouvez copier les binaires vers votre cible ARM64 (Raspberry Pi, Rock5, etc.):
+`tools/build_arm64_dev.sh --no-install` n'installe rien et s'arrête si une dépendance manque.
+
+## Résultat
+
+Dans `build/linux-arm64-release/` :
+
+- `cdplayer` : application principale
+- `plugins/player_champagne_gles.so` : interface 3D OpenGL ES
+- `interface.cdpack` : pack d'interface, signé avec la clé de développement
+- `usb_probe`, `cd_probe`, `webradio_probe`, `auto_pairing_test` : outils de diagnostic
+
+Vérification : `file build/linux-arm64-release/cdplayer` doit indiquer `ARM aarch64`.
+
+## Paquet officiel signé
+
+Le paquet officiel utilise `tools/build_debian_arm64.sh` puis `build_deb_arm64.sh`. Ils exigent la clé privée de signature : `CDPLAT_IN3D_PACK_KEY` doit désigner son fichier. Le script de ce guide utilise la clé de développement, pour les essais.
+
+## Transfert vers la cible
 
 ```bash
-# Copier les fichiers compilés
-scp build-arm64/cdplayer user@target:/home/user/
-scp build-arm64/plugins/player_champagne.so user@target:/home/user/
-
-# Sur la cible
-chmod +x cdplayer
-./cdplayer --plugin player_champagne.so
+scp build/linux-arm64-release/cdplayer user@cible:/home/user/
+scp build/linux-arm64-release/plugins/player_champagne_gles.so user@cible:/home/user/
 ```
 
 ## Dépannage
 
-### Erreur : "aarch64-linux-gnu-g++-not-found"
-
-Les compilateurs cross-compilation ne sont pas installés. Réexécutez le setup:
-
-```powershell
-wsl --distribution Debian --user root bash -c "cd /mnt/c/Users/Frederic/Developpements/CDPlat-in3D3D && bash tools/setup_wsl_cross_compile.sh"
-```
-
-### Erreur : "Ninja not found"
-
-Ninja n'est pas installé dans WSL:
-
-```bash
-sudo apt-get update && sudo apt-get install -y ninja-build
-```
-
-### Erreur lors du linkage de bibliothèques ARM64
-
-Les dépendances ARM64 ne sont pas installées:
-
-```bash
-sudo dpkg --add-architecture arm64
-sudo apt-get update
-sudo apt-get install -y libpng-dev:arm64 libjpeg-dev:arm64 libasound2-dev:arm64 libssl-dev:arm64
-```
-
-## Configuration avancée
-
-### Modifier les options de compilation
-
-Éditez le CMakeLists.txt ou passez des options à CMake:
-
-```bash
-cmake -S . -B build-arm64 \
-  -G Ninja \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake \
-  -DENABLE_DEBUG=OFF \
-  -DCMAKE_BUILD_TYPE=Release
-```
-
-### Utiliser make au lieu de Ninja
-
-```bash
-cmake -S . -B build-arm64 \
-  -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/debian-arm64.cmake
-cmake --build build-arm64 -- -j$(nproc)
-```
-
-## Archéologie des chemins
-
-Le projet CDPlat-in3D est disponible sur la cible ARM64 à:
-- `/usr/local/bin/cdplayer`
-- `/usr/local/lib/cdplat-in3d/plugins/`
-
-Les binaires compilés via WSL peuvent être déployés sur cette cible pour test/développement.
+- **`Could NOT find SQLite3` (ou WebP, TagLib, FFmpeg, SDL3, GLM)** : paquet de développement manquant. Relancer le script sans `--no-install`.
+- **`Could not find ... miniz` / `unofficial-sodium`** : dépendances vcpkg absentes. Relancer le script.
+- **`IMPORTED_LOCATION not set for imported target "unofficial-sodium::sodium"`** : `-D_VCPKG_INSTALLED_DIR` et `-DVCPKG_TARGET_TRIPLET` n'ont pas été passés à CMake (le script le fait).
+- **`libsodium requires ... autoconf autoconf-archive automake libtoolize`** : installer ces paquets avec apt.
+- **`set_tests_properties Can not find test`** : configurer avec `-DCDP_BUILD_TESTS=OFF`.
 
 ## Voir aussi
 
-- [CMakeLists.txt](CMakeLists.txt) - Configuration de compilation
-- [cmake/toolchains/debian-arm64.cmake](cmake/toolchains/debian-arm64.cmake) - Fichier toolchain
-- [tools/setup_wsl_cross_compile.sh](tools/setup_wsl_cross_compile.sh) - Script de setup
+- [CMakePresets.json](CMakePresets.json) : preset `linux-arm64-release`
+- [cmake/toolchains/debian-arm64.cmake](cmake/toolchains/debian-arm64.cmake) : fichier toolchain
+- [tools/build_arm64_dev.sh](tools/build_arm64_dev.sh) : script de ce guide
