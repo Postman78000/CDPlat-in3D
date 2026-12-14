@@ -169,7 +169,10 @@ private:
     // Choix d'une portée dans la navigation : la file est chargée et le lecteur se place sur sa
     // première piste, sans démarrer ; la lecture, lancée par l'utilisateur, suit la file
     void cuePlayback(ScopeKind kind, const std::string& value);
-    void cycleNavigation();
+    bool sourceAccessible() const;
+    void folderButton();
+    void openCurrentFolder();
+    void carouselAtFolder(const std::string& folder);
     void closeNavigation();
     void navRebuild();
     void navMove(int delta);

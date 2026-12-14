@@ -70,3 +70,10 @@ Préparation commune :
 | 36 | Fermer le programme pendant la première importation, relancer | L'importation reprend, sans doublon | EF-DB-02 | à faire | |
 | 37 | Remplacer `cdplat.db` par un fichier quelconque, lancer | L'ancien fichier devient `.corrompue`, une base neuve est créée, le programme démarre | EF-DB-05 | à faire | |
 | 38 | Lire la base d'une version plus récente avec ce programme | Le journal avertit ; la base n'est pas modifiée | EF-DB-04 | à faire | |
+
+## Boutons DOSS., STOP et LECTURE (issue #27)
+
+| # | Scénario | Résultat attendu | Exigences | Résultat | Remarques |
+| --- | --- | --- | --- | --- | --- |
+| 27 | DOSS. : appui court source choisie, source débranchée, puis appui long | Carrousel ; choix de la source ; choix de la source sans action au relâchement | #27 | à faire | |
+| 28 | Stop pendant la lecture, Stop encore, Stop jusqu'à la racine ; Lecture sur un dossier, sur une piste ; appui long sur Lecture sur un dossier d'artiste ; clic sur un album du carrousel | Arrêt ; répertoire de l'album ; remontée ; entrée ; lecture ; carrousel sur son premier album ; album affiché et lu ; titre en cours noir, gras, halo bleu | #27 | à faire | |
