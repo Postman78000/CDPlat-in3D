@@ -1,11 +1,15 @@
 // Hôte de l'interface 2D en framebuffer (issue #34) : plugin chargé par cdplayer (--plugin), sans
 // OpenGL ni 3D. Il affiche l'appareil à partir des images exportées par export_2d.
 //
-// Réglages (environnement) :
-//   CDPLAT_IN3D_FB2D_ASSETS  dossier des images d'une définition (obligatoire pour l'instant)
+// Réglages (environnement ; cdplayer les remplit depuis ses options) :
+//   CDPLAT_IN3D_FB2D_ASSETS  dossier de l'export (export_2d) ; un dossier de définition est aussi accepté
+//   CDPLAT_IN3D_RESOLUTION   « LxH » ou nom de définition (fhd) : remplace le mode lu sur l'écran
+//   CDPLAT_IN3D_ORIENTATION  paysage ou portrait : remplace l'orientation déduite de l'écran
+//   CDPLAT_IN3D_FINISH       finition des images (champagne par défaut)
 //   CDPLAT_IN3D_FB2D         « fb » (framebuffer, défaut sous Linux) ou « window » (fenêtre SDL)
 //   CDPLAT_IN3D_FB           périphérique du framebuffer (/dev/fb0 par défaut)
 #include "cd_appliance2d.h"
+#include "definition_choice.h"
 #include "platform.h"
 
 #include "core/plugin_interface.h"
@@ -16,6 +20,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -49,21 +54,58 @@ public:
         if (assets.empty()) {
             return fail("CDPLAT_IN3D_FB2D_ASSETS : dossier des images exportées (export_2d) à indiquer");
         }
-        app_ = std::make_unique<fb2d::CdAppliance2d>(*engine, [this] { wake(); });
-        std::string error;
-        if (!app_->load(assets, error)) {
-            return fail(error);
-        }
         const std::string mode = environment("CDPLAT_IN3D_FB2D");
 #ifdef __linux__
         const bool window = mode == "window";
 #else
         const bool window = true;
 #endif
-        platform_ = window ? fb2d::makeWindowPlatform(app_->width(), app_->height(), "CDPlat-in3D 2D")
-                           : fb2d::makeFramebufferPlatform(environment("CDPLAT_IN3D_FB"));
-        if (!platform_ || !platform_->open(error)) {
-            return fail(error.empty() ? "sortie d'affichage indisponible" : error);
+        std::string error;
+        fb2d::Request request;
+        request.orientation = environment("CDPLAT_IN3D_ORIENTATION");
+        request.resolution = environment("CDPLAT_IN3D_RESOLUTION");
+        if (!window) {
+            // Le mode réel de l'écran décide de la définition : on l'ouvre d'abord
+            platform_ = fb2d::makeFramebufferPlatform(environment("CDPLAT_IN3D_FB"));
+            if (!platform_ || !platform_->open(error)) {
+                return fail(error.empty() ? "sortie d'affichage indisponible" : error);
+            }
+            request.screenWidth = platform_->width();
+            request.screenHeight = platform_->height();
+        }
+        std::filesystem::path folder = assets;
+        if (!std::filesystem::exists(folder / "description.json")) {
+            // Dossier racine de l'export : choix de la définition
+            std::string finish = environment("CDPLAT_IN3D_FINISH");
+            if (finish.empty()) {
+                finish = "champagne";
+            }
+            std::vector<fb2d::Variant> variants = fb2d::findVariants(folder, "cd", finish);
+            if (variants.empty()) {
+                const std::vector<std::string> finishes = fb2d::findFinishes(folder, "cd");
+                if (!finishes.empty()) {
+                    finish = finishes.front();
+                    variants = fb2d::findVariants(folder, "cd", finish);
+                }
+            }
+            std::string why;
+            const fb2d::Variant* chosen = fb2d::chooseVariant(variants, request, why);
+            if (!chosen) {
+                return fail("aucune image exportée pour le lecteur de CD dans " + assets + " (" + why + ")");
+            }
+            runtime_log::infof("[FB2D] écran %dx%d, finition %s, %s", request.screenWidth, request.screenHeight,
+                               finish.c_str(), why.c_str());
+            folder = chosen->folder;
+        }
+        app_ = std::make_unique<fb2d::CdAppliance2d>(*engine, [this] { wake(); });
+        if (!app_->load(folder, error)) {
+            return fail(error);
+        }
+        if (window) {
+            platform_ = fb2d::makeWindowPlatform(app_->width(), app_->height(), "CDPlat-in3D 2D");
+            if (!platform_ || !platform_->open(error)) {
+                return fail(error.empty() ? "sortie d'affichage indisponible" : error);
+            }
         }
         canvas_.resize(app_->width(), app_->height());
         app_->connect([](const std::string& target) {

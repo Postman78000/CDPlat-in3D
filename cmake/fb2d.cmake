@@ -7,6 +7,7 @@ add_library(cdp_fb2d STATIC
     ${_fb2d}/canvas.cpp
     ${_fb2d}/cd_view.cpp
     ${_fb2d}/cover_image.cpp
+    ${_fb2d}/definition_choice.cpp
     ${_fb2d}/platform_fb.cpp
     ${_fb2d}/platform_window.cpp)
 
@@ -34,8 +35,8 @@ if(CDP_BUILD_TESTS AND TARGET export_2d AND (NOT CMAKE_CROSSCOMPILING OR CMAKE_C
     set(_fb2d_assets "${CMAKE_BINARY_DIR}/fb2d_test_assets")
     add_test(NAME fb2d_assets
              COMMAND export_2d --ui "${CMAKE_CURRENT_SOURCE_DIR}/ui" --sortie "${_fb2d_assets}"
-                     --appareil cd --finition champagne --orientation paysage --rapport 16x9
-                     --definition petit)
+                     --appareil cd --finition champagne --orientation paysage,portrait
+                     --rapport 16x9,4x3 --definition petit)
     set_tests_properties(fb2d_assets PROPERTIES FIXTURES_SETUP fb2d_assets SKIP_RETURN_CODE 77)
     add_executable(test_fb2d_cd tests/test_fb2d_cd.cpp)
     target_link_libraries(test_fb2d_cd PRIVATE cdp_fb2d cdp_platform)
@@ -47,10 +48,19 @@ if(CDP_BUILD_TESTS AND TARGET export_2d AND (NOT CMAKE_CROSSCOMPILING OR CMAKE_C
     add_executable(test_fb2d_cd_appliance tests/test_fb2d_cd_appliance.cpp)
     target_link_libraries(test_fb2d_cd_appliance PRIVATE cdp_fb2d_cd cdp_platform)
     target_compile_options(test_fb2d_cd_appliance PRIVATE ${CDP_WARNING_FLAGS})
-    target_compile_definitions(test_fb2d_cd_appliance PRIVATE CDP_TEST_ASSETS="${_fb2d_assets}/cd/champagne/paysage_16x9/petit")
+    target_compile_definitions(test_fb2d_cd_appliance PRIVATE CDP_TEST_ASSETS="${_fb2d_assets}/cd/champagne/paysage_16x9/petit"
+        CDP_TEST_ROOT="${_fb2d_assets}")
     add_test(NAME test_fb2d_cd_appliance COMMAND test_fb2d_cd_appliance)
     set_tests_properties(test_fb2d_cd_appliance PROPERTIES FIXTURES_REQUIRED fb2d_assets SKIP_RETURN_CODE 77
                          ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui")
     set_tests_properties(test_fb2d_cd PROPERTIES FIXTURES_REQUIRED fb2d_assets SKIP_RETURN_CODE 77
                          ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui")
+endif()
+
+# Choix de la définition d'après l'écran : arborescence factice, sans images ni OpenGL
+if(CDP_BUILD_TESTS AND TARGET cdp_fb2d)
+    add_executable(test_fb2d_choice tests/test_fb2d_choice.cpp)
+    target_link_libraries(test_fb2d_choice PRIVATE cdp_fb2d cdp_platform)
+    target_compile_options(test_fb2d_choice PRIVATE ${CDP_WARNING_FLAGS})
+    add_test(NAME test_fb2d_choice COMMAND test_fb2d_choice)
 endif()

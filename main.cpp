@@ -197,6 +197,9 @@ int main(int argc, char* argv[]) {
     const char* qualityOption = nullptr;
     const char* uiSourceOption = nullptr;
     const char* finishOption = nullptr;
+    const char* resolutionOption = nullptr;
+    const char* orientationOption = nullptr;
+    const char* imagesOption = nullptr;
     const char* sourceOption = nullptr;
     const char* screenOption = nullptr;
     const char* handOption = nullptr;
@@ -229,6 +232,12 @@ int main(int argc, char* argv[]) {
             uiOption = argv[++i];
         } else if (strcmp(argv[i], "--finish") == 0 && i + 1 < argc) {
             finishOption = argv[++i];
+        } else if (strcmp(argv[i], "--resolution") == 0 && i + 1 < argc) {
+            resolutionOption = argv[++i];
+        } else if (strcmp(argv[i], "--orientation") == 0 && i + 1 < argc) {
+            orientationOption = argv[++i];
+        } else if (strcmp(argv[i], "--images") == 0 && i + 1 < argc) {
+            imagesOption = argv[++i];
         } else if (strcmp(argv[i], "--source") == 0 && i + 1 < argc) {
             sourceOption = argv[++i];
         } else if (strcmp(argv[i], "--ecran") == 0 && i + 1 < argc) {
@@ -275,6 +284,11 @@ int main(int argc, char* argv[]) {
         cdp::setEnv("CDPLAT_IN3D_UI_SOURCE", uiSourceOption);
     }
 
+    if (orientationOption && strcmp(orientationOption, "paysage") != 0 &&
+        strcmp(orientationOption, "portrait") != 0) {
+        std::cerr << "--orientation : paysage ou portrait attendu (recu : " << orientationOption << ")\n";
+        return 2;
+    }
     if (finishOption && strcmp(finishOption, "champagne") != 0 &&
         strcmp(finishOption, "argent") != 0 && strcmp(finishOption, "noir") != 0 &&
         strcmp(finishOption, "acajou") != 0) {
@@ -358,6 +372,9 @@ int main(int argc, char* argv[]) {
                   << "  --screenshot <file>     3D: save a PNG of the interface and quit\n"
                   << "  --plugin <path>         Plugin path (.so / .dll)\n"
                   << "  --webroot <dir>         Interface resources directory\n"
+                  << "  --images <dir>          2D interface: folder of the images exported by export_2d\n"
+                  << "  --resolution <WxH|name> 2D interface: definition (1920x1080, fhd...); default: the screen mode\n"
+                  << "  --orientation <paysage|portrait> 2D interface: orientation; default: from the screen shape\n"
                   << "  --touchscreen <path>    Legacy plugin: touchscreen device path\n"
                   << "  --mouse                 Legacy plugin: force mouse input\n"
                   << "  --interface <type>      Legacy plugin: framebuffer or sdl2\n"
@@ -398,6 +415,15 @@ int main(int argc, char* argv[]) {
     }
     if (radioFinishOption) {
         cdp::setEnv("CDPLAT_IN3D_RADIO_FINISH", radioFinishOption);
+    }
+    if (resolutionOption) {
+        cdp::setEnv("CDPLAT_IN3D_RESOLUTION", resolutionOption);
+    }
+    if (orientationOption) {
+        cdp::setEnv("CDPLAT_IN3D_ORIENTATION", orientationOption);
+    }
+    if (imagesOption) {
+        cdp::setEnv("CDPLAT_IN3D_FB2D_ASSETS", imagesOption);
     }
     if (reduceMotion) {
         cdp::setEnv("CDPLAT_IN3D_REDUCE_MOTION", "1");

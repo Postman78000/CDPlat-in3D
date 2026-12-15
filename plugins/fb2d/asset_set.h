@@ -26,6 +26,10 @@ public:
     int height() const { return height_; }
     // Pixels par unité de la scène
     float scale() const { return scale_; }
+    // Taille de la scène (mise en page ajustée à l'écran) et orientation de l'image
+    float sceneWidth() const { return description_.value("scene", nlohmann::json::object()).value("largeur", 0.0f); }
+    float sceneHeight() const { return description_.value("scene", nlohmann::json::object()).value("hauteur", 0.0f); }
+    bool portrait() const { return description_.value("orientation", std::string()) == "portrait"; }
 
     // Image d'un fichier du dossier ; nulle si elle manque ou ne se décode pas
     std::shared_ptr<const Image> image(const std::string& file) const;

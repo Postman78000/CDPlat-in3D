@@ -1,6 +1,7 @@
 #include "cd_appliance2d.h"
 
 #include "cover_image.h"
+#include "plugins/player_champagne_gles/core/cd_layout.h"
 
 #include "plugins/common/bluetooth/bluetooth_picker.h"
 #include "plugins/common/ui_pack/delays.h"
@@ -42,9 +43,17 @@ bool CdAppliance2d::load(const std::filesystem::path& assetFolder, std::string& 
         error = "section scene3d invalide : " + detail;
         return false;
     }
-    cdp3d::applyFinishControls(layout_, config_);
     if (!assets_.load(assetFolder, error)) {
         return false;
+    }
+    // Même mise en page que l'export : portrait, finition, puis étendue à la scène de l'image
+    // (scène = format de la mise en page ajustée, écrit dans description.json)
+    if (assets_.portrait()) {
+        cdp3d::makeCdPortrait(layout_, config_);
+    }
+    cdp3d::applyFinishControls(layout_, config_);
+    if (assets_.sceneWidth() > 0 && assets_.sceneHeight() > 0) {
+        cdp3d::fitCdLayout(layout_, config_, {assets_.sceneWidth(), assets_.sceneHeight()});
     }
     if (!view_.load(assets_, layout_, config_.equalizerDecayMs, error)) {
         return false;

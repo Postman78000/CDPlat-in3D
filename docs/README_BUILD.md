@@ -336,6 +336,34 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
   afficheurs, spectre, vumètres, pochette, listes des popups) : l'interface 2D le dessine elle-même.
 - Essai : `ctest -R test_export_2d` (1024×600, vérifié ; ignoré sans OpenGL ES).
 
+## Interface 2D (framebuffer, sans OpenGL) — plugin `player_champagne_fb2d`
+Affiche l'appareil à partir des images de `export_2d` (voir ci-dessus), directement dans `/dev/fb0`
+sous Linux (16 ou 32 bits, écran tactile et souris par evdev, curseur logiciel) ou dans une fenêtre
+SDL. Pas de 3D : seuls les éléments vivants (voyants, volume, texte, spectre, pochette) sont redessinés,
+et seules les zones modifiées. Pour l'instant, le lecteur de CD seul ; construit avec le reste
+(`player_champagne_fb2d`, non installé).
+
+```
+cdplayer --plugin plugins/player_champagne_fb2d.so --images <dossier de l'export> [--finish champagne]
+         [--resolution <LxH|nom>] [--orientation <paysage|portrait>]
+```
+- **Choix de l'image** (`plugins/fb2d/definition_choice.cpp`) : l'orientation vient de la forme de l'écran
+  (framebuffer : mode réel lu par ioctl ; fenêtre : 1024×600 sauf `--resolution`), puis la plus grande
+  image qui y tient entière ; à surface égale, la proportion la plus proche. Rien n'est agrandi ni
+  réduit : une image plus petite que l'écran est centrée. Si aucune ne tient, la plus petite est prise
+  et rognée par les bords. La raison du choix est écrite dans le journal (`[FB2D]`).
+- `--resolution` : `1920x1080` remplace le mode lu sur l'écran (ou donne la taille de la fenêtre) ;
+  un nom de définition (`fhd`, `2k5`, `4k`, `petit`) impose cette définition. `--orientation` impose
+  paysage ou portrait. `--images` accepte aussi le dossier d'une seule définition.
+- **Mise en page** : l'interface recalcule la mise en page du lecteur de CD d'après `description.json`
+  (portrait, puis format de la scène) avec le même code que l'export
+  (`plugins/player_champagne_gles/core/cd_layout.h`) : touches, afficheurs, pochette et zones tactiles
+  tombent sur les images.
+- **Essais** : `ctest -R fb2d` (choix sur une arborescence factice, quatre variantes exportées —
+  paysage et portrait, 16/9 et 4/3 — chargées et pilotées avec un moteur factice).
+- Sous une console Linux, le programme passe la console en mode graphique, rallume l'écran et
+  rafraîchit l'image entière chaque seconde, pour ne pas être recouvert par le texte.
+
 ## Windows : fonctions indisponibles
 Bluetooth et télécommande infrarouge (l'interface le signale), serveur SPP.
 

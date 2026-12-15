@@ -4,6 +4,7 @@
 #include "test_check.h"
 
 #include "cd_appliance2d.h"
+#include "definition_choice.h"
 
 #include <cstdio>
 #include <thread>
@@ -99,6 +100,46 @@ int main() {
         step();
     }
     CHECK(switched == "radio");
+
+    // Chaque variante exportée (paysage et portrait, 16/9 et 4/3) : la mise en page recalculée par
+    // l'interface 2D est celle de l'export, donc toutes les touches tiennent dans l'image et répondent
+    const std::vector<Variant> variants = findVariants(CDP_TEST_ROOT, "cd", "champagne");
+    CHECK(variants.size() >= 4);
+    for (const Variant& v : variants) {
+        MockEngine other;
+        CdAppliance2d variant(other, [] {});
+        CHECK(variant.load(v.folder, error));
+        variant.connect([](const std::string&) {});
+        CHECK(variant.width() == v.width);
+        CHECK(variant.height() == v.height);
+        Canvas frame;
+        frame.resize(variant.width(), variant.height());
+        double t = 0;
+        const auto advance = [&] {
+            t += 20;
+            variant.update(t);
+            return variant.render(frame, t);
+        };
+        advance();
+        for (const char* name : {"usb", "tuner", "cd", "bluetooth", "eq", "eject", "previous", "play", "next",
+                                 "stop", "mute", "power"}) {
+            const IRect r = variant.view().buttonRect(name);
+            CHECK(!r.empty());
+            CHECK(r.intersect(frame.bounds()) == r);
+        }
+        const Image before = frame.image();
+        click(variant, "power");
+        for (int i = 0; i < 40 && !variant.isOn(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            advance();
+        }
+        CHECK(variant.isOn());
+        advance();
+        CHECK(frame.image().rgba != before.rgba);
+        const IRect cover = variant.view().coverRect();
+        CHECK(!cover.empty());
+        CHECK(cover.intersect(frame.bounds()) == cover);
+    }
 
     return TEST_RESULT();
 }
