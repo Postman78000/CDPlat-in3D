@@ -93,8 +93,16 @@ bool CdView::load(const AssetSet& assets, const cdp3d::SceneLayout& layout, floa
         lineRects_[i] = {scaled(lines[i].x, scale_), scaled(lines[i].y, scale_),
                          scaled(lines[i].w, scale_), scaled(lines[i].h, scale_)};
     }
+    // Pochette : dans son cadre, avec la même marge que la façade 3D
+    const cdp3d::Rect art = layout.coverFrame.inset(layout.coverFrame.w * 0.075f);
+    coverRect_ = {scaled(art.x, scale_), scaled(art.y, scale_), scaled(art.w, scale_), scaled(art.h, scale_)};
     shown_.assign(columns_.size(), 0.0f);
     return true;
+}
+
+void CdView::setCover(Image cover) {
+    cover_ = std::move(cover);
+    ++coverVersion_;
 }
 
 IRect CdView::buttonRect(const std::string& name) const {
@@ -232,6 +240,9 @@ void CdView::repaint(Canvas& canvas, const IRect& area, const Drawn& now) {
             canvas.copy(*image, volumeRect_.x, volumeRect_.y, area);
         }
     }
+    if (now.cover != 0 && coverRect_.intersects(area)) {
+        canvas.blend(cover_, coverRect_.x, coverRect_.y, area);
+    }
     if (now.lcd) {
         for (int i = 0; i < 2; ++i) {
             if (lineRects_[i].intersects(area)) {
@@ -272,6 +283,7 @@ IRect CdView::update(Canvas& canvas, const cdp3d::ViewState& view, const std::st
                      : -1;
     now.lcd = view.power && view.lcdEnabled && !view.lcdHidden;
     now.eq = view.power && view.eqEnabled;
+    now.cover = now.power && view.coverVisible && !cover_.empty() ? coverVersion_ : 0;
     now.levels = now.eq ? shownLevels(spectrum, nowMs) : std::vector<int>(columns_.size(), 0);
     renderLines(view, nowMs, now);
 
@@ -296,6 +308,9 @@ IRect CdView::update(Canvas& canvas, const cdp3d::ViewState& view, const std::st
             if (now.lineTwo != drawn_.lineTwo) {
                 dirty = dirty.unite(lineRects_[1]);
             }
+        }
+        if (now.cover != drawn_.cover) {
+            dirty = dirty.unite(coverRect_);
         }
         if (now.eq != drawn_.eq) {
             dirty = dirty.unite(equalizerRect_);

@@ -5,11 +5,28 @@ set(_fb2d "${CMAKE_CURRENT_SOURCE_DIR}/plugins/fb2d")
 add_library(cdp_fb2d STATIC
     ${_fb2d}/asset_set.cpp
     ${_fb2d}/canvas.cpp
-    ${_fb2d}/cd_view.cpp)
+    ${_fb2d}/cd_view.cpp
+    ${_fb2d}/cover_image.cpp
+    ${_fb2d}/platform_fb.cpp
+    ${_fb2d}/platform_window.cpp)
+
+# Lecteur de CD 2D : logique d'écran de l'hôte 3D, sans rendu 3D
+add_library(cdp_fb2d_cd STATIC ${_fb2d}/cd_appliance2d.cpp)
+set_target_properties(cdp_fb2d_cd PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(cdp_fb2d_cd PUBLIC cdp_fb2d cdp_ui_services cdp_ui_core cdp_host cdp_platform cdp_ui_shared cdp_audio)
+target_compile_options(cdp_fb2d_cd PRIVATE ${CDP_WARNING_FLAGS})
 set_target_properties(cdp_fb2d PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_fb2d PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${_fb2d})
 target_link_libraries(cdp_fb2d PUBLIC cdp_cd_gles_core nlohmann_json::nlohmann_json)
 target_compile_options(cdp_fb2d PRIVATE ${CDP_WARNING_FLAGS})
+
+# Hôte (plugin chargé par cdplayer avec --plugin) : fenêtre SDL ou framebuffer, sans OpenGL
+add_library(player_champagne_fb2d MODULE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_fb2d/fb2d_host.cpp)
+target_link_libraries(player_champagne_fb2d PRIVATE cdp_fb2d_cd cdp_platform Threads::Threads)
+target_compile_options(player_champagne_fb2d PRIVATE ${CDP_WARNING_FLAGS})
+set_target_properties(player_champagne_fb2d PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
+    PREFIX "")
 
 # Essai de la façade du lecteur de CD : images produites par export_2d en 1024x600 (ignoré si
 # l'outil n'est pas construit ou sans contexte OpenGL ES : les images manquent, code 77)
@@ -27,6 +44,13 @@ if(CDP_BUILD_TESTS AND TARGET export_2d AND (NOT CMAKE_CROSSCOMPILING OR CMAKE_C
         CDP_TEST_ASSETS="${_fb2d_assets}/cd/champagne/paysage_16x9/petit"
         CDP_TEST_LAYOUT="${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json")
     add_test(NAME test_fb2d_cd COMMAND test_fb2d_cd)
+    add_executable(test_fb2d_cd_appliance tests/test_fb2d_cd_appliance.cpp)
+    target_link_libraries(test_fb2d_cd_appliance PRIVATE cdp_fb2d_cd cdp_platform)
+    target_compile_options(test_fb2d_cd_appliance PRIVATE ${CDP_WARNING_FLAGS})
+    target_compile_definitions(test_fb2d_cd_appliance PRIVATE CDP_TEST_ASSETS="${_fb2d_assets}/cd/champagne/paysage_16x9/petit")
+    add_test(NAME test_fb2d_cd_appliance COMMAND test_fb2d_cd_appliance)
+    set_tests_properties(test_fb2d_cd_appliance PROPERTIES FIXTURES_REQUIRED fb2d_assets SKIP_RETURN_CODE 77
+                         ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui")
     set_tests_properties(test_fb2d_cd PROPERTIES FIXTURES_REQUIRED fb2d_assets SKIP_RETURN_CODE 77
                          ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui")
 endif()

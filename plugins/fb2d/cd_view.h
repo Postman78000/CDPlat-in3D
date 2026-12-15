@@ -43,6 +43,10 @@ public:
     // Rectangle (en pixels) d'une touche, pour les essais et les zones tactiles
     IRect buttonRect(const std::string& name) const;
 
+    // Pochette : image à la taille de coverRect() (vide : aucune pochette)
+    IRect coverRect() const { return coverRect_; }
+    void setCover(Image cover);
+
 private:
     struct Button {
         std::string name;
@@ -62,6 +66,7 @@ private:
         std::vector<int> levels;
         bool lcd{false};
         bool eq{false};
+        int cover{0};   // 0 : aucune ; sinon numéro de la pochette affichée
     };
     struct Scroll {
         std::string text;
@@ -93,6 +98,9 @@ private:
     IRect equalizerRect_;
     std::string litFile_;
     std::vector<std::vector<IRect>> columns_;   // colonne -> cellules de haut en bas
+    IRect coverRect_;                            // zone de l'image, dans le cadre de la pochette
+    Image cover_;
+    int coverVersion_{0};
 
     // Texte
     cdp3d::Surface surfaces_[2];
