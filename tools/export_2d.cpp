@@ -788,12 +788,17 @@ public:
         if (!gpu_.open(width, height, error)) {
             return false;
         }
-        renderer_ = std::make_unique<usb3d::UsbRenderer>(layout_, style_);
-        if (!renderer_->create(Quality::High, error)) {
+        if (!rebuild(error)) {
             return false;
         }
         viewport_ = Viewport::fit(gpu_.width, gpu_.height, layout_.format);
         return true;
+    }
+
+    bool rebuild(std::string& error) {
+        renderer_.reset();
+        renderer_ = std::make_unique<usb3d::UsbRenderer>(layout_, style_);
+        return renderer_->create(Quality::High, error);
     }
 
     void close() override {
@@ -804,8 +809,20 @@ public:
     ImageData capture(const Spec& spec) override {
         cdpusb::UsbView view;
         view.power = spec.power;
-        view.screen = spec.power ? cdpusb::Screen::Stopped : cdpusb::Screen::Standby;
+        // Appareil sous tension : écran de lecture sans contenu (grille du spectre éteinte) ; les fenêtres
+        // gardent leur contenu
+        view.screen = spec.power ? cdpusb::Screen::Playing : cdpusb::Screen::Standby;
         view.volume = spec.volume;
+        if (dirty_) {
+            std::string error;
+            rebuild(error);
+            dirty_ = false;
+        }
+        dirty_ = spec.spectrum >= 0;
+        if (spec.spectrum >= 0) {
+            view.spectrum.assign(256, spec.spectrum);
+        }
+        renderer_->setBare(spec.popup < 0);
         if (spec.power) {
             for (const std::string& name : buttons()) {
                 cdpusb::ButtonView button;
@@ -851,12 +868,44 @@ public:
             list.push_back({{"id", e.id}, {"type", usbKindName(e.kind)}, {"commande", e.command},
                             {"rect", toJson(screen(e.rect))}});
         }
-        return {{"elements_de_la_mise_en_page", list}};
+        json out = {{"elements_de_la_mise_en_page", list}};
+        if (const usbsurf::Element* lcd = layout_.first(usbsurf::Kind::Lcd)) {
+            // Afficheur à matrice de points : ordonnées relatives à la fenêtre, « point » : pas des points
+            const usbsurf::LcdLayout& l = layout_.lcd;
+            json lines = json::object();
+            const auto line = [&](const char* name, const usbsurf::LcdLine& v) {
+                lines[name] = {{"y", v.y}, {"point", v.dot}};
+            };
+            line("etat", l.state);
+            line("texte", l.text);
+            line("bas", l.bottom);
+            if (l.rich) {
+                line("artiste", l.artist);
+                line("titre", l.title);
+                line("album", l.album);
+                line("tags", l.tags);
+            }
+            out["afficheur"] = {{"rect", toJson(screen(lcd->rect))},
+                                {"echelle_scene", viewport_.scale},
+                                {"marge", l.margin},
+                                {"texte_gauche", l.textLeft},
+                                {"couleur", {layout_.lcdColor.r * 255, layout_.lcdColor.g * 255, layout_.lcdColor.b * 255}},
+                                {"lignes", lines}};
+        }
+        return out;
     }
+    std::vector<CellRegion> cells() const override {
+        if (const usbsurf::Element* lcd = layout_.first(usbsurf::Kind::Lcd)) {
+            const Rect& zone = layout_.lcd.rich && layout_.lcd.spectrum.w > 0 ? layout_.lcd.spectrum : layout_.lcd.bottomZone;
+            return {{"analyseur", {lcd->rect.x + zone.x, lcd->rect.y + zone.y, zone.w, zone.h}}};
+        }
+        return {};
+    }
+    int spectrumRows() const override { return layout_.lcd.rows; }
     std::vector<Rect> dynamicRects() const override {
         std::vector<Rect> rects;
         for (const usbsurf::Element& e : layout_.elements) {
-            if (e.kind == usbsurf::Kind::Lcd || e.kind == usbsurf::Kind::Cover || e.kind == usbsurf::Kind::Queue) {
+            if (e.kind == usbsurf::Kind::Queue) {
                 rects.push_back(e.rect);
             }
         }
@@ -865,7 +914,7 @@ public:
     const Viewport& viewport() const override { return viewport_; }
     SceneFormat scene() const override { return layout_.format; }
     std::vector<std::string> notExported() const override {
-        return {"fond de l'afficheur allumé et vide, spectre et texte (l'afficheur est rendu éteint : à compléter)",
+        return {"texte de l'afficheur, logo USB et pochette (dessinés par l'interface 2D ; cadres donnés)",
                 "pochette et carrousel des pochettes (contenu dynamique)",
                 "clé USB et son animation d'insertion et de retrait",
                 "parallaxe de la caméra (image fixe, caméra au repos)"};
@@ -875,6 +924,7 @@ private:
     usbsurf::FacadeLayout layout_;
     usb3d::UsbStyle style_;
     usbsurf::KeySequence sequence_;
+    bool dirty_{false};
     Gpu gpu_;
     std::unique_ptr<usb3d::UsbRenderer> renderer_;
     Viewport viewport_;

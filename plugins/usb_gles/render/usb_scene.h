@@ -43,6 +43,9 @@ public:
     // Clé à dessiner dans le port (EF-ANI-01) : position, fondu et nom gravé. À fournir avant
     // chaque image ; une clé invisible ne dessine rien
     void setKey(const usbsurf::KeyPose& pose, const std::string& name);
+    // Afficheur sans contenu : fond allumé, sans texte, sans pochette ni logo, avec la grille éteinte
+    // du spectre à l'écran de lecture. Sert à l'outil export_2d, qui anime ces éléments en 2D
+    void setBare(bool bare);
     // Points à garder à l'écran pendant la séquence : la clé à la fin de son approche, dans le repère du boîtier
     // (EF-ANI-03 : cadrage automatique)
     std::vector<glm::vec3> keyPoints() const;

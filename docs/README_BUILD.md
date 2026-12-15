@@ -311,7 +311,8 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
       ses cellules allumées ; `description.json` donne, par colonne, la position de chaque cellule
       (écran). Pour allumer une cellule, copier son rectangle de l'image allumée (origine : coin de
       `rect`) sur le fond, où toutes les cellules sont éteintes ;
-    - afficheur à points : le fond est allumé et vide ; `zones.afficheur` du tuner donne la fenêtre, la
+    - afficheur à points (tuner, lecteur USB, CD) : le fond est allumé et vide ; `zones.afficheur` du tuner et
+      de l'USB donne la fenêtre, la
       couleur, la marge et, par ligne, l'ordonnée et le pas des points (caractères 5x7 espacés d'un
       point, voir `plugins/common/gles_core/surface.cpp`) ;
   - `description.json` : rectangle de chaque image en pixels de la définition (le coin supérieur

@@ -181,6 +181,7 @@ struct UsbRenderer::Impl {
     std::vector<float> levels;
     double levelsAt{0};
     bool animating{false};
+    bool bare{false};   // afficheur et pochette sans contenu (export_2d)
     bool blinking{false};
     cdp::TransportLeds transportLeds;   // voyants Précédent / Lecture / Suivant / Arrêt (§0.1)
     double now{0};
@@ -721,6 +722,15 @@ struct UsbRenderer::Impl {
         if (!frame.lit) {
             return;
         }
+        if (bare) {
+            // Seule la grille du spectre reste : l'interface 2D en allume les cellules
+            if (frame.bottom == Bottom::Spectrum) {
+                updateLevels(view);
+                painter.equalizer(spectrumBars, glm::translate(glm::mat4(1), {0.0f, 0.0f, floor + 0.6f}), levels,
+                                  lcd.columns, lcd.rows, colour);
+            }
+            return;
+        }
         const float z = floor + 0.6f;
         const float inner = window.w - 2 * lcd.margin;
         const bool hideState = frame.blinkState && std::fmod(now, 1000.0) >= 500.0;
@@ -876,6 +886,9 @@ struct UsbRenderer::Impl {
             painter.solid(window, floor, color4(8, 11, 24));
         } else {
             painter.solid(window.inset(-1), floor, view.power ? color4(14, 14, 17) : color4(8, 8, 8));
+        }
+        if (bare) {
+            return;
         }
         if (view.coverRevision != coverRevision) {
             coverRevision = view.coverRevision;
@@ -1354,6 +1367,8 @@ bool UsbRenderer::create(cdp3d::Quality quality, std::string& error) {
 void UsbRenderer::destroy() { impl_->destroy(); }
 
 const usbsurf::FacadeLayout& UsbRenderer::layout() const { return impl_->layout; }
+
+void UsbRenderer::setBare(bool bare) { impl_->bare = bare; }
 
 void UsbRenderer::setKey(const usbsurf::KeyPose& pose, const std::string& name) {
     // La clé USB n'est plus dessinée : ni au repos ni pendant son animation
