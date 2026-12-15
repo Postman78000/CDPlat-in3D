@@ -278,33 +278,42 @@ paquets. Il demande un contexte OpenGL ES 2.0 (une fenêtre cachée suffit) et s
 `-DCDP_BUILD_EXPORT_TOOLS=ON` (Windows ou Linux).
 
 ```
-export_2d --ui ui --sortie <dossier> [--finition champagne,argent,noir,acajou|toutes]
+export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
+          [--finition champagne,argent,noir,acajou|toutes] [--orientation paysage,portrait]
           [--rapport 16x9,4x3] [--definition 4k,2k5,fhd,petit] [--verifier] [--liste]
 ```
 
-- **Appareil exporté pour l'instant** : lecteur de CD, format standard. Le tuner, le lecteur USB et le
-  format compact restent à faire (issue #33).
+- **Un seul appareil à l'écran** : les touches USB, TUNER et CD de l'interface changent d'appareil. Chaque
+  appareil a donc ses propres images, **plein écran** : la mise en page est étendue à la proportion de
+  l'écran (16/9 ou 4/3), sans bandes noires et sans déformation.
+- **Appareils** : lecteur de CD (paysage), tuner de web radios (3 façades, paysage et portrait), lecteur
+  USB (paysage et portrait). Le tuner et l'USB demandent `-DCDP_BUILD_RADIO=ON` et `-DCDP_BUILD_USB=ON`.
+  Le lecteur de CD n'a pas de mise en page portrait : la variante est signalée « ignorée » (à créer).
 - **Définitions** : en 16/9, `4k` 3840×2160 (référence), `2k5` 2560×1440, `fhd` 1920×1080 ; en 4/3,
   2880×2160, 1920×1440 et 1440×1080. `petit` est rendu directement à sa taille (1024×600 en 16/9,
-  1024×768 en 4/3). Les définitions plus petites que la 4K sont déduites de la référence par
-  réduction (moyenne par surface), jamais redimensionnées sur le Raspberry.
-- **Dossier de sortie** : `<sortie>/cd/<finition>/standard_<rapport>/<définition>/`.
-- **Contenu d'une définition** (65 fichiers) :
+  1024×768 en 4/3). En portrait, largeur et hauteur sont échangées (600×1024). Les définitions plus
+  petites que la 4K sont déduites de la référence par réduction (moyenne par surface), jamais
+  redimensionnées sur le Raspberry.
+- **Dossier de sortie** : `<sortie>/<appareil>[_f<façade>]/<finition>/<orientation>_<rapport>/<définition>/`.
+- **Contenu d'une définition** :
   - `fond.png` : façade au repos, appareil éteint (afficheur éteint, touches éteintes) ;
-  - `allume.png` : ce qui change à la mise sous tension (afficheur allumé, touches actives) ;
-  - `<touche>_eteint|on|enfonce|desactive.png` : chaque touche, recadrée ;
+  - `allume.png` : ce qui change à la mise sous tension (touches et voyants actifs). Les afficheurs
+    gardent leur fond éteint : leur contenu (texte, spectre, vumètres, pochette) est animé en 2D par
+    l'interface ;
+  - `<touche>_eteint|on|enfonce|desactive.png` : chaque touche, recadrée, y compris les touches de
+    source USB, TUNER et CD ;
   - `volume_000.png` à `volume_100.png` : la poignée du volume, par pas de 10 ;
-  - `popup_bluetooth|pin|ir.png` : la façade avec la fenêtre ouverte (la façade est assombrie) ;
+  - `popup_*.png` : la façade avec chaque fenêtre ouverte ;
   - `description.json` : rectangle de chaque image en pixels de la définition (le coin supérieur
-    gauche de l'image se pose à `x`, `y` sur `fond.png`), états, rectangles de l'afficheur, de
-    l'analyseur, de la pochette et des popups, et la liste de ce qui n'est pas exporté.
+    gauche de l'image se pose à `x`, `y` sur `fond.png`), états, zones des afficheurs et de chaque
+    élément de la mise en page (type, commande), et la liste de ce qui n'est pas exporté.
 - **Principe** : chaque image est un rectangle recadré de l'image complète. Poser les images voulues
   sur `fond.png` redonne le rendu 3D. `--verifier` le prouve : il allume tout, recompose depuis les
-  fichiers écrits et exige un écart moyen sous 0,1 niveau sur 255 (mesuré : moins de 0,001).
+  fichiers écrits et exige un écart moyen sous 0,25 niveau sur 255 (mesuré : moins de 0,001 pour le CD et le tuner, jusqu'à 0,14 pour l'USB, dont les rectangles de touches voisines se chevauchent).
 - **Rendu** : mouvements réduits (états finaux, sans séquence de démarrage ni tiroir), caméra au
   repos. Le GPU varie d'un niveau d'une image à l'autre : les écarts d'un niveau sont ignorés.
-- `export_2d --liste` donne ce qui n'est pas exporté (tiroir ouvert, texte de l'afficheur, spectre,
-  pochette, listes des popups) : l'interface 2D le dessine elle-même.
+- `export_2d --liste` donne, par appareil, ce qui n'est pas exporté (tiroir ouvert, texte des
+  afficheurs, spectre, vumètres, pochette, listes des popups) : l'interface 2D le dessine elle-même.
 - Essai : `ctest -R test_export_2d` (1024×600, vérifié ; ignoré sans OpenGL ES).
 
 ## Windows : fonctions indisponibles

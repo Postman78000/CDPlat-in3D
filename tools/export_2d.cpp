@@ -1,29 +1,45 @@
 // Exporte les éléments 2D de l'interface 3D, pour l'interface 2D en framebuffer (Raspberry Pi).
 //
-// Outil de développement : il n'est ni livré ni installé. Il rend la façade du lecteur de CD avec le
-// vrai moteur de rendu (SceneRenderer), hors écran, dans chaque état utile, puis enregistre :
+// Outil de développement : il n'est ni livré ni installé. Il rend la façade de chaque appareil (lecteur
+// de CD, tuner de web radios, lecteur USB) avec le vrai moteur de rendu, hors écran, dans chaque état
+// utile, puis enregistre :
 //   - fond.png          la façade au repos, appareil éteint (afficheur éteint, touches éteintes) ;
 //   - allume.png        ce qui change à la mise sous tension (afficheur allumé, touches actives) ;
 //   - <touche>_<état>   chaque touche éteinte, allumée, enfoncée ou désactivée ;
 //   - volume_NNN.png    la poignée du volume (curseur ou bouton rotatif) à plusieurs positions ;
-//   - popup_*.png       le cadre des fenêtres Bluetooth, code PIN et télécommande ;
+//   - popup_*.png       la façade avec chaque fenêtre ouverte ;
 //   - description.json  rectangles (en pixels de l'image), états et fichiers de chaque élément.
-// Chaque image est un rectangle recadré de l'image complète : la poser au bon endroit sur « fond »
-// redonne le rendu 3D au pixel près (voir --verifier). L'image 4K est la référence ; les définitions
-// plus petites en sont déduites par réduction (moyenne par surface), sauf 1024 x 600 et 1024 x 768,
-// rendues directement à leur taille.
+// Un seul appareil est affiché à la fois, en plein écran (la mise en page est étendue à la proportion
+// de l'écran, sans bandes), en paysage ou en portrait. Chaque image est un rectangle recadré de
+// l'image complète : la poser au bon endroit sur « fond » redonne le rendu 3D (voir --verifier).
+// L'image 4K est la référence ; les définitions plus petites en sont déduites par réduction (moyenne
+// par surface), sauf les petits écrans (1024 x 600, 1024 x 768), rendus directement à leur taille.
 //
-// Usage : export_2d --ui <dossier ui/> --sortie <dossier> [--finition champagne,argent,noir,acajou]
+// Usage : export_2d --ui <dossier ui/> --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
+//                   [--finition champagne,argent,noir,acajou|toutes] [--orientation paysage,portrait]
 //                   [--rapport 16x9,4x3] [--definition 4k,2k5,fhd,petit] [--verifier] [--liste]
 #include "../plugins/common/gles_core/finish.h"
 #include "../plugins/common/gles_core/gl.h"
 #include "../plugins/common/gles_core/gl_window.h"
+#include "../plugins/common/gles_core/layout_fit.h"
 #include "../plugins/common/gles_core/quality.h"
+#include "../plugins/common/gles_core/ui_settings.h"
 #include "../plugins/player_champagne_gles/core/animator.h"
 #include "../plugins/player_champagne_gles/core/scene_config.h"
 #include "../plugins/player_champagne_gles/core/view_state.h"
 #include "../plugins/player_champagne_gles/render/scene.h"
+#include "../plugins/common/ui_pack/ui_pack.h"
 #include "../core/platform_paths.h"
+
+#ifdef CDP_EXPORT_RADIO
+#include "../plugins/radio_gles/render/radio_scene.h"
+#include "../radio/surface/radio_layout.h"
+#endif
+#ifdef CDP_EXPORT_USB
+#include "../plugins/usb_gles/render/usb_scene.h"
+#include "../usb/surface/key_sequence.h"
+#include "../usb/surface/usb_layout.h"
+#endif
 
 #include <nlohmann/json.hpp>
 
@@ -45,7 +61,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <string>
@@ -66,21 +84,24 @@ struct Definition {
     bool native;        // rendue directement à sa taille, sans réduction depuis la référence
 };
 
-struct Aspect {
-    std::string name;   // « 16x9 »
-    std::vector<Definition> definitions;
-};
-
-// Le 4K sert de référence ; 2,5K et Full HD en sont déduits. 1024 x 600 (petit écran 7 pouces) est
-// rendu directement : sa proportion n'est pas exactement 16/9. En 4/3, 1024 x 768 joue ce rôle.
-const std::vector<Aspect>& aspects() {
-    static const std::vector<Aspect> all = {
-        {"16x9", {{"4k", 3840, 2160, false}, {"2k5", 2560, 1440, false},
-                  {"fhd", 1920, 1080, false}, {"petit", 1024, 600, true}}},
-        {"4x3", {{"4k", 2880, 2160, false}, {"2k5", 1920, 1440, false},
-                 {"fhd", 1440, 1080, false}, {"petit", 1024, 768, true}}},
-    };
-    return all;
+// Le 4K sert de référence ; 2,5K et Full HD en sont déduits. Le petit écran (1024 x 600 en 16/9,
+// 1024 x 768 en 4/3) est rendu directement : sa proportion n'est pas exactement celle du grand écran.
+// En portrait, largeur et hauteur sont échangées.
+std::vector<Definition> definitionsFor(const std::string& aspect, bool portrait) {
+    std::vector<Definition> list;
+    if (aspect == "16x9") {
+        list = {{"4k", 3840, 2160, false}, {"2k5", 2560, 1440, false}, {"fhd", 1920, 1080, false},
+                {"petit", 1024, 600, true}};
+    } else if (aspect == "4x3") {
+        list = {{"4k", 2880, 2160, false}, {"2k5", 1920, 1440, false}, {"fhd", 1440, 1080, false},
+                {"petit", 1024, 768, true}};
+    }
+    if (portrait) {
+        for (Definition& d : list) {
+            std::swap(d.width, d.height);
+        }
+    }
+    return list;
 }
 
 // ------------------------------------------------------------------ images
@@ -225,43 +246,26 @@ double meanDifference(const ImageData& a, const ImageData& b) {
     return sum / (static_cast<double>(a.width) * a.height * 3);
 }
 
-// ------------------------------------------------------------------ états du lecteur de CD
 
-// Un état à photographier : modèle de vue et touche enfoncée localement
-struct State {
-    std::string name;
-    ViewState view;
-    std::string pressed;
+// ------------------------------------------------------------------ appareils
+
+// État voulu, indépendant de l'appareil : chaque appareil le traduit en son propre modèle de vue
+struct Spec {
+    bool power{false};
+    bool allOn{false};          // toutes les touches allumées (vérification)
+    std::string on;             // touche allumée
+    std::string disabled;       // touche désactivée
+    std::string pressed;        // touche enfoncée
+    int volume{50};
+    int popup{-1};              // indice dans Device::popups()
 };
 
-ViewState restView() { return ViewState{}; }
-
-// Appareil sous tension, rien d'allumé : afficheur actif (vide), touches utilisables
-ViewState poweredView(const SceneLayout& layout) {
-    ViewState view;
-    view.power = true;
-    view.lcdEnabled = true;
-    view.volumeEnabled = true;
-    view.volume = 50;
-    view.eqEnabled = false;
-    for (const ButtonLayout& button : layout.buttons) {
-        view.buttons[button.name] = ButtonState{false, true, false};
-    }
-    return view;
-}
-
-// ------------------------------------------------------------------ contexte de rendu
-
-struct Context {
-    SceneLayout layout;
-    Scene3dConfig config;
+// Fenêtre OpenGL cachée, de la taille exacte de l'image à produire
+struct Gpu {
     GlWindow window;
-    std::unique_ptr<SceneRenderer> renderer;
     int width{0}, height{0};
-    Viewport viewport;
-    std::string error;
 
-    bool open(int w, int h) {
+    bool open(int w, int h, std::string& error) {
         WindowOptions options;
         options.hidden = true;
         options.width = w;
@@ -277,47 +281,508 @@ struct Context {
                     " au lieu de " + std::to_string(w) + "x" + std::to_string(h);
             return false;
         }
-        renderer = std::make_unique<SceneRenderer>(layout, config);
-        if (!renderer->create(Quality::High, error)) {
-            return false;
-        }
-        viewport = Viewport::fit(width, height, config.format);
         return true;
     }
-
-    void close() {
-        renderer.reset();
-        window.destroy();
-    }
-
-    // Photographie un état, une fois les animations terminées. Un Animator neuf par état : le
-    // résultat ne dépend pas de l'ordre des états.
-    ImageData capture(const State& state) {
-        Animator animator(config, true, true);   // mouvements réduits : états finaux, sans séquence de démarrage
-        double clock = 100000;
-        const ViewState rest = restView();
-        animator.update(rest, "", clock);
-        double renderAt = clock;
-        if (state.pressed.empty()) {
-            clock += 1;
-            animator.update(state.view, "", clock);
-            renderAt = clock + 20000;   // mise sous tension, fondus et popups terminés
-        } else {
-            animator.update(state.view, "", clock + 1);
-            clock += 20000;
-            animator.update(state.view, state.pressed, clock);
-            renderAt = clock + 400;     // touche enfoncée à fond, avant l'anneau d'appui long
-        }
-        renderer->setCover(ImageData());
-        renderer->setSpectrum({}, renderAt);
-        const Camera camera(config.camera, config.format);
-        renderer->render(state.view, animator, camera, viewport, renderAt);
+    ImageData grab() {
         gl.Finish();
         ImageData image = window.readPixels();
         window.swap();
         return image;
     }
 };
+
+class Device {
+public:
+    virtual ~Device() = default;
+    virtual std::string id() const = 0;
+    virtual std::vector<int> facades() const { return {1}; }
+    // Charge la mise en page de l'orientation voulue et l'étend à la proportion `aspect` (largeur /
+    // hauteur) de l'écran. false + `error` : cette variante n'existe pas.
+    virtual bool prepare(const fs::path& ui, Finish finish, int facade, bool portrait, float aspect,
+                         std::string& error) = 0;
+    virtual bool open(int width, int height, std::string& error) = 0;
+    virtual void close() = 0;
+    virtual ImageData capture(const Spec& spec) = 0;
+    virtual std::vector<std::string> buttons() const = 0;
+    virtual std::vector<std::string> popups() const = 0;
+    // Rectangles que l'interface 2D doit connaître, convertis en pixels par `screen`
+    virtual json zones(const std::function<IRect(const Rect&)>& screen) const = 0;
+    virtual const Viewport& viewport() const = 0;
+    virtual SceneFormat scene() const = 0;
+    virtual std::vector<std::string> notExported() const = 0;
+    // Afficheurs dont le contenu est dessiné par l'interface 2D : les images en gardent le fond éteint
+    virtual std::vector<Rect> dynamicRects() const = 0;
+};
+
+// ---- Lecteur de CD
+
+// Étend la mise en page du lecteur de CD à la proportion de l'écran (plein écran, sans bandes) : les
+// rangées s'écartent, rien n'est déformé. Même idée que le tuner et le lecteur USB (layout_fit.h).
+void fitCdLayout(SceneLayout& layout, Scene3dConfig& config, SceneFormat target) {
+    const SceneFormat base = config.format;
+    std::vector<Rect*> items;
+    for (ButtonLayout& button : layout.buttons) {
+        items.push_back(&button.rect);
+    }
+    if (layout.slider.present) {
+        items.push_back(&layout.slider.zone);
+        items.push_back(&layout.slider.groove);
+    }
+    for (Rect* r : {&layout.lcdFrame, &layout.lcdTop, &layout.lcdBottom, &layout.equalizer,
+                    &layout.coverFrame, &config.facadeShape.drawer}) {
+        items.push_back(r);
+    }
+    // Trois rangées : sources, tiroir et volume en haut ; afficheurs au milieu (avec la touche
+    // Bluetooth) ; touches de transport en bas. La première reste en haut, la dernière en bas, celle
+    // du milieu au centre de l'espace gagné. Un élément posé dans un afficheur reste avec lui.
+    const float extraX = std::max(0.0f, target.width - base.width);
+    const float extraY = std::max(0.0f, target.height - base.height);
+    const Rect middle = layout.lcdFrame;
+    const Rect lcdBefore = layout.lcdTop;
+    std::vector<float> shifts;
+    for (const Rect* r : items) {
+        const float cy = r->cy();
+        shifts.push_back(extraY * (cy < middle.y ? 0.0f : cy <= middle.y + middle.h ? 0.5f : 1.0f));
+    }
+    for (size_t i = 0; i < items.size(); ++i) {
+        items[i]->x += extraX / 2;
+        items[i]->y += shifts[i];
+    }
+    // Le texte suit son afficheur ; les fenêtres restent au centre de la scène agrandie
+    const float lcdDx = layout.lcdTop.x - lcdBefore.x, lcdDy = layout.lcdTop.y - lcdBefore.y;
+    layout.msg1.x += lcdDx;
+    layout.msg1.y += lcdDy;
+    layout.msg2.x += lcdDx;
+    layout.msg2.y += lcdDy;
+    for (Rect* popup : {&layout.btPopup, &layout.irPopup}) {
+        popup->x += extraX / 2;
+        popup->y += extraY / 2;
+    }
+    for (Point& line : layout.btLines) {
+        line.x += extraX / 2;
+        line.y += extraY / 2;
+    }
+    config.format = {std::max(base.width, target.width), std::max(base.height, target.height)};
+}
+
+class CdDevice : public Device {
+public:
+    std::string id() const override { return "cd"; }
+
+    bool prepare(const fs::path& ui, Finish finish, int, bool portrait, float aspect,
+                 std::string& error) override {
+        if (portrait) {
+            error = "le lecteur de CD n'a pas de mise en page portrait (à créer, voir l'issue #33)";
+            return false;
+        }
+        std::ifstream in(ui / "appareils" / "cd" / "standard.json", std::ios::binary);
+        std::ostringstream content;
+        content << in.rdbuf();
+        if (!parseSceneResources(content.str(), layout_, config_, error)) {
+            error = "scene3d invalide : " + error;
+            return false;
+        }
+        config_.finish = finish;
+        config_.textureDir = kFinishTextureFolder;
+        applyFinishControls(layout_, config_);
+        fitCdLayout(layout_, config_, fitFormat(config_.format, aspect));
+        return true;
+    }
+
+    bool open(int width, int height, std::string& error) override {
+        if (!gpu_.open(width, height, error)) {
+            return false;
+        }
+        renderer_ = std::make_unique<SceneRenderer>(layout_, config_);
+        if (!renderer_->create(Quality::High, error)) {
+            return false;
+        }
+        viewport_ = Viewport::fit(gpu_.width, gpu_.height, config_.format);
+        return true;
+    }
+
+    void close() override {
+        renderer_.reset();
+        gpu_.window.destroy();
+    }
+
+    ImageData capture(const Spec& spec) override {
+        ViewState view;
+        if (spec.power) {
+            view.power = true;
+            view.lcdEnabled = true;
+            view.volumeEnabled = true;
+            view.volume = spec.volume;
+            for (const ButtonLayout& button : layout_.buttons) {
+                view.buttons[button.name] = ButtonState{spec.allOn || button.name == spec.on,
+                                                        button.name != spec.disabled, false};
+            }
+            view.btVisible = spec.popup == 0;
+            view.pinVisible = spec.popup == 1;
+            view.irVisible = spec.popup == 2;
+        }
+        // Un Animator neuf par état, en mouvements réduits : états finaux, sans séquence de démarrage
+        // ni tiroir ; le résultat ne dépend pas de l'ordre des états
+        Animator animator(config_, true, true);
+        double clock = 100000;
+        animator.update(ViewState{}, "", clock);
+        double renderAt = clock;
+        if (spec.pressed.empty()) {
+            clock += 1;
+            animator.update(view, "", clock);
+            renderAt = clock + 20000;
+        } else {
+            animator.update(view, "", clock + 1);
+            clock += 20000;
+            animator.update(view, spec.pressed, clock);
+            renderAt = clock + 400;   // touche enfoncée à fond, avant l'anneau d'appui long
+        }
+        renderer_->setCover(ImageData());
+        renderer_->setSpectrum({}, renderAt);
+        const Camera camera(config_.camera, config_.format);
+        renderer_->render(view, animator, camera, viewport_, renderAt);
+        return gpu_.grab();
+    }
+
+    std::vector<std::string> buttons() const override {
+        std::vector<std::string> names;
+        for (const ButtonLayout& button : layout_.buttons) {
+            names.push_back(button.name);
+        }
+        return names;
+    }
+    std::vector<std::string> popups() const override { return {"popup_bluetooth", "popup_pin", "popup_ir"}; }
+
+    json zones(const std::function<IRect(const Rect&)>& screen) const override {
+        json zones = json::object();
+        const auto put = [&](const char* name, const Rect& r) { zones[name] = toJson(screen(r)); };
+        put("afficheur", layout_.lcdFrame);
+        put("afficheur_haut", layout_.lcdTop);
+        put("afficheur_bas", layout_.lcdBottom);
+        put("analyseur", layout_.equalizer);
+        put("pochette", layout_.coverFrame);
+        put("popup_bluetooth", layout_.btPopup);
+        put("popup_ir", layout_.irPopup);
+        put("volume_zone", layout_.slider.zone);
+        put("tiroir", config_.facadeShape.drawer);
+        return zones;
+    }
+    std::vector<Rect> dynamicRects() const override { return {layout_.lcdFrame, layout_.coverFrame}; }
+    const Viewport& viewport() const override { return viewport_; }
+    SceneFormat scene() const override { return config_.format; }
+    std::vector<std::string> notExported() const override {
+        return {"tiroir ouvert ou en mouvement (séquence d'éjection et de chargement) et disque dans le tiroir",
+                "texte de l'afficheur (écrit par l'interface 2D avec la matrice de caractères 5x7 du pack)",
+                "colonnes de l'analyseur de spectre (dessinées par l'interface 2D dans le rectangle donné)",
+                "pochette (contenu dynamique ; seul son cadre est donné)",
+                "liste, texte et surlignage des fenêtres Bluetooth, code PIN et télécommande (cadres exportés)",
+                "anneau d'appui long et compte à rebours d'extinction",
+                "parallaxe de la caméra (image fixe, caméra au repos)"};
+    }
+
+private:
+    SceneLayout layout_;
+    Scene3dConfig config_;
+    Gpu gpu_;
+    std::unique_ptr<SceneRenderer> renderer_;
+    Viewport viewport_;
+};
+
+#ifdef CDP_EXPORT_RADIO
+// ---- Tuner de web radios
+
+const char* radioKindName(radio3d::Kind kind) {
+    using K = radio3d::Kind;
+    switch (kind) {
+    case K::Key: return "touche";
+    case K::PresetKey: return "touche_memoire";
+    case K::Knob: return "bouton_rotatif";
+    case K::RoundButton: return "bouton_rond";
+    case K::Led: return "voyant";
+    case K::LedBar: return "barre_voyants";
+    case K::Lcd: return "afficheur";
+    case K::Logo: return "logo";
+    case K::VuMeter: return "vu_metre";
+    case K::Dial: return "cadran";
+    case K::Engraving: return "gravure";
+    case K::Plate: return "plaque";
+    case K::Screw: return "vis";
+    case K::Network: return "indicateur_reseau";
+    case K::StreamFlags: return "indicateur_flux";
+    case K::VolumeValue: return "valeur_volume";
+    case K::Slider: return "curseur_volume";
+    }
+    return "?";
+}
+
+class RadioDevice : public Device {
+public:
+    std::string id() const override { return "tuner"; }
+    std::vector<int> facades() const override { return {1, 2, 3}; }
+
+    bool prepare(const fs::path&, Finish finish, int facade, bool portrait, float aspect,
+                 std::string& error) override {
+        const std::string& builtIn = portrait ? radio3d::builtInPortraitLayoutJson() : radio3d::builtInLayoutJson();
+        std::string source = portrait ? builtIn : cdpack::sharedText("appareils/tuner/standard.json");
+        if (source.empty()) {
+            source = builtIn;
+        }
+        if (!radio3d::parseFacadeLayout(source, facade, layout_, error) &&
+            !radio3d::parseFacadeLayout(builtIn, facade, layout_, error)) {
+            return false;
+        }
+        layout_.fitTo(fitFormat(layout_.format, aspect));
+        style_.finish = finish;
+        style_.textureDir = kFinishTextureFolder;
+        return true;
+    }
+
+    bool open(int width, int height, std::string& error) override {
+        if (!gpu_.open(width, height, error)) {
+            return false;
+        }
+        renderer_ = std::make_unique<radio3d::RadioRenderer>(layout_, style_);
+        if (!renderer_->create(Quality::High, error)) {
+            return false;
+        }
+        viewport_ = Viewport::fit(gpu_.width, gpu_.height, layout_.format);
+        return true;
+    }
+
+    void close() override {
+        renderer_.reset();
+        gpu_.window.destroy();
+    }
+
+    ImageData capture(const Spec& spec) override {
+        webradio::RadioView view;
+        view.power = spec.power;
+        view.volume = spec.volume;
+        if (spec.power) {
+            for (const std::string& name : buttons()) {
+                view.buttons[name] = webradio::ButtonView{name == spec.pressed, spec.allOn || name == spec.on,
+                                                          name != spec.disabled};
+            }
+            view.countries.visible = spec.popup == 0;
+            view.search.visible = spec.popup == 1;
+            view.decoder.visible = spec.popup == 2;
+        }
+        const Camera camera(packCamera(), layout_.format);
+        renderer_->render(view, camera, viewport_, 100000);
+        renderer_->render(view, camera, viewport_, 101000);
+        return gpu_.grab();
+    }
+
+    std::vector<std::string> buttons() const override {
+        std::vector<std::string> names;
+        for (const radio3d::Element& e : layout_.elements) {
+            const bool control = e.kind == radio3d::Kind::Key || e.kind == radio3d::Kind::PresetKey ||
+                                 e.kind == radio3d::Kind::RoundButton;
+            if (control && !e.command.empty() &&
+                std::find(names.begin(), names.end(), e.command) == names.end()) {
+                names.push_back(e.command);
+            }
+        }
+        return names;
+    }
+    std::vector<std::string> popups() const override { return {"popup_pays", "popup_recherche", "popup_decodeur"}; }
+
+    json zones(const std::function<IRect(const Rect&)>& screen) const override {
+        json list = json::array();
+        for (const radio3d::Element& e : layout_.elements) {
+            if (e.kind == radio3d::Kind::Screw || e.kind == radio3d::Kind::Engraving) {
+                continue;
+            }
+            list.push_back({{"id", e.id}, {"type", radioKindName(e.kind)}, {"commande", e.command},
+                            {"rect", toJson(screen(e.rect))}});
+        }
+        return {{"elements_de_la_mise_en_page", list}};
+    }
+    std::vector<Rect> dynamicRects() const override {
+        std::vector<Rect> rects;
+        for (const radio3d::Element& e : layout_.elements) {
+            if (e.kind == radio3d::Kind::Lcd || e.kind == radio3d::Kind::Logo) {
+                rects.push_back(e.rect);
+            }
+        }
+        return rects;
+    }
+    const Viewport& viewport() const override { return viewport_; }
+    SceneFormat scene() const override { return layout_.format; }
+    std::vector<std::string> notExported() const override {
+        return {"texte de l'afficheur, du cadran et des légendes (écrits par l'interface 2D)",
+                "aiguilles des vumètres, barres du spectre, graduation du cadran (animés par l'interface 2D)",
+                "logo et liste des stations ou des pays des popups (contenu dynamique ; cadres exportés)",
+                "rotation des boutons rotatifs entre deux crans",
+                "parallaxe de la caméra (image fixe, caméra au repos)"};
+    }
+
+private:
+    radio3d::FacadeLayout layout_;
+    radio3d::RadioStyle style_;
+    Gpu gpu_;
+    std::unique_ptr<radio3d::RadioRenderer> renderer_;
+    Viewport viewport_;
+};
+#endif
+
+#ifdef CDP_EXPORT_USB
+// ---- Lecteur USB
+
+const char* usbKindName(usbsurf::Kind kind) {
+    using K = usbsurf::Kind;
+    switch (kind) {
+    case K::Plate: return "plaque";
+    case K::Screw: return "vis";
+    case K::KeyName: return "nom_cle";
+    case K::Port: return "port";
+    case K::Led: return "voyant";
+    case K::Engraving: return "gravure";
+    case K::ModeKey: return "touche_mode";
+    case K::Key: return "touche";
+    case K::Cover: return "pochette";
+    case K::Lcd: return "afficheur";
+    case K::Queue: return "file_attente";
+    case K::VolumeValue: return "valeur_volume";
+    }
+    return "?";
+}
+
+class UsbDevice : public Device {
+public:
+    std::string id() const override { return "usb"; }
+
+    bool prepare(const fs::path&, Finish finish, int, bool portrait, float aspect,
+                 std::string& error) override {
+        const std::string& builtIn = portrait ? usbsurf::builtInPortraitLayoutJson() : usbsurf::builtInLayoutJson();
+        std::string source = portrait ? builtIn : cdpack::sharedText("appareils/usb/standard.json");
+        if (source.empty()) {
+            source = builtIn;
+        }
+        if (!usbsurf::parseFacadeLayout(source, layout_, error) &&
+            !usbsurf::parseFacadeLayout(builtIn, layout_, error)) {
+            return false;
+        }
+        layout_.fitTo(fitFormat(layout_.format, aspect));
+        style_.finish = finish;
+        style_.textureDir = kFinishTextureFolder;
+        sequence_.configure(layout_.sequence);
+        return true;
+    }
+
+    bool open(int width, int height, std::string& error) override {
+        if (!gpu_.open(width, height, error)) {
+            return false;
+        }
+        renderer_ = std::make_unique<usb3d::UsbRenderer>(layout_, style_);
+        if (!renderer_->create(Quality::High, error)) {
+            return false;
+        }
+        viewport_ = Viewport::fit(gpu_.width, gpu_.height, layout_.format);
+        return true;
+    }
+
+    void close() override {
+        renderer_.reset();
+        gpu_.window.destroy();
+    }
+
+    ImageData capture(const Spec& spec) override {
+        cdpusb::UsbView view;
+        view.power = spec.power;
+        view.screen = spec.power ? cdpusb::Screen::Stopped : cdpusb::Screen::Standby;
+        view.volume = spec.volume;
+        if (spec.power) {
+            for (const std::string& name : buttons()) {
+                cdpusb::ButtonView button;
+                button.pressed = name == spec.pressed;
+                button.on = spec.allOn || name == spec.on;
+                button.enabled = name != spec.disabled;
+                view.buttons[name] = button;
+            }
+            if (spec.popup == 0) {
+                view.screen = cdpusb::Screen::Bluetooth;
+            } else if (spec.popup == 1) {
+                view.screen = cdpusb::Screen::DecoderHelp;
+            } else if (spec.popup == 2) {
+                view.screen = cdpusb::Screen::SourceSelect;
+            }
+        }
+        const Camera camera(packCamera(), layout_.format);
+        renderer_->setKey(sequence_.restPose(false), view.keyName);
+        renderer_->render(view, camera, viewport_, 100000);
+        renderer_->render(view, camera, viewport_, 101000);
+        return gpu_.grab();
+    }
+
+    std::vector<std::string> buttons() const override {
+        std::vector<std::string> names;
+        for (const usbsurf::Element* e : layout_.controls()) {
+            if (!e->command.empty() && std::find(names.begin(), names.end(), e->command) == names.end()) {
+                names.push_back(e->command);
+            }
+        }
+        return names;
+    }
+    std::vector<std::string> popups() const override {
+        return {"popup_bluetooth", "popup_decodeur", "popup_sources"};
+    }
+
+    json zones(const std::function<IRect(const Rect&)>& screen) const override {
+        json list = json::array();
+        for (const usbsurf::Element& e : layout_.elements) {
+            if (e.kind == usbsurf::Kind::Screw || e.kind == usbsurf::Kind::Engraving) {
+                continue;
+            }
+            list.push_back({{"id", e.id}, {"type", usbKindName(e.kind)}, {"commande", e.command},
+                            {"rect", toJson(screen(e.rect))}});
+        }
+        return {{"elements_de_la_mise_en_page", list}};
+    }
+    std::vector<Rect> dynamicRects() const override {
+        std::vector<Rect> rects;
+        for (const usbsurf::Element& e : layout_.elements) {
+            if (e.kind == usbsurf::Kind::Lcd || e.kind == usbsurf::Kind::Cover || e.kind == usbsurf::Kind::Queue) {
+                rects.push_back(e.rect);
+            }
+        }
+        return rects;
+    }
+    const Viewport& viewport() const override { return viewport_; }
+    SceneFormat scene() const override { return layout_.format; }
+    std::vector<std::string> notExported() const override {
+        return {"texte de l'afficheur et listes (écrits par l'interface 2D)",
+                "pochette et carrousel des pochettes (contenu dynamique)",
+                "clé USB et son animation d'insertion et de retrait",
+                "parallaxe de la caméra (image fixe, caméra au repos)"};
+    }
+
+private:
+    usbsurf::FacadeLayout layout_;
+    usb3d::UsbStyle style_;
+    usbsurf::KeySequence sequence_;
+    Gpu gpu_;
+    std::unique_ptr<usb3d::UsbRenderer> renderer_;
+    Viewport viewport_;
+};
+#endif
+
+std::unique_ptr<Device> makeDevice(const std::string& id) {
+    if (id == "cd") {
+        return std::make_unique<CdDevice>();
+    }
+#ifdef CDP_EXPORT_RADIO
+    if (id == "tuner") {
+        return std::make_unique<RadioDevice>();
+    }
+#endif
+#ifdef CDP_EXPORT_USB
+    if (id == "usb") {
+        return std::make_unique<UsbDevice>();
+    }
+#endif
+    return nullptr;
+}
 
 // ------------------------------------------------------------------ export d'une définition
 
@@ -352,27 +817,309 @@ IRect scaled(const Rect& r, const Viewport& vp, double factor) {
             static_cast<int>(std::ceil(y1)) - static_cast<int>(std::floor(y0))};
 }
 
-const char* kNotExported[] = {
-    "tiroir du lecteur de CD ouvert ou en mouvement (séquence d'éjection et de chargement)",
-    "disque dans le tiroir",
-    "texte de l'afficheur (écrit par l'interface 2D avec la matrice de caractères 5x7 du pack)",
-    "colonnes de l'analyseur de spectre (dessinées par l'interface 2D dans le rectangle donné)",
-    "pochette (contenu dynamique ; seul son cadre est donné)",
-    "liste, texte et surlignage des fenêtres Bluetooth, code PIN et télécommande (cadres exportés)",
-    "anneau d'appui long et compte à rebours d'extinction",
-    "parallaxe de la caméra (image fixe, caméra au repos)",
+struct Options {
+    fs::path ui, out;
+    bool verify{false}, debug{false};
 };
+
+// Une exécution : un appareil, une façade, une finition, une orientation et un rapport, avec la
+// définition de référence puis celles qui en sont déduites. Retourne le nombre d'échecs ; -1 : ignorée.
+int exportRun(const Options& options, const std::string& deviceId, int facade, const std::string& finishName,
+              Finish finish, bool portrait, const std::string& aspectName,
+              const std::vector<Definition>& run, int& files) {
+    std::unique_ptr<Device> device = makeDevice(deviceId);
+    if (!device) {
+        return 0;
+    }
+    const Definition& reference = run.front();
+    std::string error;
+    if (!device->prepare(options.ui, finish, facade, portrait,
+                         static_cast<float>(reference.width) / static_cast<float>(reference.height), error)) {
+        std::fprintf(stderr, "IGNORÉ %s %s %s : %s\n", deviceId.c_str(), portrait ? "portrait" : "paysage",
+                     aspectName.c_str(), error.c_str());
+        return -2;
+    }
+    if (!device->open(reference.width, reference.height, error)) {
+        std::fprintf(stderr, "IGNORÉ %s %s %s %s : %s\n", deviceId.c_str(), finishName.c_str(),
+                     aspectName.c_str(), reference.name.c_str(), error.c_str());
+        device->close();
+        return -1;
+    }
+
+    const std::string deviceDir = deviceId + (device->facades().size() > 1 ? "_f" + std::to_string(facade) : "");
+    const std::string label = std::string(portrait ? "portrait" : "paysage") + "_" + aspectName;
+    std::vector<Output> outputs;
+    for (const Definition& d : run) {
+        Output o;
+        o.definition = d;
+        o.factor = static_cast<double>(d.width) / reference.width;
+        o.dir = options.out / deviceDir / finishName / label / d.name;
+        outputs.push_back(std::move(o));
+    }
+    const auto each = [&](const ImageData& frame, const auto& action) {
+        for (Output& o : outputs) {
+            action(o, scaleTo(frame, o.definition.width, o.definition.height));
+        }
+    };
+    const auto scaledAll = [&](const ImageData& frame) {
+        std::vector<ImageData> frames;
+        for (const Output& o : outputs) {
+            frames.push_back(scaleTo(frame, o.definition.width, o.definition.height));
+        }
+        return frames;
+    };
+
+    // Photo d'un état : les afficheurs reprennent le fond éteint (leur contenu est dessiné par
+    // l'interface 2D, pas par ces images). Les fenêtres, qui les recouvrent, ne sont pas masquées.
+    Spec restSpec;
+    const ImageData restReference = device->capture(restSpec);
+    const std::vector<Rect> dynamic = device->dynamicRects();
+    const auto shoot = [&](const Spec& spec, bool mask = true) {
+        ImageData frame = device->capture(spec);
+        if (mask && spec.power) {
+            for (const Rect& r : dynamic) {
+                const IRect box = scaled(r, device->viewport(), 1.0);
+                for (int y = std::max(0, box.y); y < std::min(frame.height, box.y + box.h); ++y) {
+                    const int x0 = std::max(0, box.x), x1 = std::min(frame.width, box.x + box.w);
+                    if (x1 > x0) {
+                        std::copy(restReference.at(x0, y), restReference.at(x0, y) + (x1 - x0) * 4, frame.at(x0, y));
+                    }
+                }
+            }
+        }
+        return frame;
+    };
+
+    // Fond : appareil éteint ; puis appareil sous tension
+    Spec poweredSpec;
+    poweredSpec.power = true;
+    if (options.debug) {
+        // Le rendu est-il reproductible ? Deux photos du même état doivent être identiques
+        const ImageData first = device->capture(poweredSpec);
+        const ImageData second = device->capture(poweredSpec);
+        const IRect box = differenceBox(first, second, {0, 0, first.width, first.height});
+        std::fprintf(stderr, "reproductibilité : zone %d,%d %dx%d\n", box.x, box.y, box.w, box.h);
+    }
+    each(restReference, [&](Output& o, const ImageData& frame) {
+        o.rest = frame;
+        o.write("fond", frame);
+    });
+    each(shoot(poweredSpec), [&](Output& o, const ImageData& frame) {
+        o.powered = frame;
+        const IRect box = differenceBox(frame, o.rest, {0, 0, frame.width, frame.height});
+        if (!box.empty()) {
+            o.write("allume", crop(frame, box));
+            o.boxes["allume"] = box;
+        }
+    });
+
+    // Touches : éteinte (= appareil sous tension), allumée, enfoncée, désactivée
+    for (const std::string& name : device->buttons()) {
+        struct Variant { const char* suffix; Spec spec; };
+        std::vector<Variant> variants(3, Variant{"", poweredSpec});
+        variants[0] = {"on", poweredSpec};
+        variants[0].spec.on = name;
+        variants[1] = {"enfonce", poweredSpec};
+        variants[1].spec.pressed = name;
+        variants[2] = {"desactive", poweredSpec};
+        variants[2].spec.disabled = name;
+        std::vector<std::vector<ImageData>> perOutput(outputs.size());
+        for (const Variant& v : variants) {
+            const std::vector<ImageData> frames = scaledAll(shoot(v.spec));
+            for (size_t k = 0; k < outputs.size(); ++k) {
+                perOutput[k].push_back(frames[k]);
+            }
+        }
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            Output& o = outputs[k];
+            IRect box;
+            for (size_t v = 0; v < variants.size(); ++v) {
+                const ImageData& frame = perOutput[k][v];
+                const IRect own = differenceBox(frame, o.powered, {0, 0, frame.width, frame.height});
+                if (options.debug) {
+                    std::fprintf(stderr, "  %s_%s : zone %d,%d %dx%d\n", name.c_str(), variants[v].suffix,
+                                 own.x, own.y, own.w, own.h);
+                }
+                box = unite(box, own);
+            }
+            if (box.empty()) {
+                std::fprintf(stderr, "avertissement : la touche %s ne change pas d'aspect (%s)\n",
+                             name.c_str(), o.definition.name.c_str());
+                continue;
+            }
+            std::string safe = name;
+            std::replace(safe.begin(), safe.end(), ':', '_');
+            json states = json::object();
+            o.write(safe + "_eteint", crop(o.powered, box));
+            states["eteint"] = safe + "_eteint.png";
+            for (size_t v = 0; v < variants.size(); ++v) {
+                o.write(safe + "_" + variants[v].suffix, crop(perOutput[k][v], box));
+                states[variants[v].suffix] = safe + "_" + variants[v].suffix + ".png";
+            }
+            o.boxes[name] = box;
+            o.elements.push_back({{"nom", name}, {"fichier_base", safe}, {"type", "touche"},
+                                  {"rect", toJson(box)}, {"etats", states}});
+        }
+    }
+
+    // Volume : la poignée à plusieurs positions (curseur ou bouton rotatif)
+    {
+        const int steps[] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+        std::vector<std::vector<ImageData>> perOutput(outputs.size());
+        for (const int volume : steps) {
+            Spec spec = poweredSpec;
+            spec.volume = volume;
+            const std::vector<ImageData> frames = scaledAll(shoot(spec));
+            for (size_t k = 0; k < outputs.size(); ++k) {
+                perOutput[k].push_back(frames[k]);
+            }
+        }
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            Output& o = outputs[k];
+            IRect box;
+            for (const ImageData& frame : perOutput[k]) {
+                box = unite(box, differenceBox(frame, perOutput[k][5], {0, 0, frame.width, frame.height}));
+            }
+            if (box.empty()) {
+                continue;
+            }
+            json positions = json::array();
+            for (size_t v = 0; v < perOutput[k].size(); ++v) {
+                char name[32];
+                std::snprintf(name, sizeof(name), "volume_%03d", steps[v]);
+                o.write(name, crop(perOutput[k][v], box));
+                positions.push_back({{"volume", steps[v]}, {"fichier", std::string(name) + ".png"}});
+            }
+            o.boxes["volume"] = box;
+            o.elements.push_back({{"nom", "volume"}, {"type", "volume"}, {"rect", toJson(box)},
+                                  {"positions", positions}});
+        }
+    }
+
+    // Fenêtres : la façade avec chacune ouverte, comparée à l'appareil sous tension non masqué
+    const std::vector<std::string> popupNames = device->popups();
+    const std::vector<ImageData> rawPowered = scaledAll(device->capture(poweredSpec));
+    for (size_t p = 0; p < popupNames.size(); ++p) {
+        Spec spec = poweredSpec;
+        spec.popup = static_cast<int>(p);
+        const std::vector<ImageData> frames = scaledAll(device->capture(spec));
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            Output& o = outputs[k];
+            const IRect box = differenceBox(frames[k], rawPowered[k], {0, 0, frames[k].width, frames[k].height});
+            if (box.empty()) {
+                continue;
+            }
+            o.write(popupNames[p], crop(frames[k], box));
+            o.boxes[popupNames[p]] = box;
+            o.elements.push_back({{"nom", popupNames[p]}, {"type", "popup"}, {"rect", toJson(box)},
+                                  {"fichier", popupNames[p] + ".png"}});
+        }
+    }
+
+    // Vérification : tout allumé d'un coup, recomposé depuis les fichiers écrits
+    ImageData allOn;
+    if (options.verify) {
+        Spec spec = poweredSpec;
+        spec.allOn = true;
+        spec.volume = 100;
+        allOn = shoot(spec);
+    }
+
+    int failures = 0;
+    for (Output& o : outputs) {
+        const auto toScreen = [&](const Rect& r) { return scaled(r, device->viewport(), o.factor); };
+        json notExported = json::array();
+        for (const std::string& item : device->notExported()) {
+            notExported.push_back(item);
+        }
+        json description = {
+            {"version", 1},
+            {"appareil", deviceId},
+            {"facade", facade},
+            {"format", portrait ? "portrait" : "standard"},
+            {"orientation", portrait ? "portrait" : "paysage"},
+            {"finition", finishName},
+            {"rapport", aspectName},
+            {"definition", {{"nom", o.definition.name}, {"largeur", o.definition.width},
+                            {"hauteur", o.definition.height}, {"rendue_directement", o.definition.native}}},
+            {"scene", {{"largeur", device->scene().width}, {"hauteur", device->scene().height}}},
+            {"echelle", device->viewport().scale * o.factor},
+            {"fond", "fond.png"},
+            {"sous_tension", {{"fichier", "allume.png"}, {"rect", o.boxes.count("allume") ? toJson(o.boxes["allume"]) : json()}}},
+            {"zones", device->zones(toScreen)},
+            {"elements", o.elements},
+            {"non_exporte", notExported},
+        };
+        {
+            std::ofstream file(o.dir / "description.json", std::ios::binary);
+            file << description.dump(2) << "\n";
+        }
+        files += o.written + 1;
+        std::printf("%s f%d %s %s %s/%s : %d images\n", deviceId.c_str(), facade, finishName.c_str(),
+                    portrait ? "portrait" : "paysage", aspectName.c_str(), o.definition.name.c_str(), o.written);
+
+        if (options.verify) {
+            // Recompose : fond, mise sous tension, puis chaque touche allumée et le volume au maximum
+            ImageData composed;
+            ImageData piece;
+            const bool loaded = readPng(o.dir / "fond.png", composed);
+            if (loaded && o.boxes.count("allume") && readPng(o.dir / "allume.png", piece)) {
+                paste(composed, piece, o.boxes["allume"].x, o.boxes["allume"].y);
+            }
+            for (const json& element : o.elements) {
+                if (element["type"] != "touche") {
+                    continue;
+                }
+                const std::string name = element["nom"];
+                const std::string base = element["fichier_base"];
+                if (readPng(o.dir / (base + "_on.png"), piece)) {
+                    paste(composed, piece, o.boxes[name].x, o.boxes[name].y);
+                }
+            }
+            if (o.boxes.count("volume") && readPng(o.dir / "volume_100.png", piece)) {
+                paste(composed, piece, o.boxes["volume"].x, o.boxes["volume"].y);
+            }
+            const ImageData expected = scaleTo(allOn, o.definition.width, o.definition.height);
+            const double difference = meanDifference(composed, expected);
+            if (options.debug) {
+                ImageData delta;
+                delta.resize(expected.width, expected.height);
+                for (size_t i = 0; i < delta.rgba.size(); ++i) {
+                    const int d = std::abs(static_cast<int>(composed.rgba[i]) - static_cast<int>(expected.rgba[i]));
+                    delta.rgba[i] = i % 4 == 3 ? 255 : static_cast<uint8_t>(std::min(255, d * 8));
+                }
+                writePng(o.dir / "_ecart.png", delta);
+                writePng(o.dir / "_recompose.png", composed);
+                writePng(o.dir / "_attendu.png", expected);
+            }
+            std::printf("  vérification : écart moyen %.4f / 255\n", difference);
+            if (!loaded || difference < 0 || difference > 0.25) {
+                std::fprintf(stderr, "ÉCHEC de la vérification (%s %s %s %s)\n", deviceId.c_str(),
+                             finishName.c_str(), aspectName.c_str(), o.definition.name.c_str());
+                ++failures;
+            }
+        }
+        if (!o.ok) {
+            ++failures;
+        }
+    }
+    device->close();
+    return failures;
+}
 
 } // namespace
 
 // ------------------------------------------------------------------ programme
 
 int main(int argc, char** argv) {
-    fs::path ui, out;
+    Options options;
+    std::vector<std::string> deviceNames = {"cd", "tuner", "usb"};
+    std::vector<int> facadeFilter = {1, 2, 3};
     std::vector<std::string> finishes = {"champagne"};
+    std::vector<std::string> orientations = {"paysage", "portrait"};
     std::vector<std::string> aspectNames = {"16x9", "4x3"};
     std::vector<std::string> definitionNames = {"4k", "2k5", "fhd", "petit"};
-    bool verify = false, list = false, debug = false;
+    bool list = false;
     const auto split = [](const std::string& text) {
         std::vector<std::string> parts;
         std::stringstream stream(text);
@@ -387,364 +1134,120 @@ int main(int argc, char** argv) {
         const std::string arg = argv[i];
         const bool more = i + 1 < argc;
         if (arg == "--ui" && more) {
-            ui = cdp::pathFromUtf8(argv[++i]);
+            options.ui = cdp::pathFromUtf8(argv[++i]);
         } else if (arg == "--sortie" && more) {
-            out = cdp::pathFromUtf8(argv[++i]);
+            options.out = cdp::pathFromUtf8(argv[++i]);
+        } else if (arg == "--appareil" && more) {
+            deviceNames = split(argv[++i]);
+        } else if (arg == "--facade" && more) {
+            facadeFilter.clear();
+            for (const std::string& f : split(argv[++i])) {
+                facadeFilter.push_back(std::atoi(f.c_str()));
+            }
         } else if (arg == "--finition" && more) {
             const std::string value = argv[++i];
             finishes = value == "toutes" ? std::vector<std::string>{"champagne", "argent", "noir", "acajou"}
                                          : split(value);
+        } else if (arg == "--orientation" && more) {
+            orientations = split(argv[++i]);
         } else if (arg == "--rapport" && more) {
             aspectNames = split(argv[++i]);
         } else if (arg == "--definition" && more) {
             definitionNames = split(argv[++i]);
         } else if (arg == "--verifier") {
-            verify = true;
+            options.verify = true;
         } else if (arg == "--debug") {
-            debug = true;
+            options.debug = true;
         } else if (arg == "--liste") {
             list = true;
         } else {
             std::fprintf(stderr,
-                         "usage : export_2d --ui <dossier ui/> --sortie <dossier> [--finition "
-                         "champagne,argent,noir,acajou|toutes] [--rapport 16x9,4x3] [--definition "
+                         "usage : export_2d --ui <dossier ui/> --sortie <dossier> [--appareil cd,tuner,usb] "
+                         "[--facade 1,2,3] [--finition champagne,argent,noir,acajou|toutes] "
+                         "[--orientation paysage,portrait] [--rapport 16x9,4x3] [--definition "
                          "4k,2k5,fhd,petit] [--verifier] [--liste]\n");
             return 2;
         }
     }
     if (list) {
-        std::printf("Éléments non exportés (à dessiner par l'interface 2D) :\n");
-        for (const char* item : kNotExported) {
-            std::printf("  - %s\n", item);
+        for (const std::string& name : deviceNames) {
+            if (std::unique_ptr<Device> device = makeDevice(name)) {
+                std::printf("%s : éléments non exportés (à dessiner par l'interface 2D)\n", name.c_str());
+                for (const std::string& item : device->notExported()) {
+                    std::printf("  - %s\n", item.c_str());
+                }
+            }
         }
         return 0;
     }
-    if (ui.empty() || out.empty()) {
+    if (options.ui.empty() || options.out.empty()) {
         std::fprintf(stderr, "--ui et --sortie sont obligatoires\n");
         return 2;
     }
 
     // Le pack d'interface est lu dans le dossier source (service partagé)
 #ifdef _WIN32
-    _putenv_s("CDPLAT_IN3D_UI_SOURCE", cdp::pathToUtf8(ui).c_str());
+    _putenv_s("CDPLAT_IN3D_UI_SOURCE", cdp::pathToUtf8(options.ui).c_str());
 #else
-    setenv("CDPLAT_IN3D_UI_SOURCE", cdp::pathToUtf8(ui).c_str(), 1);
+    setenv("CDPLAT_IN3D_UI_SOURCE", cdp::pathToUtf8(options.ui).c_str(), 1);
 #endif
-    std::ifstream in(ui / "appareils" / "cd" / "standard.json", std::ios::binary);
-    std::ostringstream content;
-    content << in.rdbuf();
-    if (content.str().empty()) {
-        std::fprintf(stderr, "appareils/cd/standard.json introuvable dans %s\n", ui.string().c_str());
-        return 1;
-    }
 
-    int failures = 0, files = 0, skipped = 0;
-    for (const std::string& finishName : finishes) {
-        Finish finish = Finish::Champagne;
-        if (!parseFinish(finishName, finish)) {
-            std::fprintf(stderr, "finition inconnue : %s\n", finishName.c_str());
+    int failures = 0, files = 0, skipped = 0, unavailable = 0;
+    for (const std::string& deviceName : deviceNames) {
+        const std::unique_ptr<Device> probe = makeDevice(deviceName);
+        if (!probe) {
+            std::fprintf(stderr, "appareil inconnu ou non construit : %s\n", deviceName.c_str());
             return 2;
         }
-        for (const Aspect& aspect : aspects()) {
-            if (std::find(aspectNames.begin(), aspectNames.end(), aspect.name) == aspectNames.end()) {
+        for (const int facade : probe->facades()) {
+            if (std::find(facadeFilter.begin(), facadeFilter.end(), facade) == facadeFilter.end()) {
                 continue;
             }
-            // Une exécution par taille rendue : la référence (les autres en sont déduites), puis
-            // chaque taille rendue directement
-            std::vector<std::vector<Definition>> runs;
-            std::vector<Definition> reduced;
-            for (const Definition& d : aspect.definitions) {
-                if (std::find(definitionNames.begin(), definitionNames.end(), d.name) == definitionNames.end()) {
-                    continue;
+            for (const std::string& finishName : finishes) {
+                Finish finish = Finish::Champagne;
+                if (!parseFinish(finishName, finish)) {
+                    std::fprintf(stderr, "finition inconnue : %s\n", finishName.c_str());
+                    return 2;
                 }
-                if (d.native) {
-                    runs.push_back({d});
-                } else {
-                    reduced.push_back(d);
-                }
-            }
-            if (!reduced.empty()) {
-                // La plus grande sert de référence de rendu
-                std::sort(reduced.begin(), reduced.end(),
-                          [](const Definition& a, const Definition& b) { return a.width > b.width; });
-                runs.insert(runs.begin(), reduced);
-            }
-
-            for (const std::vector<Definition>& run : runs) {
-                Context context;
-                std::string error;
-                if (!parseSceneResources(content.str(), context.layout, context.config, error)) {
-                    std::fprintf(stderr, "scene3d invalide : %s\n", error.c_str());
-                    return 1;
-                }
-                context.config.finish = finish;
-                context.config.textureDir = kFinishTextureFolder;
-                applyFinishControls(context.layout, context.config);
-                const Definition& reference = run.front();
-                if (!context.open(reference.width, reference.height)) {
-                    std::fprintf(stderr, "IGNORÉ %s %s %s : %s\n", finishName.c_str(),
-                                 aspect.name.c_str(), reference.name.c_str(), context.error.c_str());
-                    ++skipped;
-                    context.close();
-                    continue;
-                }
-
-                std::vector<Output> outputs;
-                for (const Definition& d : run) {
-                    Output o;
-                    o.definition = d;
-                    o.factor = static_cast<double>(d.width) / reference.width;
-                    o.dir = out / "cd" / finishName / ("standard_" + aspect.name) / d.name;
-                    outputs.push_back(std::move(o));
-                }
-                const auto each = [&](const ImageData& frame, const auto& action) {
-                    for (Output& o : outputs) {
-                        action(o, scaleTo(frame, o.definition.width, o.definition.height));
-                    }
-                };
-
-                // Fond : appareil éteint ; puis appareil sous tension
-                const State rest{"fond", restView(), ""};
-                const ViewState poweredBase = poweredView(context.layout);
-                const State powered{"allume", poweredBase, ""};
-                each(context.capture(rest), [&](Output& o, const ImageData& frame) {
-                    o.rest = frame;
-                    o.write("fond", frame);
-                });
-                if (debug) {
-                    // Le rendu est-il reproductible ? Deux photos du même état doivent être identiques
-                    const ImageData first = context.capture(powered);
-                    const ImageData second = context.capture(powered);
-                    const IRect box = differenceBox(first, second, {0, 0, first.width, first.height});
-                    int count = 0, largest = 0;
-                    for (size_t i = 0; i < first.rgba.size(); ++i) {
-                        const int d = std::abs(static_cast<int>(first.rgba[i]) - static_cast<int>(second.rgba[i]));
-                        count += d != 0 ? 1 : 0;
-                        largest = std::max(largest, d);
-                    }
-                    std::fprintf(stderr, "reproductibilité : zone %d,%d %dx%d, %d octets différents, écart max %d\n",
-                                 box.x, box.y, box.w, box.h, count, largest);
-                }
-                each(context.capture(powered), [&](Output& o, const ImageData& frame) {
-                    o.powered = frame;
-                    const IRect box = differenceBox(frame, o.rest, {0, 0, frame.width, frame.height});
-                    if (!box.empty()) {
-                        o.write("allume", crop(frame, box));
-                        o.boxes["allume"] = box;
-                    }
-                });
-
-                // Touches : éteinte (= appareil sous tension), allumée, enfoncée, désactivée
-                for (const ButtonLayout& button : context.layout.buttons) {
-                    struct Variant { const char* suffix; bool on; bool enabled; bool pressed; };
-                    const Variant variants[] = {{"on", true, true, false},
-                                                {"enfonce", false, true, true},
-                                                {"desactive", false, false, false}};
-                    std::vector<std::vector<ImageData>> perOutput(outputs.size());
-                    std::vector<std::string> suffixes;
-                    for (const Variant& v : variants) {
-                        ViewState view = poweredBase;
-                        view.buttons[button.name] = ButtonState{v.on, v.enabled, false};
-                        const State state{button.name + "_" + v.suffix, view, v.pressed ? button.name : ""};
-                        const ImageData frame = context.capture(state);
-                        suffixes.push_back(v.suffix);
-                        for (size_t k = 0; k < outputs.size(); ++k) {
-                            perOutput[k].push_back(scaleTo(frame, outputs[k].definition.width,
-                                                           outputs[k].definition.height));
-                        }
-                    }
-                    for (size_t k = 0; k < outputs.size(); ++k) {
-                        Output& o = outputs[k];
-                        IRect box;
-                        for (size_t v = 0; v < perOutput[k].size(); ++v) {
-                            const ImageData& frame = perOutput[k][v];
-                            const IRect own = differenceBox(frame, o.powered, {0, 0, frame.width, frame.height});
-                            if (debug) {
-                                std::fprintf(stderr, "  %s_%s : zone %d,%d %dx%d\n", button.name.c_str(),
-                                             suffixes[v].c_str(), own.x, own.y, own.w, own.h);
-                            }
-                            box = unite(box, own);
-                        }
-                        if (box.empty()) {
-                            std::fprintf(stderr, "avertissement : la touche %s ne change pas d'aspect\n",
-                                         button.name.c_str());
-                            continue;
-                        }
-                        json states = json::object();
-                        o.write(button.name + "_eteint", crop(o.powered, box));
-                        states["eteint"] = button.name + "_eteint.png";
-                        for (size_t v = 0; v < perOutput[k].size(); ++v) {
-                            o.write(button.name + "_" + suffixes[v], crop(perOutput[k][v], box));
-                            states[suffixes[v]] = button.name + "_" + suffixes[v] + ".png";
-                        }
-                        o.boxes[button.name] = box;
-                        o.elements.push_back({{"nom", button.name}, {"type", "touche"},
-                                              {"rect", toJson(box)}, {"etats", states}});
-                    }
-                }
-
-                // Volume : la poignée à plusieurs positions (curseur ou bouton rotatif)
-                if (context.layout.slider.present) {
-                    const int steps[] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
-                    std::vector<std::vector<ImageData>> perOutput(outputs.size());
-                    for (const int volume : steps) {
-                        ViewState view = poweredBase;
-                        view.volume = volume;
-                        const ImageData frame = context.capture({"volume", view, ""});
-                        for (size_t k = 0; k < outputs.size(); ++k) {
-                            perOutput[k].push_back(scaleTo(frame, outputs[k].definition.width,
-                                                           outputs[k].definition.height));
-                        }
-                    }
-                    for (size_t k = 0; k < outputs.size(); ++k) {
-                        Output& o = outputs[k];
-                        IRect box;
-                        for (const ImageData& frame : perOutput[k]) {
-                            box = unite(box, differenceBox(frame, perOutput[k][5], {0, 0, frame.width, frame.height}));
-                        }
-                        if (box.empty()) {
-                            continue;
-                        }
-                        json positions = json::array();
-                        for (size_t v = 0; v < perOutput[k].size(); ++v) {
-                            char name[32];
-                            std::snprintf(name, sizeof(name), "volume_%03d", steps[v]);
-                            o.write(name, crop(perOutput[k][v], box));
-                            positions.push_back({{"volume", steps[v]}, {"fichier", std::string(name) + ".png"}});
-                        }
-                        o.boxes["volume"] = box;
-                        o.elements.push_back(
-                            {{"nom", "volume"}, {"type", context.layout.slider.rotary ? "rotatif" : "curseur"},
-                             {"rect", toJson(box)}, {"positions", positions}});
-                    }
-                }
-
-                // Fenêtres Bluetooth, code PIN et télécommande : le cadre seulement
-                struct Popup { const char* name; int which; };
-                for (const Popup& popup : {Popup{"popup_bluetooth", 0}, Popup{"popup_pin", 1}, Popup{"popup_ir", 2}}) {
-                    ViewState view = poweredBase;
-                    view.btVisible = popup.which == 0;
-                    view.pinVisible = popup.which == 1;
-                    view.irVisible = popup.which == 2;
-                    const ImageData frame = context.capture({popup.name, view, ""});
-                    each(frame, [&](Output& o, const ImageData& scaledFrame) {
-                        const IRect box = differenceBox(scaledFrame, o.powered, {0, 0, scaledFrame.width, scaledFrame.height});
-                        if (box.empty()) {
-                            return;
-                        }
-                        o.write(popup.name, crop(scaledFrame, box));
-                        o.boxes[popup.name] = box;
-                        o.elements.push_back({{"nom", popup.name}, {"type", "popup"},
-                                              {"rect", toJson(box)}, {"fichier", std::string(popup.name) + ".png"}});
-                    });
-                }
-
-                // Vérification : tout allumé d'un coup, recomposé depuis les fichiers écrits
-                ImageData allOn;
-                if (verify) {
-                    ViewState view = poweredBase;
-                    for (auto& entry : view.buttons) {
-                        entry.second.on = true;
-                    }
-                    view.volume = 100;
-                    allOn = context.capture({"tout_allume", view, ""});
-                }
-
-                for (size_t k = 0; k < outputs.size(); ++k) {
-                    Output& o = outputs[k];
-                    // Zones données à l'interface 2D (rectangles en pixels de l'image)
-                    json zones = json::object();
-                    const auto zone = [&](const char* name, const Rect& r) {
-                        zones[name] = toJson(scaled(r, context.viewport, o.factor));
-                    };
-                    zone("afficheur", context.layout.lcdFrame);
-                    zone("afficheur_haut", context.layout.lcdTop);
-                    zone("afficheur_bas", context.layout.lcdBottom);
-                    zone("analyseur", context.layout.equalizer);
-                    zone("pochette", context.layout.coverFrame);
-                    zone("popup_bluetooth", context.layout.btPopup);
-                    zone("popup_ir", context.layout.irPopup);
-                    zone("volume_zone", context.layout.slider.zone);
-                    json notExported = json::array();
-                    for (const char* item : kNotExported) {
-                        notExported.push_back(item);
-                    }
-                    json description = {
-                        {"version", 1},
-                        {"appareil", "cd"},
-                        {"format", "standard"},
-                        {"finition", finishName},
-                        {"rapport", aspect.name},
-                        {"definition", {{"nom", o.definition.name}, {"largeur", o.definition.width},
-                                        {"hauteur", o.definition.height}, {"rendue_directement", o.definition.native}}},
-                        {"scene", {{"largeur", context.config.format.width}, {"hauteur", context.config.format.height}}},
-                        {"echelle", context.viewport.scale * o.factor},
-                        {"fond", "fond.png"},
-                        {"sous_tension", {{"fichier", "allume.png"}, {"rect", o.boxes.count("allume") ? toJson(o.boxes["allume"]) : json()}}},
-                        {"zones", zones},
-                        {"elements", o.elements},
-                        {"non_exporte", notExported},
-                    };
-                    {
-                        std::ofstream file(o.dir / "description.json", std::ios::binary);
-                        file << description.dump(2) << "\n";
-                    }
-                    files += o.written + 1;
-                    std::printf("%s %s %s/%s : %d images\n", finishName.c_str(), "cd", aspect.name.c_str(),
-                                o.definition.name.c_str(), o.written);
-
-                    if (verify) {
-                        // Recompose : fond, mise sous tension, puis chaque touche allumée
-                        ImageData composed;
-                        ImageData piece;
-                        bool loaded = readPng(o.dir / "fond.png", composed);
-                        if (loaded && o.boxes.count("allume") && readPng(o.dir / "allume.png", piece)) {
-                            paste(composed, piece, o.boxes["allume"].x, o.boxes["allume"].y);
-                        }
-                        for (const json& element : o.elements) {
-                            if (element["type"] != "touche") {
+                for (const std::string& orientation : orientations) {
+                    const bool portrait = orientation == "portrait";
+                    for (const std::string& aspectName : aspectNames) {
+                        // Une exécution par taille rendue : la référence (les autres en sont déduites),
+                        // puis chaque taille rendue directement
+                        std::vector<std::vector<Definition>> runs;
+                        std::vector<Definition> reduced;
+                        for (const Definition& d : definitionsFor(aspectName, portrait)) {
+                            if (std::find(definitionNames.begin(), definitionNames.end(), d.name) ==
+                                definitionNames.end()) {
                                 continue;
                             }
-                            const std::string name = element["nom"];
-                            if (readPng(o.dir / (name + "_on.png"), piece)) {
-                                paste(composed, piece, o.boxes[name].x, o.boxes[name].y);
+                            if (d.native) {
+                                runs.push_back({d});
+                            } else {
+                                reduced.push_back(d);
                             }
                         }
-                        if (o.boxes.count("volume") && readPng(o.dir / "volume_100.png", piece)) {
-                            paste(composed, piece, o.boxes["volume"].x, o.boxes["volume"].y);
+                        if (!reduced.empty()) {
+                            runs.insert(runs.begin(), reduced);   // la plus grande (première) sert de référence
                         }
-                        const ImageData expected = scaleTo(allOn, o.definition.width, o.definition.height);
-                        const double difference = meanDifference(composed, expected);
-                        if (debug) {
-                            // Image des écarts, amplifiée, pour voir ce que les éléments ne couvrent pas
-                            ImageData delta;
-                            delta.resize(expected.width, expected.height);
-                            for (size_t i = 0; i < delta.rgba.size(); ++i) {
-                                const int d = std::abs(static_cast<int>(composed.rgba[i]) -
-                                                       static_cast<int>(expected.rgba[i]));
-                                delta.rgba[i] = i % 4 == 3 ? 255 : static_cast<uint8_t>(std::min(255, d * 8));
+                        for (const std::vector<Definition>& run : runs) {
+                            const int result = exportRun(options, deviceName, facade, finishName, finish,
+                                                         portrait, aspectName, run, files);
+                            if (result == -1) {
+                                ++skipped;
+                            } else if (result == -2) {
+                                ++unavailable;
+                            } else {
+                                failures += result;
                             }
-                            writePng(o.dir / "_ecart.png", delta);
-                            writePng(o.dir / "_recompose.png", composed);
-                            writePng(o.dir / "_attendu.png", expected);
                         }
-                        std::printf("  vérification : écart moyen %.4f / 255\n", difference);
-                        if (!loaded || difference < 0 || difference > 0.1) {
-                            std::fprintf(stderr, "ÉCHEC de la vérification (%s %s %s)\n", finishName.c_str(),
-                                         aspect.name.c_str(), o.definition.name.c_str());
-                            ++failures;
-                        }
-                    }
-                    if (!o.ok) {
-                        ++failures;
                     }
                 }
-                context.close();
             }
         }
     }
     GlWindow::quit();
-    std::printf("%d fichiers, %d échec(s)\n", files, failures);
+    std::printf("%d fichiers, %d échec(s), %d variante(s) sans mise en page\n", files, failures, unavailable);
     if (files == 0 && skipped > 0) {
         return 77;   // aucun contexte OpenGL ES 2.0 : test ignoré
     }

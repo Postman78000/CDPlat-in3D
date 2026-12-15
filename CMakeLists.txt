@@ -729,6 +729,11 @@ if(CDP_BUILD_USB)
     endif()
 endif()
 
+# Outil de développement : export des éléments 2D de l'interface 3D (Raspberry Pi)
+if(CDP_BUILD_EXPORT_TOOLS AND TARGET cdp_cd_gles_render)
+    include(cmake/export_2d.cmake)
+endif()
+
 # ============================================================================
 # Application Android : libmain.so chargée par SDLActivity
 # ============================================================================
