@@ -291,6 +291,8 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
   La mise en page portrait du lecteur de CD (600×1024) n'existe pas dans l'application : l'outil la compose
   à partir de la mise en page paysage (mêmes tailles d'éléments, positions de haut en bas : tiroir, sources,
   Bluetooth/EQ/volume, afficheur, pochette, deux rangées de touches).
+  Les mises en page portrait du tuner et de l'USB (téléphone, deux onglets USB et RADIO) reçoivent un
+  troisième onglet CD, de même largeur, ajouté par l'outil (les fichiers du pack ne changent pas).
 - **Définitions** : en 16/9, `4k` 3840×2160 (référence), `2k5` 2560×1440, `fhd` 1920×1080 ; en 4/3,
   2880×2160, 1920×1440 et 1440×1080. `petit` est rendu directement à sa taille (1024×600 en 16/9,
   1024×768 en 4/3). En portrait, largeur et hauteur sont échangées (600×1024). Les définitions plus

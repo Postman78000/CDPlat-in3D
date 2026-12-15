@@ -600,6 +600,52 @@ private:
     Viewport viewport_;
 };
 
+// Les mises en page portrait de l'application (téléphone, 460 x 1000) n'ont que deux onglets, USB et
+// RADIO, car l'application Android n'a pas de lecteur de CD. L'interface framebuffer a les trois
+// appareils : l'outil les passe à trois onglets de même largeur (le CD à droite) pour que la touche CD
+// existe aussi en portrait.
+json withCdTab(const std::string& source, bool radio, int facade) {
+    json root = json::parse(source, nullptr, false);
+    if (!root.is_object()) {
+        return root;
+    }
+    const auto retab = [](json& usb, json& other, json& cd) {
+        usb["rect"] = {12, 18, 120, 52};
+        other["rect"] = {140, 18, 120, 52};
+        cd = other;
+        cd["rect"] = {268, 18, 120, 52};
+    };
+    if (radio) {
+        json& elements = root["facades"][std::to_string(facade)]["elements"];
+        if (elements.contains("usb") && elements.contains("radio") && !elements.contains("cd")) {
+            json cd;
+            retab(elements["usb"], elements["radio"], cd);
+            cd["commande"] = "cd";
+            cd["texte"] = "@commun.legende.cd";
+            elements["cd"] = cd;
+        }
+    } else if (root.contains("elements") && root["elements"].is_array()) {
+        json* usb = nullptr;
+        json* other = nullptr;
+        bool hasCd = false;
+        for (json& e : root["elements"]) {
+            const std::string command = e.value("commande", "");
+            if (command == "source") usb = &e;
+            if (command == "switch:radio") other = &e;
+            if (command == "switch:cd") hasCd = true;
+        }
+        if (usb && other && !hasCd) {
+            json cd;
+            retab(*usb, *other, cd);
+            cd["id"] = "bascule-cd";
+            cd["commande"] = "switch:cd";
+            cd["texte"] = "@commun.legende.cd";
+            root["elements"].push_back(cd);
+        }
+    }
+    return root;
+}
+
 #ifdef CDP_EXPORT_RADIO
 // ---- Tuner de web radios
 
@@ -638,6 +684,9 @@ public:
         std::string source = portrait ? builtIn : cdpack::sharedText("appareils/tuner/standard.json");
         if (source.empty()) {
             source = builtIn;
+        }
+        if (portrait) {
+            source = withCdTab(source, true, facade).dump();
         }
         if (!radio3d::parseFacadeLayout(source, facade, layout_, error) &&
             !radio3d::parseFacadeLayout(builtIn, facade, layout_, error)) {
@@ -846,6 +895,9 @@ public:
         std::string source = portrait ? builtIn : cdpack::sharedText("appareils/usb/standard.json");
         if (source.empty()) {
             source = builtIn;
+        }
+        if (portrait) {
+            source = withCdTab(source, false, 0).dump();
         }
         if (!usbsurf::parseFacadeLayout(source, layout_, error) &&
             !usbsurf::parseFacadeLayout(builtIn, layout_, error)) {
