@@ -270,6 +270,43 @@ sans son. Sous Windows, si l'ouverture échoue avec l'erreur 5 (accès refusé),
 essayer depuis un terminal administrateur pour savoir s'il s'agit d'un droit
 d'accès.
 
+## Export des éléments 2D de l'interface 3D (outil de développement)
+
+`export_2d` rend la façade 3D avec le vrai moteur de rendu, hors écran, et enregistre les images
+dont une interface 2D en framebuffer (Raspberry Pi) a besoin. Il n'est ni installé ni mis dans les
+paquets. Il demande un contexte OpenGL ES 2.0 (une fenêtre cachée suffit) et se construit avec
+`-DCDP_BUILD_EXPORT_TOOLS=ON` (Windows ou Linux).
+
+```
+export_2d --ui ui --sortie <dossier> [--finition champagne,argent,noir,acajou|toutes]
+          [--rapport 16x9,4x3] [--definition 4k,2k5,fhd,petit] [--verifier] [--liste]
+```
+
+- **Appareil exporté pour l'instant** : lecteur de CD, format standard. Le tuner, le lecteur USB et le
+  format compact restent à faire (issue #33).
+- **Définitions** : en 16/9, `4k` 3840×2160 (référence), `2k5` 2560×1440, `fhd` 1920×1080 ; en 4/3,
+  2880×2160, 1920×1440 et 1440×1080. `petit` est rendu directement à sa taille (1024×600 en 16/9,
+  1024×768 en 4/3). Les définitions plus petites que la 4K sont déduites de la référence par
+  réduction (moyenne par surface), jamais redimensionnées sur le Raspberry.
+- **Dossier de sortie** : `<sortie>/cd/<finition>/standard_<rapport>/<définition>/`.
+- **Contenu d'une définition** (65 fichiers) :
+  - `fond.png` : façade au repos, appareil éteint (afficheur éteint, touches éteintes) ;
+  - `allume.png` : ce qui change à la mise sous tension (afficheur allumé, touches actives) ;
+  - `<touche>_eteint|on|enfonce|desactive.png` : chaque touche, recadrée ;
+  - `volume_000.png` à `volume_100.png` : la poignée du volume, par pas de 10 ;
+  - `popup_bluetooth|pin|ir.png` : la façade avec la fenêtre ouverte (la façade est assombrie) ;
+  - `description.json` : rectangle de chaque image en pixels de la définition (le coin supérieur
+    gauche de l'image se pose à `x`, `y` sur `fond.png`), états, rectangles de l'afficheur, de
+    l'analyseur, de la pochette et des popups, et la liste de ce qui n'est pas exporté.
+- **Principe** : chaque image est un rectangle recadré de l'image complète. Poser les images voulues
+  sur `fond.png` redonne le rendu 3D. `--verifier` le prouve : il allume tout, recompose depuis les
+  fichiers écrits et exige un écart moyen sous 0,1 niveau sur 255 (mesuré : moins de 0,001).
+- **Rendu** : mouvements réduits (états finaux, sans séquence de démarrage ni tiroir), caméra au
+  repos. Le GPU varie d'un niveau d'une image à l'autre : les écarts d'un niveau sont ignorés.
+- `export_2d --liste` donne ce qui n'est pas exporté (tiroir ouvert, texte de l'afficheur, spectre,
+  pochette, listes des popups) : l'interface 2D le dessine elle-même.
+- Essai : `ctest -R test_export_2d` (1024×600, vérifié ; ignoré sans OpenGL ES).
+
 ## Windows : fonctions indisponibles
 Bluetooth et télécommande infrarouge (l'interface le signale), serveur SPP.
 
