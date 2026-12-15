@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <linux/fb.h>
 #include <linux/input.h>
+#include <linux/kd.h>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <sys/ioctl.h>
@@ -60,6 +61,10 @@ public:
         if (wake_ >= 0) {
             ::close(wake_);
         }
+        if (tty_ >= 0) {
+            ioctl(tty_, KDSETMODE, KD_TEXT);   // rend la console au texte
+            ::close(tty_);
+        }
     }
 
     bool open(std::string& error) override {
@@ -95,6 +100,19 @@ public:
             return false;
         }
         wake_ = eventfd(0, EFD_NONBLOCK);
+        // Console en mode graphique : le texte (curseur clignotant, invite) ne repeint plus l'écran.
+        // Sans effet, sans gravité, si la console n'est pas accessible
+        for (const char* name : {"/dev/tty0", "/dev/tty1", "/dev/tty"}) {
+            tty_ = ::open(name, O_RDWR);
+            if (tty_ >= 0 && ioctl(tty_, KDSETMODE, KD_GRAPHICS) == 0) {
+                break;
+            }
+            if (tty_ >= 0) {
+                ::close(tty_);
+                tty_ = -1;
+            }
+        }
+        ioctl(fd_, FBIOBLANK, FB_BLANK_UNBLANK);
         openInputs();
         cursorX_ = static_cast<float>(width_ / 2);
         cursorY_ = static_cast<float>(height_ / 2);
@@ -106,6 +124,10 @@ public:
     void present(const Canvas& canvas, const IRect& area) override {
         canvas_ = &canvas;
         const IRect r = area.intersect(canvas.bounds()).intersect({0, 0, width_, height_});
+        if (r.w == canvas.width() && r.h == canvas.height()) {
+            // Image entière : le noyau a pu éteindre l'écran (console), on le rallume
+            ioctl(fd_, FBIOBLANK, FB_BLANK_UNBLANK);
+        }
         if (r.empty()) {
             return;
         }
@@ -315,6 +337,7 @@ private:
     std::string path_;
     int fd_{-1};
     int wake_{-1};
+    int tty_{-1};
     uint8_t* map_{nullptr};
     size_t length_{0};
     int width_{0}, height_{0}, bpp_{32}, stride_{0}, offsetX_{0}, offsetY_{0};

@@ -106,7 +106,13 @@ public:
             const double now = nowMs();
             app_->update(now);
             const fb2d::IRect dirty = app_->render(canvas_, now);
-            if (!dirty.empty()) {
+            // Rafraîchissement complet chaque seconde : rattrape tout ce qu'un autre programme aurait écrit
+            // sur l'écran (console, autre sortie) sans que l'interface le sache
+            const bool refresh = now - lastFull_ > 1000.0;
+            if (refresh) {
+                lastFull_ = now;
+                platform_->present(canvas_, canvas_.bounds());
+            } else if (!dirty.empty()) {
                 platform_->present(canvas_, dirty);
             }
             if (app_->quitRequested()) {
@@ -150,6 +156,7 @@ private:
     std::unique_ptr<fb2d::CdAppliance2d> app_;
     std::unique_ptr<fb2d::IPlatform> platform_;
     fb2d::Canvas canvas_;
+    double lastFull_{0};
     std::atomic<bool> running_{false};
     std::atomic<bool> stopRequested_{false};
 };

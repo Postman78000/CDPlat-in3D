@@ -25,7 +25,11 @@ void runBestEffortCommand(const char* command, const char* label) {
         return;
     }
 
-    const int rc = std::system(command);
+    // Limite de temps : une commande Bluetooth qui ne répond pas (btmgmt sur certaines cartes)
+    // ne doit pas bloquer le démarrage du moteur, donc la détection du disque. timeout arrête
+    // aussi les processus lancés par la commande
+    const std::string bounded = std::string("timeout -k 1 5 ") + command;
+    const int rc = std::system(bounded.c_str());
     if (rc != 0) {
         runtime_log::errorf("[BluetoothSPP] %s (rc=%d): %s", label, rc, command);
     }
