@@ -99,6 +99,8 @@ public:
             error = "framebuffer : projection en mémoire impossible";
             return false;
         }
+        // Écran tout noir : les bandes autour d'une image plus petite ne gardent pas le texte de la console
+        std::memset(map_, 0, length_);
         wake_ = eventfd(0, EFD_NONBLOCK);
         // Console en mode graphique : le texte (curseur clignotant, invite) ne repeint plus l'écran.
         // Sans effet, sans gravité, si la console n'est pas accessible
