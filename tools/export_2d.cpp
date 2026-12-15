@@ -132,13 +132,31 @@ constexpr int kNoise = 1;
 IRect differenceBox(const ImageData& a, const ImageData& b, const IRect& limit) {
     int minX = a.width, minY = a.height, maxX = -1, maxY = -1;
     const int x1 = std::min(a.width, limit.x + limit.w), y1 = std::min(a.height, limit.y + limit.h);
+    // Le rendu du GPU varie d'un niveau d'une image à l'autre : on l'ignore
+    const auto differs = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= a.width || y >= a.height) {
+            return false;
+        }
+        const uint8_t* pa = a.at(x, y);
+        const uint8_t* pb = b.at(x, y);
+        return std::abs(pa[0] - pb[0]) > kNoise || std::abs(pa[1] - pb[1]) > kNoise ||
+               std::abs(pa[2] - pb[2]) > kNoise;
+    };
+    const auto neighbours = [&](int x, int y) {
+        int count = 0;
+        for (int dy = -2; dy <= 2; ++dy) {
+            for (int dx = -2; dx <= 2; ++dx) {
+                count += differs(x + dx, y + dy) ? 1 : 0;
+            }
+        }
+        return count;
+    };
     for (int y = std::max(0, limit.y); y < y1; ++y) {
-        const uint8_t* pa = a.at(0, y);
-        const uint8_t* pb = b.at(0, y);
         for (int x = std::max(0, limit.x); x < x1; ++x) {
-            // Le rendu du GPU varie d'un niveau d'une image à l'autre : on l'ignore
-            if (std::abs(pa[x * 4] - pb[x * 4]) > kNoise || std::abs(pa[x * 4 + 1] - pb[x * 4 + 1]) > kNoise ||
-                std::abs(pa[x * 4 + 2] - pb[x * 4 + 2]) > kNoise) {
+            // Un ou deux pixels qui scintillent seuls (bord d'un bouton rond, par exemple) ne sont pas une
+            // vraie différence : sinon ils étendent le rectangle d'une pièce jusqu'à eux. Une vraie
+            // différence en a au moins quatre dans un carré de 5x5.
+            if (differs(x, y) && neighbours(x, y) >= 4) {
                 minX = std::min(minX, x);
                 maxX = std::max(maxX, x);
                 minY = std::min(minY, y);
@@ -387,16 +405,69 @@ void fitCdLayout(SceneLayout& layout, Scene3dConfig& config, SceneFormat target)
     config.format = {std::max(base.width, target.width), std::max(base.height, target.height)};
 }
 
+// Disposition portrait du lecteur de CD (600 x 1024), qui n'existe pas dans l'application : de haut en
+// bas le tiroir, les trois sources, (Bluetooth, EQ, volume), l'afficheur, la pochette, puis deux rangées
+// de touches. Les tailles de tous les éléments sont celles du paysage, seules les positions changent ;
+// l'afficheur et l'analyseur sont rétrécis à la largeur utile.
+void makeCdPortrait(SceneLayout& layout, Scene3dConfig& config) {
+    constexpr float left = 40.0f, usable = 520.0f;
+    const auto place = [&](const char* name, float x, float y) {
+        for (ButtonLayout& button : layout.buttons) {
+            if (button.name == name) {
+                button.rect.x = x;
+                button.rect.y = y;
+            }
+        }
+    };
+    config.format = {600.0f, 1024.0f};
+    config.facadeShape.drawer = {left, config.facadeShape.drawer.y, usable, config.facadeShape.drawer.h};
+    place("usb", left, 176);
+    place("tuner", left + (usable - 106) / 2, 176);
+    place("cd", left + usable - 106, 176);
+    place("bluetooth", left, 246);
+    place("eq", left + 80, 259);
+    layout.slider.zone = {left + usable - 56, 238, 56, 96};
+    layout.slider.groove = {layout.slider.zone.x + 25, 248, 6, 76};
+    // Afficheur : même rapport interne qu'en paysage, largeur réduite
+    const Rect oldFrame = layout.lcdFrame;
+    const Rect oldEq = layout.equalizer;
+    const float lcdY = 344;
+    const float shrink = oldFrame.w - usable;
+    layout.lcdFrame = {left, lcdY, usable, oldFrame.h};
+    layout.lcdTop = {left, lcdY, usable, layout.lcdTop.h};
+    layout.lcdBottom = {left, lcdY + layout.lcdTop.h, usable, layout.lcdBottom.h};
+    layout.msg1 = {left + (layout.msg1.x - oldFrame.x), lcdY + (layout.msg1.y - oldFrame.y)};
+    layout.msg2 = {left + (layout.msg2.x - oldFrame.x), lcdY + (layout.msg2.y - oldFrame.y)};
+    layout.equalizer = {left + (oldEq.x - oldFrame.x), lcdY + (oldEq.y - oldFrame.y), oldEq.w - shrink, oldEq.h};
+    layout.coverFrame.x = (600.0f - layout.coverFrame.w) / 2;
+    layout.coverFrame.y = lcdY + oldFrame.h + 24;
+    const float rowOne = layout.coverFrame.y + layout.coverFrame.h + 24;
+    const float rowTwo = rowOne + 110;
+    place("eject", left, rowOne);
+    place("previous", left + 143, rowOne);
+    place("play", left + 287, rowOne);
+    place("next", left + 430, rowOne);
+    place("stop", left, rowTwo);
+    place("mute", left + 215, rowTwo);
+    place("power", left + 430, rowTwo);
+    // Fenêtres Bluetooth et télécommande : même hauteur, largeur réduite, centrées sous les sources
+    const Rect oldBt = layout.btPopup;
+    layout.btPopup = {left, 300, usable, oldBt.h};
+    for (Point& line : layout.btLines) {
+        line.x += layout.btPopup.x - oldBt.x;
+        line.y += layout.btPopup.y - oldBt.y;
+    }
+    const Rect oldIr = layout.irPopup;
+    const float irScale = usable / oldIr.w;
+    layout.irPopup = {left, 300, usable, oldIr.h * irScale};
+}
+
 class CdDevice : public Device {
 public:
     std::string id() const override { return "cd"; }
 
     bool prepare(const fs::path& ui, Finish finish, int, bool portrait, float aspect,
                  std::string& error) override {
-        if (portrait) {
-            error = "le lecteur de CD n'a pas de mise en page portrait (à créer, voir l'issue #33)";
-            return false;
-        }
         std::ifstream in(ui / "appareils" / "cd" / "standard.json", std::ios::binary);
         std::ostringstream content;
         content << in.rdbuf();
@@ -406,6 +477,9 @@ public:
         }
         config_.finish = finish;
         config_.textureDir = kFinishTextureFolder;
+        if (portrait) {
+            makeCdPortrait(layout_, config_);
+        }
         applyFinishControls(layout_, config_);
         fitCdLayout(layout_, config_, fitFormat(config_.format, aspect));
         return true;

@@ -286,9 +286,11 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
 - **Un seul appareil à l'écran** : les touches USB, TUNER et CD de l'interface changent d'appareil. Chaque
   appareil a donc ses propres images, **plein écran** : la mise en page est étendue à la proportion de
   l'écran (16/9 ou 4/3), sans bandes noires et sans déformation.
-- **Appareils** : lecteur de CD (paysage), tuner de web radios (3 façades, paysage et portrait), lecteur
+- **Appareils** : lecteur de CD (paysage et portrait), tuner de web radios (3 façades, paysage et portrait), lecteur
   USB (paysage et portrait). Le tuner et l'USB demandent `-DCDP_BUILD_RADIO=ON` et `-DCDP_BUILD_USB=ON`.
-  Le lecteur de CD n'a pas de mise en page portrait : la variante est signalée « ignorée » (à créer).
+  La mise en page portrait du lecteur de CD (600×1024) n'existe pas dans l'application : l'outil la compose
+  à partir de la mise en page paysage (mêmes tailles d'éléments, positions de haut en bas : tiroir, sources,
+  Bluetooth/EQ/volume, afficheur, pochette, deux rangées de touches).
 - **Définitions** : en 16/9, `4k` 3840×2160 (référence), `2k5` 2560×1440, `fhd` 1920×1080 ; en 4/3,
   2880×2160, 1920×1440 et 1440×1080. `petit` est rendu directement à sa taille (1024×600 en 16/9,
   1024×768 en 4/3). En portrait, largeur et hauteur sont échangées (600×1024). Les définitions plus
