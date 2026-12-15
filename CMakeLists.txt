@@ -734,6 +734,11 @@ if(CDP_BUILD_EXPORT_TOOLS AND TARGET cdp_cd_gles_render)
     include(cmake/export_2d.cmake)
 endif()
 
+# Interface 2D en framebuffer (Raspberry Pi) : socle et façade du lecteur de CD
+if(TARGET cdp_cd_gles_core)
+    include(cmake/fb2d.cmake)
+endif()
+
 # ============================================================================
 # Application Android : libmain.so chargée par SDLActivity
 # ============================================================================
