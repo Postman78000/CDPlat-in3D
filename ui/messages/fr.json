@@ -64,6 +64,8 @@
   "usb.pochettes.saisie.plus_tard": "Plus tard",
   "usb.pochettes.saisie.invalide": "Adresse e-mail invalide",
   "usb.selecteur.titre": "Choisir un dossier de musique",
+  "usb.selecteur.vide": "AUCUN SOUS-DOSSIER",
+  "usb.selecteur.aide": "SOURCE : VALIDER",
   "usb.erreur.sortie_audio": "SORTIE AUDIO INDISPONIBLE",
   "cd.afficheur.muet": "MUET",
   "cd.afficheur.volume": "VOLUME {valeur}",

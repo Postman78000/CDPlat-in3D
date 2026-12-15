@@ -6,7 +6,7 @@
 //   CDPLAT_IN3D_RESOLUTION   « LxH » ou nom de définition (fhd) : remplace le mode lu sur l'écran
 //   CDPLAT_IN3D_ORIENTATION  paysage ou portrait : remplace l'orientation déduite de l'écran
 //   CDPLAT_IN3D_FINISH       finition des images (champagne par défaut)
-//   CDPLAT_IN3D_SOURCE       appareil affiché au départ : cd (défaut) ou radio (tuner) ; ignoré en mode pile
+//   CDPLAT_IN3D_SOURCE       appareil affiché au départ : cd (défaut) radio (tuner) ou usb ; ignoré en mode pile
 //   Mode pile : sur un écran 16/9 ou 16/10 en paysage de 1280 de large au moins (ou avec CDPLAT_IN3D_RESOLUTION
 //   de cette forme), les trois appareils sont superposés, à partir des images « pile » de l'export ;
 //   sinon un appareil à la fois
@@ -20,6 +20,9 @@
 #ifdef CDP_FB2D_RADIO
 #include "radio_appliance2d.h"
 #include "core/platform_paths.h"
+#endif
+#ifdef CDP_FB2D_USB
+#include "usb_appliance2d.h"
 #endif
 
 #include "core/plugin_interface.h"
@@ -85,6 +88,10 @@ public:
         }
         // Appareil affiché : le lecteur de CD, ou le tuner (dossier « tuner_f<façade> » de l'export)
         std::string device = "cd";
+        const bool usbSource = environment("CDPLAT_IN3D_SOURCE") == "usb";
+        if (usbSource) {
+            device = "usb";
+        }
         std::string finish = environment("CDPLAT_IN3D_FINISH");
         if (finish.empty()) {
             finish = "champagne";
@@ -133,6 +140,17 @@ public:
             app = std::move(pile);
             loaded = true;
         }
+#ifdef CDP_FB2D_USB
+        if (!piled && usbSource) {
+            auto usb = std::make_unique<fb2d::UsbAppliance2d>([this] { wake(); });
+            loaded = usb->load(folder, error);
+            app = std::move(usb);
+        }
+#else
+        if (usbSource) {
+            return fail("lecteur USB non construit dans cette version");
+        }
+#endif
 #ifdef CDP_FB2D_RADIO
         if (!piled && radio) {
             auto tuner = std::make_unique<fb2d::RadioAppliance2d>(radioSetup, [this] { wake(); });
@@ -269,8 +287,16 @@ private:
                 error = "images de la pile : lecteur USB absent (" + error + ")";
                 return nullptr;
             }
+#ifdef CDP_FB2D_USB
+            auto usbApp = std::make_unique<fb2d::UsbAppliance2d>([this] { wake(); });
+            if (!usbApp->load(usb, error)) {
+                return nullptr;
+            }
+            pile->add(std::move(usbApp));
+#else
             const std::string fond = faces.description().value("fond", "fond.png");
             pile->add(std::make_unique<fb2d::StillAppliance2d>("usb", faces.width(), faces.height(), faces.image(fond)));
+#endif
         }
 #ifdef CDP_FB2D_RADIO
         {

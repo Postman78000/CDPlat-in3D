@@ -27,6 +27,12 @@ public:
     // Avertissements de lecture des réglages
     const std::vector<std::string>& warnings() const { return warnings_; }
 
+    // Avant start() : sélecteur de dossier de l'hôte à la place de celui du système (interface sans bureau)
+    void setFolderPicker(std::unique_ptr<IFolderPicker> picker) {
+        picker_ = std::move(picker);
+        services_.picker = picker_.get();
+    }
+
     // Avant start() : égaliseur choisi d'après le genre de l'album
     void followAlbumGenre() { services_.autoEqualizer = true; }
     // Raccorde les hooks de l'hôte puis lance la surveillance des clés
