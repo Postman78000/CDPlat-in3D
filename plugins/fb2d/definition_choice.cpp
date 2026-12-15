@@ -127,6 +127,7 @@ std::vector<Variant> findVariants(const fs::path& root, const std::string& devic
             v.ratio = shape.substr(cut + 1);
             v.definition = definition;
             v.portrait = orientation == "portrait";
+            v.compact = v.ratio == "pile";
             v.width = description["definition"].value("largeur", 0);
             v.height = description["definition"].value("hauteur", 0);
             if (v.width > 0 && v.height > 0) {
@@ -135,6 +136,60 @@ std::vector<Variant> findVariants(const fs::path& root, const std::string& devic
         }
     }
     return variants;
+}
+
+bool wantsPile(const Request& request) {
+    int w = request.screenWidth, h = request.screenHeight;
+    int rw = 0, rh = 0;
+    if (parseResolution(request.resolution, rw, rh)) {
+        w = rw;
+        h = rh;
+    }
+    if (w <= 0 || h <= 0 || request.orientation == "portrait") {
+        return false;
+    }
+    const double aspect = static_cast<double>(w) / h;
+    // 5/3 (1,67) : un appareil à la fois, comme le 4/3 ; 16/10 (1,60) et 16/9 (1,78) : la pile
+    const bool fiveThirds = std::fabs(aspect - 5.0 / 3.0) < 0.02;
+    return w >= 1280 && aspect >= 1.55 && !fiveThirds;
+}
+
+const Variant* choosePile(const std::vector<Variant>& variants, const Request& request, std::string& why) {
+    why.clear();
+    int screenW = request.screenWidth, screenH = request.screenHeight;
+    int rw = 0, rh = 0;
+    if (parseResolution(request.resolution, rw, rh)) {
+        screenW = rw;
+        screenH = rh;
+    }
+    const Variant* chosen = nullptr;
+    const Variant* smallest = nullptr;
+    for (const Variant& v : variants) {
+        if (!v.compact) {
+            continue;
+        }
+        // Scène de la pile : 1920 x 1080 unités, soit 9/16 de la largeur
+        const int stackHeight = static_cast<int>(std::lround(v.width * 1080.0 / 1920.0));
+        if (!smallest || v.width < smallest->width) {
+            smallest = &v;
+        }
+        if (!request.resolution.empty() && v.definition == request.resolution) {
+            why = "définition demandée : " + v.definition + " (pile " + std::to_string(v.width) + "x" + std::to_string(stackHeight) + ")";
+            return &v;
+        }
+        if (v.width <= screenW && stackHeight <= screenH && (!chosen || v.width > chosen->width)) {
+            chosen = &v;
+        }
+    }
+    if (!chosen) {
+        chosen = smallest;
+        why = "aucune pile ne tient dans l'écran, la plus petite est prise";
+    }
+    if (chosen) {
+        why += (why.empty() ? "" : "; ") + std::string("pile ") + chosen->definition + " (" + std::to_string(chosen->width) + "x" +
+               std::to_string(static_cast<int>(std::lround(chosen->width * 1080.0 / 1920.0))) + ")";
+    }
+    return chosen;
 }
 
 const Variant* chooseVariant(const std::vector<Variant>& variants, const Request& request, std::string& why) {
@@ -170,6 +225,9 @@ const Variant* chooseVariant(const std::vector<Variant>& variants, const Request
 
     std::vector<const Variant*> pool;
     for (const Variant& v : variants) {
+        if (v.compact) {
+            continue;
+        }
         if (v.portrait == portrait) {
             pool.push_back(&v);
         }
@@ -177,8 +235,14 @@ const Variant* chooseVariant(const std::vector<Variant>& variants, const Request
     if (pool.empty()) {
         why = "aucune définition " + orientation + " exportée, " + (portrait ? "paysage" : "portrait") + " utilisé";
         for (const Variant& v : variants) {
-            pool.push_back(&v);
+            if (!v.compact) {
+                pool.push_back(&v);
+            }
         }
+    }
+    if (pool.empty()) {
+        why = "aucune définition exportée";
+        return nullptr;
     }
 
     const double screenAspect = static_cast<double>(screenW) / screenH;

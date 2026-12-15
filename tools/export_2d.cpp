@@ -17,9 +17,12 @@
 // L'image 4K est la référence ; les définitions plus petites en sont déduites par réduction (moyenne
 // par surface), sauf les petits écrans (1024 x 600, 1024 x 768), rendus directement à leur taille.
 //
+// « pile » : rapport des écrans 16/9 et 16/10 en paysage, où les trois appareils sont superposés (format
+// compact 1920 x 300 par appareil ; l'interface 2D les assemble).
 // Usage : export_2d --ui <dossier ui/> --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
 //                   [--finition champagne,argent,noir,acajou|toutes] [--orientation paysage,portrait]
-//                   [--rapport 16x9,4x3] [--definition 4k,2k5,fhd,petit] [--verifier] [--liste]
+//                   [--rapport 16x9,4x3,pile] [--definition 4k,2k5,fhd,petit] [--verifier] [--liste]
+#include "../plugins/common/gles_core/cd_tab.h"
 #include "../plugins/common/gles_core/finish.h"
 #include "../plugins/common/gles_core/gl.h"
 #include "../plugins/common/gles_core/gl_window.h"
@@ -90,11 +93,19 @@ struct Definition {
 // Le 4K sert de référence ; 2,5K et Full HD en sont déduits. Le petit écran (1024 x 600 en 16/9,
 // 1024 x 768 en 4/3) est rendu directement : sa proportion n'est pas exactement celle du grand écran.
 // En portrait, largeur et hauteur sont échangées.
+// Nom du rapport de la pile (mode pile, cahier « Format compact et mode pile »)
+constexpr const char* kPileName = "pile";
+
 std::vector<Definition> definitionsFor(const std::string& aspect, bool portrait) {
     std::vector<Definition> list;
     if (aspect == "16x9") {
         list = {{"4k", 3840, 2160, false}, {"2k5", 2560, 1440, false}, {"fhd", 1920, 1080, false},
                 {"petit", 1024, 600, true}};
+    } else if (aspect == kPileName) {
+        // Pile de trois appareils compacts : une image par appareil, de 1920 x 300 unités ; l'écran 16/9
+        // les superpose (1920 x 1080 unités). Mêmes largeurs que le 16/9, hauteur au rapport 6,4
+        list = {{"4k", 3840, 600, false}, {"2k5", 2560, 400, false}, {"fhd", 1920, 300, false},
+                {"petit", 1024, 160, true}};
     } else if (aspect == "4x3") {
         list = {{"4k", 2880, 2160, false}, {"2k5", 1920, 1440, false}, {"fhd", 1440, 1080, false},
                 {"petit", 1024, 768, true}};
@@ -339,6 +350,9 @@ public:
     virtual ~Device() = default;
     virtual std::string id() const = 0;
     virtual std::vector<int> facades() const { return {1}; }
+    // Format compact (1920 x 300, pile de trois appareils) ; à appeler avant prepare()
+    void setCompact(bool compact) { compact_ = compact; }
+    bool compact_{false};
     // Charge la mise en page de l'orientation voulue et l'étend à la proportion `aspect` (largeur /
     // hauteur) de l'écran. false + `error` : cette variante n'existe pas.
     virtual bool prepare(const fs::path& ui, Finish finish, int facade, bool portrait, float aspect,
@@ -370,7 +384,7 @@ public:
 
     bool prepare(const fs::path& ui, Finish finish, int, bool portrait, float aspect,
                  std::string& error) override {
-        std::ifstream in(ui / "appareils" / "cd" / "standard.json", std::ios::binary);
+        std::ifstream in(ui / "appareils" / "cd" / (compact_ ? "compact.json" : "standard.json"), std::ios::binary);
         std::ostringstream content;
         content << in.rdbuf();
         if (!parseSceneResources(content.str(), layout_, config_, error)) {
@@ -383,7 +397,9 @@ public:
             makeCdPortrait(layout_, config_);
         }
         applyFinishControls(layout_, config_);
-        fitCdLayout(layout_, config_, fitFormat(config_.format, aspect));
+        if (!compact_) {
+            fitCdLayout(layout_, config_, fitFormat(config_.format, aspect));
+        }
         return true;
     }
 
@@ -526,52 +542,6 @@ private:
     Viewport viewport_;
 };
 
-// Les mises en page portrait de l'application (téléphone, 460 x 1000) n'ont que deux onglets, USB et
-// RADIO, car l'application Android n'a pas de lecteur de CD. L'interface framebuffer a les trois
-// appareils : l'outil les passe à trois onglets de même largeur (le CD à droite) pour que la touche CD
-// existe aussi en portrait.
-json withCdTab(const std::string& source, bool radio, int facade) {
-    json root = json::parse(source, nullptr, false);
-    if (!root.is_object()) {
-        return root;
-    }
-    const auto retab = [](json& usb, json& other, json& cd) {
-        usb["rect"] = {12, 18, 120, 52};
-        other["rect"] = {140, 18, 120, 52};
-        cd = other;
-        cd["rect"] = {268, 18, 120, 52};
-    };
-    if (radio) {
-        json& elements = root["facades"][std::to_string(facade)]["elements"];
-        if (elements.contains("usb") && elements.contains("radio") && !elements.contains("cd")) {
-            json cd;
-            retab(elements["usb"], elements["radio"], cd);
-            cd["commande"] = "cd";
-            cd["texte"] = "@commun.legende.cd";
-            elements["cd"] = cd;
-        }
-    } else if (root.contains("elements") && root["elements"].is_array()) {
-        json* usb = nullptr;
-        json* other = nullptr;
-        bool hasCd = false;
-        for (json& e : root["elements"]) {
-            const std::string command = e.value("commande", "");
-            if (command == "source") usb = &e;
-            if (command == "switch:radio") other = &e;
-            if (command == "switch:cd") hasCd = true;
-        }
-        if (usb && other && !hasCd) {
-            json cd;
-            retab(*usb, *other, cd);
-            cd["id"] = "bascule-cd";
-            cd["commande"] = "switch:cd";
-            cd["texte"] = "@commun.legende.cd";
-            root["elements"].push_back(cd);
-        }
-    }
-    return root;
-}
-
 #ifdef CDP_EXPORT_RADIO
 // ---- Tuner de web radios
 
@@ -606,8 +576,10 @@ public:
 
     bool prepare(const fs::path&, Finish finish, int facade, bool portrait, float aspect,
                  std::string& error) override {
-        const std::string& builtIn = portrait ? radio3d::builtInPortraitLayoutJson() : radio3d::builtInLayoutJson();
-        std::string source = portrait ? builtIn : cdpack::sharedText("appareils/tuner/standard.json");
+        const std::string& builtIn = compact_    ? radio3d::builtInCompactLayoutJson()
+                                     : portrait ? radio3d::builtInPortraitLayoutJson()
+                                                : radio3d::builtInLayoutJson();
+        std::string source = portrait || compact_ ? builtIn : cdpack::sharedText("appareils/tuner/standard.json");
         if (source.empty()) {
             source = builtIn;
         }
@@ -618,7 +590,9 @@ public:
             !radio3d::parseFacadeLayout(builtIn, facade, layout_, error)) {
             return false;
         }
-        layout_.fitTo(fitFormat(layout_.format, aspect));
+        if (!compact_) {
+            layout_.fitTo(fitFormat(layout_.format, aspect));
+        }
         style_.finish = finish;
         style_.textureDir = kFinishTextureFolder;
         return true;
@@ -817,8 +791,10 @@ public:
 
     bool prepare(const fs::path&, Finish finish, int, bool portrait, float aspect,
                  std::string& error) override {
-        const std::string& builtIn = portrait ? usbsurf::builtInPortraitLayoutJson() : usbsurf::builtInLayoutJson();
-        std::string source = portrait ? builtIn : cdpack::sharedText("appareils/usb/standard.json");
+        const std::string& builtIn = compact_    ? usbsurf::builtInCompactLayoutJson()
+                                     : portrait ? usbsurf::builtInPortraitLayoutJson()
+                                                : usbsurf::builtInLayoutJson();
+        std::string source = portrait || compact_ ? builtIn : cdpack::sharedText("appareils/usb/standard.json");
         if (source.empty()) {
             source = builtIn;
         }
@@ -829,7 +805,9 @@ public:
             !usbsurf::parseFacadeLayout(builtIn, layout_, error)) {
             return false;
         }
-        layout_.fitTo(fitFormat(layout_.format, aspect));
+        if (!compact_) {
+            layout_.fitTo(fitFormat(layout_.format, aspect));
+        }
         style_.finish = finish;
         style_.textureDir = kFinishTextureFolder;
         sequence_.configure(layout_.sequence);
@@ -1084,6 +1062,7 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
     }
     const Definition& reference = run.front();
     std::string error;
+    device->setCompact(aspectName == kPileName);
     if (!device->prepare(options.ui, finish, facade, portrait,
                          static_cast<float>(reference.width) / static_cast<float>(reference.height), error)) {
         std::fprintf(stderr, "IGNORÉ %s %s %s : %s\n", deviceId.c_str(), portrait ? "portrait" : "paysage",
@@ -1448,7 +1427,7 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
             {"version", 1},
             {"appareil", deviceId},
             {"facade", facade},
-            {"format", portrait ? "portrait" : "standard"},
+            {"format", aspectName == kPileName ? "compact" : portrait ? "portrait" : "standard"},
             {"orientation", portrait ? "portrait" : "paysage"},
             {"finition", finishName},
             {"rapport", aspectName},
@@ -1581,7 +1560,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr,
                          "usage : export_2d --ui <dossier ui/> --sortie <dossier> [--appareil cd,tuner,usb] "
                          "[--facade 1,2,3] [--finition champagne,argent,noir,acajou|toutes] "
-                         "[--orientation paysage,portrait] [--rapport 16x9,4x3] [--definition "
+                         "[--orientation paysage,portrait] [--rapport 16x9,4x3,pile] [--definition "
                          "4k,2k5,fhd,petit] [--verifier] [--liste]\n");
             return 2;
         }

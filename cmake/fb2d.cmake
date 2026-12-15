@@ -8,8 +8,17 @@ add_library(cdp_fb2d STATIC
     ${_fb2d}/cd_view.cpp
     ${_fb2d}/cover_image.cpp
     ${_fb2d}/definition_choice.cpp
+    ${_fb2d}/pile_appliance2d.cpp
     ${_fb2d}/platform_fb.cpp
     ${_fb2d}/platform_window.cpp)
+
+# Tuner 2D : logique d'écran de l'hôte 3D (sans rendu 3D) et façade composée des images exportées
+if(TARGET cdp_radio_surface)
+    add_library(cdp_fb2d_radio STATIC ${_fb2d}/tuner_view.cpp ${_fb2d}/radio_appliance2d.cpp)
+    set_target_properties(cdp_fb2d_radio PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(cdp_fb2d_radio PUBLIC cdp_fb2d cdp_radio_surface cdp_host cdp_platform)
+    target_compile_options(cdp_fb2d_radio PRIVATE ${CDP_WARNING_FLAGS})
+endif()
 
 # Lecteur de CD 2D : logique d'écran de l'hôte 3D, sans rendu 3D
 add_library(cdp_fb2d_cd STATIC ${_fb2d}/cd_appliance2d.cpp)
@@ -24,6 +33,10 @@ target_compile_options(cdp_fb2d PRIVATE ${CDP_WARNING_FLAGS})
 # Hôte (plugin chargé par cdplayer avec --plugin) : fenêtre SDL ou framebuffer, sans OpenGL
 add_library(player_champagne_fb2d MODULE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_fb2d/fb2d_host.cpp)
 target_link_libraries(player_champagne_fb2d PRIVATE cdp_fb2d_cd cdp_platform Threads::Threads)
+if(TARGET cdp_fb2d_radio)
+    target_link_libraries(player_champagne_fb2d PRIVATE cdp_fb2d_radio)
+    target_compile_definitions(player_champagne_fb2d PRIVATE CDP_FB2D_RADIO=1)
+endif()
 target_compile_options(player_champagne_fb2d PRIVATE ${CDP_WARNING_FLAGS})
 set_target_properties(player_champagne_fb2d PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
@@ -55,6 +68,40 @@ if(CDP_BUILD_TESTS AND TARGET export_2d AND (NOT CMAKE_CROSSCOMPILING OR CMAKE_C
                          ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui")
     set_tests_properties(test_fb2d_cd PROPERTIES FIXTURES_REQUIRED fb2d_assets SKIP_RETURN_CODE 77
                          ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui")
+    if(TARGET cdp_fb2d_radio)
+        add_test(NAME fb2d_assets_tuner
+                 COMMAND export_2d --ui "${CMAKE_CURRENT_SOURCE_DIR}/ui" --sortie "${_fb2d_assets}"
+                         --appareil tuner --facade 1,2,3 --finition champagne --orientation paysage
+                         --rapport 16x9 --definition petit)
+        set_tests_properties(fb2d_assets_tuner PROPERTIES FIXTURES_SETUP fb2d_assets_tuner SKIP_RETURN_CODE 77)
+        add_executable(test_fb2d_radio_appliance tests/test_fb2d_radio_appliance.cpp)
+        target_link_libraries(test_fb2d_radio_appliance PRIVATE cdp_fb2d_radio cdp_platform)
+        target_include_directories(test_fb2d_radio_appliance PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests
+                                   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+        target_compile_options(test_fb2d_radio_appliance PRIVATE ${CDP_WARNING_FLAGS})
+        target_compile_definitions(test_fb2d_radio_appliance PRIVATE CDP_TEST_ROOT="${_fb2d_assets}")
+        add_test(NAME test_fb2d_radio_appliance COMMAND test_fb2d_radio_appliance)
+        set_tests_properties(test_fb2d_radio_appliance PROPERTIES FIXTURES_REQUIRED fb2d_assets_tuner SKIP_RETURN_CODE 77
+                             ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui;CDPLAT_IN3D_STATE_DIR=${CMAKE_BINARY_DIR}/fb2d_test_state")
+    endif()
+    # Mode pile : les trois appareils compacts (rapport « pile »), dans leur propre dossier d'images
+    if(TARGET cdp_fb2d_radio)
+        set(_fb2d_pile "${CMAKE_BINARY_DIR}/fb2d_pile_assets")
+        add_test(NAME fb2d_assets_pile
+                 COMMAND export_2d --ui "${CMAKE_CURRENT_SOURCE_DIR}/ui" --sortie "${_fb2d_pile}"
+                         --appareil cd,tuner,usb --facade 1 --finition champagne --orientation paysage
+                         --rapport pile --definition petit)
+        set_tests_properties(fb2d_assets_pile PROPERTIES FIXTURES_SETUP fb2d_assets_pile SKIP_RETURN_CODE 77)
+        add_executable(test_fb2d_pile tests/test_fb2d_pile.cpp)
+        target_link_libraries(test_fb2d_pile PRIVATE cdp_fb2d_cd cdp_fb2d_radio cdp_platform)
+        target_include_directories(test_fb2d_pile PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests
+                                   ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+        target_compile_options(test_fb2d_pile PRIVATE ${CDP_WARNING_FLAGS})
+        target_compile_definitions(test_fb2d_pile PRIVATE CDP_TEST_ROOT="${_fb2d_pile}")
+        add_test(NAME test_fb2d_pile COMMAND test_fb2d_pile)
+        set_tests_properties(test_fb2d_pile PROPERTIES FIXTURES_REQUIRED fb2d_assets_pile SKIP_RETURN_CODE 77
+                             ENVIRONMENT "CDPLAT_IN3D_UI_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/ui;CDPLAT_IN3D_STATE_DIR=${CMAKE_BINARY_DIR}/fb2d_test_state")
+    endif()
 endif()
 
 # Choix de la définition d'après l'écran : arborescence factice, sans images ni OpenGL

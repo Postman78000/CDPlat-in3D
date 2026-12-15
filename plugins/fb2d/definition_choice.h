@@ -19,6 +19,7 @@ struct Variant {
     std::string ratio;              // « 16x9 »
     std::string definition;         // « fhd »
     bool portrait{false};
+    bool compact{false};            // image d'un appareil de la pile (rapport « pile », 1920 x 300 unités)
     int width{0};
     int height{0};
 };
@@ -42,7 +43,16 @@ std::vector<std::string> findFinishes(const std::filesystem::path& root, const s
 // « 1920x1080 » (ou « 1920×1080 ») ; false si ce n'est pas de cette forme
 bool parseResolution(const std::string& text, int& width, int& height);
 
-// La définition retenue, ou nullptr si la liste est vide. `why` : une phrase qui explique le choix
+// Le mode pile (les trois appareils superposés) s'applique-t-il à cet écran ? Paysage à haute définition
+// (largeur d'au moins 1280) en 16/9 ou 16/10 ; les écrans 4/3 et 5/3, les petits écrans et le portrait
+// montrent un appareil à la fois. `orientation` et `resolution` de la demande comptent comme pour chooseVariant
+bool wantsPile(const Request& request);
+
+// Définition de la pile : la plus grande dont la scène entière (largeur x 9/16 de la largeur) tient dans
+// l'écran ; `variants` : les images d'un appareil, rapport « pile ». nullptr s'il n'y en a pas
+const Variant* choosePile(const std::vector<Variant>& variants, const Request& request, std::string& why);
+
+// La définition retenue, ou nullptr (les images de la pile n'y entrent jamais) si la liste est vide. `why` : une phrase qui explique le choix
 const Variant* chooseVariant(const std::vector<Variant>& variants, const Request& request, std::string& why);
 
 } // namespace fb2d

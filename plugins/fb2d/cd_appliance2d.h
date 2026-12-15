@@ -4,6 +4,7 @@
 // (UiController, Interaction, modèle de vue), mais la façade est composée à partir des images
 // exportées par export_2d (CdView). Aucun GPU, aucune animation 3D.
 
+#include "appliance2d.h"
 #include "asset_set.h"
 #include "canvas.h"
 #include "cd_view.h"
@@ -28,7 +29,7 @@
 
 namespace fb2d {
 
-class CdAppliance2d : public cdphost::IAppliance {
+class CdAppliance2d : public Appliance2d {
 public:
     // `wake` réveille la boucle de l'hôte, depuis tout thread
     CdAppliance2d(IPlayerEngine& engine, std::function<void()> wake);
@@ -37,10 +38,10 @@ public:
     // Mise en page (pack d'interface) et images du dossier d'une définition ; false : `error`
     bool load(const std::filesystem::path& assetFolder, std::string& error);
     // Branche la logique d'écran sur le moteur ; `requestSwitch` : bascule vers un autre appareil
-    void connect(std::function<void(const std::string&)> requestSwitch);
+    void connect(std::function<void(const std::string&)> requestSwitch) override;
 
-    int width() const { return assets_.width(); }
-    int height() const { return assets_.height(); }
+    int width() const override { return assets_.width(); }
+    int height() const override { return assets_.height(); }
     const AssetSet& assets() const { return assets_; }
     const CdView& view() const { return view_; }
 
@@ -50,26 +51,27 @@ public:
     void deactivate() override;
 
     // Contacts, en pixels de l'image
-    void pointerDown(float x, float y);
-    void pointerMove(float x, float y);
-    void pointerUp(float x, float y);
-    void pointerCancel();
-    void wheel(float x, float y, int direction);
-    void key(const std::string& name, bool ctrl);
+    void pointerDown(float x, float y) override;
+    void pointerMove(float x, float y) override;
+    void pointerUp(float x, float y) override;
+    void pointerCancel() override;
+    void wheel(float x, float y, int direction) override;
+    void key(const std::string& name, bool ctrl) override;
     // Commande sous le point (essais, diagnostic)
     std::string commandAt(float x, float y) const;
 
     // À appeler à chaque tour de boucle : avance la logique ; true si le modèle a changé
-    bool update(double nowMs);
+    bool update(double nowMs) override;
     // Redessine ce qui a changé dans `canvas` ; rend la zone modifiée
-    IRect render(Canvas& canvas, double nowMs);
+    IRect render(Canvas& canvas, double nowMs) override;
     // Une image doit être calculée sans événement (défilement du texte, voyant clignotant)
-    bool needsFrame() const;
-    bool quitRequested() const;
+    bool needsFrame() const override;
+    bool quitRequested() const override;
+    void invalidate() override { view_.invalidate(); }
     // Arrête les services (pochettes) avant la destruction
-    void disconnect();
+    void disconnect() override;
     // Thread de mise à jour : relève le spectre ; true si de nouveaux niveaux sont prêts
-    bool background();
+    bool background() override;
 
 private:
     cdp3d::Point toScene(float x, float y) const;

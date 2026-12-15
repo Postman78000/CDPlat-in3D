@@ -340,7 +340,8 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
 Affiche l'appareil à partir des images de `export_2d` (voir ci-dessus), directement dans `/dev/fb0`
 sous Linux (16 ou 32 bits, écran tactile et souris par evdev, curseur logiciel) ou dans une fenêtre
 SDL. Pas de 3D : seuls les éléments vivants (voyants, volume, texte, spectre, pochette) sont redessinés,
-et seules les zones modifiées. Pour l'instant, le lecteur de CD seul ; construit avec le reste
+et seules les zones modifiées. Le lecteur de CD et le tuner sont faits (`--source radio` pour
+démarrer sur le tuner) ; le lecteur USB est encore à venir. Construit avec le reste
 (`player_champagne_fb2d`, non installé).
 
 ```
@@ -355,6 +356,14 @@ cdplayer --plugin plugins/player_champagne_fb2d.so --images <dossier de l'export
 - `--resolution` : `1920x1080` remplace le mode lu sur l'écran (ou donne la taille de la fenêtre) ;
   un nom de définition (`fhd`, `2k5`, `4k`, `petit`) impose cette définition. `--orientation` impose
   paysage ou portrait. `--images` accepte aussi le dossier d'une seule définition.
+- **Mode pile** (cahier « Format compact et mode pile ») : sur un écran en paysage de 1280 de large au
+  moins, en 16/9 ou 16/10, les trois appareils sont superposés sur leurs pieds dans une scène de
+  1920×1080 unités (USB en haut, tuner, lecteur de CD en bas) ; un seul appareil reste en marche (le
+  dernier allumé). Les écrans 4/3 et 5/3, les petits écrans (1024×600) et le portrait montrent un
+  appareil à la fois. Les images viennent de `export_2d --rapport pile` (un dossier
+  `paysage_pile/<définition>` par appareil : 3840×600, 2560×400, 1920×300 ou 1024×160) ; sur un écran
+  plus haut que la pile (16/10), des bandes de fond l'entourent. Sans ces images, l'interface montre
+  un appareil à la fois. Le lecteur USB n'est encore qu'une façade éteinte.
 - **Mise en page** : l'interface recalcule la mise en page du lecteur de CD d'après `description.json`
   (portrait, puis format de la scène) avec le même code que l'export
   (`plugins/player_champagne_gles/core/cd_layout.h`) : touches, afficheurs, pochette et zones tactiles

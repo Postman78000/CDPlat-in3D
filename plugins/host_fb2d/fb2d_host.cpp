@@ -6,11 +6,21 @@
 //   CDPLAT_IN3D_RESOLUTION   « LxH » ou nom de définition (fhd) : remplace le mode lu sur l'écran
 //   CDPLAT_IN3D_ORIENTATION  paysage ou portrait : remplace l'orientation déduite de l'écran
 //   CDPLAT_IN3D_FINISH       finition des images (champagne par défaut)
+//   CDPLAT_IN3D_SOURCE       appareil affiché au départ : cd (défaut) ou radio (tuner) ; ignoré en mode pile
+//   Mode pile : sur un écran 16/9 ou 16/10 en paysage de 1280 de large au moins (ou avec CDPLAT_IN3D_RESOLUTION
+//   de cette forme), les trois appareils sont superposés, à partir des images « pile » de l'export ;
+//   sinon un appareil à la fois
+//   CDPLAT_IN3D_RADIO_FACADE façade du tuner, 1 à 3 (celle de webradio.conf par défaut)
 //   CDPLAT_IN3D_FB2D         « fb » (framebuffer, défaut sous Linux) ou « window » (fenêtre SDL)
 //   CDPLAT_IN3D_FB           périphérique du framebuffer (/dev/fb0 par défaut)
 #include "cd_appliance2d.h"
 #include "definition_choice.h"
+#include "pile_appliance2d.h"
 #include "platform.h"
+#ifdef CDP_FB2D_RADIO
+#include "radio_appliance2d.h"
+#include "core/platform_paths.h"
+#endif
 
 #include "core/plugin_interface.h"
 #include "plugins/common/ui_pack/ui_pack.h"
@@ -73,34 +83,72 @@ public:
             request.screenWidth = platform_->width();
             request.screenHeight = platform_->height();
         }
+        // Appareil affiché : le lecteur de CD, ou le tuner (dossier « tuner_f<façade> » de l'export)
+        std::string device = "cd";
+        std::string finish = environment("CDPLAT_IN3D_FINISH");
+        if (finish.empty()) {
+            finish = "champagne";
+        }
+#ifdef CDP_FB2D_RADIO
+        webradio::RadioSetup radioSetup;
+        const bool radio = environment("CDPLAT_IN3D_SOURCE") == "radio";
+        if (radio) {
+            radioSetup = webradio::loadRadioSetup(cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
+                                                  environment("CDPLAT_IN3D_RADIO_FINISH"));
+            device = "tuner_f" + std::to_string(radioSetup.choices.facade);
+        }
+#else
+        if (environment("CDPLAT_IN3D_SOURCE") == "radio") {
+            return fail("tuner non construit dans cette version");
+        }
+#endif
         std::filesystem::path folder = assets;
-        if (!std::filesystem::exists(folder / "description.json")) {
+        std::unique_ptr<fb2d::Appliance2d> pile;
+        if (!std::filesystem::exists(folder / "description.json") && fb2d::wantsPile(request)) {
+            pile = buildPile(folder, finish, request, engine, error);
+        }
+        if (!pile && !std::filesystem::exists(folder / "description.json")) {
             // Dossier racine de l'export : choix de la définition
-            std::string finish = environment("CDPLAT_IN3D_FINISH");
-            if (finish.empty()) {
-                finish = "champagne";
-            }
-            std::vector<fb2d::Variant> variants = fb2d::findVariants(folder, "cd", finish);
+            std::vector<fb2d::Variant> variants = fb2d::findVariants(folder, device, finish);
             if (variants.empty()) {
-                const std::vector<std::string> finishes = fb2d::findFinishes(folder, "cd");
+                const std::vector<std::string> finishes = fb2d::findFinishes(folder, device);
                 if (!finishes.empty()) {
                     finish = finishes.front();
-                    variants = fb2d::findVariants(folder, "cd", finish);
+                    variants = fb2d::findVariants(folder, device, finish);
                 }
             }
             std::string why;
             const fb2d::Variant* chosen = fb2d::chooseVariant(variants, request, why);
             if (!chosen) {
-                return fail("aucune image exportée pour le lecteur de CD dans " + assets + " (" + why + ")");
+                return fail("aucune image exportée pour « " + device + " » dans " + assets + " (" + why + ")");
             }
             runtime_log::infof("[FB2D] écran %dx%d, finition %s, %s", request.screenWidth, request.screenHeight,
                                finish.c_str(), why.c_str());
             folder = chosen->folder;
         }
-        app_ = std::make_unique<fb2d::CdAppliance2d>(*engine, [this] { wake(); });
-        if (!app_->load(folder, error)) {
+        std::unique_ptr<fb2d::Appliance2d> app;
+        bool loaded = false;
+        const bool piled = pile != nullptr;
+        if (piled) {
+            app = std::move(pile);
+            loaded = true;
+        }
+#ifdef CDP_FB2D_RADIO
+        if (!piled && radio) {
+            auto tuner = std::make_unique<fb2d::RadioAppliance2d>(radioSetup, [this] { wake(); });
+            loaded = tuner->load(folder, error);
+            app = std::move(tuner);
+        }
+#endif
+        if (!app && !piled) {
+            auto player = std::make_unique<fb2d::CdAppliance2d>(*engine, [this] { wake(); });
+            loaded = player->load(folder, error);
+            app = std::move(player);
+        }
+        if (!loaded) {
             return fail(error);
         }
+        app_ = std::move(app);
         if (window) {
             platform_ = fb2d::makeWindowPlatform(app_->width(), app_->height(), "CDPlat-in3D 2D");
             if (!platform_ || !platform_->open(error)) {
@@ -109,7 +157,7 @@ public:
         }
         canvas_.resize(app_->width(), app_->height());
         app_->connect([](const std::string& target) {
-            // Bascule vers le tuner ou le lecteur USB : pas encore disponible en 2D
+            // Bascule vers un autre appareil : pas encore disponible en 2D
             runtime_log::infof("[FB2D] bascule vers « %s » : pas encore disponible", target.c_str());
         });
         app_->activate();
@@ -184,6 +232,73 @@ public:
     const char* getVersion() const override { return kVersion; }
 
 private:
+    // Mode pile : les trois appareils compacts, de la même définition, dans une seule image
+    std::unique_ptr<fb2d::Appliance2d> buildPile(const std::filesystem::path& root, std::string finish,
+                                                 const fb2d::Request& request, IPlayerEngine* engine,
+                                                 std::string& error) {
+        std::vector<fb2d::Variant> variants = fb2d::findVariants(root, "cd", finish);
+        if (variants.empty()) {
+            const std::vector<std::string> finishes = fb2d::findFinishes(root, "cd");
+            if (!finishes.empty()) {
+                finish = finishes.front();
+                variants = fb2d::findVariants(root, "cd", finish);
+            }
+        }
+        std::string why;
+        const fb2d::Variant* chosen = fb2d::choosePile(variants, request, why);
+        if (!chosen) {
+            return nullptr;   // pas d'images de pile : un appareil à la fois
+        }
+        runtime_log::infof("[FB2D] écran %dx%d, finition %s, %s", request.screenWidth, request.screenHeight,
+                           finish.c_str(), why.c_str());
+        // Dossier d'un appareil à la même définition que le lecteur de CD
+        const auto folderOf = [&](const std::string& device) -> std::filesystem::path {
+            for (const fb2d::Variant& v : fb2d::findVariants(root, device, finish)) {
+                if (v.compact && v.definition == chosen->definition) {
+                    return v.folder;
+                }
+            }
+            return {};
+        };
+        auto pile = std::make_unique<fb2d::PileAppliance2d>(chosen->width);
+        // De haut en bas : USB, tuner, lecteur de CD
+        {
+            const std::filesystem::path usb = folderOf("usb");
+            fb2d::AssetSet faces;
+            if (usb.empty() || !faces.load(usb, error)) {
+                error = "images de la pile : lecteur USB absent (" + error + ")";
+                return nullptr;
+            }
+            const std::string fond = faces.description().value("fond", "fond.png");
+            pile->add(std::make_unique<fb2d::StillAppliance2d>("usb", faces.width(), faces.height(), faces.image(fond)));
+        }
+#ifdef CDP_FB2D_RADIO
+        {
+            webradio::RadioSetup setup = webradio::loadRadioSetup(cdp::executableDir(), environment("CDPLAT_IN3D_RADIO_FACADE"),
+                                                                  environment("CDPLAT_IN3D_RADIO_FINISH"));
+            const std::filesystem::path folder = folderOf("tuner_f" + std::to_string(setup.choices.facade));
+            if (folder.empty()) {
+                error = "images de la pile : tuner absent";
+                return nullptr;
+            }
+            auto tuner = std::make_unique<fb2d::RadioAppliance2d>(std::move(setup), [this] { wake(); });
+            if (!tuner->load(folder, error)) {
+                return nullptr;
+            }
+            pile->add(std::move(tuner));
+        }
+#endif
+        {
+            const std::filesystem::path folder = folderOf("cd");
+            auto player = std::make_unique<fb2d::CdAppliance2d>(*engine, [this] { wake(); });
+            if (folder.empty() || !player->load(folder, error)) {
+                return nullptr;
+            }
+            pile->add(std::move(player));
+        }
+        return pile;
+    }
+
     bool fail(const std::string& message) {
         runtime_log::errorf("[FB2D] %s", message.c_str());
         std::fprintf(stderr, "Interface 2D : %s\n", message.c_str());
@@ -195,7 +310,7 @@ private:
         }
     }
 
-    std::unique_ptr<fb2d::CdAppliance2d> app_;
+    std::unique_ptr<fb2d::Appliance2d> app_;
     std::unique_ptr<fb2d::IPlatform> platform_;
     fb2d::Canvas canvas_;
     double lastFull_{0};

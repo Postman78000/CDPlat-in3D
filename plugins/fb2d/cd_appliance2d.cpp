@@ -28,7 +28,13 @@ void CdAppliance2d::disconnect() {
 }
 
 bool CdAppliance2d::load(const std::filesystem::path& assetFolder, std::string& error) {
-    const std::string resourceFile = "appareils/cd/standard.json";
+    // Le format de l'image décide de la mise en page : compact (pile) ou standard
+    std::string loadError;
+    if (!assets_.load(assetFolder, loadError)) {
+        error = loadError;
+        return false;
+    }
+    const std::string resourceFile = assets_.compact() ? "appareils/cd/compact.json" : "appareils/cd/standard.json";
     const std::string text = cdpack::sharedText(resourceFile);
     if (text.empty()) {
         error = resourceFile + " introuvable dans le pack d'interface";
@@ -43,16 +49,13 @@ bool CdAppliance2d::load(const std::filesystem::path& assetFolder, std::string& 
         error = "section scene3d invalide : " + detail;
         return false;
     }
-    if (!assets_.load(assetFolder, error)) {
-        return false;
-    }
     // Même mise en page que l'export : portrait, finition, puis étendue à la scène de l'image
     // (scène = format de la mise en page ajustée, écrit dans description.json)
     if (assets_.portrait()) {
         cdp3d::makeCdPortrait(layout_, config_);
     }
     cdp3d::applyFinishControls(layout_, config_);
-    if (assets_.sceneWidth() > 0 && assets_.sceneHeight() > 0) {
+    if (!assets_.compact() && assets_.sceneWidth() > 0 && assets_.sceneHeight() > 0) {
         cdp3d::fitCdLayout(layout_, config_, {assets_.sceneWidth(), assets_.sceneHeight()});
     }
     if (!view_.load(assets_, layout_, config_.equalizerDecayMs, error)) {
