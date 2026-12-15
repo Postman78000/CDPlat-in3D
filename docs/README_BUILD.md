@@ -304,6 +304,16 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
     source USB, TUNER et CD ;
   - `volume_000.png` à `volume_100.png` : la poignée du volume, par pas de 10 ;
   - `popup_*.png` : la façade avec chaque fenêtre ouverte ;
+  - **pièces d'animation** (affichages animés en 2D par l'interface, sans animation 3D) :
+    - `<vumètre>_NN.png` (24 images, -20 à +3 dB) et `cadran_NN.png` (21 positions) : l'aiguille à chaque
+      valeur, recadrée ; `allume.png` est le fond sans aiguille (médiane de trois positions) ;
+    - `analyseur_allume.png`, `signal_allume.png`, `<barre de voyants>_allume.png` : la zone avec toutes
+      ses cellules allumées ; `description.json` donne, par colonne, la position de chaque cellule
+      (écran). Pour allumer une cellule, copier son rectangle de l'image allumée (origine : coin de
+      `rect`) sur le fond, où toutes les cellules sont éteintes ;
+    - afficheur à points : le fond est allumé et vide ; `zones.afficheur` du tuner donne la fenêtre, la
+      couleur, la marge et, par ligne, l'ordonnée et le pas des points (caractères 5x7 espacés d'un
+      point, voir `plugins/common/gles_core/surface.cpp`) ;
   - `description.json` : rectangle de chaque image en pixels de la définition (le coin supérieur
     gauche de l'image se pose à `x`, `y` sur `fond.png`), états, zones des afficheurs et de chaque
     élément de la mise en page (type, commande), et la liste de ce qui n'est pas exporté.

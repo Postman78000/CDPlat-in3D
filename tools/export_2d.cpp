@@ -258,6 +258,25 @@ struct Spec {
     std::string pressed;        // touche enfoncée
     int volume{50};
     int popup{-1};              // indice dans Device::popups()
+    // Éléments animés par l'interface 2D (pièces d'animation)
+    double vuLeft{-20}, vuRight{-20};   // aiguilles des vumètres, en dB (-20 à +3)
+    double dial{0};                     // aiguille du cadran, 0 à 1
+    double quality{0};                  // qualité de réception : barre de voyants et barres du signal
+    int spectrum{-1};                   // lignes allumées de chaque colonne du spectre ; -1 : aucun
+};
+
+// Zone où une aiguille se déplace : vumètre (valeur en dB) ou cadran (position de 0 à 1)
+struct NeedleRegion {
+    std::string name;
+    bool vu{true};
+    bool right{false};
+    Rect rect;
+};
+
+// Zone de cellules (spectre, barre de voyants, barres du signal) allumées une à une
+struct CellRegion {
+    std::string name;
+    Rect rect;
 };
 
 // Fenêtre OpenGL cachée, de la taille exacte de l'image à produire
@@ -312,6 +331,9 @@ public:
     virtual std::vector<std::string> notExported() const = 0;
     // Afficheurs dont le contenu est dessiné par l'interface 2D : les images en gardent le fond éteint
     virtual std::vector<Rect> dynamicRects() const = 0;
+    virtual std::vector<NeedleRegion> needles() const { return {}; }
+    virtual std::vector<CellRegion> cells() const { return {}; }
+    virtual int spectrumRows() const { return 0; }
 };
 
 // ---- Lecteur de CD
@@ -393,12 +415,18 @@ public:
         if (!gpu_.open(width, height, error)) {
             return false;
         }
-        renderer_ = std::make_unique<SceneRenderer>(layout_, config_);
-        if (!renderer_->create(Quality::High, error)) {
+        if (!rebuild(error)) {
             return false;
         }
         viewport_ = Viewport::fit(gpu_.width, gpu_.height, config_.format);
         return true;
+    }
+
+    // Le spectre garde une mémoire de chute : un renderer neuf redonne un état sans histoire
+    bool rebuild(std::string& error) {
+        renderer_.reset();
+        renderer_ = std::make_unique<SceneRenderer>(layout_, config_);
+        return renderer_->create(Quality::High, error);
     }
 
     void close() override {
@@ -407,9 +435,16 @@ public:
     }
 
     ImageData capture(const Spec& spec) override {
+        if (dirty_) {
+            std::string error;
+            rebuild(error);
+            dirty_ = false;
+        }
+        dirty_ = spec.spectrum >= 0;
         ViewState view;
         if (spec.power) {
             view.power = true;
+            view.eqEnabled = true;
             view.lcdEnabled = true;
             view.volumeEnabled = true;
             view.volume = spec.volume;
@@ -438,7 +473,7 @@ public:
             renderAt = clock + 400;   // touche enfoncée à fond, avant l'anneau d'appui long
         }
         renderer_->setCover(ImageData());
-        renderer_->setSpectrum({}, renderAt);
+        renderer_->setSpectrum(spec.spectrum >= 0 ? std::vector<int>(256, spec.spectrum) : std::vector<int>{}, renderAt);
         const Camera camera(config_.camera, config_.format);
         renderer_->render(view, animator, camera, viewport_, renderAt);
         return gpu_.grab();
@@ -467,13 +502,15 @@ public:
         put("tiroir", config_.facadeShape.drawer);
         return zones;
     }
-    std::vector<Rect> dynamicRects() const override { return {layout_.lcdFrame, layout_.coverFrame}; }
+    std::vector<Rect> dynamicRects() const override { return {}; }
+    std::vector<CellRegion> cells() const override { return {{"analyseur", layout_.equalizer}}; }
+    int spectrumRows() const override { return layout_.equalizerRows; }
     const Viewport& viewport() const override { return viewport_; }
     SceneFormat scene() const override { return config_.format; }
     std::vector<std::string> notExported() const override {
         return {"tiroir ouvert ou en mouvement (séquence d'éjection et de chargement) et disque dans le tiroir",
                 "texte de l'afficheur (écrit par l'interface 2D avec la matrice de caractères 5x7 du pack)",
-                "colonnes de l'analyseur de spectre (dessinées par l'interface 2D dans le rectangle donné)",
+                "hauteur de chaque colonne de l'analyseur (l'interface 2D allume les cellules données dans description.json)",
                 "pochette (contenu dynamique ; seul son cadre est donné)",
                 "liste, texte et surlignage des fenêtres Bluetooth, code PIN et télécommande (cadres exportés)",
                 "anneau d'appui long et compte à rebours d'extinction",
@@ -483,6 +520,7 @@ public:
 private:
     SceneLayout layout_;
     Scene3dConfig config_;
+    bool dirty_{false};
     Gpu gpu_;
     std::unique_ptr<SceneRenderer> renderer_;
     Viewport viewport_;
@@ -541,12 +579,17 @@ public:
         if (!gpu_.open(width, height, error)) {
             return false;
         }
-        renderer_ = std::make_unique<radio3d::RadioRenderer>(layout_, style_);
-        if (!renderer_->create(Quality::High, error)) {
+        if (!rebuild(error)) {
             return false;
         }
         viewport_ = Viewport::fit(gpu_.width, gpu_.height, layout_.format);
         return true;
+    }
+
+    bool rebuild(std::string& error) {
+        renderer_.reset();
+        renderer_ = std::make_unique<radio3d::RadioRenderer>(layout_, style_);
+        return renderer_->create(Quality::High, error);
     }
 
     void close() override {
@@ -555,9 +598,23 @@ public:
     }
 
     ImageData capture(const Spec& spec) override {
+        if (dirty_) {
+            std::string error;
+            rebuild(error);
+            dirty_ = false;
+        }
+        dirty_ = spec.spectrum >= 0;
         webradio::RadioView view;
         view.power = spec.power;
         view.volume = spec.volume;
+        view.splash = true;   // afficheur sans texte : le contenu est dessiné par l'interface 2D
+        view.vuLeftDb = spec.vuLeft;
+        view.vuRightDb = spec.vuRight;
+        view.dialPosition = spec.dial;
+        view.quality = spec.quality;
+        if (spec.spectrum >= 0) {
+            view.spectrum.assign(256, spec.spectrum);
+        }
         if (spec.power) {
             for (const std::string& name : buttons()) {
                 view.buttons[name] = webradio::ButtonView{name == spec.pressed, spec.allOn || name == spec.on,
@@ -596,12 +653,68 @@ public:
             list.push_back({{"id", e.id}, {"type", radioKindName(e.kind)}, {"commande", e.command},
                             {"rect", toJson(screen(e.rect))}});
         }
-        return {{"elements_de_la_mise_en_page", list}};
+        json out = {{"elements_de_la_mise_en_page", list}};
+        if (const radio3d::Element* lcd = layout_.first(radio3d::Kind::Lcd)) {
+            // Afficheur à matrice de points (caractères 5x7, un point d'écart) : ordonnées relatives à la
+            // fenêtre ; « point » est le pas des points en pixels de la scène
+            const radio3d::LcdLayout& l = layout_.lcd;
+            json lines = json::object();
+            const auto line = [&](const char* name, float y, float dot) {
+                if (y >= 0) {
+                    lines[name] = {{"y", y}, {"point", dot}};
+                }
+            };
+            line("etat", l.state, l.stateDot);
+            line("nom", l.name, l.nameDot);
+            line("titre", l.title, l.titleDot);
+            line("titre2", l.title2, l.titleDot);
+            line("tampon", l.buffer, l.stateDot * 0.9f);
+            line("details", l.details, l.detailsDot);
+            out["afficheur"] = {{"rect", toJson(screen(lcd->rect))},
+                                {"echelle_scene", viewport_.scale},
+                                {"marge", l.margin},
+                                {"texte_gauche", l.textLeft},
+                                {"couleur", {layout_.lcdColor.r * 255, layout_.lcdColor.g * 255, layout_.lcdColor.b * 255}},
+                                {"lignes", lines}};
+        }
+        return out;
     }
+    std::vector<NeedleRegion> needles() const override {
+        std::vector<NeedleRegion> list;
+        for (const radio3d::Element& e : layout_.elements) {
+            if (e.kind == radio3d::Kind::VuMeter) {
+                list.push_back({e.id, true, e.role == "droite", e.rect});
+            } else if (e.kind == radio3d::Kind::Dial) {
+                list.push_back({e.id, false, false, e.rect});
+            }
+        }
+        return list;
+    }
+    std::vector<CellRegion> cells() const override {
+        std::vector<CellRegion> list;
+        if (const radio3d::Element* lcd = layout_.first(radio3d::Kind::Lcd)) {
+            const auto inside = [&](const Rect& r) {
+                return Rect{lcd->rect.x + r.x, lcd->rect.y + r.y, r.w, r.h};
+            };
+            if (layout_.lcd.analyzer.w > 0) {
+                list.push_back({"analyseur", inside(layout_.lcd.analyzer)});
+            }
+            if (layout_.lcd.signal.w > 0) {
+                list.push_back({"signal", inside(layout_.lcd.signal)});
+            }
+        }
+        for (const radio3d::Element& e : layout_.elements) {
+            if (e.kind == radio3d::Kind::LedBar) {
+                list.push_back({e.id, e.rect});
+            }
+        }
+        return list;
+    }
+    int spectrumRows() const override { return layout_.lcd.rows; }
     std::vector<Rect> dynamicRects() const override {
         std::vector<Rect> rects;
         for (const radio3d::Element& e : layout_.elements) {
-            if (e.kind == radio3d::Kind::Lcd || e.kind == radio3d::Kind::Logo) {
+            if (e.kind == radio3d::Kind::Network || e.kind == radio3d::Kind::StreamFlags) {
                 rects.push_back(e.rect);
             }
         }
@@ -610,8 +723,8 @@ public:
     const Viewport& viewport() const override { return viewport_; }
     SceneFormat scene() const override { return layout_.format; }
     std::vector<std::string> notExported() const override {
-        return {"texte de l'afficheur, du cadran et des légendes (écrits par l'interface 2D)",
-                "aiguilles des vumètres, barres du spectre, graduation du cadran (animés par l'interface 2D)",
+        return {"texte de l'afficheur, du cadran et des légendes (écrits par l'interface 2D avec la police 5x7)",
+                "numéros et genres de la graduation du cadran, indicateur réseau (texte)",
                 "logo et liste des stations ou des pays des popups (contenu dynamique ; cadres exportés)",
                 "rotation des boutons rotatifs entre deux crans",
                 "parallaxe de la caméra (image fixe, caméra au repos)"};
@@ -620,6 +733,7 @@ public:
 private:
     radio3d::FacadeLayout layout_;
     radio3d::RadioStyle style_;
+    bool dirty_{false};
     Gpu gpu_;
     std::unique_ptr<radio3d::RadioRenderer> renderer_;
     Viewport viewport_;
@@ -751,7 +865,7 @@ public:
     const Viewport& viewport() const override { return viewport_; }
     SceneFormat scene() const override { return layout_.format; }
     std::vector<std::string> notExported() const override {
-        return {"texte de l'afficheur et listes (écrits par l'interface 2D)",
+        return {"fond de l'afficheur allumé et vide, spectre et texte (l'afficheur est rendu éteint : à compléter)",
                 "pochette et carrousel des pochettes (contenu dynamique)",
                 "clé USB et son animation d'insertion et de retrait",
                 "parallaxe de la caméra (image fixe, caméra au repos)"};
@@ -786,12 +900,47 @@ std::unique_ptr<Device> makeDevice(const std::string& id) {
 
 // ------------------------------------------------------------------ export d'une définition
 
+// Médiane par canal de trois photos : une aiguille posée à trois endroits écartés ne masque jamais le
+// fond que sur une des trois, la médiane redonne le fond sans aiguille
+ImageData median3(const ImageData& a, const ImageData& b, const ImageData& c) {
+    ImageData out = a;
+    for (size_t i = 0; i < out.rgba.size(); ++i) {
+        const uint8_t x = a.rgba[i], y = b.rgba[i], z = c.rgba[i];
+        out.rgba[i] = std::max(std::min(x, y), std::min(std::max(x, y), z));
+    }
+    return out;
+}
+
+IRect clipTo(IRect r, int width, int height) {
+    const int x0 = std::max(0, r.x), y0 = std::max(0, r.y);
+    const int x1 = std::min(width, r.x + r.w), y1 = std::min(height, r.y + r.h);
+    return {x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+}
+
+// Plages consécutives où `marked` est vrai
+std::vector<std::pair<int, int>> runsOf(const std::vector<bool>& marked, int origin) {
+    std::vector<std::pair<int, int>> runs;
+    int start = -1;
+    for (int i = 0; i <= static_cast<int>(marked.size()); ++i) {
+        const bool on = i < static_cast<int>(marked.size()) && marked[static_cast<size_t>(i)];
+        if (on && start < 0) {
+            start = i;
+        } else if (!on && start >= 0) {
+            runs.push_back({origin + start, i - start});
+            start = -1;
+        }
+    }
+    return runs;
+}
+
 struct Output {
     fs::path dir;
     Definition definition;
     double factor;          // pixels de cette définition par pixel de la référence
     ImageData rest;         // fond
     ImageData powered;      // appareil sous tension
+    ImageData bare;         // idem sans aiguilles (médiane de trois positions)
+    std::vector<std::pair<std::string, IRect>> verifyPieces;   // pièces d'animation à poser pour la vérification
     json elements = json::array();
     std::map<std::string, IRect> boxes;   // rectangle de chaque image, pour la vérification
     int written{0};
@@ -904,14 +1053,33 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
         o.rest = frame;
         o.write("fond", frame);
     });
-    each(shoot(poweredSpec), [&](Output& o, const ImageData& frame) {
-        o.powered = frame;
-        const IRect box = differenceBox(frame, o.rest, {0, 0, frame.width, frame.height});
-        if (!box.empty()) {
-            o.write("allume", crop(frame, box));
-            o.boxes["allume"] = box;
+    const std::vector<NeedleRegion> needles = device->needles();
+    {
+        const std::vector<ImageData> defaults = scaledAll(shoot(poweredSpec));
+        std::vector<ImageData> bares = defaults;
+        if (!needles.empty()) {
+            // Trois positions très écartées pour toutes les aiguilles : la médiane est le fond nu
+            Spec a = poweredSpec, b = poweredSpec, c = poweredSpec;
+            a.vuLeft = a.vuRight = -20;
+            a.dial = 0.1;
+            b.vuLeft = b.vuRight = -8;
+            b.dial = 0.5;
+            c.vuLeft = c.vuRight = 3;
+            c.dial = 0.9;
+            const ImageData fa = shoot(a), fb = shoot(b), fc = shoot(c);
+            bares = scaledAll(median3(fa, fb, fc));
         }
-    });
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            Output& o = outputs[k];
+            o.powered = defaults[k];
+            o.bare = bares[k];
+            const IRect box = differenceBox(o.bare, o.rest, {0, 0, o.bare.width, o.bare.height});
+            if (!box.empty()) {
+                o.write("allume", crop(o.bare, box));
+                o.boxes["allume"] = box;
+            }
+        }
+    }
 
     // Touches : éteinte (= appareil sous tension), allumée, enfoncée, désactivée
     for (const std::string& name : device->buttons()) {
@@ -996,6 +1164,128 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
         }
     }
 
+    // Aiguilles : une image par valeur, limitée à ce qui change dans la zone de l'aiguille
+    for (const NeedleRegion& needle : needles) {
+        std::vector<double> values;
+        if (needle.vu) {
+            for (int db = -20; db <= 3; ++db) {
+                values.push_back(db);
+            }
+        } else {
+            for (int i = 0; i <= 20; ++i) {
+                values.push_back(i / 20.0);
+            }
+        }
+        std::vector<json> lists(outputs.size(), json::array());
+        for (size_t v = 0; v < values.size(); ++v) {
+            Spec spec = poweredSpec;
+            if (needle.vu) {
+                (needle.right ? spec.vuRight : spec.vuLeft) = values[v];
+            } else {
+                spec.dial = values[v];
+            }
+            const std::vector<ImageData> frames = scaledAll(shoot(spec));
+            for (size_t k = 0; k < outputs.size(); ++k) {
+                Output& o = outputs[k];
+                Rect room = needle.rect;
+                room.x -= 6;
+                room.y -= 6;
+                room.w += 12;
+                room.h += 12;
+                const IRect region =
+                    clipTo(scaled(room, device->viewport(), o.factor), frames[k].width, frames[k].height);
+                const IRect box = differenceBox(frames[k], o.bare, region);
+                if (box.empty()) {
+                    continue;
+                }
+                char name[96];
+                std::snprintf(name, sizeof(name), "%s_%02zu", needle.name.c_str(), v);
+                o.write(name, crop(frames[k], box));
+                lists[k].push_back({{"valeur", values[v]}, {"fichier", std::string(name) + ".png"}, {"rect", toJson(box)}});
+                if ((needle.vu && values[v] == -8) || (!needle.vu && values[v] == 0.5)) {
+                    o.verifyPieces.push_back({std::string(name) + ".png", box});
+                }
+            }
+        }
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            outputs[k].elements.push_back({{"nom", needle.name},
+                                           {"type", needle.vu ? "vumetre" : "cadran"},
+                                           {"unite", needle.vu ? "dB" : "position"},
+                                           {"images", lists[k]}});
+        }
+    }
+
+    // Cellules (spectre, barre de voyants, barres du signal) : une image « tout allumé » par zone et la
+    // position de chaque cellule ; le fond (bare) montre toutes les cellules éteintes
+    const std::vector<CellRegion> cellRegions = device->cells();
+    if (!cellRegions.empty()) {
+        Spec lit = poweredSpec;
+        lit.quality = 1;
+        lit.spectrum = device->spectrumRows();
+        const std::vector<ImageData> frames = scaledAll(shoot(lit));
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            Output& o = outputs[k];
+            for (const CellRegion& cell : cellRegions) {
+                Rect room = cell.rect;
+                room.x -= 3;
+                room.y -= 3;
+                room.w += 6;
+                room.h += 6;
+                const IRect region =
+                    clipTo(scaled(room, device->viewport(), o.factor), frames[k].width, frames[k].height);
+                const IRect box = differenceBox(frames[k], o.bare, region);
+                if (box.empty()) {
+                    continue;
+                }
+                // Cœur des cellules : écart marqué avec le fond éteint (hors halo)
+                const auto marked = [&](int x, int y) {
+                    int worst = 0;
+                    for (int c = 0; c < 3; ++c) {
+                        worst = std::max(worst, std::abs(static_cast<int>(frames[k].at(x, y)[c]) -
+                                                         static_cast<int>(o.bare.at(x, y)[c])));
+                    }
+                    return worst > 40;
+                };
+                std::vector<bool> columnHit(static_cast<size_t>(box.w), false);
+                for (int x = 0; x < box.w; ++x) {
+                    for (int y = 0; y < box.h && !columnHit[static_cast<size_t>(x)]; ++y) {
+                        columnHit[static_cast<size_t>(x)] = marked(box.x + x, box.y + y);
+                    }
+                }
+                json columns = json::array();
+                const auto xr = runsOf(columnHit, box.x);
+                for (size_t c = 0; c < xr.size(); ++c) {
+                    // Limites des colonnes : à mi-chemin des colonnes voisines
+                    const int left = c == 0 ? box.x : (xr[c - 1].first + xr[c - 1].second + xr[c].first) / 2;
+                    const int right = c + 1 == xr.size() ? box.x + box.w
+                                                         : (xr[c].first + xr[c].second + xr[c + 1].first) / 2;
+                    std::vector<bool> rowHit(static_cast<size_t>(box.h), false);
+                    for (int y = 0; y < box.h; ++y) {
+                        for (int x = xr[c].first; x < xr[c].first + xr[c].second && !rowHit[static_cast<size_t>(y)]; ++x) {
+                            rowHit[static_cast<size_t>(y)] = marked(x, box.y + y);
+                        }
+                    }
+                    const auto yr = runsOf(rowHit, box.y);
+                    json cellsOfColumn = json::array();
+                    for (size_t r = 0; r < yr.size(); ++r) {
+                        const int top = r == 0 ? std::max(box.y, yr[r].first - 2)
+                                               : (yr[r - 1].first + yr[r - 1].second + yr[r].first) / 2;
+                        const int bottom = r + 1 == yr.size()
+                                               ? std::min(box.y + box.h, yr[r].first + yr[r].second + 2)
+                                               : (yr[r].first + yr[r].second + yr[r + 1].first) / 2;
+                        cellsOfColumn.push_back({{"y", top}, {"h", bottom - top}});
+                    }
+                    columns.push_back({{"x", left}, {"w", right - left}, {"cellules", cellsOfColumn}});
+                }
+                const std::string name = cell.name + "_allume";
+                o.write(name, crop(frames[k], box));
+                o.verifyPieces.push_back({name + ".png", box});
+                o.elements.push_back({{"nom", cell.name}, {"type", "cellules"}, {"rect", toJson(box)},
+                                      {"image_allumee", name + ".png"}, {"colonnes", columns}});
+            }
+        }
+    }
+
     // Fenêtres : la façade avec chacune ouverte, comparée à l'appareil sous tension non masqué
     const std::vector<std::string> popupNames = device->popups();
     const std::vector<ImageData> rawPowered = scaledAll(device->capture(poweredSpec));
@@ -1022,6 +1312,10 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
         Spec spec = poweredSpec;
         spec.allOn = true;
         spec.volume = 100;
+        spec.vuLeft = spec.vuRight = -8;
+        spec.dial = 0.5;
+        spec.quality = 1;
+        spec.spectrum = device->spectrumRows() > 0 ? device->spectrumRows() : -1;
         allOn = shoot(spec);
     }
 
@@ -1078,6 +1372,11 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
             }
             if (o.boxes.count("volume") && readPng(o.dir / "volume_100.png", piece)) {
                 paste(composed, piece, o.boxes["volume"].x, o.boxes["volume"].y);
+            }
+            for (const auto& [fileName, box] : o.verifyPieces) {
+                if (readPng(o.dir / fileName, piece)) {
+                    paste(composed, piece, box.x, box.y);
+                }
             }
             const ImageData expected = scaleTo(allOn, o.definition.width, o.definition.height);
             const double difference = meanDifference(composed, expected);
