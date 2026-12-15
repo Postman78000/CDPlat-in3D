@@ -39,8 +39,15 @@ public:
     float eqSweep(double nowMs) const;       // balayage à la mise sous tension, 0..1
     // Séquence de mise sous tension : état, recul du lecteur (0..1), tiroir et CD
     SequenceState sequenceState() const { return sequence_.state(); }
-    float recoil(double nowMs) const { return sequence_.recoil(nowMs); }
-    CdTrayPose tray(double nowMs) const { return sequence_.tray(nowMs); }
+    float recoil(double nowMs) const { return override_ ? overrideRecoil_ : sequence_.recoil(nowMs); }
+    CdTrayPose tray(double nowMs) const { return override_ ? overrideTray_ : sequence_.tray(nowMs); }
+    // Impose le recul et le tiroir, sans séquence (outil d'export des images 2D : tiroir ouvert, de
+    // face). N'agit pas sur l'état de la séquence ni sur le reste de l'animation.
+    void forceSequencePose(float recoil, const CdTrayPose& tray) {
+        override_ = true;
+        overrideRecoil_ = recoil;
+        overrideTray_ = tray;
+    }
     bool sequenceRunning() const { return sequence_.active(); }
     // Démarrage en cours : écran et pochette gardent leur attente
     bool holdingResults() const { return sequence_.holding(); }
@@ -73,6 +80,9 @@ private:
     float duration(float ms) const { return reduceMotion_ ? 0 : ms; }
     void updatePress(Tween& tween, bool held, double nowMs) const;
 
+    bool override_{false};
+    float overrideRecoil_{0};
+    CdTrayPose overrideTray_;
     AnimationConfig config_;
     bool reduceMotion_;
     bool coverFlip_;

@@ -325,9 +325,14 @@ export_2d --ui ui --sortie <dossier> [--appareil cd,tuner,usb] [--facade 1,2,3]
 - **Principe** : chaque image est un rectangle recadré de l'image complète. Poser les images voulues
   sur `fond.png` redonne le rendu 3D. `--verifier` le prouve : il allume tout, recompose depuis les
   fichiers écrits et exige un écart moyen sous 0,25 niveau sur 255 (mesuré : moins de 0,001 pour le CD et le tuner, jusqu'à 0,14 pour l'USB, dont les rectangles de touches voisines se chevauchent).
+- **Tiroir du lecteur de CD** : trois images entières (pas des rectangles recadrés), le lecteur reculé et
+  tourné comme dans la séquence de chargement : `recul.png` (tiroir rentré), `tiroir_ouvert.png` et
+  `tiroir_ouvert_disque.png`. Vu de face, un tiroir sorti ne montre que sa façade : le plateau n'apparaît
+  que lecteur tourné. Ces images servent d'écrans de transition ; la façade de face, tiroir fermé, est
+  `fond.png`.
 - **Rendu** : mouvements réduits (états finaux, sans séquence de démarrage ni tiroir), caméra au
   repos. Le GPU varie d'un niveau d'une image à l'autre : les écarts d'un niveau sont ignorés.
-- `export_2d --liste` donne, par appareil, ce qui n'est pas exporté (tiroir ouvert, texte des
+- `export_2d --liste` donne, par appareil, ce qui n'est pas exporté (images intermédiaires du tiroir, texte des
   afficheurs, spectre, vumètres, pochette, listes des popups) : l'interface 2D le dessine elle-même.
 - Essai : `ctest -R test_export_2d` (1024×600, vérifié ; ignoré sans OpenGL ES).
 

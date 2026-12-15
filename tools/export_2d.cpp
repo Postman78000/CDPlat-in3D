@@ -8,6 +8,8 @@
 //   - <touche>_<état>   chaque touche éteinte, allumée, enfoncée ou désactivée ;
 //   - volume_NNN.png    la poignée du volume (curseur ou bouton rotatif) à plusieurs positions ;
 //   - popup_*.png       la façade avec chaque fenêtre ouverte ;
+//   - recul.png, tiroir_ouvert*.png   (lecteur de CD) images entières du lecteur reculé et tourné, tiroir
+//                       rentré, sorti, puis sorti avec un disque : images fixes de transition ;
 //   - description.json  rectangles (en pixels de l'image), états et fichiers de chaque élément.
 // Un seul appareil est affiché à la fois, en plein écran (la mise en page est étendue à la proportion
 // de l'écran, sans bandes), en paysage ou en portrait. Chaque image est un rectangle recadré de
@@ -281,6 +283,9 @@ struct Spec {
     double dial{0};                     // aiguille du cadran, 0 à 1
     double quality{0};                  // qualité de réception : barre de voyants et barres du signal
     int spectrum{-1};                   // lignes allumées de chaque colonne du spectre ; -1 : aucun
+    double tray{-1};                    // tiroir du lecteur de CD : sortie de 0 à 1 ; -1 : fermé, séquence au repos
+    double recoil{0};                   // recul du lecteur de CD (0 : de face, 1 : reculé et tourné)
+    bool disc{false};                   // disque posé dans le tiroir sorti
 };
 
 // Zone où une aiguille se déplace : vumètre (valeur en dB) ou cadran (position de 0 à 1)
@@ -342,6 +347,8 @@ public:
     virtual ImageData capture(const Spec& spec) = 0;
     virtual std::vector<std::string> buttons() const = 0;
     virtual std::vector<std::string> popups() const = 0;
+    // Autres états de l'appareil sous tension, exportés comme des pièces (nom du fichier, état)
+    virtual std::vector<std::pair<std::string, Spec>> stateFrames() const { return {}; }
     // Rectangles que l'interface 2D doit connaître, convertis en pixels par `screen`
     virtual json zones(const std::function<IRect(const Rect&)>& screen) const = 0;
     virtual const Viewport& viewport() const = 0;
@@ -533,6 +540,14 @@ public:
         // Un Animator neuf par état, en mouvements réduits : états finaux, sans séquence de démarrage
         // ni tiroir ; le résultat ne dépend pas de l'ordre des états
         Animator animator(config_, true, true);
+        if (spec.tray >= 0) {
+            // Tiroir et recul imposés (sans jouer la séquence de mise sous tension)
+            CdTrayPose pose;
+            pose.slide = static_cast<float>(spec.tray);
+            pose.discLanding = 1.0f;
+            pose.discVisible = spec.disc;
+            animator.forceSequencePose(static_cast<float>(spec.recoil), pose);
+        }
         double clock = 100000;
         animator.update(ViewState{}, "", clock);
         double renderAt = clock;
@@ -561,6 +576,22 @@ public:
         return names;
     }
     std::vector<std::string> popups() const override { return {"popup_bluetooth", "popup_pin", "popup_ir"}; }
+    std::vector<std::pair<std::string, Spec>> stateFrames() const override {
+        // Séquence de chargement, images entières : lecteur reculé tiroir rentré, tiroir sorti, puis tiroir
+        // sorti avec un disque. Vu de face, le tiroir ne montre que sa façade : son plateau ne se voit
+        // que lecteur tourné.
+        std::vector<std::pair<std::string, Spec>> frames;
+        Spec spec;
+        spec.power = true;
+        spec.recoil = 1;
+        spec.tray = 0;
+        frames.push_back({"recul", spec});
+        spec.tray = 1;
+        frames.push_back({"tiroir_ouvert", spec});
+        spec.disc = true;
+        frames.push_back({"tiroir_ouvert_disque", spec});
+        return frames;
+    }
 
     json zones(const std::function<IRect(const Rect&)>& screen) const override {
         json zones = json::object();
@@ -582,7 +613,7 @@ public:
     const Viewport& viewport() const override { return viewport_; }
     SceneFormat scene() const override { return config_.format; }
     std::vector<std::string> notExported() const override {
-        return {"tiroir ouvert ou en mouvement (séquence d'éjection et de chargement) et disque dans le tiroir",
+        return {"images intermédiaires du mouvement du tiroir et de la descente du disque (seuls le recul, le tiroir sorti et le disque posé sont exportés)",
                 "texte de l'afficheur (écrit par l'interface 2D avec la matrice de caractères 5x7 du pack)",
                 "hauteur de chaque colonne de l'analyseur (l'interface 2D allume les cellules données dans description.json)",
                 "pochette (contenu dynamique ; seul son cadre est donné)",
@@ -1479,6 +1510,22 @@ int exportRun(const Options& options, const std::string& deviceId, int facade, c
             o.boxes[popupNames[p]] = box;
             o.elements.push_back({{"nom", popupNames[p]}, {"type", "popup"}, {"rect", toJson(box)},
                                   {"fichier", popupNames[p] + ".png"}});
+        }
+    }
+
+    // Autres états (tiroir du lecteur de CD) : comparés à l'appareil sous tension, tiroir fermé
+    for (const auto& [stateName, stateSpec] : device->stateFrames()) {
+        const std::vector<ImageData> frames = scaledAll(device->capture(stateSpec));
+        for (size_t k = 0; k < outputs.size(); ++k) {
+            Output& o = outputs[k];
+            const IRect box = differenceBox(frames[k], rawPowered[k], {0, 0, frames[k].width, frames[k].height});
+            if (box.empty()) {
+                continue;
+            }
+            o.write(stateName, crop(frames[k], box));
+            o.boxes[stateName] = box;
+            o.elements.push_back({{"nom", stateName}, {"type", "etat"}, {"rect", toJson(box)},
+                                  {"fichier", stateName + ".png"}});
         }
     }
 
