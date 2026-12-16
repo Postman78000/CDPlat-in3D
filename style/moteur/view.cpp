@@ -4,9 +4,42 @@
 
 #include <cctype>
 #include <cmath>
+#include <iterator>
+#include <tuple>
 
 namespace cdpstyle {
 namespace {
+
+// Zones à redessiner : celles des tracés apparus ou disparus, regroupées quand elles se touchent
+std::vector<IRect> changedAreas(std::vector<DrawOp> before, std::vector<DrawOp> after) {
+    auto less = [](const DrawOp& a, const DrawOp& b) {
+        return std::tie(a.hash, a.area.x, a.area.y, a.area.w, a.area.h) <
+               std::tie(b.hash, b.area.x, b.area.y, b.area.w, b.area.h);
+    };
+    std::sort(before.begin(), before.end(), less);
+    std::sort(after.begin(), after.end(), less);
+    std::vector<DrawOp> changed;
+    std::set_symmetric_difference(before.begin(), before.end(), after.begin(), after.end(),
+                                  std::back_inserter(changed), less);
+    std::vector<IRect> areas;
+    auto size = [](const IRect& r) { return static_cast<long long>(r.w) * r.h; };
+    for (const DrawOp& op : changed) {
+        IRect added = op.area;
+        // Absorbe les zones voisines tant que la réunion ne coûte guère plus que les deux
+        for (size_t i = 0; i < areas.size();) {
+            const IRect joined = added.unite(areas[i]);
+            if (size(joined) <= size(added) + size(areas[i]) + 4096) {
+                added = joined;
+                areas.erase(areas.begin() + static_cast<std::ptrdiff_t>(i));
+                i = 0;
+            } else {
+                ++i;
+            }
+        }
+        areas.push_back(added);
+    }
+    return areas;
+}
 
 // « Saturday Night Fever » : SNF. Trois mots au plus
 std::string initials(const std::string& name) {
@@ -46,6 +79,7 @@ void View::resize(int width, int height) {
     height_ = height / scale_;
     zones_.clear();
     held_.reset();
+    drawn_.clear();
 }
 
 Box View::scaled(const Box& b) const {
@@ -409,6 +443,27 @@ void View::render(Canvas& canvas, const ScreenState& state) {
             window(canvas, state);
         }
     }
+}
+
+std::vector<IRect> View::update(Canvas& canvas, const ScreenState& state) {
+    std::vector<DrawOp> ops;
+    canvas.resetClip();
+    canvas.record(&ops);
+    render(canvas, state);
+    canvas.record(nullptr);
+    std::vector<IRect> areas;
+    if (drawn_.empty()) {
+        areas.push_back({0, 0, canvas.width(), canvas.height()});
+    } else {
+        areas = changedAreas(drawn_, ops);
+    }
+    for (const IRect& area : areas) {
+        canvas.setClip(area);
+        render(canvas, state);
+    }
+    canvas.resetClip();
+    drawn_ = std::move(ops);
+    return areas;
 }
 
 const View::Zone* View::zoneAt(float x, float y) const {

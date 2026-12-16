@@ -1,6 +1,7 @@
 #include "canvas.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace cdpstyle {
 namespace {
@@ -53,6 +54,33 @@ std::pair<int, int> interior(const Box& box, float radius, float margin, float p
     const int to = static_cast<int>(std::floor(box.x + box.w - side));
     return {from, std::max(from, to)};
 }
+
+// Empreinte FNV-1a des paramètres d'un tracé
+struct Hash {
+    uint64_t value{1469598103934665603ull};
+    Hash& bytes(const void* data, size_t size) {
+        const auto* p = static_cast<const unsigned char*>(data);
+        size_t i = 0;
+        for (; i + 8 <= size; i += 8) {     // par mots : les images sont grandes
+            uint64_t word;
+            std::memcpy(&word, p + i, 8);
+            value = (value ^ word) * 1099511628211ull;
+        }
+        for (; i < size; ++i) {
+            value = (value ^ p[i]) * 1099511628211ull;
+        }
+        return *this;
+    }
+    template <class T>
+    Hash& add(const T& item) { return bytes(&item, sizeof item); }
+    Hash& add(const Paint& paint) {
+        add(static_cast<int>(paint.kind)).add(paint.color).add(paint.angle).add(paint.centerX).add(paint.centerY);
+        for (const Stop& stop : paint.stops) {
+            add(stop.at).add(stop.color);
+        }
+        return *this;
+    }
+};
 
 } // namespace
 
@@ -138,6 +166,12 @@ void Canvas::clear(Color color) {
 
 void Canvas::fill(const Box& box, const Paint& paint, float radius) {
     const IRect area = region(box.x, box.y, box.x + box.w, box.y + box.h);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(1).add(box).add(radius).add(paint).value});
+        }
+        return;
+    }
     for (int y = area.y; y < area.bottom(); ++y) {
         const float py = y + 0.5f;
         const auto [from, to] = interior(box, radius, 1, py);
@@ -154,6 +188,12 @@ void Canvas::fill(const Box& box, const Paint& paint, float radius) {
 
 void Canvas::stroke(const Box& box, const Paint& paint, float width, float radius) {
     const IRect area = region(box.x, box.y, box.x + box.w, box.y + box.h);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(2).add(box).add(radius).add(width).add(paint).value});
+        }
+        return;
+    }
     for (int y = area.y; y < area.bottom(); ++y) {
         for (int x = area.x; x < area.right(); ++x) {
             const float px = x + 0.5f, py = y + 0.5f;
@@ -177,6 +217,12 @@ void Canvas::shadow(const Box& box, const Shadow& s, float radius) {
     const float shapeRadius = std::max(0.0f, radius + (s.inset ? -s.spread : s.spread));
     const Box limits = s.inset ? box : grown(shape, 2 * sigma + 1);
     const IRect area = region(limits.x, limits.y, limits.x + limits.w, limits.y + limits.h);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(3).add(box).add(radius).add(s.x).add(s.y).add(s.blur).add(s.spread).add(s.color).add(s.inset).value});
+        }
+        return;
+    }
     // Au cœur de la boîte, une ombre portée est cachée et une ombre interne ne porte plus
     const float margin = s.inset ? std::fabs(s.x) + std::fabs(s.y) + std::max(0.0f, s.spread) + 3 * sigma + 1 : 1;
     for (int y = area.y; y < area.bottom(); ++y) {
@@ -203,6 +249,12 @@ void Canvas::line(Point from, Point to, float width, Color color) {
     const float half = width / 2;
     const IRect area = region(std::min(from.x, to.x) - half - 1, std::min(from.y, to.y) - half - 1,
                               std::max(from.x, to.x) + half + 1, std::max(from.y, to.y) + half + 1);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(4).add(from).add(to).add(width).add(color).value});
+        }
+        return;
+    }
     for (int y = area.y; y < area.bottom(); ++y) {
         for (int x = area.x; x < area.right(); ++x) {
             blend(x, y, color, coverageOf(segmentDistance(from, to, x + 0.5f, y + 0.5f) - half));
@@ -219,6 +271,12 @@ void Canvas::arc(Point center, float radius, float startDeg, float endDeg, float
     };
     const Point first = onCircle(startDeg), last = onCircle(startDeg + span);
     const IRect area = region(center.x - reach, center.y - reach, center.x + reach, center.y + reach);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(5).add(center).add(radius).add(startDeg).add(endDeg).add(width).add(color).value});
+        }
+        return;
+    }
     for (int y = area.y; y < area.bottom(); ++y) {
         for (int x = area.x; x < area.right(); ++x) {
             const float px = x + 0.5f - center.x, py = y + 0.5f - center.y;
@@ -247,6 +305,12 @@ void Canvas::polygon(const std::vector<Point>& points, const Paint& paint) {
     }
     const Box box{low.x, low.y, high.x - low.x, high.y - low.y};
     const IRect area = region(low.x, low.y, high.x, high.y);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(6).add(paint).bytes(points.data(), points.size() * sizeof(Point)).value});
+        }
+        return;
+    }
     for (int y = area.y; y < area.bottom(); ++y) {
         for (int x = area.x; x < area.right(); ++x) {
             const float px = x + 0.5f, py = y + 0.5f;
@@ -277,6 +341,12 @@ void Canvas::draw(const Image& source, const Box& box, float radius, float opaci
     const float halfW = (std::fabs(box.w * cos) + std::fabs(box.h * sin)) / 2;
     const float halfH = (std::fabs(box.w * sin) + std::fabs(box.h * cos)) / 2;
     const IRect area = region(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(7).add(box).add(radius).add(opacity).add(rotationDeg).bytes(source.rgba.data(), source.rgba.size()).value});
+        }
+        return;
+    }
     for (int y = area.y; y < area.bottom(); ++y) {
         for (int x = area.x; x < area.right(); ++x) {
             // Pixel ramené dans le repère de la boîte non tournée
@@ -304,6 +374,12 @@ void Canvas::draw(const Image& source, const Box& box, float radius, float opaci
 
 void Canvas::mask(const uint8_t* coverage, int w, int h, int x, int y, Color color) {
     const IRect area = IRect{x, y, w, h}.intersect(clip_);
+    if (record_) {
+        if (!area.empty()) {
+            record_->push_back({area, Hash{}.add(8).add(x).add(y).add(w).add(color).bytes(coverage, static_cast<size_t>(w) * h).value});
+        }
+        return;
+    }
     for (int row = area.y; row < area.bottom(); ++row) {
         for (int column = area.x; column < area.right(); ++column) {
             blend(column, row, color, coverage[(row - y) * w + (column - x)] / 255.0f);

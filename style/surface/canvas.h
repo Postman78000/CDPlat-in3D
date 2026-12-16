@@ -64,6 +64,12 @@ struct Shadow {
     bool inset{false};
 };
 
+// Un tracé noté sans être dessiné : sa zone et l'empreinte de ses paramètres
+struct DrawOp {
+    IRect area;
+    uint64_t hash{0};
+};
+
 class Canvas {
 public:
     void resize(int width, int height);
@@ -75,6 +81,8 @@ public:
     // Limite de dessin (redessin partiel) ; sans argument : toute la toile
     void setClip(const IRect& clip) { clip_ = clip.intersect(bounds()); }
     void resetClip() { clip_ = bounds(); }
+    // Tant que `ops` n'est pas nul, les tracés y sont notés au lieu d'être dessinés
+    void record(std::vector<DrawOp>* ops) { record_ = ops; }
 
     void clear(Color color);
     void fill(const Box& box, const Paint& paint, float radius = 0);
@@ -101,6 +109,7 @@ private:
 
     Image image_;
     IRect clip_;
+    std::vector<DrawOp>* record_{nullptr};
     IRect dirty_;
 };
 
