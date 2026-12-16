@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>G · Art déco — laque noire et or</title>
+<link rel="stylesheet" href="../polices/polices.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poiret+One&amp;family=Josefin+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#d8b25c}a:hover{color:#f3e3b5}
+@keyframes ray{0%{transform:scaleY(.55)}40%{transform:scaleY(.95)}70%{transform:scaleY(.7)}100%{transform:scaleY(1)}}
+@keyframes sky{0%{transform:scaleY(.3)}45%{transform:scaleY(.9)}100%{transform:scaleY(.55)}}
+.ry{position:absolute;inset:0;transform-origin:50% 100%;animation:ray 1.2s ease-in-out infinite alternate}
+.sk{transform-origin:50% 100%;animation:sky 1s ease-in-out infinite alternate}
+.dk{border:0;cursor:pointer;font-family:'Josefin Sans',sans-serif}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<template id="dc-tpl">
+
+<div style="position: relative; width: 1440px; height: 700px; box-sizing: border-box; padding: 54px 70px; display: flex; gap: 50px; font-family: 'Josefin Sans', sans-serif; color: #f3e3b5; background: repeating-linear-gradient(90deg, rgba(216,178,92,.035) 0 1px, transparent 1px 22px), #0d0d0f">
+  <div style="position: absolute; inset: 16px; border: 2px solid #b8913e; pointer-events: none"></div>
+  <div style="position: absolute; inset: 24px; border: 1px solid rgba(216,178,92,.45); pointer-events: none"></div>
+
+  <div style="width: 250px; display: flex; flex-direction: column; gap: 18px; flex-shrink: 0">
+    <div style="text-align: center; font-family: 'Poiret One', sans-serif; font-size: 34px; letter-spacing: 8px; color: #d8b25c">CDPLAT</div>
+    <div style="display: flex; align-items: center; gap: 10px; color: #b8913e"><div style="flex: 1; height: 1px; background: #b8913e"></div><div style="width: 10px; height: 10px; transform: rotate(45deg); border: 1px solid #d8b25c"></div><div style="flex: 1; height: 1px; background: #b8913e"></div></div>
+    <sc-for list="{{sources}}" as="s" hint-placeholder-count="3">
+      <button class="dk" onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="height: 74px; font-size: 18px; font-weight: 600; letter-spacing: 6px; background: {{s.bg}}; color: {{s.fg}}; border: 0; clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px)">{{s.label}}</button>
+    </sc-for>
+    <div style="margin-top: auto; text-align: center; font-size: 12px; letter-spacing: 4px; color: #b8913e">{{m.fmt}}</div>
+  </div>
+
+  <div style="width: 480px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0">
+    <div style="position: relative; width: 460px; height: 460px">
+      <sc-for list="{{rays}}" as="r" hint-placeholder-count="36">
+        <div style="position: absolute; left: 228px; top: 0; width: 4px; height: 230px; transform-origin: 50% 100%; transform: rotate({{r.a}})">
+          <div class="ry" style="background: linear-gradient(to top, transparent 45%, {{r.c}}); animation-delay: {{r.d}}"></div>
+        </div>
+      </sc-for>
+      <div style="position: absolute; left: 110px; top: 110px; width: 240px; height: 240px; box-sizing: border-box; padding: 8px; background: #0d0d0f; border: 2px solid #d8b25c; outline: 1px solid rgba(216,178,92,.5); outline-offset: 6px">
+        <div style="width: 100%; height: 100%; background: {{coverBg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px">
+          <div style="font-family: 'Poiret One', sans-serif; font-size: 60px; color: #fff">{{m.initials}}</div>
+          <div style="font-size: 11px; letter-spacing: 3px; color: #fff; background: rgba(0,0,0,.4); padding: 2px 7px">{{m.coverLabel}}</div>
+        </div>
+      </div>
+    </div>
+    <div style="display: flex; align-items: flex-end; gap: 5px; height: 76px; margin-top: 10px">
+      <sc-for list="{{sky}}" as="k" hint-placeholder-count="21">
+        <div class="sk" style="width: 14px; height: {{k.h}}; background: linear-gradient(#f3e3b5, #b8913e); animation-delay: {{k.d}}"></div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="flex: 1; display: flex; flex-direction: column; justify-content: center; min-width: 0">
+    <div style="font-size: 13px; letter-spacing: 6px; color: #d8b25c">{{m.kicker}}</div>
+    <h1 style="margin: 18px 0 0; font-family: 'Poiret One', sans-serif; font-weight: 400; font-size: 66px; line-height: 1.05; letter-spacing: 2px; color: #f3e3b5">{{m.hero}}</h1>
+    <div style="display: flex; align-items: center; gap: 10px; margin: 22px 0; width: 260px"><div style="flex: 1; height: 1px; background: #b8913e"></div><div style="width: 8px; height: 8px; transform: rotate(45deg); background: #d8b25c"></div><div style="flex: 1; height: 1px; background: #b8913e"></div></div>
+    <div style="font-size: 28px; letter-spacing: 1px">{{m.title}}</div>
+    <div style="margin-top: 8px; font-size: 17px; letter-spacing: 2px; color: #c9b27a">{{m.album}}</div>
+    <div style="margin-top: 12px; font-size: 14px; letter-spacing: 3px; color: #c9b27a">{{m.time}}</div>
+    <div style="display: flex; gap: 12px; margin-top: 40px; align-items: center">
+      <button class="dk" aria-label="Précédent" style="width: 66px; height: 66px; background: rgba(216,178,92,.16); border: 1.5px solid #d8b25c; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#d8b25c"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+      <button class="dk" aria-label="Lecture / pause" style="width: 66px; height: 66px; background: #d8b25c; border: 1.5px solid #d8b25c; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#0d0d0f"><path d="M6 4h4v16H6zM14 4h4v16h-4z"></path></svg></button>
+      <button class="dk" aria-label="Suivant" style="width: 66px; height: 66px; background: rgba(216,178,92,.16); border: 1.5px solid #d8b25c; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#d8b25c"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+      <button class="dk" aria-label="Arrêt" style="width: 66px; height: 66px; background: rgba(216,178,92,.16); border: 1.5px solid #d8b25c; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="#d8b25c"><path d="M6 6h12v12H6z"></path></svg></button>
+      <div style="margin-left: 16px; line-height: 1.2"><div style="font-size: 11px; letter-spacing: 4px; color: #b8913e">VOLUME</div><div style="font-family: 'Poiret One', sans-serif; font-size: 34px">18</div></div>
+    </div>
+  </div>
+</div>
+</template>
+<div id="dc-app"></div>
+<script type="application/json" id="dc-props">{"mode":{"editor":"enum","options":["cd","radio","usb"],"default":"cd"},"$preview":{"width":1440,"height":700}}</script>
+<script src="mini-dc.js"></script>
+<script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = {
+      cd: { kicker: 'DISQUE · PLAGE I / XVII', hero: 'Bee Gees', title: "Stayin' Alive", album: 'Saturday Night Fever · 1977', time: '1:16 — 4:45', fmt: 'CD-DA · 16 / 44,1', initials: 'SNF', coverLabel: 'CD-TEXT', c1: '#8a2c1c', c2: '#e3a13e' },
+      radio: { kicker: 'RADIO · MÉMOIRE I · EN DIRECT', hero: 'Jazz Lounge', title: 'Miles Davis — So What', album: 'Kind of Blue · 1959', time: 'Tampon 12 s', fmt: 'AAC+ · 128 KBIT/S', initials: 'JL', coverLabel: 'LOGO STATION', c1: '#132c78', c2: '#4f8cff' },
+      usb: { kicker: 'FICHIERS · PISTE VIII / XIII', hero: 'Daft Punk', title: 'Get Lucky', album: 'Random Access Memories · 2013', time: '2:41 — 6:09', fmt: 'FLAC · 24 / 96', initials: 'RAM', coverLabel: 'COVER.JPG', c1: '#1c1c1e', c2: '#c9a24a' }
+    };
+    const mode = (this.state && this.state.mode) || this.props.mode || 'cd';
+    const m = D[mode];
+    const sources = [['cd', 'DISQUE'], ['radio', 'RADIO'], ['usb', 'FICHIERS']].map(([id, label]) => ({
+      label, on: id === mode, bg: id === mode ? 'linear-gradient(#f3e3b5, #b8913e)' : 'rgba(216,178,92,.14)', fg: id === mode ? '#0d0d0f' : '#d8b25c',
+      pick: () => this.setState({ mode: id })
+    }));
+    const rays = Array.from({ length: 36 }, (_, i) => ({ a: i * 10 + 'deg', c: i % 2 ? 'rgba(216,178,92,.45)' : '#d8b25c', d: '-' + ((i * 37) % 120) / 100 + 's' }));
+    const sky = Array.from({ length: 21 }, (_, i) => { const k = 10 - Math.abs(i - 10); return { h: (24 + k * 5) + 'px', d: '-' + ((i * 53) % 90) / 100 + 's' }; });
+
+    return { m, sources, rays, sky, coverBg: `linear-gradient(135deg, ${m.c1}, ${m.c2})` };
+  }
+}
+DC.boot(Component);
+</script>
+</body>
+</html>
