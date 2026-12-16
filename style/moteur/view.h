@@ -50,6 +50,10 @@ private:
     void leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
     void list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void window(Canvas& canvas, const ScreenState& state);
+    void drawMatrix(Canvas& canvas, const TextStyle& style, const std::string& text, const Box& box,
+                    Align align);
+    void coversBody(Canvas& canvas, const ScreenState& state, const Box& area);
+    void grid(Canvas& canvas, const Node& node, const Box& box, const std::vector<ListItem>& items);
     void equalizerBody(Canvas& canvas, const ScreenState& state, const Box& area);
     void label(Canvas& canvas, const std::string& text, const Box& box, float size, Color color, Align align);
     void key(Canvas& canvas, const Box& box, const std::string& text, const std::string& command, int value,
@@ -67,6 +71,8 @@ private:
     float width_{0}, height_{0};        // écran en unités de la maquette
     std::vector<Zone> zones_;
     std::optional<Zone> held_;
+    bool lit_{true};                // appareil en marche : voyants et afficheur
+    int page_{0};                   // page de la grille des mémoires
     std::vector<DrawOp> drawn_;     // tracés de l'image en place
 };
 

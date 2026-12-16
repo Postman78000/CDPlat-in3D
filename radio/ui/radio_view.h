@@ -5,6 +5,7 @@
 
 #include "radio/band.h"
 #include "radio/network_status.h"
+#include "radio/preset_store.h"
 #include "radio/stream_player.h"
 
 #include <nlohmann/json.hpp>
@@ -97,7 +98,7 @@ struct RadioView {
     bool muted{false};
 
     std::map<std::string, ButtonView> buttons;   // power, cd, country, previous…
-    std::array<PresetView, 8> presets;
+    std::array<PresetView, kPresets> presets;
 
     // Bande et cadran
     std::string country;

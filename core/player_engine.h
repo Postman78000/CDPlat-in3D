@@ -1,6 +1,7 @@
 #ifndef PLAYER_ENGINE_H
 #define PLAYER_ENGINE_H
 
+#include "cd_play_order.h"
 #include "platform.h"
 #include "disc_state_replay.h"
 #include "media_watch.h"
@@ -74,6 +75,10 @@ public:
     void commitIrLearning() override;
 
     void enterStandby() override { enqueue(kStandbyEntry); }
+    void setPlayModes(bool shuffle, bool repeat) override {
+        shuffle_ = shuffle;
+        repeat_ = repeat;
+    }
     void releaseAudio() override { enqueue(kReleaseAudioEntry); }
     void selectBluetoothDevice(int index) override;
     void configureSpectrum(int bands, bool stereo, int maxLevel) override;
@@ -130,6 +135,12 @@ private:
     std::atomic<bool> running_;
     std::atomic<int> volume_{100};
     std::atomic<bool> muted_{false};
+    std::atomic<bool> shuffle_{false};
+    std::atomic<bool> repeat_{false};
+    // Ordre de lecture : lu et changé par le seul fil des commandes
+    cdp::CdPlayOrder order_;
+    bool orderShuffled_{false};
+    void changeTrack(int step, bool ended);
     void loadVolume();
     void saveVolume() const;
     void applyVolume();
@@ -140,6 +151,7 @@ private:
     static constexpr int kSelectionEntry = 0x100;
     static constexpr int kStandbyEntry = -1;
     static constexpr int kReleaseAudioEntry = -2;
+    static constexpr int kTrackEndEntry = -3;
     std::queue<int> command_queue_;
     std::mutex queue_mutex_;
     std::condition_variable queue_cv_;

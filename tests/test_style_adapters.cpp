@@ -4,9 +4,13 @@
 #include "test_check.h"
 
 #include "style/adaptateurs/eq_window.h"
+#include "style/adaptateurs/folder_window.h"
+#include "core/cd_play_order.h"
 
 #include <cstdlib>
 #include <filesystem>
+#include <set>
+#include <thread>
 
 using namespace cdpstyle;
 
@@ -53,14 +57,14 @@ void testRadio() {
     checkCatalog(s);
     CHECK(s.text("principal") == "Station A" && s.text("genre") == "JAZZ" && s.flag("direct"));
     CHECK(!s.has("titre"));                              // « — » : champ absent
-    CHECK(s.memories.size() == 8 && s.memories[0].current && !s.memories[1].filled);
+    CHECK(s.memories.size() == 64 && s.memories[0].current && !s.memories[1].filled);
     CHECK(s.command("lecture").available);
     CHECK(s.window.kind == WindowKind::None);
 
     auto inputs = radioInputs({"memoire", Phase::Press, 3}, s);
     CHECK(inputs.size() == 1 && inputs[0].text == "preset3" &&
           inputs[0].type == webradio::RadioInput::Type::PointerDown);
-    CHECK(radioInputs({"memoire", Phase::Tap, 9}, s).empty());
+    CHECK(radioInputs({"memoire", Phase::Tap, 65}, s).empty());
     inputs = radioInputs({"volume", Phase::Tap, 55}, s);
     CHECK(inputs.size() == 1 && inputs[0].index == 15);
     CHECK(radioInputs({"source.usb"}, s).size() == 2);
@@ -163,7 +167,73 @@ void testEqualizer() {
     std::filesystem::remove_all(directory);
 }
 
+// Explorateur de dossiers : pick() attend sur son fil pendant que l'hôte parcourt
+void testFolders() {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "cdp_test_folders";
+    fs::remove_all(root);
+    fs::create_directories(root / "Musique" / "Jazz");
+    fs::create_directories(root / ".cache");
+    FolderWindow folders({"LIEUX", "CHOISIR", "PARENT"}, {root, root / "absent"});
+    const auto open = [&](std::optional<fs::path>& result) {
+        std::thread thread([&] { result = folders.pick(""); });
+        while (!folders.isOpen()) {
+            std::this_thread::yield();
+        }
+        return thread;
+    };
+    const auto tap = [&](int index) { folders.handle({"fenetre.choisir", Phase::Tap, index, ""}); };
+    std::optional<fs::path> result;
+    std::thread thread = open(result);
+    CHECK(folders.window().title == "LIEUX" && folders.window().items.size() == 1);
+    tap(0);
+    CHECK(folders.window().items.size() == 3);          // choisir, parent, Musique ; pas de dossier caché
+    tap(2);
+    tap(2);
+    CHECK(folders.window().items.size() == 2);          // Jazz est vide
+    folders.key("Backspace");
+    CHECK(folders.window().items.size() == 3 && folders.window().selected == 2);
+    tap(0);
+    thread.join();
+    CHECK(result && *result == root / "Musique" && !folders.isOpen());
+    thread = open(result);
+    folders.key("Escape");
+    thread.join();
+    CHECK(!result);
+    thread = open(result);
+    folders.shutdown();
+    thread.join();
+    CHECK(!result && !folders.pick(""));
+    fs::remove_all(root);
+}
+
+// Ordre de lecture du CD : suite, tirage sans répétition, fin du disque, reprise
+void testPlayOrder() {
+    cdp::CdPlayOrder order(7);
+    CHECK(order.next(1, 3, 1, false, false, true) == 2);
+    CHECK(order.next(3, 3, 1, false, false, true) == 0);    // fin du disque
+    CHECK(order.next(3, 3, 1, false, true, true) == 1);     // répétition
+    CHECK(order.next(3, 3, 1, false, false, false) == 1);   // touche « suivant »
+    CHECK(order.next(1, 3, -1, false, false, false) == 3);
+    for (const bool repeat : {false, true}) {
+        order.reset();
+        std::set<int> heard{4};
+        int track = 4;
+        for (int i = 1; i < 10; ++i) {
+            const int before = track;
+            track = order.next(track, 10, 1, true, repeat, true);
+            CHECK(track >= 1 && heard.insert(track).second);
+            CHECK(order.next(track, 10, -1, true, repeat, false) == before);
+        }
+        const int after = order.next(track, 10, 1, true, repeat, true);
+        CHECK(repeat ? after >= 1 && after != track : after == 0);
+    }
+    CHECK(order.next(1, 1, 1, true, true, true) == 1 && order.next(1, 0, 1, true, true, true) == 0);
+}
+
 int main() {
+    testPlayOrder();
+    testFolders();
     testEqualizer();
     testCommon();
     testRadio();

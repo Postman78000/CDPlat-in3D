@@ -109,6 +109,12 @@ public:
         (void)enabled;
     }
 
+    // Lecture aléatoire et répétition du disque ; par défaut, sans effet
+    virtual void setPlayModes(bool shuffle, bool repeat) {
+        (void)shuffle;
+        (void)repeat;
+    }
+
     // Player state
     virtual bool isCDInitialized() const = 0;
     virtual bool isPlaying() const = 0;

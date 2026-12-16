@@ -163,7 +163,9 @@ nlohmann::json RadioWebModel::state(const webradio::RadioView& view) const {
     const radio3d::LcdContent content = radio3d::lcdContent(view, layout_);
     nlohmann::json genres = nlohmann::json::array();
     for (const webradio::PresetView& preset : view.presets) {
-        genres.push_back(radio3d::presetLegend(preset.genre));
+        if (genres.size() < 8) {       // la page web montre 8 mémoires
+            genres.push_back(radio3d::presetLegend(preset.genre));
+        }
     }
     nlohmann::json countryLines = nlohmann::json::array();
     if (view.countries.visible) {

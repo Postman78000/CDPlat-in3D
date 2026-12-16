@@ -68,6 +68,25 @@ Window usbWindow(const UsbView& view) {
             addRows(window, view.navEntries, view.navSelected);
             window.input = view.navTyped;
             break;
+        case Screen::Carousel:
+            window.kind = WindowKind::Covers;
+            if (view.carousel.count > 0) {
+                window.lines = {std::to_string(view.carousel.position + 1) + " / " +
+                                std::to_string(view.carousel.count)};
+            }
+            for (const cdpusb::CarouselItemView& item : view.carousel.items) {
+                ListItem entry{"", item.album, item.artist, item.offset == 0, true};
+                if (item.art && !item.art->rgba.empty()) {
+                    entry.picture.rgba = std::shared_ptr<const std::vector<uint8_t>>(item.art, &item.art->rgba);
+                    entry.picture.width = item.art->width;
+                    entry.picture.height = item.art->height;
+                }
+                if (item.offset == 0) {
+                    window.selected = static_cast<int>(window.items.size());
+                }
+                window.items.push_back(std::move(entry));
+            }
+            break;
         default:
             break;
     }
@@ -174,6 +193,20 @@ std::vector<UsbInput> usbInputs(const Command& command, const ScreenState& state
     const Window& window = state.window;
     if (window.kind == WindowKind::None) {
         return {};
+    }
+    if (window.kind == WindowKind::Covers) {
+        // L'album central se lance, un voisin vient au centre
+        if (command.name == "fenetre.choisir" && command.value >= 0 &&
+            command.value < static_cast<int>(window.items.size())) {
+            const std::string target = "carousel:item:" + std::to_string(command.value - window.selected);
+            return touch<UsbInput>(target.c_str(), Phase::Tap);
+        }
+        if (command.name == "fenetre.defiler") {
+            return one(UsbInput::Type::Wheel, "carousel", command.value);
+        }
+        if (command.name == "fenetre.fermer") {
+            return touch<UsbInput>("carousel", Phase::Tap);
+        }
     }
     if (command.name == "fenetre.choisir" && window.kind == WindowKind::List) {
         if (command.value < 0 || command.value >= static_cast<int>(window.items.size())) {

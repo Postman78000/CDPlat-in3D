@@ -38,11 +38,17 @@
 #endif
 
 #include "style/adaptateurs/eq_window.h"
+#include "style/adaptateurs/folder_window.h"
+#ifdef __linux__
+#include "style/sortie/framebuffer.h"
+#endif
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <mutex>
 #include <sstream>
 
@@ -169,9 +175,21 @@ public:
             std::lock_guard<std::mutex> lock(coverMutex_);
             extras.cover = decoder_.decode(coverBytes_, "base");
         }
+        extras.shuffle = shuffle_;
+        extras.repeat = repeat_;
         return cdState(controller_->viewModel(), disc, extras);
     }
     void send(const Command& command, const ScreenState& state) override {
+        const bool shuffle = command.name == "aleatoire", repeat = command.name == "repetition";
+        if (shuffle || repeat) {
+            // La touche agit au relâchement, comme les autres
+            if ((command.phase == Phase::Release || command.phase == Phase::Tap) && state.command(command.name).available) {
+                bool& mode = shuffle ? shuffle_ : repeat_;
+                mode = !mode;
+                engine_.setPlayModes(shuffle_, repeat_);
+            }
+            return;
+        }
         for (const cdpui::UiInput& input : cdInputs(command, state)) {
             controller_->enqueueInput(input);
         }
@@ -188,6 +206,8 @@ private:
     std::mutex coverMutex_;
     std::string coverBytes_;
     Decoder decoder_;
+    bool shuffle_{false};
+    bool repeat_{false};
 };
 
 class RadioSource : public Source {
@@ -222,6 +242,12 @@ public:
         if (!view.logo.empty()) {
             state.cover = decoder_.decode(view.logo, "station");
         }
+        for (size_t i = 0; i < state.memories.size() && i < logos_.size(); ++i) {
+            Picture& picture = state.memories[i].picture;
+            if (picture.encoded) {
+                picture = logos_[i].decode(*picture.encoded, "station");
+            }
+        }
         return state;
     }
     void send(const Command& command, const ScreenState& state) override {
@@ -244,14 +270,20 @@ private:
     std::unique_ptr<webradio::RadioEngine> engine_;
     std::unique_ptr<webradio::RadioUiController> controller_;
     Decoder decoder_;
+    std::array<Decoder, webradio::kPresets> logos_;
 };
 
 class UsbSource : public Source {
 public:
-    bool load(Switch requestSwitch, std::string& error) {
+    // `folders` : explorateur dessiné par le style, ou nul pour garder le sélecteur du système
+    bool load(Switch requestSwitch, std::unique_ptr<FolderWindow> folders, std::string& error) {
         runtime_ = cdpusb::UsbRuntime::create(error);
         if (!runtime_) {
             return false;
+        }
+        if (folders) {
+            folders_ = folders.get();
+            runtime_->useFolderPicker(std::move(folders));
         }
         cdpusb::UsbHooks hooks;
         hooks.switchTo = std::move(requestSwitch);
@@ -259,6 +291,13 @@ public:
         return true;
     }
 
+    // Le contrôleur attend le fil du sélecteur : il faut d'abord le libérer
+    ~UsbSource() override {
+        if (folders_) {
+            folders_->shutdown();
+        }
+    }
+    FolderWindow* folders() const { return folders_; }
     std::string id() const override { return "usb"; }
     bool isOn() const override { return runtime_->controller().isOn(); }
     void activate() override { runtime_->controller().powerOn(true); }
@@ -281,6 +320,7 @@ public:
 
 private:
     std::unique_ptr<cdpusb::UsbRuntime> runtime_;
+    FolderWindow* folders_{nullptr};    // possédé par runtime_
 };
 
 // Ce qui décide d'un nouveau dessin
@@ -296,7 +336,8 @@ std::string signature(const ScreenState& s) {
     }
     for (const auto* items : {&s.list, &s.memories}) {
         for (const ListItem& item : *items) {
-            out << item.number << item.text << item.detail << item.current;
+            out << item.number << item.text << item.detail << item.current << item.filled
+                << static_cast<const void*>(item.picture.rgba ? item.picture.rgba->data() : nullptr);
         }
     }
     for (int level : s.spectrum) {
@@ -313,6 +354,7 @@ std::string signature(const ScreenState& s) {
         out << line;
     }
     for (const ListItem& item : window.items) {
+        out << static_cast<const void*>(item.picture.rgba ? item.picture.rgba->data() : nullptr);
         out << item.text << item.detail << item.current;
     }
     return out.str();
@@ -355,10 +397,12 @@ public:
         sources_.push_back(std::make_unique<RadioSource>(
             webradio::loadRadioSetup(cdp::executableDir(), "", ""), requestSwitch));
         auto usb = std::make_unique<UsbSource>();
-        if (usb->load(requestSwitch, error)) {
+        usb_ = usb.get();
+        if (usb->load(requestSwitch, folderWindow(), error)) {
             sources_.push_back(std::move(usb));
         } else {
             report("lecteur USB : " + error);
+            usb_ = nullptr;
         }
 
         if (!openWindow()) {
@@ -388,12 +432,7 @@ public:
         double drawTime = 0;
         int frames = 0;
         while (running_) {
-            SDL_Event event;
-            if (SDL_WaitEventTimeout(&event, kFrameMs)) {
-                do {
-                    handle(event);
-                } while (SDL_PollEvent(&event));
-            }
+            waitInputs();
             const auto now = Clock::now();
             for (const auto& source : sources_) {
                 source->tick(now);
@@ -422,8 +461,9 @@ public:
                 }
                 redraw_ = true;
             }
+            rotationLongPress(now);
             int w = 0, h = 0;
-            SDL_GetWindowSizeInPixels(window_, &w, &h);
+            outputSize(w, h);
             if (w <= 0 || h <= 0) {
                 continue;
             }
@@ -440,6 +480,16 @@ public:
             if (state_.window.kind == WindowKind::None) {
                 state_.window = eq_.window(now);
             }
+            if (FolderWindow* folders = openFolders()) {
+                if (&active() != static_cast<Source*>(usb_) || !active().isOn()) {
+                    folders->cancel();
+                } else {
+                    state_.window = folders->window();
+                }
+            }
+            if (rotationOpen_) {
+                state_.window = rotationWindow();
+            }
             std::string next = signature(state_);
             if (redraw_ || dirty_ || next != drawn) {
                 const auto before = Clock::now();
@@ -453,6 +503,14 @@ public:
                 redraw_ = false;
                 dirty_ = false;
             }
+#ifdef __linux__
+            // Chaque seconde : rallume l'écran et recouvre ce qu'un autre programme y aurait écrit
+            if (screen_ && now - refreshed_ >= std::chrono::seconds(1)) {
+                refreshed_ = now;
+                screen_->unblank();
+                screen_->present(canvas_, {canvas_.bounds()});
+            }
+#endif
             if (!capture.empty() && now - started > std::chrono::seconds(3)) {
                 stbi_write_png(capture.c_str(), canvas_.width(), canvas_.height(), 4,
                                canvas_.image().rgba.data(), canvas_.width() * 4);
@@ -473,6 +531,10 @@ public:
         switcher_.reset();
         sources_.clear();       // enregistre les reprises
         cd_ = nullptr;
+        usb_ = nullptr;
+#ifdef __linux__
+        screen_.reset();        // rend la console
+#endif
         if (window_) {
             SDL_DestroyWindow(window_);
             window_ = nullptr;
@@ -501,7 +563,51 @@ private:
         cdpack::installMessageSource(cdpack::makeJsonMessages(read(language), read("fr")));
     }
 
+#ifdef __linux__
+    // Sans serveur graphique (Raspberry Pi), la façade s'écrit directement sur l'écran
+    static bool directOutput() {
+        const std::string output = environment("CDPLAT_IN3D_OUTPUT");
+        return output == "framebuffer" ||
+               (output.empty() && environment("DISPLAY").empty() && environment("WAYLAND_DISPLAY").empty());
+    }
+
+    static fs::path rotationFile() { return cdp::dataDir() / "rotation"; }
+
+    bool openScreen() {
+        // Disposition du clavier : AZERTY en français, sauf avis contraire
+        std::string keyboard = environment("CDPLAT_IN3D_KEYBOARD");
+        if (keyboard.empty()) {
+            keyboard = environment("CDPLAT_IN3D_LANG") == "en" ? "qwerty" : "azerty";
+        }
+        screen_ = std::make_unique<Framebuffer>();
+        std::string error;
+        if (!screen_->open(environment("CDPLAT_IN3D_FB"), keyboard == "azerty", error)) {
+            report(error);
+            screen_.reset();
+            return false;
+        }
+        if (environment("CDPLAT_IN3D_ORIENTATION") == "portrait") {
+            screen_->portrait();
+        }
+        // L'angle demandé au lancement, sinon celui choisi à l'écran
+        std::string rotation = environment("CDPLAT_IN3D_ROTATION");
+        if (rotation.empty()) {
+            std::ifstream(rotationFile()) >> rotation;
+        }
+        if (rotation == "90" || rotation == "180" || rotation == "270") {
+            screen_->rotate(std::stoi(rotation));
+        }
+        return true;
+    }
+#endif
+
     bool openWindow() {
+        view_ = std::make_unique<View>(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
+#ifdef __linux__
+        if (directOutput()) {
+            return openScreen();
+        }
+#endif
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
             report(std::string("SDL : ") + SDL_GetError());
             return false;
@@ -519,7 +625,6 @@ private:
             report(std::string("fenêtre : ") + SDL_GetError());
             return false;
         }
-        view_ = std::make_unique<View>(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
         return true;
     }
 
@@ -535,7 +640,15 @@ private:
 
     void send(const std::vector<Command>& commands) {
         for (const Command& command : commands) {
-            if (equalizerShown()) {
+            if (powerKey(command)) {
+                continue;
+            }
+            if (rotationOpen_) {
+                rotationCommand(command);
+            } else if (FolderWindow* folders = openFolders()) {
+                folders->handle(command);
+                dirty_ = true;
+            } else if (equalizerShown()) {
                 eq_.handle(command, Clock::now());
                 sendCdEqualizer();
                 dirty_ = true;
@@ -543,6 +656,123 @@ private:
                 active().send(command, state_);
             }
         }
+    }
+
+    // La marche sur l'écran du Raspberry : un appui court agit au relâchement, un appui long ouvre
+    // le choix de la rotation. Faux : la commande suit son chemin ordinaire
+    bool powerKey(const Command& command) {
+#ifdef __linux__
+        if (!screen_ || command.name != "marche" || command.phase == Phase::Tap) {
+            return false;
+        }
+        if (command.phase == Phase::Press) {
+            powerHeld_ = true;
+            powerPressed_ = Clock::now();
+        } else {
+            const bool shortPress = powerHeld_ && command.phase == Phase::Release;
+            powerHeld_ = false;
+            if (shortPress) {
+                active().send({command.name, Phase::Tap, command.value, {}}, state_);
+            }
+        }
+        return true;
+#else
+        (void)command;
+        return false;
+#endif
+    }
+
+    void rotationLongPress(Clock::time_point now) {
+#ifdef __linux__
+        if (screen_ && powerHeld_ && now - powerPressed_ >= std::chrono::milliseconds(800)) {
+            powerHeld_ = false;
+            rotationOpen_ = true;
+            rotationChoice_ = screen_->rotation() / 90;
+            dirty_ = true;
+        }
+#else
+        (void)now;
+#endif
+    }
+
+    Window rotationWindow() const {
+        const ScreenState none;
+        Window window;
+        window.kind = WindowKind::List;
+        window.title = view_->format("@rotation", none);
+        window.selected = rotationChoice_;
+        for (const char* key : {"@rotation_0", "@rotation_90", "@rotation_180", "@rotation_270"}) {
+            const bool current = static_cast<int>(window.items.size()) == currentRotation() / 90;
+            window.items.push_back({"", view_->format(key, none), "", current, true});
+        }
+        return window;
+    }
+
+    int currentRotation() const {
+#ifdef __linux__
+        if (screen_) {
+            return screen_->rotation();
+        }
+#endif
+        return 0;
+    }
+
+    void rotationCommand(const Command& command) {
+        if (command.phase != Phase::Tap) {
+            return;
+        }
+        if (command.name == "fenetre.choisir" || command.name == "fenetre.valider") {
+            const int choice = command.name == "fenetre.choisir" ? command.value : rotationChoice_;
+            if (choice >= 0 && choice < 4) {
+                rotate(choice * 90);
+            }
+        } else if (command.name == "fenetre.defiler") {
+            rotationChoice_ = std::clamp(rotationChoice_ + command.value, 0, 3);
+        } else if (command.name == "fenetre.fermer") {
+            rotationOpen_ = false;
+        }
+        dirty_ = true;
+    }
+
+    void rotate(int degrees) {
+        rotationOpen_ = false;
+#ifdef __linux__
+        if (screen_) {
+            screen_->rotate(degrees);
+            std::ofstream(rotationFile()) << degrees << '\n';
+            redraw_ = true;
+        }
+#else
+        (void)degrees;
+#endif
+    }
+
+    FolderWindow* openFolders() const {
+        FolderWindow* folders = usb_ ? usb_->folders() : nullptr;
+        return folders && folders->isOpen() ? folders : nullptr;
+    }
+
+    // Sans bureau (ou sans programme de sélection), le style dessine lui-même les dossiers
+    std::unique_ptr<FolderWindow> folderWindow() const {
+#ifdef __linux__
+        if (directOutput() || !cdpusb::makeFolderPicker()->available()) {
+            const View view(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
+            const ScreenState none;
+            std::vector<fs::path> places;
+            const std::string home = environment("HOME");
+            if (!home.empty()) {
+                places.push_back(cdp::pathFromUtf8(home));
+            }
+            for (const char* place : {"/media", "/run/media", "/mnt"}) {
+                places.emplace_back(place);
+            }
+            return std::make_unique<FolderWindow>(
+                FolderWindow::Labels{view.format("@dossier_lieux", none), view.format("@dossier_choisir", none),
+                                     view.format("@dossier_parent", none)},
+                places);
+        }
+#endif
+        return nullptr;
     }
 
     bool equalizerShown() const { return eq_.isOpen() && state_.window.kind == WindowKind::Equalizer; }
@@ -554,6 +784,82 @@ private:
             cdEqualizerSent_ = settings.version();
             const cdp::EqGains gains = settings.gains();
             engine_->setEqualizer(gains.data(), cdp::kEqBands, settings.enabled());
+        }
+    }
+
+    void outputSize(int& w, int& h) const {
+#ifdef __linux__
+        if (screen_) {
+            w = screen_->width();
+            h = screen_->height();
+            return;
+        }
+#endif
+        SDL_GetWindowSizeInPixels(window_, &w, &h);
+    }
+
+    void waitInputs() {
+#ifdef __linux__
+        if (screen_) {
+            std::vector<Input> inputs;
+            screen_->poll(inputs, kFrameMs);
+            for (const Input& in : inputs) {
+                switch (in.type) {
+                    case Input::Type::Down:  press(in.x, in.y); break;
+                    case Input::Type::Up:    release(in.x, in.y); break;
+                    case Input::Type::Move:  send(view_->move(in.x, in.y)); break;
+                    case Input::Type::Wheel: wheel(in.step); break;
+                    case Input::Type::Key:   keyDown(in.key, in.ctrl, in.shift, in.repeat); break;
+                }
+            }
+            return;
+        }
+#endif
+        SDL_Event event;
+        if (SDL_WaitEventTimeout(&event, kFrameMs)) {
+            do {
+                handle(event);
+            } while (SDL_PollEvent(&event));
+        }
+    }
+
+    void press(float x, float y) {
+        send(view_->press(x, y));
+        dirty_ = true;
+    }
+
+    void release(float x, float y) {
+        send(view_->release(x, y));
+        dirty_ = true;
+    }
+
+    // Fenêtre ouverte : la molette parcourt sa liste
+    void wheel(int step) {
+        const bool open = state_.window.kind != WindowKind::None;
+        send({Command{open ? "fenetre.defiler" : "volume.pas", Phase::Tap, open ? -step : step, {}}});
+    }
+
+    void keyDown(const std::string& name, bool ctrl, bool shift, bool repeat) {
+        if (name.empty()) {
+            return;
+        }
+        if (rotationOpen_ && !ctrl) {
+            const char* command = name == "ArrowUp" || name == "ArrowDown" ? "fenetre.defiler"
+                                  : name == "Enter"                        ? "fenetre.valider"
+                                  : name == "Escape"                       ? "fenetre.fermer"
+                                                                           : nullptr;
+            if (command) {
+                rotationCommand({command, Phase::Tap, name == "ArrowUp" ? -1 : 1, {}});
+            }
+        } else if (FolderWindow* folders = openFolders(); folders && !ctrl) {
+            folders->key(name);
+            dirty_ = true;
+        } else if (equalizerShown() && !ctrl) {
+            eq_.key(name, Clock::now());     // le clavier reste à la fenêtre
+            sendCdEqualizer();
+            dirty_ = true;
+        } else if (!repeat) {
+            active().key(name, ctrl, shift);
         }
     }
 
@@ -569,14 +875,12 @@ private:
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 if (event.button.button == SDL_BUTTON_LEFT) {
-                    send(view_->press(event.button.x * density, event.button.y * density));
-                    dirty_ = true;
+                    press(event.button.x * density, event.button.y * density);
                 }
                 break;
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (event.button.button == SDL_BUTTON_LEFT) {
-                    send(view_->release(event.button.x * density, event.button.y * density));
-                    dirty_ = true;
+                    release(event.button.x * density, event.button.y * density);
                 }
                 break;
             case SDL_EVENT_MOUSE_MOTION:
@@ -586,27 +890,13 @@ private:
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
                 if (event.wheel.y != 0) {
-                    // Fenêtre ouverte : la molette parcourt sa liste
-                    const bool open = state_.window.kind != WindowKind::None;
-                    const int step = event.wheel.y > 0 ? 1 : -1;
-                    send({Command{open ? "fenetre.defiler" : "volume.pas", Phase::Tap, open ? -step : step, {}}});
+                    wheel(event.wheel.y > 0 ? 1 : -1);
                 }
                 break;
-            case SDL_EVENT_KEY_DOWN: {
-                const std::string name = cdp3d::keyName(event.key.key);
-                const bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
-                if (name.empty()) {
-                    break;
-                }
-                if (equalizerShown() && !ctrl) {
-                    eq_.key(name, Clock::now());     // le clavier reste à la fenêtre
-                    sendCdEqualizer();
-                    dirty_ = true;
-                } else if (!event.key.repeat) {
-                    active().key(name, ctrl, (event.key.mod & SDL_KMOD_SHIFT) != 0);
-                }
+            case SDL_EVENT_KEY_DOWN:
+                keyDown(cdp3d::keyName(event.key.key), (event.key.mod & SDL_KMOD_CTRL) != 0,
+                        (event.key.mod & SDL_KMOD_SHIFT) != 0, event.key.repeat);
                 break;
-            }
             default:
                 break;
         }
@@ -614,6 +904,12 @@ private:
 
     // N'envoie à l'écran que les zones redessinées
     void present(const std::vector<IRect>& areas) {
+#ifdef __linux__
+        if (screen_) {
+            screen_->present(canvas_, areas);
+            return;
+        }
+#endif
         SDL_Surface* target = SDL_GetWindowSurface(window_);
         SDL_Surface* source = SDL_CreateSurfaceFrom(
             canvas_.width(), canvas_.height(), SDL_PIXELFORMAT_RGBA32,
@@ -639,11 +935,20 @@ private:
     std::unique_ptr<View> view_;
     Canvas canvas_;
     SDL_Window* window_{nullptr};
+#ifdef __linux__
+    std::unique_ptr<Framebuffer> screen_;
+    Clock::time_point refreshed_{};
+#endif
     std::vector<std::unique_ptr<Source>> sources_;
     CdSource* cd_{nullptr};
+    UsbSource* usb_{nullptr};
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     ScreenState state_;
     std::string switchTarget_;
+    bool powerHeld_{false};             // touche de marche enfoncée
+    Clock::time_point powerPressed_{};
+    bool rotationOpen_{false};
+    int rotationChoice_{0};
     bool redraw_{true};     // tout redessiner
     bool dirty_{false};     // comparer, même si l'état n'a pas changé
     std::atomic<bool> running_{false};

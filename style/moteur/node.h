@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace cdpstyle {
@@ -53,6 +54,11 @@ struct Node {
 
     // Indicateurs et listes
     int count{0};                       // barres ou lignes
+    // Spectre : couleur des segments à partir d'une hauteur (0 à 1), du bas vers le haut
+    std::vector<std::pair<float, Color>> steps;
+    bool display{false};                // afficheur : noir quand l'appareil est éteint
+    bool matrix{false};                 // texte en caractères à points
+    int columns{0};                     // liste : grille de boutons à images, par pages
     float segment{0}, segmentPeriod{0}; // barres découpées ; liste : corps ; curseur : bouton
     std::string items;                  // « liste » ou « memoires »
     bool skipCurrent{false};            // liste : commencer après la ligne en cours

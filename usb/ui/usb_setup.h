@@ -29,6 +29,11 @@ public:
 
     // Avant start() : égaliseur choisi d'après le genre de l'album
     void followAlbumGenre() { services_.autoEqualizer = true; }
+    // Avant start() : sélecteur de dossier fourni par l'hôte, à la place de celui du système
+    void useFolderPicker(std::unique_ptr<IFolderPicker> picker) {
+        picker_ = std::move(picker);
+        services_.picker = picker_.get();
+    }
     // Raccorde les hooks de l'hôte puis lance la surveillance des clés
     void start(UsbHooks hooks);
 

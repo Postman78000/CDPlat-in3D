@@ -27,10 +27,18 @@ constexpr size_t kSearchLength = 24;
 const std::string kGenreCancel = "<annuler>";   // code de l'entrée « Annuler » de la liste des genres
 
 int presetIndex(const std::string& target) {
-    return target.size() == 7 && target.compare(0, 6, "preset") == 0 && target[6] >= '1' &&
-                   target[6] <= '8'
-               ? target[6] - '1'
-               : -1;
+    // « preset1 » à « preset64 »
+    if (target.size() < 7 || target.size() > 8 || target.compare(0, 6, "preset") != 0 || target[6] == '0') {
+        return -1;
+    }
+    int number = 0;
+    for (size_t i = 6; i < target.size(); ++i) {
+        if (target[i] < '0' || target[i] > '9') {
+            return -1;
+        }
+        number = number * 10 + (target[i] - '0');
+    }
+    return number >= 1 && number <= kPresets ? number - 1 : -1;
 }
 
 // Majuscules ASCII et latines accentuées, pour l'afficheur
@@ -308,7 +316,7 @@ void RadioUiController::handle(const RadioEvent& event) {
             }
             break;
         case RadioEvent::Type::LogoLoaded:
-            if (logos_.size() > 40) {
+            if (logos_.size() > kPresets + 40) {
                 logos_.clear();                 // borne du cache ; les mémoires sont redemandées
                 thumbnailAsked_.clear();
             }
