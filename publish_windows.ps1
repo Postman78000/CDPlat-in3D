@@ -310,7 +310,7 @@ try {
                           'webradio_probe.exe', 'web\radio.html', 'web\radio.js',
                           'usb_probe.exe', 'web\usb.html', 'web\usb.js', 'web\usb.css',
                           'tag.dll', 'sqlite3.dll',
-                          'web\assets\webradio.json', 'web\assets\messages_decodeurs.json',
+                          'web\assets\webradio.json', 'web\assets\messages\fr.json',
                           'LICENSE-FFmpeg.txt', 'interface.cdpack', 'interface.cdpack.sha256') {
         if (-not (Test-Path (Join-Path $stage $required))) { throw "Fichier manquant dans le paquet : $required" }
     }
