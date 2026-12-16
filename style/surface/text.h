@@ -17,6 +17,8 @@ public:
     // Contenu d'un fichier TTF ou OTF ; faux s'il n'est pas lisible
     bool load(std::vector<uint8_t> data);
     bool valid() const { return info_ != nullptr; }
+    // La police elle-même (sans secours) a-t-elle le premier caractère du texte ?
+    bool has(const std::string& character) const;
     // Police consultée pour les caractères absents ; elle doit vivre aussi longtemps que celle-ci
     void setFallback(const Font* fallback) { fallback_ = fallback; }
 

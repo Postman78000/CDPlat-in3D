@@ -9,6 +9,7 @@
 
 #include <fstream>
 #include <iterator>
+#include <string>
 
 using namespace cdpstyle;
 
@@ -134,6 +135,20 @@ void sample(const Font& font, const char* path) {
     stbi_write_png(path, c.width(), c.height(), 4, c.image().rgba.data(), c.width() * 4);
 }
 
+// Les polices livrées avec les styles se chargent et ont les caractères du français
+void testStyleFonts(const Font& reference) {
+    for (const char* name : {"vt323-400", "ibm-plex-mono-500", "ibm-plex-mono-600"}) {
+        std::ifstream in(std::string(CDP_TEST_STYLES) + "/champagne/polices/" + name + ".ttf", std::ios::binary);
+        Font font;
+        CHECK(font.load({std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()}));
+        for (const char* letter : {"é", "È", "à", "ç", "œ", "…", "—", "·"}) {
+            CHECK(font.has(letter));
+        }
+        CHECK(!font.has("盤"));
+    }
+    CHECK(reference.has("A"));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -145,8 +160,15 @@ int main(int argc, char** argv) {
     testImages();
     if (font.valid()) {
         testText(font);
+        testStyleFonts(font);
         if (argc > 1) {
-            sample(font, argv[1]);
+            // Second argument : police de l'image d'essai
+            Font other;
+            if (argc > 2) {
+                std::ifstream file(argv[2], std::ios::binary);
+                other.load({std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()});
+            }
+            sample(other.valid() ? other : font, argv[1]);
         }
     }
     return TEST_RESULT();

@@ -73,7 +73,7 @@ struct ScreenState {
     std::map<std::string, CommandState> commands;
     std::vector<ListItem> list;
     std::vector<ListItem> memories;
-    std::vector<int> spectrum;
+    std::vector<int> spectrum;      // niveaux de 0 à 100
     Picture cover;
     Window window;
 

@@ -32,5 +32,22 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_style_surface cdp_style_surface)
     target_include_directories(test_style_surface SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_style_surface PRIVATE
-        CDP_TEST_FONT="${CMAKE_CURRENT_SOURCE_DIR}/ui/polices/DejaVuSansMono.ttf")
+        CDP_TEST_FONT="${CMAKE_CURRENT_SOURCE_DIR}/ui/polices/DejaVuSansMono.ttf"
+        CDP_TEST_STYLES="${CMAKE_CURRENT_SOURCE_DIR}/styles")
+endif()
+
+# Moteur : chargement d'un paquet de style, disposition, composants et contacts
+add_library(cdp_style_engine STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/load.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/path.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/view.cpp)
+target_link_libraries(cdp_style_engine PUBLIC cdp_style_contract cdp_style_surface
+    PRIVATE nlohmann_json::nlohmann_json)
+set_target_properties(cdp_style_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_style_engine PRIVATE ${CDP_WARNING_FLAGS})
+
+if(CDP_BUILD_TESTS)
+    cdp_add_test(test_style_engine cdp_style_engine)
+    target_include_directories(test_style_engine SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+    target_compile_definitions(test_style_engine PRIVATE CDP_TEST_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

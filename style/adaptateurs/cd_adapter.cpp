@@ -114,6 +114,13 @@ ScreenState cdState(const json& view, const cdpui::CdDisc& disc, const CdExtras&
     if (disc.currentTrack < disc.trackCount) {
         s.set("suivant", titleOf(disc, disc.currentTrack + 1));
     }
+    int total = 0;
+    for (int length : disc.durations) {
+        total += length;
+    }
+    if (total > 0) {
+        s.set("duree_totale", formatClock(total));
+    }
     for (int track = 1; track <= disc.trackCount; ++track) {
         const int length = durationOf(disc, track);
         s.list.push_back({twoDigits(track), titleOf(disc, track), length < 0 ? "" : formatClock(length),

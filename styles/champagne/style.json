@@ -1,0 +1,143 @@
+{
+ "id": "champagne",
+ "nom": "Champagne",
+ "contrat": 1,
+ "polices": {
+  "vt": "polices/vt323-400.ttf",
+  "p5": "polices/ibm-plex-mono-500.ttf",
+  "p6": "polices/ibm-plex-mono-600.ttf"
+ },
+ "couleurs": {
+  "texte": "#46300f",
+  "doux": "#6b5226",
+  "bleu": "#2f5bd8",
+  "ecran": "#5b8cff"
+ },
+ "textes": {
+  "fr": {
+   "entete_cd": "CD[ · PLAGE {numero:2}/{total}]",
+   "entete_radio": "RADIO[ · {surtitre}]",
+   "entete_usb": "USB[ · PISTE {numero:2}/{total}]",
+   "artiste": "ARTISTE",
+   "station": "STATION",
+   "album": "{album}[ · {annee}]",
+   "direct": "EN DIRECT",
+   "tampon": "TAMPON {tampon} %",
+   "liste_cd": "PLAGES DU DISQUE",
+   "liste_cd_court": "PLAGES",
+   "liste_radio": "MÉMOIRES",
+   "liste_usb": "À SUIVRE",
+   "indice_cd": "{total} plages · {duree_totale}",
+   "indice_radio": "appui long = enregistrer",
+   "indice_radio_court": "appui long = enreg.",
+   "indice_usb": "{liste.info}",
+   "cd": "CD",
+   "radio": "RADIO",
+   "usb": "USB",
+   "vol": "VOL",
+   "alea": "ALÉA",
+   "repet": "RÉPÉT.",
+   "eq": "EQ",
+   "rech": "RECH.",
+   "pays": "PAYS",
+   "genre": "GENRE",
+   "doss": "DOSS."
+  },
+  "en": {
+   "entete_cd": "CD[ · TRACK {numero:2}/{total}]",
+   "entete_radio": "RADIO[ · {surtitre}]",
+   "entete_usb": "USB[ · TRACK {numero:2}/{total}]",
+   "artiste": "ARTIST",
+   "station": "STATION",
+   "album": "{album}[ · {annee}]",
+   "direct": "ON AIR",
+   "tampon": "BUFFER {tampon} %",
+   "liste_cd": "DISC TRACKS",
+   "liste_cd_court": "TRACKS",
+   "liste_radio": "PRESETS",
+   "liste_usb": "UP NEXT",
+   "indice_cd": "{total} tracks · {duree_totale}",
+   "indice_radio": "hold = store",
+   "indice_radio_court": "hold = store",
+   "indice_usb": "{liste.info}",
+   "cd": "CD",
+   "radio": "RADIO",
+   "usb": "USB",
+   "vol": "VOL",
+   "alea": "SHUFF",
+   "repet": "REPEAT",
+   "eq": "EQ",
+   "rech": "FIND",
+   "pays": "COUNTRY",
+   "genre": "GENRE",
+   "doss": "FOLDER"
+  }
+ },
+ "classes": {
+  "touche": {
+   "type": "rangee",
+   "repartition": "centre",
+   "alignement": "centre",
+   "rayon": 14,
+   "police": "p6",
+   "couleur": "@texte",
+   "fond": {
+    "angle": 180,
+    "arrets": [
+     [
+      0,
+      "#f2e7c9"
+     ],
+     [
+      1,
+      "#d3bf92"
+     ]
+    ]
+   },
+   "ombres": [
+    [
+     0,
+     5,
+     0,
+     0,
+     "#a8915f"
+    ],
+    [
+     0,
+     8,
+     14,
+     0,
+     "#46301459"
+    ],
+    [
+     0,
+     1,
+     0,
+     0,
+     "#ffffffb3",
+     "interne"
+    ]
+   ],
+   "appuye": {
+    "decalage": 3,
+    "ombres": [
+     [
+      0,
+      2,
+      0,
+      0,
+      "#a8915f"
+     ],
+     [
+      0,
+      1,
+      0,
+      0,
+      "#ffffffb3",
+      "interne"
+     ]
+    ]
+   }
+  }
+ }
+}
