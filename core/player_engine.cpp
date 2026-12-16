@@ -696,8 +696,25 @@ bool PlayerEngine::routeAudioToBluetooth(const std::string& address, const char*
     if (address.empty()) {
         return false;
     }
-    const std::string bluealsaPcm = "bluealsa:DEV=" + address + ",PROFILE=a2dp";
-    return configureAudioOutputDevice(bluealsaPcm, reason);
+    if (configureAudioOutputDevice("bluealsa:DEV=" + address + ",PROFILE=a2dp", reason)) {
+        return true;
+    }
+    // Pas de BlueALSA (Raspberry Pi OS récent) : le serveur de son (PipeWire ou PulseAudio) porte la
+    // sortie Bluetooth, sous un nom tiré de l'adresse. Elle apparaît peu après la connexion
+    std::string id = address;
+    std::replace(id.begin(), id.end(), ':', '_');
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        if (attempt > 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+        if (configureAudioOutputDevice("pulse:bluez_output." + id + ".1", reason) ||
+            configureAudioOutputDevice("pulse:bluez_sink." + id + ".a2dp_sink", reason)) {
+            return true;
+        }
+    }
+    // Aucune sortie Bluetooth : la sortie du système reste utilisable
+    routeAudioToAnalog("bluetooth-output-unavailable");
+    return false;
 #else
     (void)address;
     (void)reason;
