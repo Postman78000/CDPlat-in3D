@@ -20,7 +20,7 @@ class UserDb;
 
 namespace webradio {
 
-constexpr int kPresets = 8;
+constexpr int kPresets = 64;      // l'interface à styles en montre 16 par page ; les autres, les 8 premières
 
 struct RadioState {
     int volume{50};

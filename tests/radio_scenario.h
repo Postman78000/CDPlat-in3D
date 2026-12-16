@@ -45,7 +45,7 @@ struct RadioScenario {
         backend.stored.volume = 42;
         const char* const genres[] = {"JAZZ", "INFO",  "ROCK", "CLASSIQUE",
                                       "\xC3\x89LECTRO", "POP", "MONDE", "SPORT"};
-        for (int i = 0; i < kPresets; ++i) {
+        for (int i = 0; i < 8; ++i) {       // ces façades montrent 8 mémoires
             if (fullPresets || facade == 2 || i == s.preset) {
                 backend.stored.presets[i] = mockStation(100 + i, genres[i]);
             }

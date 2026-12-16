@@ -22,6 +22,8 @@ public:
     void stop();
     bool nextTrack();
     bool previousTrack();
+    // En lecture, la plage démarre aussitôt ; sinon elle attend la demande de lecture
+    bool goToTrack(int track) { return changeTrack(track); }
     
     bool isPlaying() const { return playing_; }
     bool isPaused() const { return paused_; }

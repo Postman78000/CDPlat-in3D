@@ -29,6 +29,17 @@ bool isKnownCommand(const std::string& name);
 
 using Value = std::variant<std::string, double, bool>;
 
+// Pochette ou logo : image encodée (PNG, JPEG) ou pixels RGBA. Vide : rien à montrer
+struct Picture {
+    std::shared_ptr<const std::string> encoded;
+    std::shared_ptr<const std::vector<uint8_t>> rgba;
+    int width{0};
+    int height{0};
+    std::string origin;     // « base », « dossier », « station »
+
+    bool empty() const { return !encoded && !rgba; }
+};
+
 // Ligne de la liste (plages, file de lecture, fenêtre) ou mémoire radio
 struct ListItem {
     std::string number;
@@ -36,6 +47,7 @@ struct ListItem {
     std::string detail;
     bool current{false};
     bool filled{true};      // mémoire libre : false
+    Picture picture{};      // logo de la station mémorisée
 };
 
 struct CommandState {
@@ -44,7 +56,8 @@ struct CommandState {
     bool blinking{false};
 };
 
-enum class WindowKind { None, List, TextInput, Keypad, Message, Equalizer };
+// Covers : albums à pochettes ; `selected` est l'album central, les autres l'encadrent
+enum class WindowKind { None, List, TextInput, Keypad, Message, Equalizer, Covers };
 
 struct Window {
     WindowKind kind{WindowKind::None};
@@ -60,17 +73,6 @@ struct Window {
     int range{0};           // étendue : de -range à +range
     bool enabled{true};
     std::vector<std::string> choices;   // styles de musique, quand leur liste est ouverte
-};
-
-// Pochette ou logo : image encodée (PNG, JPEG) ou pixels RGBA. Vide : rien à montrer
-struct Picture {
-    std::shared_ptr<const std::string> encoded;
-    std::shared_ptr<const std::vector<uint8_t>> rgba;
-    int width{0};
-    int height{0};
-    std::string origin;     // « base », « dossier », « station »
-
-    bool empty() const { return !encoded && !rgba; }
 };
 
 struct ScreenState {

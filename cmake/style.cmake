@@ -6,7 +6,8 @@ add_library(cdp_style_adapters STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/cd_adapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/radio_adapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/usb_adapter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/eq_window.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/eq_window.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/folder_window.cpp)
 target_link_libraries(cdp_style_adapters PUBLIC cdp_style_contract cdp_ui_core cdp_radio_ui cdp_usb_ui
     cdp_usb_messages cdp_platform cdp_ui_shared)
 
@@ -41,6 +42,7 @@ endif()
 add_library(cdp_style_engine STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/load.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/path.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/dot_font.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/view.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/window.cpp)
 target_link_libraries(cdp_style_engine PUBLIC cdp_style_contract cdp_style_surface
@@ -54,6 +56,19 @@ if(CDP_BUILD_TESTS)
     target_compile_definitions(test_style_engine PRIVATE CDP_TEST_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
 
+# Sortie directe sur le framebuffer Linux (Raspberry Pi) : ni serveur graphique ni OpenGL
+if(UNIX AND NOT APPLE AND NOT CDP_OS_ANDROID)
+    add_library(cdp_style_output STATIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/entrees.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/framebuffer.cpp)
+    target_link_libraries(cdp_style_output PUBLIC cdp_style_surface)
+    set_target_properties(cdp_style_output PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_compile_options(cdp_style_output PRIVATE ${CDP_WARNING_FLAGS})
+    if(CDP_BUILD_TESTS)
+        cdp_add_test(test_style_output cdp_style_output)
+    endif()
+endif()
+
 # Interface unifiée : fenêtre, les trois appareils et un style (essai : --plugin)
 if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
     add_library(interface_unifiee MODULE
@@ -64,11 +79,15 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
     target_link_libraries(interface_unifiee PRIVATE
         cdp_style_engine cdp_style_adapters cdp_radio_ui cdp_usb_ui cdp_ui_core cdp_ui_services
         cdp_host cdp_audio cdp_platform cdp_ui_shared SDL3::SDL3 Threads::Threads)
+    if(TARGET cdp_style_output)
+        target_link_libraries(interface_unifiee PRIVATE cdp_style_output)
+    endif()
     target_compile_options(interface_unifiee PRIVATE ${CDP_WARNING_FLAGS})
     set_target_properties(interface_unifiee PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
         PREFIX "")
-    add_custom_command(TARGET interface_unifiee POST_BUILD
+    # Recopiés à chaque construction : après un changement de style seul, rien n'est relié
+    add_custom_target(style_assets
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/styles" "${CMAKE_BINARY_DIR}/styles"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/styles/commun"
@@ -77,4 +96,5 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
         COMMAND ${CMAKE_COMMAND} -E copy
             "${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json" "${CMAKE_BINARY_DIR}/styles/commun/cd.json"
         VERBATIM)
+    add_dependencies(interface_unifiee style_assets)
 endif()

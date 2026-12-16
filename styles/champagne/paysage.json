@@ -182,9 +182,10 @@
           "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
           "l": 24,
           "h": 24,
-          "couleur": "#2f5bd8",
+          "couleur": "#2c2010",
           "plein": false,
-          "trait": 2.4
+          "trait": 2.4,
+          "couleurActive": "#2f5bd8"
          }
         ]
        }
@@ -265,7 +266,6 @@
          {
           "type": "rangee",
           "ecart": 28,
-          "h": 220,
           "alignement": "centre",
           "enfants": [
            {
@@ -308,7 +308,7 @@
            },
            {
             "type": "colonne",
-            "ecart": 4,
+            "ecart": 8,
             "flex": 1,
             "repartition": "centre",
             "enfants": [
@@ -341,44 +341,66 @@
               "texte": "{principal}",
               "corps": 76,
               "interligne": 0.95,
-              "couleur": "#9bb8ff"
+              "couleur": "#9bb8ff",
+              "matrice": true,
+              "police": "vt",
+              "flex": 4
              },
              {
               "type": "texte",
               "texte": "{titre}",
-              "corps": 40,
+              "corps": 48,
               "interligne": 1.1,
-              "si": "titre"
+              "si": "titre",
+              "matrice": true,
+              "police": "vt",
+              "flex": 2.8
              },
              {
               "type": "texte",
               "texte": "{message}",
-              "corps": 40,
+              "corps": 48,
               "interligne": 1.1,
-              "si": "message"
+              "si": "message",
+              "matrice": true,
+              "police": "vt",
+              "flex": 2.8
              },
              {
               "type": "texte",
               "texte": "@album",
-              "corps": 28,
+              "corps": 36,
               "interligne": 1.1,
               "couleur": "#4a76e8",
-              "si": "album"
+              "si": "album",
+              "matrice": true,
+              "police": "vt",
+              "flex": 2
              }
-            ],
-            "h": 220
+            ]
            }
-          ]
+          ],
+          "flex": 3
          },
          {
           "type": "spectre",
-          "h": 84,
           "nombre": 36,
           "ecart": 5,
           "segments": [
            5,
            8
-          ]
+          ],
+          "paliers": [
+           [
+            0.55,
+            "#ff9a2e"
+           ],
+           [
+            0.8,
+            "#f0402e"
+           ]
+          ],
+          "flex": 2
          },
          {
           "type": "rangee",
@@ -442,7 +464,8 @@
           ]
          }
         ],
-        "flex": 1
+        "flex": 1,
+        "afficheur": true
        },
        {
         "type": "rangee",
@@ -631,7 +654,8 @@
         "couleurActive": "@bleu",
         "couleurSecondaire": "@doux",
         "si": "source!=radio",
-        "commande": "liste.choisir"
+        "commande": "liste.choisir",
+        "flex": 1
        },
        {
         "type": "liste",
@@ -647,10 +671,6 @@
           "interne"
          ]
         ],
-        "marge": [
-         6,
-         18
-        ],
         "nombre": 4,
         "corps": 52,
         "segments": [
@@ -663,7 +683,9 @@
         "couleurSecondaire": "@doux",
         "si": "source=radio",
         "commande": "memoire",
-        "elements": "memoires"
+        "elements": "memoires",
+        "colonnes": 4,
+        "flex": 1
        },
        {
         "type": "rangee",
@@ -700,7 +722,20 @@
             "vue": [
              28,
              24
-            ]
+            ],
+            "si": "marche"
+           },
+           {
+            "type": "icone",
+            "trace": "M3 4v16l11-8zM17 4h3v16h-3zM22 4h3v16h-3z",
+            "l": 34,
+            "h": 30,
+            "couleur": "#2c2010",
+            "vue": [
+             28,
+             24
+            ],
+            "si": "!marche"
            }
           ]
          },
@@ -723,12 +758,11 @@
           "classe": "touche",
           "h": 84,
           "flex": 1,
-          "commande": "ejecter",
-          "si": "source=cd",
+          "commande": "arret",
           "enfants": [
            {
             "type": "icone",
-            "trace": "M12 4l8 9H4zM4 16h16v3H4z",
+            "trace": "M6 6h12v12H6z",
             "l": 26,
             "h": 30,
             "couleur": "#2c2010"
@@ -739,12 +773,12 @@
           "classe": "touche",
           "h": 84,
           "flex": 1,
-          "commande": "arret",
-          "si": "source!=cd",
+          "commande": "ejecter",
+          "si": "source=cd",
           "enfants": [
            {
             "type": "icone",
-            "trace": "M6 6h12v12H6z",
+            "trace": "M12 4l8 9H4zM4 16h16v3H4z",
             "l": 26,
             "h": 30,
             "couleur": "#2c2010"
@@ -885,6 +919,109 @@
           "ecart": 10,
           "corps": 18,
           "espacement": 2,
+          "commande": "egaliseur",
+          "enfants": [
+           {
+            "l": 7,
+            "h": 7,
+            "rayon": 3.5,
+            "fond": "#6b5226",
+            "fondActif": "#2f5bd8"
+           },
+           {
+            "type": "texte",
+            "texte": "@eq",
+            "h": 25.2
+           }
+          ]
+         }
+        ],
+        "si": "source!=usb"
+       },
+       {
+        "type": "rangee",
+        "h": 62,
+        "ecart": 8,
+        "enfants": [
+         {
+          "classe": "touche",
+          "h": 62,
+          "flex": 1,
+          "ecart": 5,
+          "corps": 14,
+          "espacement": 0,
+          "commande": "aleatoire",
+          "si": "source!=radio",
+          "enfants": [
+           {
+            "l": 7,
+            "h": 7,
+            "rayon": 3.5,
+            "fond": "#6b5226",
+            "fondActif": "#2f5bd8"
+           },
+           {
+            "type": "texte",
+            "texte": "@alea",
+            "h": 25.2
+           }
+          ]
+         },
+         {
+          "classe": "touche",
+          "h": 62,
+          "flex": 1,
+          "ecart": 5,
+          "corps": 14,
+          "espacement": 0,
+          "commande": "repetition",
+          "si": "source!=radio",
+          "enfants": [
+           {
+            "l": 7,
+            "h": 7,
+            "rayon": 3.5,
+            "fond": "#6b5226",
+            "fondActif": "#2f5bd8"
+           },
+           {
+            "type": "texte",
+            "texte": "@repet",
+            "h": 25.2
+           }
+          ]
+         },
+         {
+          "classe": "touche",
+          "h": 62,
+          "flex": 1,
+          "ecart": 5,
+          "corps": 14,
+          "espacement": 0,
+          "commande": "parcourir",
+          "si": "source=usb",
+          "enfants": [
+           {
+            "l": 7,
+            "h": 7,
+            "rayon": 3.5,
+            "fond": "#6b5226",
+            "fondActif": "#2f5bd8"
+           },
+           {
+            "type": "texte",
+            "texte": "@albums",
+            "h": 25.2
+           }
+          ]
+         },
+         {
+          "classe": "touche",
+          "h": 62,
+          "flex": 1,
+          "ecart": 5,
+          "corps": 14,
+          "espacement": 0,
           "commande": "dossier",
           "si": "source=usb",
           "enfants": [
@@ -906,9 +1043,9 @@
           "classe": "touche",
           "h": 62,
           "flex": 1,
-          "ecart": 10,
-          "corps": 18,
-          "espacement": 2,
+          "ecart": 5,
+          "corps": 14,
+          "espacement": 0,
           "commande": "egaliseur",
           "enfants": [
            {
@@ -925,7 +1062,8 @@
            }
           ]
          }
-        ]
+        ],
+        "si": "source=usb"
        }
       ]
      }

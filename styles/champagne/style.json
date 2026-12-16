@@ -55,7 +55,16 @@
    "eq_coupe": "COUPÉ",
    "eq_styles": "STYLES",
    "eq_lecture": "LECTURE",
-   "eq_enregistrer": "ENREGISTRER"
+   "eq_enregistrer": "ENREGISTRER",
+   "dossier_lieux": "OÙ CHERCHER",
+   "dossier_choisir": "✓ Choisir ce dossier",
+   "dossier_parent": "Dossier parent",
+   "albums": "ALBUMS",
+   "rotation": "ROTATION DE L'ÉCRAN",
+   "rotation_0": "0° — paysage",
+   "rotation_90": "90° — portrait",
+   "rotation_180": "180° — paysage inversé",
+   "rotation_270": "270° — portrait inversé"
   },
   "en": {
    "entete_cd": "CD[ · TRACK {numero:2}/{total}]",
@@ -98,7 +107,16 @@
    "eq_coupe": "OFF",
    "eq_styles": "STYLES",
    "eq_lecture": "LOAD",
-   "eq_enregistrer": "SAVE"
+   "eq_enregistrer": "SAVE",
+   "dossier_lieux": "WHERE TO LOOK",
+   "dossier_choisir": "✓ Choose this folder",
+   "dossier_parent": "Parent folder",
+   "albums": "ALBUMS",
+   "rotation": "SCREEN ROTATION",
+   "rotation_0": "0° — landscape",
+   "rotation_90": "90° — portrait",
+   "rotation_180": "180° — flipped landscape",
+   "rotation_270": "270° — flipped portrait"
   }
  },
  "classes": {

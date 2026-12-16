@@ -85,6 +85,11 @@ ScreenState cdState(const json& view, const cdpui::CdDisc& disc, const CdExtras&
     if (!power) {
         return s;
     }
+    // Modes tenus par l'hôte : l'ancienne interface du CD n'a pas ces touches
+    s.commands["aleatoire"] = {true, extras.shuffle, false};
+    s.commands["repetition"] = {true, extras.repeat, false};
+    s.set("aleatoire", extras.shuffle ? 1 : 0);
+    s.set("repetition", extras.repeat ? 1 : 0);
     s.set("etat", disc.playing ? "lecture" : disc.paused ? "pause" : "arret");
     if (disc.trackCount == 0) {
         // Pas de disque lisible : l'écran reprend ce que dit l'afficheur

@@ -15,6 +15,8 @@ namespace cdpstyle {
 struct CdExtras {
     std::vector<int> spectrum;
     Picture cover;
+    bool shuffle{false};
+    bool repeat{false};
 };
 
 ScreenState cdState(const nlohmann::json& view, const cdpui::CdDisc& disc, const CdExtras& extras = {});

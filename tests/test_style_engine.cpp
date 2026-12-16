@@ -1,5 +1,6 @@
 // Moteur de style : chargement, contrôle, textes, contacts et rendu du style Champagne comparé aux
 // aperçus des maquettes. Avec un dossier en argument, y écrit les images rendues
+#include "style/moteur/dot_font.h"
 #include "../style/moteur/view.h"
 #include "test_check.h"
 
@@ -305,6 +306,251 @@ void testBandDrag(const Style& style) {
     CHECK(up.size() == 1 && up.front().phase == Phase::Release);
 }
 
+// Chaque appareil a son bouton Stop, et le bouton de marche n'est bleu qu'allumé
+void testPowerAndStop(const Style& style) {
+    for (const char* source : {"cd", "radio", "usb"}) {
+        for (const auto& [w, h] : {std::make_pair(1440, 700), std::make_pair(412, 915)}) {
+            View view(style);
+            view.resize(w, h);
+            Canvas canvas;
+            canvas.resize(w, h);
+            ScreenState s = demo();
+            s.set("source", source);
+            s.commands["marche"] = {true, true, false};
+            view.render(canvas, s);
+            const auto lit = canvas.image().rgba;
+            bool stop = false;
+            for (int y = 4; y < h && !stop; y += 8) {
+                for (int x = 4; x < w && !stop; x += 8) {
+                    for (const Command& c : view.press(static_cast<float>(x), static_cast<float>(y))) {
+                        stop = c.name == "arret";
+                    }
+                    view.release(-1, -1);
+                }
+            }
+            CHECK(stop);
+            s.commands["marche"].active = false;
+            view.render(canvas, s);
+            CHECK(canvas.image().rgba != lit);
+        }
+    }
+}
+
+// Spectre : bleu en bas, orange puis rouge dans les hautes valeurs
+void testSpectrumColors(const Style& style) {
+    View view(style);
+    view.resize(1440, 700);
+    Canvas canvas;
+    canvas.resize(1440, 700);
+    const auto count = [&](int level, int r, int g, int b) {
+        ScreenState s = demo();
+        s.spectrum.assign(36, level);
+        view.render(canvas, s);
+        const auto& pixels = canvas.image().rgba;
+        size_t found = 0;
+        for (size_t i = 0; i < pixels.size(); i += 4) {
+            found += pixels[i] == r && pixels[i + 1] == g && pixels[i + 2] == b;
+        }
+        return found;
+    };
+    CHECK(count(50, 0xff, 0x9a, 0x2e) == 0 && count(50, 0xf0, 0x40, 0x2e) == 0);
+    CHECK(count(75, 0xff, 0x9a, 0x2e) > 1000 && count(75, 0xf0, 0x40, 0x2e) == 0);
+    CHECK(count(100, 0xff, 0x9a, 0x2e) > 1000 && count(100, 0xf0, 0x40, 0x2e) > 1000);
+}
+
+// Mémoires en grille : logo, appui long transmis à l'appareil, pages
+void testMemories(const Style& style, const char* output) {
+    for (const auto& [w, h] : {std::make_pair(1440, 700), std::make_pair(412, 915)}) {
+        View view(style);
+        view.resize(w, h);
+        Canvas canvas;
+        canvas.resize(w, h);
+        ScreenState s = demo();
+        s.set("source", "radio");
+        s.commands["memoire"] = {true, false, false};
+        s.memories.clear();
+        const auto logo = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>{
+            220, 30, 40, 255, 30, 40, 220, 255, 30, 40, 220, 255, 220, 30, 40, 255});
+        for (int i = 1; i <= 64; ++i) {
+            ListItem item{std::to_string(i), "", "", false, false};
+            if (i <= 3) {
+                item = {std::to_string(i), "Radio " + std::to_string(i), "", i == 1, true};
+                if (i < 3) {
+                    item.picture.rgba = logo;
+                    item.picture.width = item.picture.height = 2;
+                }
+            }
+            s.memories.push_back(item);
+        }
+        // Les mémoires atteintes par un contact, et les flèches de page
+        const auto scan = [&](std::set<int>& slots, std::vector<std::pair<int, int>>& arrows) {
+            view.render(canvas, s);
+            for (int y = 4; y < h; y += 8) {
+                for (int x = 4; x < w; x += 8) {
+                    const auto down = view.press(static_cast<float>(x), static_cast<float>(y));
+                    if (down.size() == 1 && down[0].name == "memoire") {
+                        CHECK(down[0].phase == Phase::Press);
+                        slots.insert(down[0].value);
+                    } else if (down.empty()) {
+                        arrows.emplace_back(x, y);
+                    }
+                    view.release(-1, -1);
+                }
+            }
+        };
+        std::set<int> first, second;
+        std::vector<std::pair<int, int>> others, unused;
+        scan(first, others);
+        CHECK(first.size() == 16 && *first.begin() == 1 && *first.rbegin() == 16);
+        if (output) {
+            stbi_write_png((std::string(output) + "/memoires-" + std::to_string(w) + ".png").c_str(), w, h, 4,
+                           canvas.image().rgba.data(), w * 4);
+        }
+        // La flèche de droite est le point le plus à droite qui change de page
+        std::sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& [x, y] : others) {
+            view.render(canvas, s);
+            const auto before = canvas.image().rgba;
+            view.press(static_cast<float>(x), static_cast<float>(y));
+            CHECK(view.release(static_cast<float>(x), static_cast<float>(y)).empty());
+            view.render(canvas, s);
+            if (canvas.image().rgba != before) {
+                break;
+            }
+        }
+        scan(second, unused);
+        CHECK(second.size() == 16 && *second.begin() == 17 && *second.rbegin() == 32);
+    }
+}
+
+// Albums à pochettes : l'album central, ses voisins, les flèches et la fermeture
+void testCovers(const Style& style, const char* output) {
+    for (const auto& [w, h] : {std::make_pair(1440, 700), std::make_pair(412, 915)}) {
+        View view(style);
+        view.resize(w, h);
+        Canvas canvas;
+        canvas.resize(w, h);
+        ScreenState s = demo();
+        s.set("source", "usb");
+        s.window.kind = WindowKind::Covers;
+        s.window.lines = {"3 / 40"};
+        s.window.selected = 2;
+        const auto art = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>{
+            220, 30, 40, 255, 30, 40, 220, 255, 30, 40, 220, 255, 220, 30, 40, 255});
+        for (int i = 0; i < 5; ++i) {
+            ListItem item{"", "Album " + std::to_string(i + 1), "Artiste", i == 2, true};
+            if (i != 3) {
+                item.picture.rgba = art;
+                item.picture.width = item.picture.height = 2;
+            }
+            s.window.items.push_back(item);
+        }
+        view.render(canvas, s);
+        std::set<std::string> seen;
+        for (int y = 4; y < h; y += 8) {
+            for (int x = 4; x < w; x += 8) {
+                view.press(static_cast<float>(x), static_cast<float>(y));
+                for (const Command& c : view.release(static_cast<float>(x), static_cast<float>(y))) {
+                    seen.insert(c.name + ":" + std::to_string(c.value));
+                }
+            }
+        }
+        CHECK(seen.count("fenetre.choisir:2") && seen.count("fenetre.choisir:1") && seen.count("fenetre.choisir:3"));
+        CHECK(seen.count("fenetre.defiler:-1") && seen.count("fenetre.defiler:1") && seen.count("fenetre.fermer:0"));
+        if (output) {
+            stbi_write_png((std::string(output) + "/albums-" + std::to_string(w) + ".png").c_str(), w, h, 4,
+                           canvas.image().rgba.data(), w * 4);
+        }
+    }
+}
+
+// Appareil éteint : afficheur noir et voyants éteints, sauf le choix de la source
+void testPowerOff(const Style& style, const char* output) {
+    for (const auto& [w, h] : {std::make_pair(1440, 700), std::make_pair(412, 915)}) {
+        View view(style);
+        view.resize(w, h);
+        Canvas canvas;
+        canvas.resize(w, h);
+        ScreenState s = demo();
+        s.set("marche", false);
+        view.render(canvas, s);
+        const auto pixels = canvas.image().rgba;
+        const auto count = [&](int r, int g, int b) {
+            size_t found = 0;
+            for (size_t i = 0; i < pixels.size(); i += 4) {
+                found += pixels[i] == r && pixels[i + 1] == g && pixels[i + 2] == b;
+            }
+            return found;
+        };
+        CHECK(count(0x9b, 0xb8, 0xff) == 0 && count(0xff, 0x9a, 0x2e) == 0);   // ni titres ni spectre
+        CHECK(count(0x4f, 0x8c, 0xff) > 20);                                   // voyant de la source
+        if (output) {
+            stbi_write_png((std::string(output) + "/eteint-" + std::to_string(w) + ".png").c_str(), w, h, 4,
+                           canvas.image().rgba.data(), w * 4);
+        }
+    }
+}
+
+// Police à points : accents composés, ponctuation remplacée, écriture inconnue refusée
+void testDotFont() {
+    std::vector<DotGlyph> glyphs;
+    CHECK(dotText("Aé ç’…", glyphs) && glyphs.size() == 8);
+    CHECK(glyphs[0][0] == 0 && glyphs[1][kDotBody] != 0 && glyphs[3][kDotRows - 1] != 0);
+    CHECK(!dotText("\xE4\xB8\xAD", glyphs));
+}
+
+// La liste des plages remplit la colonne : bien plus de quatre lignes sur un grand écran
+void testTrackList(const Style& style) {
+    View view(style);
+    view.resize(1920, 1200);
+    Canvas canvas;
+    canvas.resize(1920, 1200);
+    ScreenState s = demo();
+    s.commands["liste.choisir"] = {true, false, false};
+    s.list.clear();
+    for (int i = 1; i <= 30; ++i) {
+        s.list.push_back({std::to_string(i), "Plage", "3:00", i == 1, true});
+    }
+    view.render(canvas, s);
+    std::set<int> rows;
+    int lowest = 0;
+    for (int y = 4; y < 1200; y += 8) {
+        view.press(1500, static_cast<float>(y));
+        for (const Command& c : view.release(1500, static_cast<float>(y))) {
+            if (c.name == "liste.choisir") {
+                rows.insert(c.value);
+                lowest = y;
+            }
+        }
+    }
+    CHECK(rows.size() >= 9 && lowest > 800);
+}
+
+// En portrait, la liste montre la plage en cours et les suivantes
+void testPortraitList(const Style& style) {
+    View view(style);
+    view.resize(540, 1200);
+    Canvas canvas;
+    canvas.resize(540, 1200);
+    ScreenState s = demo();
+    s.commands["liste.choisir"] = {true, false, false};
+    s.list.clear();
+    for (int i = 1; i <= 30; ++i) {
+        s.list.push_back({std::to_string(i), "Plage", "3:00", i == 6, true});
+    }
+    view.render(canvas, s);
+    std::set<int> rows;
+    for (int y = 2; y < 1200; y += 4) {
+        view.press(270, static_cast<float>(y));
+        for (const Command& c : view.release(270, static_cast<float>(y))) {
+            if (c.name == "liste.choisir") {
+                rows.insert(c.value);
+            }
+        }
+    }
+    CHECK(rows.size() >= 4 && rows.count(5) == 1 && *rows.begin() == 5);
+}
+
 void testErrors() {
     const fs::path folder = fs::temp_directory_path() / "cdp_style_essai";
     fs::create_directories(folder);
@@ -339,6 +585,14 @@ int main(int argc, char** argv) {
     testTouch(style);
     testUpdate(style);
     testBandDrag(style);
+    testPowerAndStop(style);
+    testSpectrumColors(style);
+    testPowerOff(style, argc > 1 ? argv[1] : nullptr);
+    testDotFont();
+    testTrackList(style);
+    testPortraitList(style);
+    testCovers(style, argc > 1 ? argv[1] : nullptr);
+    testMemories(style, argc > 1 ? argv[1] : nullptr);
     testWindows(style, argc > 1 ? argv[1] : nullptr);
     if (argc > 1) {
         for (const auto& [name, state] : {std::make_pair("radio", demoRadio()), std::make_pair("usb", demoUsb())}) {
@@ -363,7 +617,9 @@ int main(int argc, char** argv) {
         if (std::string(screen.name) == "paysage" || std::string(screen.name) == "portrait") {
             const double mean = difference(canvas, std::string("A-champagne-") + screen.name + ".png");
             std::cout << screen.name << " : écart moyen " << mean << '\n';
-            CHECK(mean >= 0 && mean < 13);      // le spectre de l'aperçu est aléatoire
+            // Le spectre de l'aperçu est aléatoire ; les titres en points, demandés, s'écartent aussi de la
+            // maquette, davantage en portrait où ils occupent plus de place
+            CHECK(mean >= 0 && mean < (screen.w < screen.h ? 27 : 16));    // listes agrandies à la demande
         }
         if (argc > 1) {
             stbi_write_png((std::string(argv[1]) + "/" + screen.name + ".png").c_str(), screen.w, screen.h, 4,

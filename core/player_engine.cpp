@@ -430,6 +430,31 @@ unsigned PlayerEngine::capabilities() const {
     return caps;
 }
 
+// Plage voisine selon les modes ; `ended` : la plage en cours est finie
+void PlayerEngine::changeTrack(int step, bool ended) {
+    if (!cd_initialized_ || !drive_) {
+        return;
+    }
+    const bool shuffle = shuffle_;
+    if (shuffle != orderShuffled_) {
+        orderShuffled_ = shuffle;
+        order_.reset();
+    }
+    const int count = drive_->getTrackCount();
+    const int track = order_.next(player_->getCurrentTrack(), count, step, shuffle, repeat_, ended);
+    if (track == 0) {
+        processCommand('s');        // fin du disque
+        return;
+    }
+    if (player_->goToTrack(track)) {
+        PlayerEvent event{PlayerEvent::TRACK_CHANGED, player_->getCurrentTrack(), false, ""};
+        event.discId.clear();
+        event.trackCount = count;
+        event.trackDurations.clear();
+        sendEvent(event);
+    }
+}
+
 void PlayerEngine::executeCommand(char cmd) {
     enqueue(static_cast<unsigned char>(cmd));
 }
@@ -1191,16 +1216,8 @@ void PlayerEngine::run() {
     }
     
     // Setup callback for automatic track progression
-    player_->setTrackEndCallback([this](int finished_track) {
-        int track_count = drive_ ? drive_->getTrackCount() : 0;
-        if (finished_track >= track_count) {
-            // Last track finished - stop playback
-            executeCommand('s');
-        } else {
-            // Auto-advance to next track
-            executeCommand('n');
-        }
-    });
+    // La suite se décide sur le fil des commandes
+    player_->setTrackEndCallback([this](int) { enqueue(kTrackEndEntry); });
 
 #ifdef HAVE_GPIOD
     ir_remote_handler_ = std::make_unique<IRRemoteHandler>();
@@ -1273,6 +1290,8 @@ void PlayerEngine::run() {
             if (output_) {
                 output_->close();
             }
+        } else if (entry == kTrackEndEntry) {
+            changeTrack(1, true);
         } else if (entry >= kSelectionEntry) {
             processBluetoothSelection(entry - kSelectionEntry);
         } else if (entry != 0) {
@@ -1470,6 +1489,7 @@ void PlayerEngine::processCommand(char cmd) {
                 if (drive_->open(device_)) {
                     cd_initialized_ = true;
                     open_failed_ = false;
+                    order_.reset();
                     
                     // Métadonnées : seul le cache est lu ici, le réseau passe
                     // par un thread dédié pour ne pas bloquer les commandes
@@ -1613,28 +1633,12 @@ void PlayerEngine::processCommand(char cmd) {
         }
 
         case 'n':
-        {
-            if (cd_initialized_ && player_->nextTrack()) {
-                PlayerEvent event{PlayerEvent::TRACK_CHANGED, player_->getCurrentTrack(), false, ""};
-                event.discId.clear();
-                event.trackCount = drive_ ? drive_->getTrackCount() : 0;
-                event.trackDurations.clear();
-                sendEvent(event);
-            }
+            changeTrack(1, false);
             break;
-        }
             
         case 'b':
-        {
-            if (cd_initialized_ && player_->previousTrack()) {
-                PlayerEvent event{PlayerEvent::TRACK_CHANGED, player_->getCurrentTrack(), false, ""};
-                event.discId.clear();
-                event.trackCount = drive_ ? drive_->getTrackCount() : 0;
-                event.trackDurations.clear();
-                sendEvent(event);
-            }
+            changeTrack(-1, false);
             break;
-        }
             
         case kCmdBluetoothToggle:
         case kLegacyCmdBluetoothToggle:

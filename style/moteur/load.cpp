@@ -193,8 +193,14 @@ struct Loader {
             n.segment = source["segments"].at(0).get<float>();
             n.segmentPeriod = source["segments"].at(1).get<float>();
         }
+        for (const json& step : source.value("paliers", json::array())) {
+            n.steps.emplace_back(step.at(0).get<float>(), color(step.at(1)));
+        }
         n.items = source.value("elements", "liste");
         n.skipCurrent = source.value("apresCourant", false);
+        n.columns = source.value("colonnes", 0);
+        n.matrix = source.value("matrice", false);
+        n.display = source.value("afficheur", false);
         n.dimColor = source.contains("couleurSecondaire") ? color(source["couleurSecondaire"]) : n.color;
         for (const json& child : source.value("enfants", json::array())) {
             n.children.push_back(node(child, n));

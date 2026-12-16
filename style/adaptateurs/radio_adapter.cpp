@@ -85,6 +85,9 @@ ScreenState radioState(const RadioView& view) {
     for (const webradio::PresetView& preset : view.presets) {
         s.memories.push_back({std::to_string(number++), preset.name, preset.filled ? known(preset.genre) : "",
                               preset.active, preset.filled});
+        if (preset.filled) {
+            s.memories.back().picture.encoded = preset.logo;
+        }
     }
     if (!view.power) {
         return s;

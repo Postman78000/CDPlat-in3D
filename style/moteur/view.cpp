@@ -1,5 +1,7 @@
 #include "view.h"
 
+#include "dot_font.h"
+
 #include "path.h"
 
 #include <cctype>
@@ -10,6 +12,8 @@
 
 namespace cdpstyle {
 namespace {
+
+constexpr const char* kPage = "memoires.page";    // flèches de la grille, internes au dessin
 
 // Zones à redessiner : celles des tracés apparus ou disparus, regroupées quand elles se touchent
 std::vector<IRect> changedAreas(std::vector<DrawOp> before, std::vector<DrawOp> after) {
@@ -271,6 +275,10 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
     } else if (!node.command.empty()) {
         active = state.command(node.command).active;
     }
+    // Appareil éteint : plus un voyant, sauf sur le choix de la source
+    if (!lit_ && !node.command.empty() && node.command.rfind("source.", 0) != 0) {
+        active = false;
+    }
     if (!node.command.empty() && node.type != NodeType::List) {
         pressed = held_ && held_->node == &node;
         zones_.push_back({&node, scaled(box), node.value, node.command, {}});
@@ -300,6 +308,9 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
         }
     }
     cast(true);
+    if (node.display && !lit_) {
+        return;
+    }
     leaf(canvas, node, box, state, active);
     children(canvas, node, box, state, active);
 }
@@ -312,9 +323,13 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::Text: {
             TextStyle text = textStyle(node, s);
             text.color = color;
-            drawText(canvas, text, format(node.text, state), screen,
-                     node.textAlign == "centre" ? Align::Center
-                     : node.textAlign == "droite" ? Align::Right : Align::Left);
+            const Align align = node.textAlign == "centre" ? Align::Center
+                                : node.textAlign == "droite" ? Align::Right : Align::Left;
+            if (node.matrix) {
+                drawMatrix(canvas, text, format(node.text, state), screen, align);
+            } else {
+                drawText(canvas, text, format(node.text, state), screen, align);
+            }
             break;
         }
         case NodeType::Icon: {
@@ -364,7 +379,14 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
                 const float segment = node.segment > 0 ? node.segment * s : height;
                 for (float from = 0; from < height && period > 0; from += period) {
                     const float h = std::min(segment, height - from);
-                    canvas.fill({x, bottom - from - h, width, h}, Paint::solid(color));
+                    // La couleur d'un segment dépend de sa place dans l'échelle, pas de la barre
+                    Color lit = color;
+                    for (const auto& [threshold, step] : node.steps) {
+                        if ((from + segment / 2) / screen.h >= threshold) {
+                            lit = step;
+                        }
+                    }
+                    canvas.fill({x, bottom - from - h, width, h}, Paint::solid(lit));
                 }
             }
             break;
@@ -377,7 +399,7 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
             const float thickness = node.size * s;      // « corps » : épaisseur de la rainure
             const Box groove{screen.x, screen.y + (screen.h - thickness) / 2, screen.w, thickness};
             canvas.fill(groove, Paint::solid(node.dimColor), thickness / 2);
-            if (ratio > 0) {
+            if (ratio > 0 && lit_) {
                 canvas.fill({groove.x, groove.y, groove.w * ratio, groove.h}, Paint::solid(color), thickness / 2);
             }
             if (slider && node.segment > 0) {
@@ -398,7 +420,14 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
 
 void View::list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
     const auto& items = node.items == "memoires" ? state.memories : state.list;
-    const int rows = std::max(1, node.count);
+    if (node.columns > 0) {
+        grid(canvas, node, box, items);
+        return;
+    }
+    // Une liste extensible montre autant de lignes entières que sa place en tient
+    const int rows = node.flex > 0
+                         ? std::max(1, static_cast<int>((box.h - node.pad[0] - node.pad[2]) / node.size))
+                         : std::max(1, node.count);
     int current = 0;
     for (size_t i = 0; i < items.size(); ++i) {
         if (items[i].current) {
@@ -436,8 +465,142 @@ void View::list(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
     }
 }
 
+// Grille de boutons : le logo de la station, son numéro tant que la mémoire est libre
+void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vector<ListItem>& items) {
+    const float s = scale_;
+    const int columns = node.columns;
+    const int rows = std::max(1, node.count);
+    const int perPage = columns * rows;
+    const int pages = std::max(1, (static_cast<int>(items.size()) + perPage - 1) / perPage);
+    page_ = (page_ % pages + pages) % pages;        // après la dernière page, la première
+    constexpr float kGap = 6, kPager = 30;
+    const float foot = pages > 1 ? kPager + kGap : 0;
+    const float w = (box.w - kGap * static_cast<float>(columns + 1)) / static_cast<float>(columns);
+    const float h = (box.h - foot - kGap * static_cast<float>(rows + 1)) / static_cast<float>(rows);
+    const WindowStyle& colors = style_.window;
+    TextStyle text = textStyle(node, s);
+    text.size = node.segment * s;
+
+    for (int i = 0; i < perPage && page_ * perPage + i < static_cast<int>(items.size()); ++i) {
+        const int slot = page_ * perPage + i;
+        const ListItem& item = items[static_cast<size_t>(slot)];
+        Box cell{box.x + kGap + static_cast<float>(i % columns) * (w + kGap),
+                 box.y + kGap + static_cast<float>(i / columns) * (h + kGap), w, h};
+        const bool pressed = held_ && held_->node == &node && held_->value == slot + 1;
+        zones_.push_back({&node, scaled(cell), slot + 1, node.command, {}});
+        cell.y += pressed ? 2.0f : 0.0f;
+        canvas.shadow(scaled(cell), {0, (pressed ? 1 : 3) * s, 4 * s, 0, {70, 48, 20, 90}, false}, 9 * s);
+        canvas.fill(scaled(cell), Paint::solid(item.filled ? colors.key : colors.panel), 9 * s);
+        const Box inner{cell.x + 4, cell.y + 4, cell.w - 8, cell.h - 8};
+        const Picture& logo = item.picture;
+        if (!lit_) {
+            continue;       // éteint : la touche seule
+        }
+        if (item.filled && logo.rgba && logo.width > 0 && logo.height > 0) {
+            const float k = std::min(inner.w / static_cast<float>(logo.width),
+                                     inner.h / static_cast<float>(logo.height));
+            const float width = static_cast<float>(logo.width) * k, height = static_cast<float>(logo.height) * k;
+            Image image;
+            image.width = logo.width;
+            image.height = logo.height;
+            image.rgba = *logo.rgba;
+            canvas.draw(image, scaled({inner.x + (inner.w - width) / 2, inner.y + (inner.h - height) / 2, width,
+                                       height}), 6 * s);
+        } else {
+            // Sans logo : les initiales de la station ; mémoire libre : son numéro
+            text.color = item.filled ? node.color : node.dimColor;
+            drawText(canvas, text, item.filled ? initials(item.text) : item.number, scaled(inner), Align::Center);
+        }
+        if (item.current) {
+            canvas.stroke(scaled(cell), Paint::solid(node.activeColor), 3 * s, 9 * s);
+        }
+    }
+    if (pages <= 1) {
+        return;
+    }
+    const float y = box.y + box.h - kPager - kGap;
+    constexpr float kArrow = 72;
+    for (const int step : {-1, 1}) {
+        const Box button{step < 0 ? box.x + kGap : box.x + box.w - kGap - kArrow, y, kArrow, kPager};
+        const bool pressed = held_ && held_->command == kPage && held_->value == step;
+        canvas.fill(scaled(button), Paint::solid(pressed ? node.activeColor : colors.key), 8 * s);
+        const float cx = (button.x + button.w / 2) * s, cy = (button.y + button.h / 2) * s;
+        const float d = static_cast<float>(step) * 7 * s;
+        canvas.polygon({{cx + d, cy}, {cx - d, cy - 8 * s}, {cx - d, cy + 8 * s}},
+                       Paint::solid(pressed ? colors.key : node.color));
+        zones_.push_back({nullptr, scaled(button), step, kPage, {}});
+    }
+    text.color = node.color;
+    drawText(canvas, text, std::to_string(page_ + 1) + " / " + std::to_string(pages),
+             scaled({box.x, y, box.w, kPager}), Align::Center);
+}
+
+// Afficheur à points : des caractères d'un point d'épaisseur. Le texte prend la hauteur de sa
+// place, rapetisse s'il est long, puis est coupé. Les points éteints restent à peine visibles
+void View::drawMatrix(Canvas& canvas, const TextStyle& style, const std::string& text, const Box& box,
+                      Align align) {
+    if (text.empty() || box.w <= 0 || box.h <= 0) {
+        return;
+    }
+    std::vector<DotGlyph> glyphs;
+    if (!dotText(text, glyphs)) {
+        drawText(canvas, style, text, box, align);     // écriture que la police à points n'a pas
+        return;
+    }
+    constexpr int kCell = kDotColumns + 1;
+    const float full = box.h / static_cast<float>(kDotRows);
+    const int count = static_cast<int>(glyphs.size());
+    const float fitted = box.w / static_cast<float>(std::max(1, count * kCell - 1));
+    const float pitch = std::max(2.0f, std::min(full, std::max(fitted, full * 0.65f)));
+    const int cells = std::max(1, static_cast<int>((box.w / pitch + 1) / kCell));
+    if (count > cells) {
+        std::vector<DotGlyph> dots;
+        dotText("...", dots);
+        glyphs.resize(static_cast<size_t>(std::max(0, cells - 3)));
+        glyphs.insert(glyphs.end(), dots.begin(), dots.begin() + std::min(3, cells));
+    }
+    const int length = static_cast<int>(glyphs.size());
+    const int spare = cells - length;
+    const int first = align == Align::Center ? spare / 2 : align == Align::Right ? spare : 0;
+
+    const int width = static_cast<int>(std::ceil((cells * kCell - 1) * pitch));
+    const int height = static_cast<int>(std::ceil(kDotRows * pitch));
+    std::vector<uint8_t> coverage(static_cast<size_t>(width) * height, 0);
+    const float radius = pitch * 0.45f;
+    const auto dot = [&](int column, int row, float peak) {
+        const float cx = (column + 0.5f) * pitch, cy = (row + 0.5f) * pitch;
+        for (int y = static_cast<int>(cy - radius); y <= static_cast<int>(cy + radius); ++y) {
+            for (int x = static_cast<int>(cx - radius); x <= static_cast<int>(cx + radius); ++x) {
+                if (x < 0 || y < 0 || x >= width || y >= height) {
+                    continue;
+                }
+                const float away = std::hypot(x + 0.5f - cx, y + 0.5f - cy);
+                const float part = std::clamp(radius + 0.5f - away, 0.0f, 1.0f);
+                uint8_t& out = coverage[static_cast<size_t>(y * width + x)];
+                out = std::max(out, static_cast<uint8_t>(part * peak));
+            }
+        }
+    };
+    for (int cell = 0; cell < cells; ++cell) {
+        const int index = cell - first;
+        const bool written = index >= 0 && index < length;
+        for (int row = 0; row < kDotRows; ++row) {
+            for (int column = 0; column < kDotColumns; ++column) {
+                if (written && (glyphs[static_cast<size_t>(index)][row] >> (kDotColumns - 1 - column) & 1)) {
+                    dot(cell * kCell + column, row, 255);
+                } else if (row >= kDotBody && row < kDotBody + 7) {
+                    dot(cell * kCell + column, row, 20);
+                }
+            }
+        }
+    }
+    canvas.mask(coverage.data(), width, height, static_cast<int>(std::lround(box.x)),
+                static_cast<int>(std::lround(box.y + (box.h - height) / 2)), style.color);
+}
+
 void View::render(Canvas& canvas, const ScreenState& state) {
     zones_.clear();
+    lit_ = state.flag("marche");
     if (root_) {
         paint(canvas, *root_, {0, 0, width_, height_}, state, false);
         if (state.window.kind != WindowKind::None) {
@@ -536,6 +699,14 @@ std::vector<Command> View::move(float x, float y) {
 std::vector<Command> View::release(float x, float y) {
     const std::optional<Zone> held = std::move(held_);
     held_.reset();
+    // Pages de la grille : affaire du seul dessin, rien n'est envoyé à l'appareil
+    if (held && held->command == kPage) {
+        const Zone* zone = zoneAt(x, y);
+        if (zone && zone->command == kPage && zone->value == held->value) {
+            page_ += held->value;
+        }
+        return {};
+    }
     if (held && held->command == kBand) {
         return {Command{kBand, Phase::Release, held->value, {}}};
     }

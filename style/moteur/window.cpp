@@ -61,6 +61,64 @@ void View::arrow(Canvas& canvas, const Box& box, bool up, int value) {
                    Paint::solid(style_.window.text));
 }
 
+// Rangée de pochettes à plat : la centrale en grand, ses voisines de part et d'autre
+void View::coversBody(Canvas& canvas, const ScreenState& state, const Box& area) {
+    const Window& window = state.window;
+    const WindowStyle& w = style_.window;
+    const int count = static_cast<int>(window.items.size());
+    constexpr float kText = 70;
+    const float foot = area.y + area.h - kKey;
+    const float room = foot - kGap - kText - area.y;
+    // Une voisine au moins de chaque côté, même sur un écran étroit
+    const float big = std::max(40.0f, std::min(room, (area.w / 2 - kGap) / (0.5f + 0.62f)));
+    const float small = big * 0.62f;
+    const float middle = area.x + area.w / 2;
+    const float top = area.y + (room - big) / 2;
+
+    for (int i = 0; i < count; ++i) {
+        const ListItem& item = window.items[static_cast<size_t>(i)];
+        const int offset = i - window.selected;
+        const float side = offset == 0 ? big : small;
+        float x = middle - big / 2;
+        if (offset != 0) {
+            const float step = static_cast<float>(std::abs(offset) - 1) * (small + kGap);
+            x = offset > 0 ? middle + big / 2 + kGap + step : middle - big / 2 - kGap - step - small;
+        }
+        if (x < area.x - 1 || x + side > area.x + area.w + 1) {
+            continue;       // pas la place
+        }
+        const Box box{x, top + (big - side) / 2, side, side};
+        canvas.shadow(scaled(box), {0, 4 * scale_, 10 * scale_, 0, {0, 0, 0, 90}, false}, 8 * scale_);
+        canvas.fill(scaled(box), Paint::solid(w.key), 8 * scale_);
+        const Picture& art = item.picture;
+        if (art.rgba && art.width > 0 && art.height > 0) {
+            Image image;
+            image.width = art.width;
+            image.height = art.height;
+            image.rgba = *art.rgba;
+            canvas.draw(image, scaled(box), 8 * scale_);
+        } else {
+            label(canvas, item.text, {box.x + 6, box.y, box.w - 12, box.h}, 16, w.dim, Align::Center);
+        }
+        zones_.push_back({nullptr, scaled(box), i, "fenetre.choisir", ""});
+    }
+    if (window.selected >= 0 && window.selected < count) {
+        const ListItem& item = window.items[static_cast<size_t>(window.selected)];
+        const float y = foot - kGap - kText;
+        label(canvas, item.text, {area.x, y + 6, area.w, 34}, 22, w.accent, Align::Center);
+        label(canvas, item.detail, {area.x, y + 40, area.w, 28}, 17, w.dim, Align::Center);
+    }
+    const float half = (area.w - kGap) / 2;
+    // Gauche et droite : la rangée défile de côté
+    for (const int step : {-1, 1}) {
+        const Box box{step < 0 ? area.x : area.x + half + kGap, foot, half, kKey};
+        key(canvas, box, "", "fenetre.defiler", step, "");
+        const float cx = (box.x + box.w / 2) * scale_, cy = (box.y + box.h / 2) * scale_;
+        const float d = static_cast<float>(step) * 9 * scale_;
+        canvas.polygon({{cx + d, cy}, {cx - d, cy - 12 * scale_}, {cx - d, cy + 12 * scale_}}, Paint::solid(w.text));
+    }
+}
+
 void View::window(Canvas& canvas, const ScreenState& state) {
     const Window& window = state.window;
     const WindowStyle& w = style_.window;
@@ -68,8 +126,9 @@ void View::window(Canvas& canvas, const ScreenState& state) {
     canvas.fill(scaled({0, 0, width_, height_}), Paint::solid(w.veil));
 
     const bool equalizer = window.kind == WindowKind::Equalizer;
+    const bool covers = window.kind == WindowKind::Covers;
     const float width = std::min(width_ - 24, window.kind == WindowKind::Keypad ? 380.0f
-                                              : equalizer                       ? 1180.0f
+                                              : equalizer || covers             ? 1180.0f
                                                                                 : 720.0f);
     const float height = std::min(height_ - 24, window.kind == WindowKind::Message  ? 340.0f
                                                 : window.kind == WindowKind::Keypad ? 460.0f
@@ -90,8 +149,11 @@ void View::window(Canvas& canvas, const ScreenState& state) {
                     : std::string();
     }
     // Le pavé de code n'a pas de fermeture : c'est la règle de l'appareil
+    if (covers && title.empty()) {
+        title = format("@albums", state) + (window.lines.empty() ? "" : "  " + window.lines.front());
+    }
     const bool closable =
-        window.kind == WindowKind::List || window.kind == WindowKind::TextInput || equalizer;
+        window.kind == WindowKind::List || window.kind == WindowKind::TextInput || equalizer || covers;
     const float room = inner - (closable ? 130.0f : 0.0f);
     // Écran étroit : le titre de l'égaliseur tient sur deux lignes, l'appareil en dessous
     const size_t cut = title.find(" · ");
@@ -106,7 +168,9 @@ void View::window(Canvas& canvas, const ScreenState& state) {
     }
     y += 40 + kGap;
 
-    if (window.kind == WindowKind::List) {
+    if (covers) {
+        coversBody(canvas, state, {x, y, inner, bottom - y});
+    } else if (window.kind == WindowKind::List) {
         const float foot = bottom - kKey;
         if (window.loading) {
             label(canvas, format("@fenetre_attente", state), {x, y, inner, kRow}, 19, w.dim, Align::Center);

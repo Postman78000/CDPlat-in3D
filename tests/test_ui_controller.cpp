@@ -715,7 +715,8 @@ void testStyleContract(const LayoutModel& layout) {
     CHECK(state.number("progression") == 0.25);
     CHECK(!state.has("principal") && !state.has("titre"));      // disque inconnu : rien d'inventé
     CHECK(state.list.size() == 3 && state.list[1].current && state.list[2].detail == "6:40");
-    CHECK(state.command("lecture").available && !state.command("aleatoire").available);
+    CHECK(state.command("lecture").available && state.command("aleatoire").available);
+    CHECK(!state.command("aleatoire").active && !state.command("repetition").active);
 
     // Une commande du contrat agit comme la touche
     for (const UiInput& input : cdpstyle::cdInputs({"suivant"}, state)) {
