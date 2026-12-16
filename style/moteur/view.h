@@ -50,6 +50,7 @@ private:
     void leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
     void list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void window(Canvas& canvas, const ScreenState& state);
+    void equalizerBody(Canvas& canvas, const ScreenState& state, const Box& area);
     void label(Canvas& canvas, const std::string& text, const Box& box, float size, Color color, Align align);
     void key(Canvas& canvas, const Box& box, const std::string& text, const std::string& command, int value,
              const std::string& typed);

@@ -3,6 +3,11 @@
 #include "../style/adaptateurs/usb_adapter.h"
 #include "test_check.h"
 
+#include "style/adaptateurs/eq_window.h"
+
+#include <cstdlib>
+#include <filesystem>
+
 using namespace cdpstyle;
 
 namespace {
@@ -120,7 +125,46 @@ void testUsb() {
 
 } // namespace
 
+// Réglages écrits dans un dossier temporaire, jamais dans celui de l'utilisateur
+void testEqualizer() {
+    const auto directory = std::filesystem::temp_directory_path() / "cdp_test_eq_window";
+    std::filesystem::remove_all(directory);
+    std::filesystem::create_directories(directory);
+#ifdef _WIN32
+    _putenv_s("CDPLAT_IN3D_STATE_DIR", directory.string().c_str());
+#else
+    setenv("CDPLAT_IN3D_STATE_DIR", directory.string().c_str(), 1);
+#endif
+    const auto now = EqWindow::Clock::now();
+    const auto device = cdp::EqDevice::Cd;
+    cdp::EqualizerSettings& settings = cdp::equalizerSettings(device);
+    EqWindow eq;
+    CHECK(eq.window(now).kind == WindowKind::None);
+    eq.open(device);
+    CHECK(eq.window(now).levels.size() == 31);
+    eq.handle({"egaliseur.bande", Phase::Press, 3, "65"}, now);
+    CHECK(settings.gain(3) == 6.5f && eq.window(now).levels[3] == 65 && eq.window(now).selected == 3);
+    CHECK(!std::filesystem::exists(cdp::equalizerFile(device)));   // pas d'écriture pendant le glissé
+    eq.handle({"egaliseur.bande", Phase::Release, 3, ""}, now);
+    CHECK(std::filesystem::exists(cdp::equalizerFile(device)));
+    eq.handle({"egaliseur.enregistrer", Phase::Tap, 0, ""}, now);
+    eq.handle({"egaliseur.plat", Phase::Tap, 0, ""}, now);
+    CHECK(settings.gain(3) == 0.0f);
+    eq.handle({"egaliseur.lire", Phase::Tap, 0, ""}, now);
+    CHECK(settings.gain(3) == 6.5f);
+    eq.handle({"egaliseur.actif", Phase::Tap, 0, ""}, now);
+    CHECK(!settings.enabled() && !eq.window(now).enabled);
+    eq.handle({"egaliseur.styles", Phase::Tap, 0, ""}, now);
+    CHECK(eq.window(now).choices.size() == static_cast<size_t>(cdp::kEqStyleCount));
+    eq.handle({"egaliseur.style", Phase::Tap, 2, ""}, now);
+    CHECK(settings.enabled() && settings.gains() == cdp::eqStyleGains(2) && eq.window(now).choices.empty());
+    eq.handle({"fenetre.fermer", Phase::Tap, 0, ""}, now);
+    CHECK(!eq.isOpen());
+    std::filesystem::remove_all(directory);
+}
+
 int main() {
+    testEqualizer();
     testCommon();
     testRadio();
     testUsb();

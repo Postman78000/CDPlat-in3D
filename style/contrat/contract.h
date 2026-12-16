@@ -44,7 +44,7 @@ struct CommandState {
     bool blinking{false};
 };
 
-enum class WindowKind { None, List, TextInput, Keypad, Message };
+enum class WindowKind { None, List, TextInput, Keypad, Message, Equalizer };
 
 struct Window {
     WindowKind kind{WindowKind::None};
@@ -55,6 +55,11 @@ struct Window {
     std::string input;      // texte ou code saisi
     bool loading{false};
     bool confirm{false};    // la fenêtre attend « valider » ou « fermer »
+    // Égaliseur : un curseur par bande (items : leurs fréquences), en dixièmes de dB
+    std::vector<int> levels;
+    int range{0};           // étendue : de -range à +range
+    bool enabled{true};
+    std::vector<std::string> choices;   // styles de musique, quand leur liste est ouverte
 };
 
 // Pochette ou logo : image encodée (PNG, JPEG) ou pixels RGBA. Vide : rien à montrer
