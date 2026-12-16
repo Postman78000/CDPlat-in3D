@@ -547,7 +547,20 @@ if(CDP_BUILD_USB)
         "${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/web/*")
     list(APPEND _web_files ${_usb_web_files})
 endif()
+set(_web_rename_commands "")
+foreach(_pair IN LISTS _web_renamed)
+    string(REPLACE "=" ";" _parts "${_pair}")
+    list(GET _parts 0 _from)
+    list(GET _parts 1 _to)
+    list(APPEND _web_rename_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${_ui_dir}/${_from}" "${CMAKE_BINARY_DIR}/web/assets/${_to}")
+endforeach()
+# Textures des finitions, demandées par les pages radio et USB
+file(GLOB _web_textures CONFIGURE_DEPENDS "${_ui_dir}/images/textures/metal_brosse*.png")
 add_custom_target(web_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/textures"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_textures}
+        "${CMAKE_BINARY_DIR}/web/assets/textures"
     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
