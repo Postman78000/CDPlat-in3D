@@ -418,6 +418,7 @@ void testNavigation() {
     f.press("stop");                                                // ferme le carrousel
     CHECK(f.view().screen == Screen::Playing);
     f.press("stop");                                                // musique en cours : arrêt
+    CHECK(f.until([&] { return f.view().screen == Screen::Stopped; }));   // le moteur s'arrête dans son fil
     f.press("stop");                                                // arrêtée : répertoire de l'album
     CHECK(f.view().screen == Screen::Navigation && f.view().navLevel == "DOSSIERS");
     CHECK(f.view().navEntries[0] == "Piste 2");                     // la piste en cours est sélectionnée
