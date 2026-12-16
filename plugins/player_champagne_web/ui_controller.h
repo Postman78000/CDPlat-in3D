@@ -57,6 +57,19 @@ struct UiHooks {
     std::shared_ptr<cdp::ISystemVolume> systemVolume;
 };
 
+// Disque en place, tel que le moteur l'a décrit. Vide appareil éteint ou sans disque
+struct CdDisc {
+    std::string artist;
+    std::string album;
+    std::vector<std::string> titles;
+    std::vector<int> durations;     // secondes
+    int trackCount{0};
+    int currentTrack{0};
+    int seconds{0};                 // temps écoulé de la piste
+    bool playing{false};
+    bool paused{false};
+};
+
 class UiController {
 public:
     using Clock = std::chrono::steady_clock;
@@ -78,6 +91,7 @@ public:
     // Tout l'état n'est modifié que par tick(), toujours depuis le même thread
     void tick(TimePoint now);
     nlohmann::json viewModel() const;
+    CdDisc disc() const;
     // Marche et veille demandées par l'hôte lors d'une bascule, depuis le thread
     // de tick(). L'extinction est immédiate, sans compte à rebours, et rend la
     // sortie audio
@@ -201,6 +215,7 @@ private:
     std::vector<int> trackDurations_;
     int trackCount_{0};
     int currentTrack_{0};
+    int positionSeconds_{0};
     int lookupStatus_{PlayerEvent::LOOKUP_NONE};
 
     // Volume et muet : ceux du système ou, à défaut, du moteur ; ici, leur reflet pour l'affichage
