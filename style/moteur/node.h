@@ -61,7 +61,19 @@ struct Node {
     std::vector<Node> children;
 };
 
+// Couleurs et police des fenêtres des appareils
+struct WindowStyle {
+    Color veil{0, 0, 0, 150};
+    Color panel{240, 240, 240, 255};
+    Color key{215, 215, 215, 255};
+    Color text{30, 30, 30, 255};
+    Color dim{100, 100, 100, 255};
+    Color accent{40, 80, 200, 255};
+    std::string font;
+};
+
 struct Style {
+    WindowStyle window;
     std::string id;
     std::map<std::string, std::unique_ptr<Font>> fonts;
     std::map<std::string, std::map<std::string, std::string>> texts;   // langue -> clé -> texte

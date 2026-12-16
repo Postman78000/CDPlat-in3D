@@ -40,7 +40,8 @@ endif()
 add_library(cdp_style_engine STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/load.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/path.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/view.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/view.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/window.cpp)
 target_link_libraries(cdp_style_engine PUBLIC cdp_style_contract cdp_style_surface
     PRIVATE nlohmann_json::nlohmann_json)
 set_target_properties(cdp_style_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)

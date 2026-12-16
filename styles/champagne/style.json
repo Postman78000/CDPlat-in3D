@@ -41,7 +41,15 @@
    "rech": "RECH.",
    "pays": "PAYS",
    "genre": "GENRE",
-   "doss": "DOSS."
+   "doss": "DOSS.",
+   "fenetre_fermer": "FERMER",
+   "fenetre_valider": "VALIDER",
+   "fenetre_effacer": "EFFACER",
+   "fenetre_espace": "ESPACE",
+   "fenetre_code": "CODE BLUETOOTH",
+   "fenetre_recherche": "RECHERCHE",
+   "fenetre_renommer": "RENOMMER",
+   "fenetre_attente": "Patientez…"
   },
   "en": {
    "entete_cd": "CD[ · TRACK {numero:2}/{total}]",
@@ -70,7 +78,15 @@
    "rech": "FIND",
    "pays": "COUNTRY",
    "genre": "GENRE",
-   "doss": "FOLDER"
+   "doss": "FOLDER",
+   "fenetre_fermer": "CLOSE",
+   "fenetre_valider": "OK",
+   "fenetre_effacer": "ERASE",
+   "fenetre_espace": "SPACE",
+   "fenetre_code": "BLUETOOTH CODE",
+   "fenetre_recherche": "SEARCH",
+   "fenetre_renommer": "RENAME",
+   "fenetre_attente": "Please wait…"
   }
  },
  "classes": {
@@ -139,5 +155,14 @@
     ]
    }
   }
+ },
+ "fenetre": {
+  "voile": "#1a120499",
+  "fond": "#e8dbb8",
+  "touche": "#f4ead0",
+  "texte": "#2c2010",
+  "doux": "#6b5226",
+  "accent": "#2f5bd8",
+  "police": "p6"
  }
 }

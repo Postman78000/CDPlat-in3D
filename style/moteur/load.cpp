@@ -227,6 +227,23 @@ struct Loader {
         if (!errors.empty()) {
             return;
         }
+        const json window = manifest.value("fenetre", json::object());
+        where = "fenetre";
+        const auto apply = [&](const char* name, Color& target) {
+            if (window.contains(name)) {
+                target = color(window[name]);
+            }
+        };
+        apply("voile", style.window.veil);
+        apply("fond", style.window.panel);
+        apply("touche", style.window.key);
+        apply("texte", style.window.text);
+        apply("doux", style.window.dim);
+        apply("accent", style.window.accent);
+        style.window.font = window.value("police", style.fonts.empty() ? std::string() : style.fonts.begin()->first);
+        if (!style.fonts.count(style.window.font)) {
+            error("police inconnue : " + style.window.font);
+        }
         for (const bool portrait : {false, true}) {
             const json layout = read(portrait ? "portrait.json" : "paysage.json");
             if (!layout.contains("racine")) {

@@ -301,6 +301,15 @@ std::string signature(const ScreenState& s) {
         out << level << ',';
     }
     out << static_cast<const void*>(s.cover.rgba ? s.cover.rgba->data() : nullptr);
+    const Window& window = s.window;
+    out << static_cast<int>(window.kind) << window.title << window.input << window.selected << window.loading
+        << window.confirm;
+    for (const std::string& line : window.lines) {
+        out << line;
+    }
+    for (const ListItem& item : window.items) {
+        out << item.text << item.detail << item.current;
+    }
     return out.str();
 }
 
@@ -528,7 +537,10 @@ private:
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
                 if (event.wheel.y != 0) {
-                    send({Command{"volume.pas", Phase::Tap, event.wheel.y > 0 ? 1 : -1, {}}});
+                    // Fenêtre ouverte : la molette parcourt sa liste
+                    const bool open = state_.window.kind != WindowKind::None;
+                    const int step = event.wheel.y > 0 ? 1 : -1;
+                    send({Command{open ? "fenetre.defiler" : "volume.pas", Phase::Tap, open ? -step : step, {}}});
                 }
                 break;
             case SDL_EVENT_KEY_DOWN: {
