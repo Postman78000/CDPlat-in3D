@@ -730,6 +730,13 @@ if(CDP_BUILD_USB)
 endif()
 
 # ============================================================================
+# Interface unifiée à styles (les trois appareils sont nécessaires)
+# ============================================================================
+if(CDP_BUILD_RADIO AND CDP_BUILD_USB AND TARGET cdp_ui_core)
+    include(cmake/style.cmake)
+endif()
+
+# ============================================================================
 # Application Android : libmain.so chargée par SDLActivity
 # ============================================================================
 if(CDP_OS_ANDROID)

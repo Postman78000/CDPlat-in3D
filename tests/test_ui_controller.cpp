@@ -4,6 +4,7 @@
 #include "../plugins/player_champagne_web/layout_model.h"
 #include "../plugins/player_champagne_web/ui_controller.h"
 #include "../plugins/player_champagne_web/volume_slider.h"
+#include "../style/adaptateurs/cd_adapter.h"
 #include "test_check.h"
 #include "fake_system_volume.h"
 
@@ -694,6 +695,40 @@ void testSystemVolume(const LayoutModel& layout) {
     CHECK(system->current.level == 50 && f.vm()["volume"]["value"] == 50 && f.engine.vol == 100);
 }
 
+// Contrat des styles, sur la vue réelle du lecteur
+void testStyleContract(const LayoutModel& layout) {
+    Fixture f(layout);
+    CHECK(f.ui->disc().trackCount == 0);
+    f.powerOn();
+    PlayerEvent inserted = make(PlayerEvent::CD_INSERTED, 0, true);
+    inserted.trackCount = 3;
+    inserted.trackDurations = {200, 300, 400};
+    f.event(inserted);
+    PlayerEvent playing = make(PlayerEvent::PLAY_STATE_CHANGED, 2, true);
+    playing.currentTime = 75;
+    f.event(playing);
+
+    const cdpstyle::ScreenState state = cdpstyle::cdState(f.vm(), f.ui->disc());
+    CHECK(state.text("source") == "cd" && state.text("etat") == "lecture");
+    CHECK(state.number("numero") == 2 && state.number("total") == 3);
+    CHECK(state.text("temps") == "1:15" && state.text("duree") == "5:00" && state.text("reste") == "-3:45");
+    CHECK(state.number("progression") == 0.25);
+    CHECK(!state.has("principal") && !state.has("titre"));      // disque inconnu : rien d'inventé
+    CHECK(state.list.size() == 3 && state.list[1].current && state.list[2].detail == "6:40");
+    CHECK(state.command("lecture").available && !state.command("aleatoire").available);
+
+    // Une commande du contrat agit comme la touche
+    for (const UiInput& input : cdpstyle::cdInputs({"suivant"}, state)) {
+        f.ui->enqueueInput(input);
+    }
+    f.ui->tick(f.now);
+    CHECK(f.engine.take() == "n");
+    CHECK(cdpstyle::cdInputs({"aleatoire"}, state).empty());
+
+    f.click("power");
+    CHECK(f.ui->disc().trackCount == 0);
+}
+
 int main() {
     std::ifstream in(CDP_TEST_LAYOUT, std::ios::binary);
     std::ostringstream content;
@@ -720,5 +755,6 @@ int main() {
     testVolume(layout);
     testSliderGesture(layout);
     testSystemVolume(layout);
+    testStyleContract(layout);
     return TEST_RESULT();
 }

@@ -411,6 +411,7 @@ void UiController::forgetDisc() {
     trackCount_ = 0;
     currentTrack_ = 0;
     trackDurations_.clear();
+    positionSeconds_ = 0;
     trackTitles_.clear();
     artist_.clear();
     album_.clear();
@@ -895,6 +896,7 @@ void UiController::lcdShowDisc() {
 }
 
 void UiController::lcdShowPlayback(int track, int seconds) {
+    positionSeconds_ = seconds;
     const size_t index = static_cast<size_t>(track - 1);
     const int duration = (track >= 1 && index < trackDurations_.size()) ? trackDurations_[index] : 0;
     lcdTop_ = std::to_string(track) + "/" + std::to_string(trackCount_) + " - " +
@@ -917,6 +919,24 @@ void UiController::requestCover() {
 // ============================================================================
 // Modèle de vue
 // ============================================================================
+CdDisc UiController::disc() const {
+    CdDisc d;
+    if (!isPowerOn() || trackCount_ == 0) {
+        return d;
+    }
+    d.artist = artist_;
+    d.album = album_;
+    d.titles = trackTitles_;
+    d.durations = trackDurations_;
+    d.trackCount = trackCount_;
+    d.currentTrack = currentTrack_;
+    const Button* play = findButton("play");
+    d.playing = play && play->on;
+    d.paused = paused_;
+    d.seconds = d.playing || d.paused ? positionSeconds_ : 0;
+    return d;
+}
+
 json UiController::viewModel() const {
     const bool power = isPowerOn();
     const bool popupVisible = bt_.visible || pin_.visible || ir_.visible;
