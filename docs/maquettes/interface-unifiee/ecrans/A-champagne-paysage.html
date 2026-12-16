@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>A · Champagne — scène artiste</title>
+<link rel="stylesheet" href="../polices/polices.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=VT323&amp;family=IBM+Plex+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#46300f}a:hover{color:#2a1c08}
+@keyframes eq{0%{transform:scaleY(.25)}20%{transform:scaleY(.9)}45%{transform:scaleY(.45)}70%{transform:scaleY(1)}100%{transform:scaleY(.3)}}
+.bar{transform-origin:50% 100%;animation:eq 1s ease-in-out infinite alternate}
+.key{border:0;cursor:pointer;border-radius:14px;background:linear-gradient(#f2e7c9,#d3bf92);box-shadow:0 5px 0 #a8915f,0 8px 14px rgba(70,48,20,.35),inset 0 1px 0 rgba(255,255,255,.7);font-family:'IBM Plex Mono',monospace;font-weight:600;color:#46300f}
+.key:active{transform:translateY(3px);box-shadow:0 2px 0 #a8915f,inset 0 1px 0 rgba(255,255,255,.7)}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<template id="dc-tpl">
+
+<div style="width: 1440px; height: 700px; box-sizing: border-box; padding: 26px 30px; display: flex; flex-direction: column; gap: 20px; font-family: 'IBM Plex Mono', monospace; color: #46300f; background: repeating-linear-gradient(0deg, rgba(255,255,255,.07) 0 1px, transparent 1px 3px), linear-gradient(#e8dbb8, #cdb98c)">
+
+  <div style="display: flex; align-items: center; justify-content: space-between; height: 58px">
+    <div style="display: flex; align-items: center; gap: 22px">
+      <div style="font-size: 15px; letter-spacing: 4px; font-weight: 600; color: #6b5226">CDPLAT · IN3D</div>
+      <div style="display: flex; gap: 10px; padding: 6px; border-radius: 18px; background: rgba(70,48,20,.12); box-shadow: inset 0 2px 4px rgba(70,48,20,.3)">
+        <sc-for list="{{sources}}" as="s" hint-placeholder-count="3">
+          <button class="key" onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="height: 46px; width: 150px; font-size: 19px; letter-spacing: 3px; display: flex; align-items: center; justify-content: center; gap: 12px; color: {{s.fg}}">
+            <span style="width: 9px; height: 9px; border-radius: 50%; background: {{s.led}}; box-shadow: 0 0 8px {{s.led}}"></span>{{s.label}}
+          </button>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display: flex; gap: 14px">
+      <button class="key" aria-label="Bluetooth" style="width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2c2010" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"></path></svg></button>
+      <button class="key" aria-label="Marche / arrêt" style="width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2f5bd8" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0"></path></svg></button>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 30px; flex: 1; min-height: 0">
+    <div style="width: 880px; display: flex; flex-direction: column; gap: 18px">
+      <div style="flex: 1; border-radius: 20px; background: #05070d; box-shadow: 0 0 0 4px #bfa878, inset 0 0 40px rgba(60,100,255,.10); padding: 22px 26px; display: flex; flex-direction: column; gap: 14px; font-family: VT323, monospace; color: #5b8cff">
+        <div style="display: flex; justify-content: space-between; font-size: 30px; line-height: 1"><span>{{m.src}} · {{m.meta}}</span><span>{{m.fmt}}</span></div>
+        <div style="display: flex; gap: 28px; align-items: center">
+          <div style="width: 220px; height: 220px; flex-shrink: 0; border-radius: 12px; background: {{coverBg}}; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(0,0,0,.6)">
+            <div style="font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 72px; color: #fff">{{m.initials}}</div>
+            <div style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 3px; color: #fff; background: rgba(0,0,0,.45); padding: 3px 8px; border-radius: 4px">{{m.coverLabel}}</div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+            <div style="font-size: 22px; letter-spacing: 4px; color: #3d63c4">{{m.kind}}</div>
+            <div style="font-size: 76px; line-height: .95; color: #9bb8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.hero}}</div>
+            <div style="font-size: 40px; line-height: 1.1">{{m.title}}</div>
+            <div style="font-size: 28px; line-height: 1.1; color: #4a76e8">{{m.album}}</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 5px; align-items: flex-end; height: 84px">
+          <sc-for list="{{bars}}" as="b" hint-placeholder-count="36">
+            <div class="bar" style="flex: 1; height: 100%; background: repeating-linear-gradient(0deg, #5b8cff 0 5px, transparent 5px 8px); animation-duration: {{b.dur}}; animation-delay: {{b.del}}"></div>
+          </sc-for>
+        </div>
+        <sc-if value="{{m.live}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; justify-content: space-between; font-size: 28px; line-height: 1"><span style="color: #ff6b5b">● EN DIRECT</span><span>TAMPON 12 S · STÉRÉO</span></div>
+        </sc-if>
+        <sc-if value="{{notLive}}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; align-items: center; gap: 18px; font-size: 30px; line-height: 1"><span>{{m.t1}}</span><div style="flex: 1; height: 6px; border-radius: 3px; background: #1a2238"><div style="height: 6px; border-radius: 3px; background: #5b8cff; width: {{m.prog}}"></div></div><span>{{m.t2}}</span></div>
+        </sc-if>
+      </div>
+      <div style="display: flex; align-items: center; gap: 22px; height: 60px">
+        <button class="key" aria-label="Couper le son" style="width: 72px; height: 56px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="#2c2010" stroke="#2c2010" stroke-width="2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" fill="none"></path></svg></button>
+        <div style="flex: 1; height: 12px; border-radius: 6px; background: #2a1f10; position: relative"><div style="width: 42%; height: 12px; border-radius: 6px; background: #5b8cff"></div><div style="position: absolute; left: calc(42% - 22px); top: -16px; width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(#f4ead0,#cdb98c); box-shadow: 0 3px 8px rgba(0,0,0,.35)"></div></div>
+        <div style="text-align: right; line-height: 1.1"><div style="font-size: 13px; letter-spacing: 3px">VOL</div><div style="font-size: 30px; font-weight: 600">18</div></div>
+      </div>
+    </div>
+
+    <div style="flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0">
+      <div style="display: flex; justify-content: space-between; font-size: 15px; letter-spacing: 4px; font-weight: 600"><span>{{m.panelTitle}}</span><span style="letter-spacing: 1px; font-weight: 500; color: #6b5226">{{m.panelHint}}</span></div>
+      <div style="border-radius: 16px; background: rgba(70,48,20,.08); box-shadow: inset 0 2px 6px rgba(70,48,20,.3); padding: 6px 18px">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 16px; height: 52px; border-bottom: 1px solid rgba(70,48,20,.15); font-size: 19px; color: {{r.fg}}">
+            <span style="width: 30px; font-weight: 600">{{r.n}}</span><span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{r.t}}</span><span style="color: #6b5226">{{r.d}}</span>
+          </div>
+        </sc-for>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+        <button class="key" aria-label="Précédent" style="height: 84px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="#2c2010"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+        <button class="key" aria-label="Lecture / pause" style="height: 84px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="34" height="30" viewBox="0 0 28 24" fill="#2f5bd8"><path d="M3 4v16l11-8zM17 4h3v16h-3zM22 4h3v16h-3z"></path></svg></button>
+        <button class="key" aria-label="Suivant" style="height: 84px; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="#2c2010"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+        <button class="key" aria-label="{{m.fourthLabel}}" style="height: 84px; display: flex; align-items: center; justify-content: center"><sc-if value="{{m.eject}}" hint-placeholder-val="{{ true }}"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="#2c2010"><path d="M12 4l8 9H4zM4 16h16v3H4z"></path></svg></sc-if><sc-if value="{{noEject}}" hint-placeholder-val="{{ false }}"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="#2c2010"><path d="M6 6h12v12H6z"></path></svg></sc-if></button>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+        <sc-for list="{{soft}}" as="k" hint-placeholder-count="4">
+          <button class="key" style="height: 62px; font-size: 18px; letter-spacing: 2px; display: flex; align-items: center; justify-content: center; gap: 10px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #6b5226"></span>{{k}}</button>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+</div>
+</template>
+<div id="dc-app"></div>
+<script type="application/json" id="dc-props">{"mode":{"editor":"enum","options":["cd","radio","usb"],"default":"cd"},"$preview":{"width":1440,"height":700}}</script>
+<script src="mini-dc.js"></script>
+<script>
+class Component extends DCLogic {
+  renderVals() {
+    const D = {
+      cd: { src: 'CD', meta: 'PLAGE 01/17', fmt: 'CD-DA 16/44.1', kind: 'ARTISTE', hero: 'Bee Gees', title: "Stayin' Alive", album: 'Saturday Night Fever · 1977', initials: 'SNF', coverLabel: 'POCHETTE CD-TEXT', c1: '#8a2c1c', c2: '#e3a13e', live: false, t1: '1:16', t2: '-3:29', prog: '27%', panelTitle: 'PLAGES DU DISQUE', panelHint: '17 plages · 75:52', fourthLabel: 'Éjecter', eject: true,
+        rows: [['01', "Stayin' Alive", '4:45', 1], ['02', 'How Deep Is Your Love', '4:05'], ['03', 'Night Fever', '3:33'], ['04', 'More Than a Woman', '3:17']], soft: ['ALÉA', 'RÉPÉT.', 'INTRO', 'EQ'] },
+      radio: { src: 'RADIO', meta: 'MÉM 1 · WI-FI', fmt: 'AAC+ 128k', kind: 'STATION', hero: 'Jazz Lounge', title: 'Miles Davis — So What', album: 'Kind of Blue · 1959', initials: 'JL', coverLabel: 'LOGO STATION', c1: '#132c78', c2: '#4f8cff', live: true, panelTitle: 'MÉMOIRES', panelHint: 'appui long = enregistrer', fourthLabel: 'Arrêt',
+        rows: [['1', 'Jazz Lounge', 'JAZZ', 1], ['2', 'Classique 24', 'CLASS.'], ['3', 'Infos Live', 'INFO'], ['4', 'Rock Nation', 'ROCK']], soft: ['RECH.', 'PAYS', 'GENRE', 'EQ'] },
+      usb: { src: 'USB', meta: 'PISTE 08/13', fmt: 'FLAC 24/96', kind: 'ARTISTE', hero: 'Daft Punk', title: 'Get Lucky', album: 'Random Access Memories · 2013', initials: 'RAM', coverLabel: 'POCHETTE DU DOSSIER', c1: '#1c1c1e', c2: '#c9a24a', live: false, t1: '2:41', t2: '-3:28', prog: '44%', panelTitle: 'À SUIVRE', panelHint: '/Musique/Daft Punk', fourthLabel: 'Arrêt',
+        rows: [['08', 'Get Lucky', '6:09', 1], ['09', 'Beyond', '4:50'], ['10', 'Motherboard', '5:41'], ['11', 'Fragments of Time', '4:39']], soft: ['ALÉA', 'RÉPÉT.', 'DOSS.', 'EQ'] }
+    };
+    const mode = (this.state && this.state.mode) || this.props.mode || 'cd';
+    const m = D[mode];
+    const sources = [['cd', 'CD'], ['radio', 'RADIO'], ['usb', 'USB']].map(([id, label]) => ({
+      label, on: id === mode, fg: id === mode ? '#2f5bd8' : '#46300f', led: id === mode ? '#4f8cff' : '#6b5226',
+      pick: () => this.setState({ mode: id })
+    }));
+    const bars = Array.from({ length: 36 }, (_, i) => ({ dur: (0.45 + ((i * 37) % 60) / 100).toFixed(2) + 's', del: '-' + (((i * 53) % 90) / 100).toFixed(2) + 's' }));
+    const rows = m.rows.map(([n, t, d, on]) => ({ n, t, d, fg: on ? '#2f5bd8' : '#46300f' }));
+    return { m, sources, bars, rows, soft: m.soft, notLive: !m.live, noEject: !m.eject, coverBg: `linear-gradient(135deg, ${m.c1}, ${m.c2})` };
+  }
+}
+DC.boot(Component);
+</script>
+</body>
+</html>
