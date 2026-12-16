@@ -120,7 +120,7 @@ struct Command {
     std::string name;
     Phase phase{Phase::Tap};
     int value{0};           // volume, crans, ligne choisie, numéro de mémoire
-    std::string text;       // saisie
+    std::string text{};     // saisie
 };
 
 // « 4:05 » ; chaîne vide si la durée est inconnue (négative)

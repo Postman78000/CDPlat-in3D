@@ -20,7 +20,7 @@ struct Loader {
     std::vector<std::string>& errors;
     json classes = json::object();
     json colors = json::object();
-    std::string where;
+    std::string where{};
 
     void error(const std::string& message) { errors.push_back(where + " : " + message); }
 
