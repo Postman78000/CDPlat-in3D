@@ -413,6 +413,12 @@ void PlayerEngine::configureSpectrum(int bands, bool stereo, int maxLevel) {
     configured_spectrum_adapters_.push_back(std::move(adapter));
 }
 
+std::array<double, 2> PlayerEngine::getOutputLevels() {
+    std::lock_guard<std::mutex> lock(spectrum_mutex_);
+    SpectrumLCDAdapter* adapter = activeSpectrumAdapter();     // celui qui reçoit le son
+    return adapter ? adapter->levelsDb() : std::array<double, 2>{-120.0, -120.0};
+}
+
 std::vector<int> PlayerEngine::getSpectrumLevels() {
     std::lock_guard<std::mutex> lock(spectrum_mutex_);
     SpectrumLCDAdapter* adapter = activeSpectrumAdapter();

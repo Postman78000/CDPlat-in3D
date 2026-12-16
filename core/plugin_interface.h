@@ -1,6 +1,7 @@
 #ifndef PLUGIN_INTERFACE_H
 #define PLUGIN_INTERFACE_H
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -148,6 +149,8 @@ public:
         (void)maxLevel;
     }
     virtual std::vector<int> getSpectrumLevels() { return {}; }
+    // Niveaux gauche et droit envoyés à la sortie, en dBFS (-120 : silence)
+    virtual std::array<double, 2> getOutputLevels() { return {-120.0, -120.0}; }
 
     // Capacités compilées dans le moteur (champ de bits Capability)
     enum Capability : unsigned {

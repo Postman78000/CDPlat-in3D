@@ -107,8 +107,6 @@ ScreenState radioState(const RadioView& view) {
     s.set("reseau", view.networkBars);
     s.set("qualite", view.quality);
     s.set("memorisee", view.recordLed);
-    s.set("niveau_g", view.vuLeftDb);
-    s.set("niveau_d", view.vuRightDb);
     s.spectrum = view.spectrum;
     if (!view.logo.empty()) {
         s.cover.encoded = std::make_shared<const std::string>(view.logo);

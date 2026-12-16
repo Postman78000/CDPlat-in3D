@@ -13,6 +13,7 @@
 #include "style/moteur/view.h"
 #include "radio/radio_engine.h"
 #include "radio/radio_setup.h"
+#include "radio/ui/vu_ballistics.h"
 #include "usb/ui/usb_controller.h"
 #include "usb/ui/usb_setup.h"
 
@@ -46,6 +47,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -116,6 +118,29 @@ public:
 
 using Switch = std::function<void(const std::string&)>;
 
+// Aiguilles des vu-mètres, pour les trois appareils : niveau efficace en dBFS (0 : pleine
+// échelle), avec l'inertie des vu-mètres du tuner
+class Needles {
+public:
+    void apply(ScreenState& state, double left, double right) {
+        const Clock::time_point now = Clock::now();
+        const double elapsed = std::chrono::duration<double>(now - last_).count();
+        last_ = now;
+        needles_[0].advance(left, elapsed);
+        needles_[1].advance(right, elapsed);
+        state.set("niveau_g", decibels(needles_[0].amplitude()));
+        state.set("niveau_d", decibels(needles_[1].amplitude()));
+    }
+
+private:
+    // Au quart de décibel, pour ne pas redessiner sans raison
+    static double decibels(double amplitude) {
+        return std::round(std::clamp(20 * std::log10(std::max(amplitude, 1e-6)), -40.0, 0.0) * 4) / 4;
+    }
+    webradio::VuNeedle needles_[2];
+    Clock::time_point last_{Clock::now()};
+};
+
 class CdSource : public Source {
 public:
     explicit CdSource(IPlayerEngine& engine) : engine_(engine) {}
@@ -177,7 +202,11 @@ public:
         }
         extras.shuffle = shuffle_;
         extras.repeat = repeat_;
-        return cdState(controller_->viewModel(), disc, extras);
+        ScreenState state = cdState(controller_->viewModel(), disc, extras);
+        const std::array<double, 2> levels =
+            disc.playing ? engine_.getOutputLevels() : std::array<double, 2>{-120, -120};
+        needles_.apply(state, levels[0], levels[1]);
+        return state;
     }
     void send(const Command& command, const ScreenState& state) override {
         const bool shuffle = command.name == "aleatoire", repeat = command.name == "repetition";
@@ -208,6 +237,7 @@ private:
     Decoder decoder_;
     bool shuffle_{false};
     bool repeat_{false};
+    Needles needles_;
 };
 
 class RadioSource : public Source {
@@ -238,6 +268,10 @@ public:
     ScreenState state() override {
         const webradio::RadioView view = controller_->view();
         ScreenState state = radioState(view);
+        // Le tuner mesure par rapport à sa référence : on revient à la pleine échelle
+        const std::array<double, 2> measured = engine_->vuLevels();
+        const double reference = webradio::EngineConfig{}.vuReferenceDbfs;
+        needles_.apply(state, measured[0] + reference, measured[1] + reference);
         toPercent(state.spectrum, webradio::RadioEngine::Options{}.spectrumLevels);
         if (!view.logo.empty()) {
             state.cover = decoder_.decode(view.logo, "station");
@@ -271,6 +305,7 @@ private:
     std::unique_ptr<webradio::RadioUiController> controller_;
     Decoder decoder_;
     std::array<Decoder, webradio::kPresets> logos_;
+    Needles needles_;
 };
 
 class UsbSource : public Source {
@@ -291,6 +326,8 @@ public:
         return true;
     }
 
+    Needles needles_;
+
     // Le contrôleur attend le fil du sélecteur : il faut d'abord le libérer
     ~UsbSource() override {
         if (folders_) {
@@ -304,7 +341,9 @@ public:
     void deactivate() override { runtime_->controller().powerOff(); }
     void tick(Clock::time_point now) override { runtime_->controller().tick(now); }
     ScreenState state() override {
-        ScreenState state = usbState(runtime_->controller().view());
+        const cdpusb::UsbView view = runtime_->controller().view();
+        ScreenState state = usbState(view);
+        needles_.apply(state, view.levelLeft, view.levelRight);
         toPercent(state.spectrum, cdpusb::UsbController::kSpectrumRows);
         return state;
     }

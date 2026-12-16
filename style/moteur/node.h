@@ -13,12 +13,13 @@
 
 namespace cdpstyle {
 
-enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List };
+enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List, Needle };
 
 struct Node {
     NodeType type{NodeType::Box};
     float width{-1}, height{-1};        // -1 : selon le contenu ou l'étirement
     float flex{0};
+    float extra{0};                     // part de la place restante, en plus de la taille prévue
     float gap{0};
     float pad[4]{0, 0, 0, 0};           // haut, droite, bas, gauche
     std::string justify{"debut"};       // debut, centre, fin, entre
@@ -63,6 +64,17 @@ struct Node {
     std::string items;                  // « liste » ou « memoires »
     bool skipCurrent{false};            // liste : commencer après la ligne en cours
     Color dimColor;                     // rainure, seconde colonne
+    bool labels{false};                 // grille : numéro et libellé sous chaque bouton
+    float rowPitch{0};                  // grille : hauteur voulue d'une rangée ; 0 : nombre fixe
+
+    // Aiguille (vu-mètre, repère de bouton tournant) : pivot dans la boîte, longueur depuis `inner`
+    // jusqu'à `reach`, échelle « valeur -> degrés » (0 : vers le haut, sens horaire)
+    std::string field;
+    float pivotX{0}, pivotY{0}, inner{0}, reach{0};
+    std::vector<std::pair<float, float>> scale;
+    bool hasPeak{false};                // témoin de crête, allumé à partir de `peak`
+    float peak{0}, peakX{0}, peakY{0}, peakRadius{4};
+    Color peakColor;
 
     std::vector<Node> children;
 };

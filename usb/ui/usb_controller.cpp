@@ -2202,6 +2202,9 @@ void UsbController::buildView() {
             spectrumAt_ = now_;
         }
         v.spectrum = spectrum_;
+        const auto levels = engine_.levels();
+        v.levelLeft = levels[0];
+        v.levelRight = levels[1];
     } else {
         spectrum_.clear();
     }

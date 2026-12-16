@@ -35,7 +35,7 @@ void arcTo(std::vector<Point>& line, Point from, float rx, float ry, bool large,
     } else if (!sweep && span > 0) {
         span -= 2 * kPi;
     }
-    const int steps = std::max(2, static_cast<int>(std::ceil(std::fabs(span) / (kPi / 12))));
+    const int steps = std::max(2, static_cast<int>(std::ceil(std::fabs(span) / (kPi / 32))));
     for (int i = 1; i <= steps; ++i) {
         const float a = start + span * i / steps;
         line.push_back({cx + rx * std::cos(a), cy + ry * std::sin(a)});

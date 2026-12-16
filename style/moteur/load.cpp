@@ -115,7 +115,7 @@ struct Loader {
             {"rangee", NodeType::Row},      {"colonne", NodeType::Column},  {"pile", NodeType::Stack},
             {"boite", NodeType::Box},       {"texte", NodeType::Text},      {"icone", NodeType::Icon},
             {"pochette", NodeType::Cover},  {"spectre", NodeType::Spectrum},{"progression", NodeType::Progress},
-            {"curseur", NodeType::Slider},  {"liste", NodeType::List}};
+            {"curseur", NodeType::Slider},  {"liste", NodeType::List},    {"aiguille", NodeType::Needle}};
         Node n;
         const std::string type = source.value("type", "boite");
         if (const auto found = types.find(type); found != types.end()) {
@@ -126,6 +126,7 @@ struct Loader {
         n.width = source.value("l", -1.0f);
         n.height = source.value("h", -1.0f);
         n.flex = source.value("flex", 0.0f);
+        n.extra = source.value("extra", 0.0f);
         n.gap = source.value("ecart", 0.0f);
         if (source.contains("marge")) {
             const json& m = source["marge"];
@@ -202,6 +203,33 @@ struct Loader {
         n.matrix = source.value("matrice", false);
         n.display = source.value("afficheur", false);
         n.dimColor = source.contains("couleurSecondaire") ? color(source["couleurSecondaire"]) : n.color;
+        n.labels = source.value("libelles", false);
+        n.rowPitch = source.value("rangee", 0.0f);
+        if (n.type == NodeType::Needle) {
+            n.field = source.value("champ", "");
+            if (!findField(n.field)) {
+                error("champ inconnu : " + n.field);
+            }
+            n.pivotX = source.at("pivot").at(0).get<float>();
+            n.pivotY = source.at("pivot").at(1).get<float>();
+            n.inner = source.value("depart", 0.0f);
+            n.reach = source.at("longueur").get<float>();
+            for (const json& mark : source.at("echelle")) {
+                n.scale.emplace_back(mark.at(0).get<float>(), mark.at(1).get<float>());
+            }
+            if (n.scale.size() < 2) {
+                error("échelle d'aiguille trop courte");
+            }
+            if (source.contains("temoin")) {
+                const json& peak = source["temoin"];
+                n.hasPeak = true;
+                n.peak = peak.value("seuil", 0.0f);
+                n.peakX = peak.at("position").at(0).get<float>();
+                n.peakY = peak.at("position").at(1).get<float>();
+                n.peakRadius = peak.value("rayon", 4.0f);
+                n.peakColor = color(peak.at("couleur"));
+            }
+        }
         for (const json& child : source.value("enfants", json::array())) {
             n.children.push_back(node(child, n));
         }

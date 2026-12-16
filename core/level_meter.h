@@ -29,6 +29,21 @@ public:
             db_[c].store(decibels(std::sqrt(sums[c] / static_cast<double>(frames))));
         }
     }
+    // Même mesure sur des échantillons flottants (-1 à 1)
+    void push(const float* samples, size_t frames) {
+        if (frames == 0) {
+            return;
+        }
+        double sums[2] = {0, 0};
+        for (size_t i = 0; i < frames; ++i) {
+            for (int c = 0; c < 2; ++c) {
+                sums[c] += static_cast<double>(samples[2 * i + c]) * samples[2 * i + c];
+            }
+        }
+        for (int c = 0; c < 2; ++c) {
+            db_[c].store(decibels(std::sqrt(sums[c] / static_cast<double>(frames))));
+        }
+    }
     void reset() {
         db_[0].store(kSilenceDb);
         db_[1].store(kSilenceDb);
