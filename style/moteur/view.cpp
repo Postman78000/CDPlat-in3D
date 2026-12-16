@@ -1,0 +1,460 @@
+#include "view.h"
+
+#include "path.h"
+
+#include <cctype>
+#include <cmath>
+
+namespace cdpstyle {
+namespace {
+
+// « Saturday Night Fever » : SNF. Trois mots au plus
+std::string initials(const std::string& name) {
+    std::string result;
+    int count = 0;
+    bool start = true;
+    for (size_t i = 0; i < name.size() && count < 3; ++i) {
+        if (name[i] == ' ') {
+            start = true;
+        } else if (start) {
+            size_t end = i + 1;     // caractère UTF-8 entier
+            while (end < name.size() && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80) {
+                ++end;
+            }
+            std::string letter = name.substr(i, end - i);
+            if (letter.size() == 1) {
+                letter[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(letter[0])));
+            }
+            result += letter;
+            ++count;
+            start = false;
+        }
+    }
+    return result;
+}
+
+} // namespace
+
+void View::resize(int width, int height) {
+    const bool portrait = height > width;
+    const float w = portrait ? style_.portraitW : style_.landscapeW;
+    const float h = portrait ? style_.portraitH : style_.landscapeH;
+    root_ = portrait ? &style_.portrait : &style_.landscape;
+    // Sans déformation : l'espace en trop va aux boîtes extensibles
+    scale_ = w > 0 && h > 0 ? std::min(width / w, height / h) : 1;
+    width_ = width / scale_;
+    height_ = height / scale_;
+    zones_.clear();
+    held_ = nullptr;
+}
+
+Box View::scaled(const Box& b) const {
+    return {b.x * scale_, b.y * scale_, b.w * scale_, b.h * scale_};
+}
+
+TextStyle View::textStyle(const Node& node, float scale) const {
+    const auto font = style_.fonts.find(node.font);
+    return {font == style_.fonts.end() ? nullptr : font->second.get(), node.size * scale, node.spacing * scale,
+            node.color};
+}
+
+std::string View::format(const std::string& pattern, const ScreenState& state) const {
+    if (!pattern.empty() && pattern[0] == '@') {
+        if (style_.texts.empty()) {
+            return {};
+        }
+        const auto language = style_.texts.find(language_);
+        const auto& table = language != style_.texts.end() ? language->second : style_.texts.begin()->second;
+        const auto text = table.find(pattern.substr(1));
+        return text == table.end() ? std::string() : format(text->second, state);
+    }
+    std::string result, optional;
+    bool inOptional = false, missing = false;
+    for (size_t i = 0; i < pattern.size(); ++i) {
+        std::string& out = inOptional ? optional : result;
+        const char c = pattern[i];
+        if (c == '[') {
+            inOptional = true;
+            missing = false;
+            optional.clear();
+        } else if (c == ']' && inOptional) {
+            inOptional = false;
+            if (!missing) {
+                result += optional;
+            }
+        } else if (c == '{') {
+            const size_t close = pattern.find('}', i);
+            std::string name = pattern.substr(i + 1, close - i - 1);
+            size_t digits = 0;
+            if (const size_t colon = name.find(':'); colon != std::string::npos) {
+                digits = static_cast<size_t>(std::stoi(name.substr(colon + 1)));
+                name.resize(colon);
+            }
+            if (!state.has(name)) {
+                // Rien n'est inventé : sans la donnée, le segment (ou tout le texte) disparaît
+                if (!inOptional) {
+                    return {};
+                }
+                missing = true;
+            } else if (const FieldSpec* field = findField(name); field && field->type == FieldType::Number) {
+                std::string number = std::to_string(std::lround(state.number(name)));
+                if (number.size() < digits) {
+                    number.insert(0, digits - number.size(), '0');
+                }
+                out += number;
+            } else {
+                out += state.text(name);
+            }
+            i = close;
+        } else {
+            out += c;
+        }
+    }
+    return result;
+}
+
+bool View::matches(const std::string& condition, const ScreenState& state) const {
+    std::string field, value;
+    bool negated = false;
+    parseCondition(condition, field, value, negated);
+    bool result = false;
+    if (field == "pochette") {
+        result = !state.cover.empty();
+    } else if (!value.empty()) {
+        result = state.text(field) == value;
+    } else {
+        result = state.flag(field) || !state.text(field).empty() || state.number(field) != 0;
+    }
+    return result != negated;
+}
+
+bool View::visible(const Node& node, const ScreenState& state) const {
+    return node.condition.empty() || matches(node.condition, state);
+}
+
+float View::preferred(const Node& node, const ScreenState& state, bool horizontal) const {
+    const float fixed = horizontal ? node.width : node.height;
+    if (fixed >= 0) {
+        return fixed;
+    }
+    const float padding = horizontal ? node.pad[1] + node.pad[3] : node.pad[0] + node.pad[2];
+    switch (node.type) {
+        case NodeType::Text:
+            return (horizontal ? std::ceil(textWidth(textStyle(node, 1), format(node.text, state)))
+                               : node.size * node.line) + padding;
+        case NodeType::Row:
+        case NodeType::Column:
+        case NodeType::Stack:
+        case NodeType::Box: {
+            const bool along = (node.type == NodeType::Row && horizontal) ||
+                               (node.type == NodeType::Column && !horizontal);
+            float total = 0;
+            int shown = 0;
+            for (const Node& child : node.children) {
+                if (!visible(child, state) || child.absolute) {
+                    continue;
+                }
+                const float size = preferred(child, state, horizontal);
+                total = along ? total + size : std::max(total, size);
+                ++shown;
+            }
+            return total + (along && shown > 1 ? node.gap * (shown - 1) : 0) + padding;
+        }
+        case NodeType::List:
+            return (horizontal ? 0 : node.count * node.size) + padding;     // « corps » : hauteur d'une ligne
+        default:
+            return padding;
+    }
+}
+
+void View::children(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active) {
+    const Box inner{box.x + node.pad[3], box.y + node.pad[0], box.w - node.pad[1] - node.pad[3],
+                    box.h - node.pad[0] - node.pad[2]};
+    if (node.type != NodeType::Row && node.type != NodeType::Column) {
+        for (const Node& child : node.children) {
+            if (!visible(child, state)) {
+                continue;
+            }
+            Box place = inner;
+            if (child.absolute) {
+                place = {box.x + child.atX, box.y + child.atY, preferred(child, state, true),
+                         preferred(child, state, false)};
+            }
+            paint(canvas, child, place, state, active);
+        }
+        return;
+    }
+    const bool row = node.type == NodeType::Row;
+    std::vector<const Node*> shown;
+    std::vector<float> sizes;
+    float used = 0, grow = 0;
+    for (const Node& child : node.children) {
+        if (!visible(child, state)) {
+            continue;
+        }
+        shown.push_back(&child);
+        sizes.push_back(child.flex > 0 ? 0 : preferred(child, state, row));
+        used += sizes.back();
+        grow += child.flex;
+    }
+    if (shown.empty()) {
+        return;
+    }
+    const float free = (row ? inner.w : inner.h) - used - node.gap * (shown.size() - 1);
+    float position = row ? inner.x : inner.y;
+    float gap = node.gap;
+    if (grow == 0) {
+        if (node.justify == "centre") {
+            position += free / 2;
+        } else if (node.justify == "fin") {
+            position += free;
+        } else if (node.justify == "entre" && shown.size() > 1) {
+            gap += free / (shown.size() - 1);
+        }
+    }
+    for (size_t i = 0; i < shown.size(); ++i) {
+        const Node& child = *shown[i];
+        const float size = child.flex > 0 ? std::max(0.0f, free * child.flex / grow) : sizes[i];
+        const float available = row ? inner.h : inner.w;
+        float cross = row ? child.height : child.width;
+        if (cross < 0) {
+            cross = node.align == "etire" ? available : preferred(child, state, !row);
+        }
+        const float offset = node.align == "centre" ? (available - cross) / 2
+                             : node.align == "fin" ? available - cross : 0;
+        const Box place = row ? Box{position, inner.y + offset, size, cross}
+                              : Box{inner.x + offset, position, cross, size};
+        paint(canvas, child, place, state, active);
+        position += size + gap;
+    }
+}
+
+void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& state, bool active) {
+    bool pressed = false;
+    if (!node.activeCondition.empty()) {
+        active = matches(node.activeCondition, state);
+    } else if (!node.command.empty()) {
+        active = state.command(node.command).active;
+    }
+    if (!node.command.empty() && node.type != NodeType::List) {
+        pressed = held_ == &node;
+        zones_.push_back({&node, scaled(box), node.value});
+        if (pressed) {
+            box.y += node.pressedOffset;
+        }
+    }
+    const float s = scale_;
+    const Box screen = scaled(box);
+    const auto& shadows = pressed && node.pressedOffset > 0 ? node.pressedShadows : node.shadows;
+    // La première ombre est au-dessus, comme en CSS
+    auto cast = [&](bool inset) {
+        for (auto it = shadows.rbegin(); it != shadows.rend(); ++it) {
+            if (it->inset == inset) {
+                canvas.shadow(screen, {it->x * s, it->y * s, it->blur * s, it->spread * s, it->color, inset},
+                              node.radius * s);
+            }
+        }
+    };
+    cast(false);
+    if (node.hasFill || (active && node.hasActiveFill && node.type != NodeType::Slider)) {
+        canvas.fill(screen, active && node.hasActiveFill ? node.activeFill : node.fill, node.radius * s);
+    }
+    if (node.stripePeriod > 0) {
+        for (float y = 0; y < screen.h; y += node.stripePeriod * s) {
+            canvas.fill({screen.x, screen.y + y, screen.w, node.stripes * s}, Paint::solid(node.stripeColor));
+        }
+    }
+    cast(true);
+    leaf(canvas, node, box, state, active);
+    children(canvas, node, box, state, active);
+}
+
+void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active) {
+    const float s = scale_;
+    const Box screen = scaled(box);
+    const Color color = active && node.hasActiveColor ? node.activeColor : node.color;
+    switch (node.type) {
+        case NodeType::Text: {
+            TextStyle text = textStyle(node, s);
+            text.color = color;
+            drawText(canvas, text, format(node.text, state), screen,
+                     node.textAlign == "centre" ? Align::Center
+                     : node.textAlign == "droite" ? Align::Right : Align::Left);
+            break;
+        }
+        case NodeType::Icon: {
+            const float k = std::min(screen.w / node.viewW, screen.h / node.viewH);
+            const float ox = screen.x + (screen.w - node.viewW * k) / 2;
+            const float oy = screen.y + (screen.h - node.viewH * k) / 2;
+            for (auto line : flattenPath(node.path)) {
+                for (Point& p : line) {
+                    p = {ox + p.x * k, oy + p.y * k};
+                }
+                if (node.filled) {
+                    canvas.polygon(line, Paint::solid(color));
+                }
+                for (size_t i = 1; node.strokeWidth > 0 && i < line.size(); ++i) {
+                    canvas.line(line[i - 1], line[i], node.strokeWidth * k, color);
+                }
+            }
+            break;
+        }
+        case NodeType::Cover:
+            if (state.cover.rgba) {
+                Image image;
+                image.width = state.cover.width;
+                image.height = state.cover.height;
+                image.rgba = *state.cover.rgba;
+                canvas.draw(image, screen, node.radius * s);
+            } else if (!node.font.empty()) {
+                // Sans image : les initiales de l'album, de la station ou de l'artiste
+                const std::string name = state.text("source") == "radio" || !state.has("album")
+                                             ? state.text("principal")
+                                             : state.text("album");
+                TextStyle text = textStyle(node, s);
+                text.color = node.color;
+                drawText(canvas, text, initials(name), screen, Align::Center);
+            }
+            break;
+        case NodeType::Spectrum: {
+            const int bars = std::max(1, node.count);
+            const float width = (screen.w - node.gap * s * (bars - 1)) / bars;
+            for (int i = 0; i < bars && !state.spectrum.empty(); ++i) {
+                const int level = state.spectrum[static_cast<size_t>(i) * state.spectrum.size() / bars];
+                const float height = screen.h * std::clamp(level, 0, 100) / 100.0f;
+                const float x = screen.x + i * (width + node.gap * s);
+                const float bottom = screen.y + screen.h;
+                // Barres découpées en segments, depuis le bas
+                const float period = node.segmentPeriod > 0 ? node.segmentPeriod * s : height;
+                const float segment = node.segment > 0 ? node.segment * s : height;
+                for (float from = 0; from < height && period > 0; from += period) {
+                    const float h = std::min(segment, height - from);
+                    canvas.fill({x, bottom - from - h, width, h}, Paint::solid(color));
+                }
+            }
+            break;
+        }
+        case NodeType::Progress:
+        case NodeType::Slider: {
+            const bool slider = node.type == NodeType::Slider;
+            const float ratio = static_cast<float>(std::clamp(
+                slider ? state.number("volume") / 100 : state.number("progression"), 0.0, 1.0));
+            const float thickness = node.size * s;      // « corps » : épaisseur de la rainure
+            const Box groove{screen.x, screen.y + (screen.h - thickness) / 2, screen.w, thickness};
+            canvas.fill(groove, Paint::solid(node.dimColor), thickness / 2);
+            if (ratio > 0) {
+                canvas.fill({groove.x, groove.y, groove.w * ratio, groove.h}, Paint::solid(color), thickness / 2);
+            }
+            if (slider && node.segment > 0) {
+                const float d = node.segment * s;       // diamètre du bouton
+                const Box knob{groove.x + groove.w * ratio - d / 2, screen.y + (screen.h - d) / 2, d, d};
+                canvas.shadow(knob, {0, 3 * s, 8 * s, 0, {0, 0, 0, 90}, false}, d / 2);
+                canvas.fill(knob, node.activeFill, d / 2);
+            }
+            break;
+        }
+        case NodeType::List:
+            list(canvas, node, box, state);
+            break;
+        default:
+            break;
+    }
+}
+
+void View::list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    const auto& items = node.items == "memoires" ? state.memories : state.list;
+    const int rows = std::max(1, node.count);
+    int current = 0;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (items[i].current) {
+            current = static_cast<int>(i);
+        }
+    }
+    if (node.skipCurrent) {
+        ++current;
+    }
+    const int first = std::clamp(current, 0, std::max(0, static_cast<int>(items.size()) - rows));
+    const float rowHeight = node.size;          // « corps » : hauteur d'une ligne
+    Node label = node;
+    label.size = node.segment;                  // « segments » : corps du texte
+    for (int r = 0; r < rows && first + r < static_cast<int>(items.size()); ++r) {
+        const ListItem& item = items[first + r];
+        const Box row{box.x + node.pad[3], box.y + node.pad[0] + r * rowHeight,
+                      box.w - node.pad[1] - node.pad[3], rowHeight};
+        TextStyle text = textStyle(label, scale_);
+        text.color = item.current ? node.activeColor : node.color;
+        drawText(canvas, text, item.number, scaled({row.x, row.y, 32, row.h}));
+        const float detail = textWidth(text, item.detail) / scale_;
+        drawText(canvas, text, item.filled ? item.text : "—",
+                 scaled({row.x + 46, row.y, row.w - 62 - detail, row.h}));
+        if (!item.current) {
+            text.color = node.dimColor;
+        }
+        drawText(canvas, text, item.detail, scaled(row), Align::Right);
+        Color rule = node.color;
+        rule.a = 38;
+        canvas.fill(scaled({row.x, row.y + row.h - 1, row.w, 1}), Paint::solid(rule));
+        if (!node.command.empty()) {
+            const int value = node.command == "memoire" ? first + r + 1 : first + r;
+            zones_.push_back({&node, scaled(row), value});
+        }
+    }
+}
+
+void View::render(Canvas& canvas, const ScreenState& state) {
+    zones_.clear();
+    if (root_) {
+        paint(canvas, *root_, {0, 0, width_, height_}, state, false);
+    }
+}
+
+const View::Zone* View::zoneAt(float x, float y) const {
+    for (auto it = zones_.rbegin(); it != zones_.rend(); ++it) {
+        const Box& b = it->box;
+        if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+Command View::command(const Zone& zone, Phase phase, float x) const {
+    int value = zone.value;
+    if (zone.node->type == NodeType::Slider && zone.box.w > 0) {
+        value = static_cast<int>(std::lround(std::clamp((x - zone.box.x) / zone.box.w, 0.0f, 1.0f) * 100));
+    }
+    return {zone.node->command, phase, value, {}};
+}
+
+std::vector<Command> View::press(float x, float y) {
+    const Zone* zone = zoneAt(x, y);
+    if (!zone) {
+        return {};
+    }
+    held_ = zone->node;
+    heldValue_ = zone->value;
+    return {command(*zone, zone->node->type == NodeType::Slider ? Phase::Tap : Phase::Press, x)};
+}
+
+std::vector<Command> View::move(float x, float) {
+    for (const Zone& zone : zones_) {
+        if (zone.node == held_ && zone.node->type == NodeType::Slider) {
+            return {command(zone, Phase::Tap, x)};
+        }
+    }
+    return {};
+}
+
+std::vector<Command> View::release(float x, float y) {
+    const Node* held = held_;
+    const int value = heldValue_;
+    held_ = nullptr;
+    if (!held || held->type == NodeType::Slider) {
+        return {};
+    }
+    const Zone* zone = zoneAt(x, y);
+    const bool same = zone && zone->node == held && zone->value == value;
+    return {Command{held->command, same ? Phase::Release : Phase::Cancel, value, {}}};
+}
+
+} // namespace cdpstyle

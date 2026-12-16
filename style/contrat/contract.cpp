@@ -18,7 +18,7 @@ const std::vector<FieldSpec>& fieldCatalog() {
         {"muet", T::Flag},        {"bluetooth", T::Flag},    {"niveau_g", T::Number},
         {"niveau_d", T::Number},  {"liste.info", T::Text},   {"cadran.position", T::Number},
         {"reseau", T::Number},    {"qualite", T::Number},    {"memorisee", T::Flag},
-        {"aleatoire", T::Number}, {"repetition", T::Number}, {"message", T::Text},
+        {"aleatoire", T::Number}, {"repetition", T::Number}, {"message", T::Text},    {"duree_totale", T::Text},
     };
     return fields;
 }

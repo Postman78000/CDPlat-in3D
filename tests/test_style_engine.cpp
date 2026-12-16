@@ -1,0 +1,209 @@
+// Moteur de style : chargement, contrôle, textes, contacts et rendu du style Champagne comparé aux
+// aperçus des maquettes. Avec un dossier en argument, y écrit les images rendues
+#include "../style/moteur/view.h"
+#include "test_check.h"
+
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#include <stb_image.h>
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+
+using namespace cdpstyle;
+namespace fs = std::filesystem;
+
+namespace {
+
+const std::string kRoot = CDP_TEST_ROOT;
+
+// Les données de démonstration de la maquette, en CD
+ScreenState demo() {
+    ScreenState s;
+    s.set("source", "cd");
+    s.set("marche", true);
+    s.set("numero", 1);
+    s.set("total", 17);
+    s.set("format", "CD-DA 16/44.1");
+    s.set("principal", "Bee Gees");
+    s.set("titre", "Stayin' Alive");
+    s.set("album", "Saturday Night Fever");
+    s.set("annee", "1977");
+    s.set("temps", "1:16");
+    s.set("reste", "-3:29");
+    s.set("progression", 0.27);
+    s.set("duree_totale", "75:52");
+    s.set("volume", 42);
+    s.list = {{"01", "Stayin' Alive", "4:45", true, true},
+              {"02", "How Deep Is Your Love", "4:05", false, true},
+              {"03", "Night Fever", "3:33", false, true},
+              {"04", "More Than a Woman", "3:17", false, true}};
+    for (int i = 0; i < 36; ++i) {
+        s.spectrum.push_back(20 + (i * 53) % 80);
+    }
+    return s;
+}
+
+ScreenState demoRadio() {
+    ScreenState s = demo();
+    s.fields.clear();
+    s.set("source", "radio");
+    s.set("marche", true);
+    s.set("surtitre", "P1");
+    s.set("format", "AAC+ 128k");
+    s.set("principal", "Jazz Lounge");
+    s.set("titre", "Miles Davis — So What");
+    s.set("album", "Kind of Blue");
+    s.set("annee", "1959");
+    s.set("direct", true);
+    s.set("tampon", 80);
+    s.set("volume", 42);
+    s.memories = {{"1", "Jazz Lounge", "JAZZ", true, true}, {"2", "Classique 24", "CLASS.", false, true},
+                  {"3", "Infos Live", "INFO", false, true}, {"4", "", "", false, false}};
+    return s;
+}
+
+ScreenState demoUsb() {
+    ScreenState s = demo();
+    s.set("source", "usb");
+    s.set("numero", 8);
+    s.set("total", 13);
+    s.set("format", "FLAC 24/96");
+    s.set("principal", "Daft Punk");
+    s.set("titre", "Get Lucky");
+    s.set("album", "Random Access Memories");
+    s.set("annee", "2013");
+    s.set("liste.info", "/Musique/Daft Punk");
+    s.list = {{"08", "Get Lucky", "6:09", true, true}, {"09", "Beyond", "4:50", false, true},
+              {"10", "Motherboard", "5:41", false, true}, {"11", "Fragments of Time", "4:39", false, true}};
+    return s;
+}
+
+// Écart moyen par canal avec l'aperçu de la maquette, de 0 à 255 ; -1 : aperçu illisible  (l'aperçu portrait est à l'échelle 2)
+double difference(const Canvas& canvas, const std::string& preview) {
+    std::ifstream in(fs::u8path(kRoot + "/docs/maquettes/interface-unifiee/apercus/" + preview),
+                     std::ios::binary);
+    const std::string data{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    int w = 0, h = 0, channels = 0;
+    unsigned char* pixels = stbi_load_from_memory(reinterpret_cast<const unsigned char*>(data.data()),
+                                                  static_cast<int>(data.size()), &w, &h, &channels, 4);
+    if (!pixels || w != canvas.width() || h != canvas.height()) {
+        stbi_image_free(pixels);
+        return -1;
+    }
+    double total = 0;
+    for (int i = 0; i < w * h; ++i) {
+        for (int c = 0; c < 3; ++c) {
+            total += std::abs(static_cast<int>(pixels[i * 4 + c]) - static_cast<int>(canvas.image().rgba[i * 4 + c]));
+        }
+    }
+    stbi_image_free(pixels);
+    return total / (3.0 * w * h);
+}
+
+void testTexts(const Style& style) {
+    const View view(style);
+    ScreenState s = demo();
+    CHECK(view.format("@entete_cd", s) == "CD · PLAGE 01/17");
+    CHECK(view.format("@album", s) == "Saturday Night Fever · 1977");
+    s.fields.erase("annee");
+    CHECK(view.format("@album", s) == "Saturday Night Fever");
+    CHECK(view.format("{genre}", s).empty());
+    CHECK(View(style, "en").format("@entete_cd", s) == "CD · TRACK 01/17");
+}
+
+void testTouch(const Style& style) {
+    View view(style);
+    view.resize(1440, 700);
+    Canvas canvas;
+    canvas.resize(1440, 700);
+    ScreenState s = demo();
+    view.render(canvas, s);
+    auto commands = view.press(300, 55);                  // touche CD
+    CHECK(commands.size() == 1 && commands[0].name == "source.cd" && commands[0].phase == Phase::Press);
+    commands = view.release(300, 55);
+    CHECK(commands.size() == 1 && commands[0].phase == Phase::Release);
+    view.press(300, 55);
+    commands = view.release(5, 5);                        // relâché ailleurs
+    CHECK(commands.size() == 1 && commands[0].phase == Phase::Cancel);
+    commands = view.press(1100, 222);                     // deuxième plage de la liste
+    CHECK(commands.size() == 1 && commands[0].name == "liste.choisir" && commands[0].value == 1);
+    view.release(1100, 222);
+    commands = view.press(488, 643);                      // milieu du curseur
+    CHECK(commands.size() == 1 && commands[0].name == "volume" && commands[0].value > 45 && commands[0].value < 55);
+    commands = view.move(2000, 643);
+    CHECK(commands.size() == 1 && commands[0].value == 100);
+    view.release(2000, 643);
+    CHECK(view.press(5, 300).empty());
+}
+
+void testErrors() {
+    const fs::path folder = fs::temp_directory_path() / "cdp_style_essai";
+    fs::create_directories(folder);
+    std::ofstream(folder / "style.json") << R"({"id":"x","contrat":99})";
+    Style broken;
+    std::vector<std::string> errors;
+    CHECK(!loadStyle(folder.u8string(), broken, errors) && !errors.empty());
+    std::ofstream(folder / "style.json") << R"({"id":"x","contrat":1})";
+    std::ofstream(folder / "paysage.json")
+        << R"({"largeur":10,"hauteur":10,"racine":{"type":"rangee","commande":"inconnue","texte":"{rien}"}})";
+    Style other;
+    CHECK(!loadStyle(folder.u8string(), other, errors));
+    CHECK(errors.size() >= 3);                            // commande, champ, portrait absent
+    fs::remove_all(folder);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    Style style;
+    std::vector<std::string> errors;
+    const bool loaded = loadStyle(kRoot + "/styles/champagne", style, errors);
+    for (const std::string& error : errors) {
+        std::cerr << error << '\n';
+    }
+    CHECK(loaded);
+    testErrors();
+    if (!loaded) {
+        return TEST_RESULT();
+    }
+    testTexts(style);
+    testTouch(style);
+    if (argc > 1) {
+        for (const auto& [name, state] : {std::make_pair("radio", demoRadio()), std::make_pair("usb", demoUsb())}) {
+            View view(style);
+            view.resize(1440, 700);
+            Canvas canvas;
+            canvas.resize(1440, 700);
+            view.render(canvas, state);
+            stbi_write_png((std::string(argv[1]) + "/" + name + ".png").c_str(), 1440, 700, 4,
+                           canvas.image().rgba.data(), 1440 * 4);
+        }
+    }
+
+    const struct { const char* name; int w, h; } screens[] = {
+        {"paysage", 1440, 700}, {"portrait", 824, 1830}, {"large", 1920, 1200}, {"petit", 1024, 600}};
+    for (const auto& screen : screens) {
+        View view(style);
+        view.resize(screen.w, screen.h);
+        Canvas canvas;
+        canvas.resize(screen.w, screen.h);
+        view.render(canvas, demo());
+        if (std::string(screen.name) == "paysage" || std::string(screen.name) == "portrait") {
+            const double mean = difference(canvas, std::string("A-champagne-") + screen.name + ".png");
+            std::cout << screen.name << " : écart moyen " << mean << '\n';
+            CHECK(mean >= 0 && mean < 13);      // le spectre de l'aperçu est aléatoire
+        }
+        if (argc > 1) {
+            stbi_write_png((std::string(argv[1]) + "/" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
+                           canvas.image().rgba.data(), screen.w * 4);
+        }
+    }
+    return TEST_RESULT();
+}

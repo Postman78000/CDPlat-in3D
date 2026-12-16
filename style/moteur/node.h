@@ -1,0 +1,78 @@
+#pragma once
+
+// Un paquet de style chargé : polices, textes et deux arbres de boîtes (paysage et portrait).
+// Les tailles sont celles de la maquette ; la vue les met à l'échelle de l'écran
+
+#include "style/surface/text.h"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace cdpstyle {
+
+enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List };
+
+struct Node {
+    NodeType type{NodeType::Box};
+    float width{-1}, height{-1};        // -1 : selon le contenu ou l'étirement
+    float flex{0};
+    float gap{0};
+    float pad[4]{0, 0, 0, 0};           // haut, droite, bas, gauche
+    std::string justify{"debut"};       // debut, centre, fin, entre
+    std::string align{"etire"};         // etire, debut, centre, fin
+    bool absolute{false};               // dans un empilement : position et taille propres
+    float atX{0}, atY{0};
+
+    float radius{0};
+    bool hasFill{false}, hasActiveFill{false};
+    Paint fill, activeFill;
+    std::vector<Shadow> shadows, pressedShadows;
+    float pressedOffset{0};
+    float stripes{0}, stripePeriod{0};  // trame horizontale : épaisseur et pas
+    Color stripeColor;
+
+    std::string text;                   // gabarit « {champ} » ou clé « @texte »
+    std::string font;
+    float size{16}, spacing{0}, line{1.3f};
+    Color color{0, 0, 0, 255};
+    bool hasActiveColor{false};
+    Color activeColor;
+    std::string textAlign{"gauche"};
+
+    std::string command;
+    int value{0};
+    std::string condition;              // visible si
+    std::string activeCondition;        // allumé si ; sinon, l'état de la commande
+
+    // Icône : tracé SVG dans une vue de viewW × viewH
+    std::string path;
+    float viewW{24}, viewH{24}, strokeWidth{0};
+    bool filled{true};
+
+    // Indicateurs et listes
+    int count{0};                       // barres ou lignes
+    float segment{0}, segmentPeriod{0}; // barres découpées ; liste : corps ; curseur : bouton
+    std::string items;                  // « liste » ou « memoires »
+    bool skipCurrent{false};            // liste : commencer après la ligne en cours
+    Color dimColor;                     // rainure, seconde colonne
+
+    std::vector<Node> children;
+};
+
+struct Style {
+    std::string id;
+    std::map<std::string, std::unique_ptr<Font>> fonts;
+    std::map<std::string, std::map<std::string, std::string>> texts;   // langue -> clé -> texte
+    Node landscape, portrait;
+    float landscapeW{0}, landscapeH{0}, portraitW{0}, portraitH{0};
+};
+
+// Charge le dossier d'un style. En cas d'échec, `errors` dit pourquoi et le style est inutilisable
+bool loadStyle(const std::string& directory, Style& style, std::vector<std::string>& errors);
+
+// Condition « champ », « !champ », « champ=valeur » ou « champ!=valeur »
+bool parseCondition(const std::string& condition, std::string& field, std::string& value, bool& negated);
+
+} // namespace cdpstyle

@@ -54,6 +54,11 @@ std::vector<int> decode(const std::string& text) {
 
 } // namespace
 
+bool Font::has(const std::string& character) const {
+    const std::vector<int> points = decode(character);
+    return info_ && !points.empty() && stbtt_FindGlyphIndex(&info_->font, points.front()) != 0;
+}
+
 struct TextPainter {
     struct Placed {
         const Font* font;
@@ -115,7 +120,8 @@ float textWidth(const TextStyle& style, const std::string& text) {
 }
 
 std::string elide(const TextStyle& style, const std::string& text, float maxWidth) {
-    if (textWidth(style, text) <= maxWidth) {
+    // Demi-pixel de marge : une boîte à la taille exacte du texte ne le coupe pas
+    if (textWidth(style, text) <= maxWidth + 0.5f) {
         return text;
     }
     std::string cut = text;
