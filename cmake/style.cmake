@@ -18,3 +18,19 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_style_adapters cdp_style_adapters)
     target_link_libraries(test_ui_controller PRIVATE cdp_style_adapters)
 endif()
+
+# Surface de dessin et texte
+add_library(cdp_style_surface STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/surface/canvas.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/surface/text.cpp)
+target_include_directories(cdp_style_surface PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(cdp_style_surface SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+set_target_properties(cdp_style_surface PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(cdp_style_surface PRIVATE ${CDP_WARNING_FLAGS})
+
+if(CDP_BUILD_TESTS)
+    cdp_add_test(test_style_surface cdp_style_surface)
+    target_include_directories(test_style_surface SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+    target_compile_definitions(test_style_surface PRIVATE
+        CDP_TEST_FONT="${CMAKE_CURRENT_SOURCE_DIR}/ui/polices/DejaVuSansMono.ttf")
+endif()
