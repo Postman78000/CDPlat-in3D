@@ -4,6 +4,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <iterator>
 #include <tuple>
 
@@ -484,12 +485,28 @@ Command View::command(const Zone& zone, Phase phase, float x) const {
     return {zone.command, phase, value, zone.text};
 }
 
+namespace {
+
+constexpr const char* kBand = "egaliseur.bande";
+
+// La zone porte l'étendue ; le doigt peut dépasser la piste, le niveau y reste
+Command bandCommand(const Box& track, int band, const std::string& range, float y) {
+    const float ratio = track.h > 0 ? std::clamp((y - track.y) / track.h, 0.0f, 1.0f) : 0.5f;
+    const int level = static_cast<int>(std::lround(static_cast<float>(std::atoi(range.c_str())) * (1 - 2 * ratio)));
+    return {kBand, Phase::Press, band, std::to_string(level)};
+}
+
+} // namespace
+
 std::vector<Command> View::press(float x, float y) {
     const Zone* zone = zoneAt(x, y);
     if (!zone) {
         return {};
     }
     held_ = *zone;
+    if (zone->command == kBand) {
+        return {bandCommand(zone->box, zone->value, zone->text, y)};
+    }
     // Fenêtre : la touche s'allume, la commande part au relâchement, une seule fois
     if (!zone->node) {
         return {};
@@ -497,7 +514,17 @@ std::vector<Command> View::press(float x, float y) {
     return {command(*zone, zone->node->type == NodeType::Slider ? Phase::Tap : Phase::Press, x)};
 }
 
-std::vector<Command> View::move(float x, float) {
+std::vector<Command> View::move(float x, float y) {
+    if (held_ && held_->command == kBand) {
+        // La piste sous le doigt, dans la rangée saisie : on peut balayer les bandes
+        for (const Zone& zone : zones_) {
+            if (zone.command == kBand && zone.box.y == held_->box.y && x >= zone.box.x &&
+                x < zone.box.x + zone.box.w) {
+                return {bandCommand(zone.box, zone.value, zone.text, y)};
+            }
+        }
+        return {};
+    }
     for (const Zone& zone : zones_) {
         if (held_ && zone.node && zone.node == held_->node && zone.node->type == NodeType::Slider) {
             return {command(zone, Phase::Tap, x)};
@@ -509,6 +536,9 @@ std::vector<Command> View::move(float x, float) {
 std::vector<Command> View::release(float x, float y) {
     const std::optional<Zone> held = std::move(held_);
     held_.reset();
+    if (held && held->command == kBand) {
+        return {Command{kBand, Phase::Release, held->value, {}}};
+    }
     if (!held || (held->node && held->node->type == NodeType::Slider)) {
         return {};
     }

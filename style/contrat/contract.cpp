@@ -32,6 +32,8 @@ const std::vector<std::string>& commandCatalog() {
         "pays",            "genre",           "dossier",          "parcourir",       "station.pas",
         "fenetre.choisir", "fenetre.defiler", "fenetre.valider",  "fenetre.fermer",  "fenetre.saisie",
         "fenetre.effacer", "style.choisir",
+        "egaliseur.bande", "egaliseur.plat",  "egaliseur.actif",  "egaliseur.styles", "egaliseur.style",
+        "egaliseur.lire",  "egaliseur.enregistrer",
     };
     return commands;
 }

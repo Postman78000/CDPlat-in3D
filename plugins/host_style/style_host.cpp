@@ -37,6 +37,8 @@
 #pragma warning(pop)
 #endif
 
+#include "style/adaptateurs/eq_window.h"
+
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -303,7 +305,10 @@ std::string signature(const ScreenState& s) {
     out << static_cast<const void*>(s.cover.rgba ? s.cover.rgba->data() : nullptr);
     const Window& window = s.window;
     out << static_cast<int>(window.kind) << window.title << window.input << window.selected << window.loading
-        << window.confirm;
+        << window.confirm << window.enabled << window.choices.size();
+    for (int level : window.levels) {
+        out << level << ',';
+    }
     for (const std::string& line : window.lines) {
         out << line;
     }
@@ -329,6 +334,12 @@ public:
             return false;
         }
         // Données communes à tous les styles, installées à côté d'eux
+        engine_ = engine;
+        // Réglages de chaque appareil appliqués dès le démarrage
+        for (const cdp::EqDevice device : {cdp::EqDevice::Cd, cdp::EqDevice::Tuner, cdp::EqDevice::Usb}) {
+            cdp::syncEqualizerFromDisk(device);
+        }
+        sendCdEqualizer();
         const fs::path common = cdp::executableDir() / "styles" / "commun";
         installMessages(common / "messages");
         const Switch requestSwitch = [this](const std::string& target) { switchTarget_ = target; };
@@ -393,6 +404,16 @@ public:
             if (!switchTarget_.empty()) {
                 const std::string target = std::move(switchTarget_);
                 switchTarget_.clear();
+                if (target == "eq") {
+                    // Touche EQ : la fenêtre de l'égaliseur, pour le seul appareil affiché
+                    const std::string id = active().id();
+                    eq_.open(id == "radio" ? cdp::EqDevice::Tuner
+                             : id == "usb" ? cdp::EqDevice::Usb
+                                           : cdp::EqDevice::Cd);
+                    redraw_ = true;
+                    continue;
+                }
+                eq_.close();
                 // Appareil éteint : on change seulement de façade
                 if (switcher_->requestSwitch(target)) {
                     switcher_->finishSwitch();
@@ -412,6 +433,13 @@ public:
                 redraw_ = true;
             }
             state_ = active().state();
+            if (eq_.isOpen() && !active().isOn()) {
+                eq_.close();
+            }
+            // La fenêtre de l'appareil (code, message) passe devant l'égaliseur
+            if (state_.window.kind == WindowKind::None) {
+                state_.window = eq_.window(now);
+            }
             std::string next = signature(state_);
             if (redraw_ || dirty_ || next != drawn) {
                 const auto before = Clock::now();
@@ -507,7 +535,25 @@ private:
 
     void send(const std::vector<Command>& commands) {
         for (const Command& command : commands) {
-            active().send(command, state_);
+            if (equalizerShown()) {
+                eq_.handle(command, Clock::now());
+                sendCdEqualizer();
+                dirty_ = true;
+            } else {
+                active().send(command, state_);
+            }
+        }
+    }
+
+    bool equalizerShown() const { return eq_.isOpen() && state_.window.kind == WindowKind::Equalizer; }
+
+    // Le lecteur de CD a son propre moteur : ses réglages lui sont transmis quand ils changent
+    void sendCdEqualizer() {
+        const cdp::EqualizerSettings& settings = cdp::equalizerSettings(cdp::EqDevice::Cd);
+        if (settings.version() != cdEqualizerSent_) {
+            cdEqualizerSent_ = settings.version();
+            const cdp::EqGains gains = settings.gains();
+            engine_->setEqualizer(gains.data(), cdp::kEqBands, settings.enabled());
         }
     }
 
@@ -548,9 +594,16 @@ private:
                 break;
             case SDL_EVENT_KEY_DOWN: {
                 const std::string name = cdp3d::keyName(event.key.key);
-                if (!event.key.repeat && !name.empty()) {
-                    active().key(name, (event.key.mod & SDL_KMOD_CTRL) != 0,
-                                 (event.key.mod & SDL_KMOD_SHIFT) != 0);
+                const bool ctrl = (event.key.mod & SDL_KMOD_CTRL) != 0;
+                if (name.empty()) {
+                    break;
+                }
+                if (equalizerShown() && !ctrl) {
+                    eq_.key(name, Clock::now());     // le clavier reste à la fenêtre
+                    sendCdEqualizer();
+                    dirty_ = true;
+                } else if (!event.key.repeat) {
+                    active().key(name, ctrl, (event.key.mod & SDL_KMOD_SHIFT) != 0);
                 }
                 break;
             }
@@ -579,6 +632,9 @@ private:
         SDL_DestroySurface(source);
     }
 
+    IPlayerEngine* engine_{nullptr};
+    EqWindow eq_;
+    unsigned cdEqualizerSent_{0};
     Style style_;
     std::unique_ptr<View> view_;
     Canvas canvas_;

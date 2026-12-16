@@ -67,7 +67,10 @@ void View::window(Canvas& canvas, const ScreenState& state) {
     zones_.clear();
     canvas.fill(scaled({0, 0, width_, height_}), Paint::solid(w.veil));
 
-    const float width = std::min(width_ - 24, window.kind == WindowKind::Keypad ? 380.0f : 720.0f);
+    const bool equalizer = window.kind == WindowKind::Equalizer;
+    const float width = std::min(width_ - 24, window.kind == WindowKind::Keypad ? 380.0f
+                                              : equalizer                       ? 1180.0f
+                                                                                : 720.0f);
     const float height = std::min(height_ - 24, window.kind == WindowKind::Message  ? 340.0f
                                                 : window.kind == WindowKind::Keypad ? 460.0f
                                                                                     : 640.0f);
@@ -87,8 +90,17 @@ void View::window(Canvas& canvas, const ScreenState& state) {
                     : std::string();
     }
     // Le pavé de code n'a pas de fermeture : c'est la règle de l'appareil
-    const bool closable = window.kind == WindowKind::List || window.kind == WindowKind::TextInput;
-    label(canvas, title, {x, y, inner - (closable ? 130.0f : 0.0f), 40}, 22, w.text, Align::Left);
+    const bool closable =
+        window.kind == WindowKind::List || window.kind == WindowKind::TextInput || equalizer;
+    const float room = inner - (closable ? 130.0f : 0.0f);
+    // Écran étroit : le titre de l'égaliseur tient sur deux lignes, l'appareil en dessous
+    const size_t cut = title.find(" · ");
+    if (equalizer && inner < 600 && cut != std::string::npos) {
+        label(canvas, title.substr(0, cut), {x, y - 4, room, 26}, 20, w.text, Align::Left);
+        label(canvas, title.substr(cut + std::string(" · ").size()), {x, y + 22, room, 20}, 14, w.dim, Align::Left);
+    } else {
+        label(canvas, title, {x, y, room, 40}, 22, w.text, Align::Left);
+    }
     if (closable) {
         key(canvas, {x + inner - 120, y, 120, 40}, format("@fenetre_fermer", state), "fenetre.fermer", 0, "");
     }
@@ -166,6 +178,8 @@ void View::window(Canvas& canvas, const ScreenState& state) {
                 key(canvas, box, digit, "fenetre.saisie", 0, digit);
             }
         }
+    } else if (equalizer) {
+        equalizerBody(canvas, state, {x, y, inner, bottom - y});
     } else if (window.kind == WindowKind::Message) {
         const auto font = style_.fonts.find(w.font);
         const TextStyle style{font == style_.fonts.end() ? nullptr : font->second.get(), 19, 0, w.text};
@@ -184,6 +198,80 @@ void View::window(Canvas& canvas, const ScreenState& state) {
         }
         key(canvas, {window.confirm ? x + half + kGap : x, bottom - kKey, window.confirm ? half : inner, kKey},
             format("@fenetre_fermer", state), "fenetre.fermer", 0, "");
+    }
+}
+
+void View::equalizerBody(Canvas& canvas, const ScreenState& state, const Box& area) {
+    const Window& window = state.window;
+    const WindowStyle& w = style_.window;
+    const float x = area.x, inner = area.w;
+
+    // Boutons, sur une ligne ou deux selon la largeur
+    const struct { const char* text; const char* command; bool lit; } buttons[] = {
+        {"@eq_plat", "egaliseur.plat", false},
+        {window.enabled ? "@eq_actif" : "@eq_coupe", "egaliseur.actif", window.enabled},
+        {"@eq_styles", "egaliseur.styles", !window.choices.empty()},
+        {"@eq_lecture", "egaliseur.lire", false},
+        {"@eq_enregistrer", "egaliseur.enregistrer", false}};
+    const int columns = inner < 600 ? 3 : 5;
+    const int lines = (5 + columns - 1) / columns;
+    const float cell = (inner - static_cast<float>(columns - 1) * kGap) / static_cast<float>(columns);
+    const float foot = area.y + area.h - static_cast<float>(lines) * (kKey + kGap) + kGap;
+    for (int i = 0; i < 5; ++i) {
+        // Le dernier bouton prend la place qui reste sur sa ligne : « ENREGISTRER » est long
+        const float wide = i == 4 ? inner - static_cast<float>(i % columns) * (cell + kGap) : cell;
+        const Box box{x + static_cast<float>(i % columns) * (cell + kGap),
+                      foot + static_cast<float>(i / columns) * (kKey + kGap), wide, kKey};
+        key(canvas, box, format(buttons[i].text, state), buttons[i].command, 0, "");
+        if (buttons[i].lit) {
+            canvas.fill(scaled({box.x + 14, box.y + box.h - 9, box.w - 28, 3}), Paint::solid(w.accent), 1.5f * scale_);
+        }
+    }
+    label(canvas, window.lines.empty() ? std::string() : window.lines.front(), {x, area.y, inner, 26}, 19,
+          w.accent, Align::Center);
+    const float top = area.y + 26 + kGap;
+    const float height = foot - kGap - top;
+
+    if (!window.choices.empty()) {
+        const int count = static_cast<int>(window.choices.size());
+        const int half = (count + 1) / 2;
+        const float row = std::min(kKey + kGap, height / static_cast<float>(half));
+        const float side = (inner - kGap) / 2;
+        for (int i = 0; i < count; ++i) {
+            key(canvas, {x + static_cast<float>(i / half) * (side + kGap), top + static_cast<float>(i % half) * row,
+                         side, row - 6},
+                window.choices[static_cast<size_t>(i)], "egaliseur.style", i, "");
+        }
+        return;
+    }
+
+    // Curseurs : sur un écran étroit, deux rangées plutôt que des colonnes trop fines
+    const int count = static_cast<int>(window.levels.size());
+    const int rows = inner < 31 * 20 ? 2 : 1;
+    const int perRow = std::max(1, (count + rows - 1) / rows);
+    const float band = inner / static_cast<float>(perRow);
+    const float row = height / static_cast<float>(rows);
+    for (int i = 0; i < count; ++i) {
+        const float left = x + static_cast<float>(i % perRow) * band;
+        const Box track{left, top + static_cast<float>(i / perRow) * row + 8, band, row - 34};
+        const float ratio = static_cast<float>(window.levels[static_cast<size_t>(i)]) /
+                            static_cast<float>(std::max(1, window.range));
+        const float middle = track.y + track.h / 2;
+        const float knob = middle - std::clamp(ratio, -1.0f, 1.0f) * track.h / 2;
+        const float cx = left + band / 2;
+        const bool chosen = i == window.selected;
+        canvas.fill(scaled({cx - 2, track.y, 4, track.h}), Paint::solid(w.key), 2 * scale_);
+        canvas.fill(scaled({left + 2, middle - 0.5f, band - 4, 1}), Paint::solid(w.dim));
+        const Color color = !window.enabled ? w.dim : chosen ? w.accent : w.text;
+        canvas.fill(scaled({cx - 2, std::min(middle, knob), 4, std::fabs(knob - middle)}), Paint::solid(color));
+        const float wide = std::min(24.0f, band - 2);
+        canvas.fill(scaled({cx - wide / 2, knob - 6, wide, 12}), Paint::solid(color), 4 * scale_);
+        // Fréquences : toutes si elles tiennent, sinon une sur trois
+        if ((band >= 30 || i % 3 == 0) && i < static_cast<int>(window.items.size())) {
+            label(canvas, window.items[static_cast<size_t>(i)].text, {cx - 24, track.y + track.h + 4, 48, 18}, 12,
+                  chosen ? w.accent : w.dim, Align::Center);
+        }
+        zones_.push_back({nullptr, scaled(track), i, "egaliseur.bande", std::to_string(window.range)});
     }
 }
 
