@@ -99,18 +99,27 @@ outil `export_2d` et composition à partir d'images exportées, anciens plugins 
 Le retrait se fait **après** que la nouvelle interface couvre les mêmes fonctions : la branche
 principale reste utilisable à tout moment.
 
-## 9. Points à trancher
+## 9. Décisions
 
-Valeur proposée en attendant une décision.
+Détail : [Inventaire — Interface unifiée](<Inventaire — Interface unifiée.md>).
 
-| # | Question | Proposition |
-|---|----------|-------------|
-| 1 | Les maquettes montrent des données ou commandes absentes du programme (« INTRO », « ENREG. », « FAVORI », forme d'onde du morceau, genre, label, tampon, historique des titres) | Inventaire avant réalisation ; chaque élément est soit développé, soit masqué quand la donnée manque. Aucune donnée inventée |
-| 2 | « ENREG. » : mémoriser la station, ou enregistrer le flux audio ? | Mémoriser la station |
-| 3 | Présélections radio : 4 (style A) ou 8 (style B) | 8 en mémoire, chaque style en montre autant qu'il peut |
-| 4 | Finitions actuelles (champagne, argent, noir, acajou) | Supprimées : le style les remplace |
-| 5 | Vu-mètres et crêtes-mètres gauche/droite | Ajouter la mesure stéréo au contrat |
-| 6 | Ordre de réalisation | Socle, puis style A complet (Windows et Raspberry), puis les autres, puis la 3D |
+| Sujet | Décision (validée le 2026-12-16) |
+|-------|----------|
+| Aléatoire et répétition en CD | développés |
+| Choix d'une plage CD dans la liste | développé |
+| Vu-mètres gauche/droite en CD et USB | développés |
+| Année | développée ; genre et label affichés seulement quand ils sont connus |
+| Titre précédent en radio | développé (le dernier suffit) |
+| Forme d'onde (style C) | remplacée par une barre de progression à la forme décorative fixe |
+| « ENREG. » et « FAVORI » | mémorisent la station ; pas d'enregistrement du son |
+| Tampon et signal | valeurs mesurées (%), sans secondes ni dBm inventés |
+| INTRO | masqué ou remplacé par « Éjecter » |
+| Favoris et récents USB | masqués : les 8 touches montrent artistes ou dossiers |
+| « CD-TEXT » | remplacé par la source réelle de la pochette ; pas de lecture du CD-Text |
+| Présélections radio | 8 en mémoire, chaque style en montre autant qu'il peut |
+| Finitions champagne, argent, noir, acajou | supprimées : le style les remplace |
+| Commandes et fenêtres non dessinées | ajoutées discrètement ; jeu de fenêtres commun habillé par le style |
+| Ordre de réalisation | socle, style A (Windows et Raspberry), autres styles, puis 3D |
 
 ## 10. Critères d'acceptation
 
