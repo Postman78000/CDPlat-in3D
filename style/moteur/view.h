@@ -5,6 +5,7 @@
 #include "node.h"
 #include "style/contrat/contract.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,6 +34,8 @@ private:
         const Node* node;
         Box box;            // en pixels de l'écran
         int value;
+        std::string command;
+        std::string text;   // caractère d'une touche de clavier
     };
 
     bool visible(const Node& node, const ScreenState& state) const;
@@ -42,6 +45,11 @@ private:
     void children(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
     void leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
     void list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
+    void window(Canvas& canvas, const ScreenState& state);
+    void label(Canvas& canvas, const std::string& text, const Box& box, float size, Color color, Align align);
+    void key(Canvas& canvas, const Box& box, const std::string& text, const std::string& command, int value,
+             const std::string& typed);
+    void arrow(Canvas& canvas, const Box& box, bool up, int value);
     TextStyle textStyle(const Node& node, float scale) const;
     Box scaled(const Box& box) const;
     const Zone* zoneAt(float x, float y) const;
@@ -53,8 +61,7 @@ private:
     float scale_{1};
     float width_{0}, height_{0};        // écran en unités de la maquette
     std::vector<Zone> zones_;
-    const Node* held_{nullptr};
-    int heldValue_{0};
+    std::optional<Zone> held_;
 };
 
 } // namespace cdpstyle

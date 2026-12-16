@@ -45,7 +45,7 @@ void View::resize(int width, int height) {
     width_ = width / scale_;
     height_ = height / scale_;
     zones_.clear();
-    held_ = nullptr;
+    held_.reset();
 }
 
 Box View::scaled(const Box& b) const {
@@ -237,8 +237,8 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
         active = state.command(node.command).active;
     }
     if (!node.command.empty() && node.type != NodeType::List) {
-        pressed = held_ == &node;
-        zones_.push_back({&node, scaled(box), node.value});
+        pressed = held_ && held_->node == &node;
+        zones_.push_back({&node, scaled(box), node.value, node.command, {}});
         if (pressed) {
             box.y += node.pressedOffset;
         }
@@ -396,7 +396,7 @@ void View::list(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         canvas.fill(scaled({row.x, row.y + row.h - 1, row.w, 1}), Paint::solid(rule));
         if (!node.command.empty()) {
             const int value = node.command == "memoire" ? first + r + 1 : first + r;
-            zones_.push_back({&node, scaled(row), value});
+            zones_.push_back({&node, scaled(row), value, node.command, {}});
         }
     }
 }
@@ -405,6 +405,9 @@ void View::render(Canvas& canvas, const ScreenState& state) {
     zones_.clear();
     if (root_) {
         paint(canvas, *root_, {0, 0, width_, height_}, state, false);
+        if (state.window.kind != WindowKind::None) {
+            window(canvas, state);
+        }
     }
 }
 
@@ -420,10 +423,10 @@ const View::Zone* View::zoneAt(float x, float y) const {
 
 Command View::command(const Zone& zone, Phase phase, float x) const {
     int value = zone.value;
-    if (zone.node->type == NodeType::Slider && zone.box.w > 0) {
+    if (zone.node && zone.node->type == NodeType::Slider && zone.box.w > 0) {
         value = static_cast<int>(std::lround(std::clamp((x - zone.box.x) / zone.box.w, 0.0f, 1.0f) * 100));
     }
-    return {zone.node->command, phase, value, {}};
+    return {zone.command, phase, value, zone.text};
 }
 
 std::vector<Command> View::press(float x, float y) {
@@ -431,14 +434,17 @@ std::vector<Command> View::press(float x, float y) {
     if (!zone) {
         return {};
     }
-    held_ = zone->node;
-    heldValue_ = zone->value;
+    held_ = *zone;
+    // Fenêtre : la touche s'allume, la commande part au relâchement, une seule fois
+    if (!zone->node) {
+        return {};
+    }
     return {command(*zone, zone->node->type == NodeType::Slider ? Phase::Tap : Phase::Press, x)};
 }
 
 std::vector<Command> View::move(float x, float) {
     for (const Zone& zone : zones_) {
-        if (zone.node == held_ && zone.node->type == NodeType::Slider) {
+        if (held_ && zone.node && zone.node == held_->node && zone.node->type == NodeType::Slider) {
             return {command(zone, Phase::Tap, x)};
         }
     }
@@ -446,15 +452,19 @@ std::vector<Command> View::move(float x, float) {
 }
 
 std::vector<Command> View::release(float x, float y) {
-    const Node* held = held_;
-    const int value = heldValue_;
-    held_ = nullptr;
-    if (!held || held->type == NodeType::Slider) {
+    const std::optional<Zone> held = std::move(held_);
+    held_.reset();
+    if (!held || (held->node && held->node->type == NodeType::Slider)) {
         return {};
     }
     const Zone* zone = zoneAt(x, y);
-    const bool same = zone && zone->node == held && zone->value == value;
-    return {Command{held->command, same ? Phase::Release : Phase::Cancel, value, {}}};
+    const bool same = zone && zone->node == held->node && zone->value == held->value &&
+                      zone->command == held->command && zone->text == held->text;
+    if (!held->node) {
+        return same ? std::vector<Command>{{held->command, Phase::Tap, held->value, held->text}}
+                    : std::vector<Command>{};
+    }
+    return {Command{held->command, same ? Phase::Release : Phase::Cancel, held->value, {}}};
 }
 
 } // namespace cdpstyle

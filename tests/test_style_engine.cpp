@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <set>
 
 using namespace cdpstyle;
 namespace fs = std::filesystem;
@@ -143,6 +144,76 @@ void testTouch(const Style& style) {
     CHECK(view.press(5, 300).empty());
 }
 
+ScreenState withWindow(WindowKind kind) {
+    ScreenState s = demo();
+    s.window.kind = kind;
+    if (kind == WindowKind::List) {
+        s.window.title = "PAYS";
+        for (const char* name : {"Allemagne", "Belgique", "Canada", "Espagne", "France", "Italie", "Japon", "Suisse"}) {
+            s.window.items.push_back({"", name, "120", false, true});
+        }
+        s.window.selected = 4;
+    } else if (kind == WindowKind::TextInput) {
+        s.set("source", "radio");
+        s.window.input = "JAZ";
+        s.window.lines = {"Jazz Lounge"};
+    } else if (kind == WindowKind::Keypad) {
+        s.window.input = "12";
+    } else {
+        s.window.title = "ERREUR";
+        s.window.lines = {"Le format de ce fichier n'est pas pris en charge par le lecteur."};
+        s.window.confirm = true;
+    }
+    return s;
+}
+
+// Balaie l'écran et relève les commandes que la fenêtre peut envoyer
+std::set<std::string> reachable(View& view, int width, int height) {
+    std::set<std::string> found;
+    for (int y = 4; y < height; y += 8) {
+        for (int x = 4; x < width; x += 8) {
+            const auto down = view.press(static_cast<float>(x), static_cast<float>(y));
+            CHECK(down.empty());        // rien au contact : une seule commande, au relâchement
+            for (const Command& c : view.release(static_cast<float>(x), static_cast<float>(y))) {
+                CHECK(c.phase == Phase::Tap);
+                found.insert(c.name + ":" + (c.text.empty() ? std::to_string(c.value) : c.text));
+            }
+        }
+    }
+    return found;
+}
+
+void testWindows(const Style& style, const char* output) {
+    const struct { const char* name; WindowKind kind; std::vector<std::string> expected; } cases[] = {
+        {"liste", WindowKind::List, {"fenetre.choisir:4", "fenetre.fermer:0"}},
+        {"saisie", WindowKind::TextInput, {"fenetre.saisie:A", "fenetre.saisie: ", "fenetre.effacer:0",
+                                            "fenetre.valider:0", "fenetre.defiler:1", "fenetre.fermer:0"}},
+        {"code", WindowKind::Keypad, {"fenetre.saisie:0", "fenetre.saisie:9", "fenetre.effacer:0",
+                                       "fenetre.valider:0"}},
+        {"message", WindowKind::Message, {"fenetre.valider:0", "fenetre.fermer:0"}}};
+    for (const auto& item : cases) {
+        for (const auto& [w, h] : {std::make_pair(1440, 700), std::make_pair(412, 915)}) {
+            View view(style);
+            view.resize(w, h);
+            Canvas canvas;
+            canvas.resize(w, h);
+            view.render(canvas, withWindow(item.kind));
+            if (output) {
+                const std::string file = std::string(output) + "/fenetre-" + item.name + "-" + std::to_string(w) + ".png";
+                stbi_write_png(file.c_str(), w, h, 4, canvas.image().rgba.data(), w * 4);
+            }
+            const auto found = reachable(view, w, h);
+            for (const std::string& command : item.expected) {
+                CHECK(found.count(command));
+            }
+            // La façade derrière la fenêtre ne répond plus
+            for (const std::string& command : found) {
+                CHECK(command.rfind("fenetre.", 0) == 0);
+            }
+        }
+    }
+}
+
 void testErrors() {
     const fs::path folder = fs::temp_directory_path() / "cdp_style_essai";
     fs::create_directories(folder);
@@ -175,6 +246,7 @@ int main(int argc, char** argv) {
     }
     testTexts(style);
     testTouch(style);
+    testWindows(style, argc > 1 ? argv[1] : nullptr);
     if (argc > 1) {
         for (const auto& [name, state] : {std::make_pair("radio", demoRadio()), std::make_pair("usb", demoUsb())}) {
             View view(style);
