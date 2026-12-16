@@ -276,6 +276,7 @@
           "#00000099"
          ]
         ],
+        "si": "principal",
         "enfants": [
          {
           "type": "pochette",
@@ -291,24 +292,30 @@
         "ecart": 2,
         "enfants": [
          {
-          "type": "texte",
-          "texte": "@artiste",
-          "corps": 16,
-          "interligne": 1.1,
-          "couleur": "#3d63c4",
-          "aligne": "centre",
-          "espacement": 4,
-          "si": "source!=radio"
-         },
-         {
-          "type": "texte",
-          "texte": "@station",
-          "corps": 16,
-          "interligne": 1.1,
-          "couleur": "#3d63c4",
-          "aligne": "centre",
-          "espacement": 4,
-          "si": "source=radio"
+          "type": "colonne",
+          "si": "principal",
+          "enfants": [
+           {
+            "type": "texte",
+            "texte": "@artiste",
+            "corps": 16,
+            "interligne": 1.1,
+            "couleur": "#3d63c4",
+            "aligne": "centre",
+            "espacement": 4,
+            "si": "source!=radio"
+           },
+           {
+            "type": "texte",
+            "texte": "@station",
+            "corps": 16,
+            "interligne": 1.1,
+            "couleur": "#3d63c4",
+            "aligne": "centre",
+            "espacement": 4,
+            "si": "source=radio"
+           }
+          ]
          },
          {
           "type": "texte",
@@ -394,7 +401,7 @@
      },
      {
       "type": "rangee",
-      "si": "!direct",
+      "si": "temps",
       "ecart": 12,
       "h": 22,
       "alignement": "centre",
