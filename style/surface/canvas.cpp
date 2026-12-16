@@ -43,6 +43,17 @@ Box grown(const Box& box, float by) {
     return {box.x - by, box.y - by, box.w + 2 * by, box.h + 2 * by};
 }
 
+// Colonnes d'une ligne situées à plus de `margin` de tous les bords : là, le calcul du bord est inutile
+std::pair<int, int> interior(const Box& box, float radius, float margin, float py) {
+    if (py < box.y + margin || py > box.y + box.h - margin) {
+        return {0, 0};
+    }
+    const float side = std::max(margin, radius + 1);
+    const int from = static_cast<int>(std::ceil(box.x + side));
+    const int to = static_cast<int>(std::floor(box.x + box.w - side));
+    return {from, std::max(from, to)};
+}
+
 } // namespace
 
 Color Paint::at(const Box& box, float px, float py) const {
@@ -128,9 +139,11 @@ void Canvas::clear(Color color) {
 void Canvas::fill(const Box& box, const Paint& paint, float radius) {
     const IRect area = region(box.x, box.y, box.x + box.w, box.y + box.h);
     for (int y = area.y; y < area.bottom(); ++y) {
+        const float py = y + 0.5f;
+        const auto [from, to] = interior(box, radius, 1, py);
         for (int x = area.x; x < area.right(); ++x) {
-            const float px = x + 0.5f, py = y + 0.5f;
-            const float coverage = coverageOf(roundedDistance(box, radius, px, py));
+            const float px = x + 0.5f;
+            const float coverage = x >= from && x < to ? 1 : coverageOf(roundedDistance(box, radius, px, py));
             if (coverage > 0) {
                 blend(x, y, paint.at(box, px, py), coverage);
             }
@@ -164,8 +177,15 @@ void Canvas::shadow(const Box& box, const Shadow& s, float radius) {
     const float shapeRadius = std::max(0.0f, radius + (s.inset ? -s.spread : s.spread));
     const Box limits = s.inset ? box : grown(shape, 2 * sigma + 1);
     const IRect area = region(limits.x, limits.y, limits.x + limits.w, limits.y + limits.h);
+    // Au cœur de la boîte, une ombre portée est cachée et une ombre interne ne porte plus
+    const float margin = s.inset ? std::fabs(s.x) + std::fabs(s.y) + std::max(0.0f, s.spread) + 3 * sigma + 1 : 1;
     for (int y = area.y; y < area.bottom(); ++y) {
+        const auto [from, to] = interior(box, radius, margin, y + 0.5f);
         for (int x = area.x; x < area.right(); ++x) {
+            if (x >= from && x < to) {
+                x = to - 1;
+                continue;
+            }
             const float px = x + 0.5f, py = y + 0.5f;
             const float inside = coverageOf(roundedDistance(box, radius, px, py));
             const float blurred = soft(roundedDistance(shape, shapeRadius, px, py));

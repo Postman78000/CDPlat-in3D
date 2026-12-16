@@ -51,3 +51,28 @@ if(CDP_BUILD_TESTS)
     target_include_directories(test_style_engine SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_style_engine PRIVATE CDP_TEST_ROOT="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+
+# Interface unifiée : fenêtre, les trois appareils et un style (essai : --plugin)
+if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
+    add_library(interface_unifiee MODULE
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_style/style_host.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/gles_core/keymap.cpp)
+    target_include_directories(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
+    target_include_directories(interface_unifiee SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
+    target_link_libraries(interface_unifiee PRIVATE
+        cdp_style_engine cdp_style_adapters cdp_radio_ui cdp_usb_ui cdp_ui_core cdp_ui_services
+        cdp_host cdp_audio cdp_platform cdp_ui_shared SDL3::SDL3 Threads::Threads)
+    target_compile_options(interface_unifiee PRIVATE ${CDP_WARNING_FLAGS})
+    set_target_properties(interface_unifiee PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
+        PREFIX "")
+    add_custom_command(TARGET interface_unifiee POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/styles" "${CMAKE_BINARY_DIR}/styles"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/styles/commun"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/ui/messages" "${CMAKE_BINARY_DIR}/styles/commun/messages"
+        COMMAND ${CMAKE_COMMAND} -E copy
+            "${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json" "${CMAKE_BINARY_DIR}/styles/commun/cd.json"
+        VERBATIM)
+endif()
