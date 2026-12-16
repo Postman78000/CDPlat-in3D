@@ -10,6 +10,7 @@
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -214,6 +215,53 @@ void testWindows(const Style& style, const char* output) {
     }
 }
 
+// Le dessin par zones doit donner exactement l'image d'un dessin complet, pour chaque changement
+void testUpdate(const Style& style) {
+    View partial(style), full(style);
+    Canvas canvas, reference;
+    for (View* view : {&partial, &full}) {
+        view->resize(1440, 700);
+    }
+    canvas.resize(1440, 700);
+    reference.resize(1440, 700);
+    ScreenState s = demo();
+    CHECK(partial.update(canvas, s).size() == 1);
+    CHECK(partial.update(canvas, s).empty());             // rien n'a changé : rien à dessiner
+    const auto check = [&](const char* what, double maximum) {
+        const auto before = std::chrono::steady_clock::now();
+        const auto areas = partial.update(canvas, s);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - before).count();
+        full.render(reference, s);
+        CHECK(canvas.image().rgba == reference.image().rgba);
+        double surface = 0;
+        for (const IRect& a : areas) {
+            surface += static_cast<double>(a.w) * a.h;
+        }
+        surface /= 1440.0 * 700;
+        std::cout << what << " : " << areas.size() << " zone(s), " << surface * 100 << " % de l'écran, " << ms << " ms\n";
+        CHECK(!areas.empty() && surface <= maximum);
+    };
+    for (int& level : s.spectrum) {
+        level = 100 - level;
+    }
+    check("spectre", 0.12);
+    s.set("temps", "1:17");
+    s.set("reste", "-3:28");
+    s.set("progression", 0.272);
+    check("temps", 0.08);
+    s.set("volume", 60);
+    check("volume", 0.12);
+    s.list[0].current = false;
+    s.list[1].current = true;
+    check("plage suivante", 0.2);
+    s.window = withWindow(WindowKind::List).window;
+    check("fenêtre ouverte", 1.0);
+    s.window.selected = 5;
+    check("autre ligne", 0.2);
+    s.window = {};
+    check("fenêtre fermée", 1.0);
+}
+
 void testErrors() {
     const fs::path folder = fs::temp_directory_path() / "cdp_style_essai";
     fs::create_directories(folder);
@@ -246,6 +294,7 @@ int main(int argc, char** argv) {
     }
     testTexts(style);
     testTouch(style);
+    testUpdate(style);
     testWindows(style, argc > 1 ? argv[1] : nullptr);
     if (argc > 1) {
         for (const auto& [name, state] : {std::make_pair("radio", demoRadio()), std::make_pair("usb", demoUsb())}) {

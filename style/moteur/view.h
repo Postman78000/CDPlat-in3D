@@ -20,6 +20,10 @@ public:
     // Taille de l'écran : choisit paysage ou portrait et l'échelle
     void resize(int width, int height);
     void render(Canvas& canvas, const ScreenState& state);
+    // Ne redessine que ce qui a changé depuis le dernier appel, sur la même toile, et rend les
+    // zones modifiées. Tout est redessiné après resize() ou invalidate()
+    std::vector<IRect> update(Canvas& canvas, const ScreenState& state);
+    void invalidate() { drawn_.clear(); }
 
     // Contacts, en pixels de l'écran, d'après le dernier rendu
     std::vector<Command> press(float x, float y);
@@ -62,6 +66,7 @@ private:
     float width_{0}, height_{0};        // écran en unités de la maquette
     std::vector<Zone> zones_;
     std::optional<Zone> held_;
+    std::vector<DrawOp> drawn_;     // tracés de l'image en place
 };
 
 } // namespace cdpstyle

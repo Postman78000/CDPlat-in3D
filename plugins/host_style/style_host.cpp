@@ -413,14 +413,17 @@ public:
             }
             state_ = active().state();
             std::string next = signature(state_);
-            if (redraw_ || next != drawn) {
+            if (redraw_ || dirty_ || next != drawn) {
                 const auto before = Clock::now();
-                view_->render(canvas_, state_);
-                present();
+                if (redraw_) {
+                    view_->invalidate();
+                }
+                present(view_->update(canvas_, state_));
                 drawTime += std::chrono::duration<double, std::milli>(Clock::now() - before).count();
                 ++frames;
                 drawn = std::move(next);
                 redraw_ = false;
+                dirty_ = false;
             }
             if (!capture.empty() && now - started > std::chrono::seconds(3)) {
                 stbi_write_png(capture.c_str(), canvas_.width(), canvas_.height(), 4,
@@ -521,13 +524,13 @@ private:
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 if (event.button.button == SDL_BUTTON_LEFT) {
                     send(view_->press(event.button.x * density, event.button.y * density));
-                    redraw_ = true;
+                    dirty_ = true;
                 }
                 break;
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (event.button.button == SDL_BUTTON_LEFT) {
                     send(view_->release(event.button.x * density, event.button.y * density));
-                    redraw_ = true;
+                    dirty_ = true;
                 }
                 break;
             case SDL_EVENT_MOUSE_MOTION:
@@ -556,15 +559,22 @@ private:
         }
     }
 
-    void present() {
+    // N'envoie à l'écran que les zones redessinées
+    void present(const std::vector<IRect>& areas) {
         SDL_Surface* target = SDL_GetWindowSurface(window_);
         SDL_Surface* source = SDL_CreateSurfaceFrom(
             canvas_.width(), canvas_.height(), SDL_PIXELFORMAT_RGBA32,
             const_cast<uint8_t*>(canvas_.image().rgba.data()), canvas_.width() * 4);
-        if (target && source) {
+        if (target && source && !areas.empty()) {
             SDL_SetSurfaceBlendMode(source, SDL_BLENDMODE_NONE);
-            SDL_BlitSurface(source, nullptr, target, nullptr);
-            SDL_UpdateWindowSurface(window_);
+            std::vector<SDL_Rect> rects;
+            for (const IRect& area : areas) {
+                const SDL_Rect rect{area.x, area.y, area.w, area.h};
+                SDL_Rect place = rect;
+                SDL_BlitSurface(source, &rect, target, &place);
+                rects.push_back(rect);
+            }
+            SDL_UpdateWindowSurfaceRects(window_, rects.data(), static_cast<int>(rects.size()));
         }
         SDL_DestroySurface(source);
     }
@@ -578,7 +588,8 @@ private:
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     ScreenState state_;
     std::string switchTarget_;
-    bool redraw_{true};
+    bool redraw_{true};     // tout redessiner
+    bool dirty_{false};     // comparer, même si l'état n'a pas changé
     std::atomic<bool> running_{false};
 };
 
