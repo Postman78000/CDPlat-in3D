@@ -145,6 +145,33 @@ int main() {
     dirty = view.update(canvas, state, "", levels, 110);
     CHECK(dirty == canvas.bounds());
 
+    // Texte des fenêtres : liste des appareils, chiffres du code, télécommande. Seule la fenêtre est redessinée
+    popup.btItems = {{"Enceinte", false}, {"Casque", true}};
+    popup.btSelected = 0;
+    view.update(canvas, popup, "", levels, 111);
+    const Image listed = canvas.image();
+    popup.btSelected = 1;
+    dirty = view.update(canvas, popup, "", levels, 112);
+    CHECK(!dirty.empty() && dirty.w < canvas.width() && dirty.h < canvas.height());
+    CHECK(!sameImage(canvas.image(), listed));
+    CHECK(view.update(canvas, popup, "", levels, 113).empty());
+    cdp3d::ViewState code = state;
+    code.pinVisible = true;
+    view.update(canvas, code, "", levels, 114);
+    const Image blank = canvas.image();
+    code.pinDigits = "12";
+    CHECK(!view.update(canvas, code, "", levels, 115).empty());
+    CHECK(!sameImage(canvas.image(), blank));
+    cdp3d::ViewState learn = state;
+    learn.irVisible = true;
+    view.update(canvas, learn, "", levels, 116);
+    const Image asked = canvas.image();
+    learn.irQuestion = "PRESS PLAY";
+    CHECK(view.needsFrame(learn));
+    CHECK(!view.update(canvas, learn, "", levels, 117).empty());
+    CHECK(!sameImage(canvas.image(), asked));
+    view.update(canvas, state, "", levels, 118);
+
     // La composition par morceaux est exactement la composition complète
     Canvas fresh;
     fresh.resize(assets.width(), assets.height());

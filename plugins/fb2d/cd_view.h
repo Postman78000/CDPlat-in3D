@@ -10,6 +10,7 @@
 #include "asset_set.h"
 #include "canvas.h"
 
+#include "core/popup_layout.h"
 #include "core/scene_config.h"
 #include "core/view_state.h"
 #include "gles_core/surface.h"
@@ -67,6 +68,7 @@ private:
         bool lcd{false};
         bool eq{false};
         int cover{0};   // 0 : aucune ; sinon numéro de la pochette affichée
+        std::string popupText;   // contenu écrit dans la fenêtre ouverte
     };
     struct Scroll {
         std::string text;
@@ -80,7 +82,10 @@ private:
     void repaint(Canvas& canvas, const IRect& area, const Drawn& now);
     void renderLines(const cdp3d::ViewState& view, double nowMs, Drawn& now);
     std::vector<int> shownLevels(const std::vector<int>& spectrum, double nowMs);
-    IRect lineRect(int line) const;
+    // Texte de la fenêtre ouverte (liste Bluetooth, chiffres du code, télécommande), aux mêmes
+    // positions et avec la même matrice de points que la façade 3D
+    void renderPopup(const cdp3d::ViewState& view, double nowMs, Drawn& now);
+    IRect popupRect(int popup) const;
     std::shared_ptr<const Image> piece(const std::string& file) const { return assets_->image(file); }
 
     const AssetSet* assets_{nullptr};
@@ -101,8 +106,17 @@ private:
     IRect coverRect_;                            // zone de l'image, dans le cadre de la pochette
     Image cover_;
     int coverVersion_{0};
+    cdp3d::Rect popupPanels_[3];
 
     // Texte
+    // Un morceau de texte ou de surlignage d'une fenêtre, à sa place dans l'image
+    struct Piece {
+        IRect rect;
+        cdp3d::Surface surface;
+    };
+    std::vector<Piece> popupPieces_;
+    std::string popupKey_;
+    Scroll popupScroll_;
     cdp3d::Surface surfaces_[2];
     std::string surfaceKeys_[2];
     IRect lineRects_[2];

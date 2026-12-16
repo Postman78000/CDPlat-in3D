@@ -1,5 +1,6 @@
 #include "cd_view.h"
 
+#include "plugins/common/ui_pack/messages.h"
 #include "plugins/common/ui_pack/scene_constants.h"
 
 #include <algorithm>
@@ -97,6 +98,12 @@ bool CdView::load(const AssetSet& assets, const cdp3d::SceneLayout& layout, floa
     const cdp3d::Rect art = layout.coverFrame.inset(layout.coverFrame.w * 0.075f);
     coverRect_ = {scaled(art.x, scale_), scaled(art.y, scale_), scaled(art.w, scale_), scaled(art.h, scale_)};
     shown_.assign(columns_.size(), 0.0f);
+    const cdp3d::PopupLayouts popups(layout);
+    popupPanels_[0] = popups.bt.panel;
+    popupPanels_[1] = popups.pin.panel;
+    popupPanels_[2] = popups.ir.panel;
+    popupKey_.clear();
+    popupPieces_.clear();
     return true;
 }
 
@@ -146,6 +153,10 @@ int CdView::popupIndex(const cdp3d::ViewState& view) const {
 bool CdView::needsFrame(const cdp3d::ViewState& view) const {
     if (!view.power) {
         return false;
+    }
+    // Recherche des appareils et question de la télécommande : textes qui défilent
+    if ((view.btVisible && view.btLoading) || view.irVisible) {
+        return true;
     }
     for (const auto& [name, state] : view.buttons) {
         if (state.blinking) {
@@ -201,10 +212,111 @@ void CdView::renderLines(const cdp3d::ViewState& view, double nowMs, Drawn& now)
     }
 }
 
+IRect CdView::popupRect(int popup) const {
+    if (popup < 0 || popup > 2) {
+        return {};
+    }
+    const cdp3d::Rect& r = popupPanels_[popup];
+    return {scaled(r.x, scale_), scaled(r.y, scale_), scaled(r.w, scale_), scaled(r.h, scale_)};
+}
+
+void CdView::renderPopup(const cdp3d::ViewState& view, double nowMs, Drawn& now) {
+    now.popupText.clear();
+    if (now.popup < 0) {
+        popupKey_.clear();
+        popupPieces_.clear();
+        return;
+    }
+    const cdp3d::PopupLayouts popups(layout_);
+    const double tickMs = cdp3d::sceneConstants().tickMs;
+    const int lines = static_cast<int>(popups.bt.lines.size());
+    long long ticks = 0;
+    std::string key = std::to_string(now.popup);
+    if (now.popup == 0 && view.btLoading) {
+        ticks = popupScroll_.ticks(cdpack::text("cd.fenetre.bluetooth.chargement"), nowMs, tickMs);
+        key += "|l" + std::to_string(ticks);
+    } else if (now.popup == 0) {
+        key += "|" + std::to_string(view.btSelected);
+        for (const cdp3d::BtItem& item : view.btItems) {
+            key += (item.connected ? "|c" : "|-") + item.label;
+        }
+    } else if (now.popup == 1) {
+        key += "|" + view.pinDigits;
+    } else {
+        ticks = popupScroll_.ticks(view.irQuestion, nowMs, tickMs);
+        key += "|" + view.irQuestion + std::to_string(ticks) + "|" + view.irStatus;
+    }
+    now.popupText = key;
+    if (key == popupKey_) {
+        return;
+    }
+    popupKey_ = key;
+    popupPieces_.clear();
+    const auto piece = [this](const cdp3d::Rect& r) -> cdp3d::Surface& {
+        popupPieces_.push_back({{scaled(r.x, scale_), scaled(r.y, scale_), scaled(r.w, scale_), scaled(r.h, scale_)}, {}});
+        popupPieces_.back().surface.reset(r.w, r.h, scale_);
+        return popupPieces_.back().surface;
+    };
+
+    if (now.popup == 0) {
+        if (lines == 0) {
+            return;
+        }
+        const float zoom = layout_.btZoom;
+        cdp3d::lcd::Config cfg;
+        cfg.dotSize = std::max(1, static_cast<int>(std::lround(2 * zoom)));
+        cfg.dotGap = std::max(0, static_cast<int>(std::lround(zoom)));
+        cfg.charGap = std::max(0, static_cast<int>(std::lround(2 * zoom)));
+        cfg.scrollSpeedPx = std::max(1, static_cast<int>(std::lround(2 * zoom)));
+        cfg.drawSeparators = false;
+        if (view.btLoading) {
+            cdp3d::lcd::renderScroll(piece(popups.bt.lines[static_cast<size_t>(lines / 2)]),
+                                     cdpack::text("cd.fenetre.bluetooth.chargement"), ticks, true, cfg);
+            return;
+        }
+        const int count = static_cast<int>(view.btItems.size());
+        const int first = cdp3d::firstVisibleItem(count, view.btSelected, lines);
+        for (int line = 0; line < lines; ++line) {
+            const int index = first + line;
+            if (index < 0 || index >= count) {
+                continue;
+            }
+            const cdp3d::Rect& r = popups.bt.lines[static_cast<size_t>(line)];
+            const cdp3d::BtItem& item = view.btItems[static_cast<size_t>(index)];
+            cdp3d::lcd::Config own = cfg;
+            if (index == view.btSelected) {
+                piece(r).fillRect(0, 0, r.w, r.h, {255, 130, 80, 140});
+                own.color = {255, 255, 255, 255};
+            }
+            cdp3d::lcd::renderLine(piece(r), item.label, item.connected, own);
+        }
+    } else if (now.popup == 1) {
+        // Le titre et le pavé sont dans l'image ; seuls les chiffres saisis sont écrits
+        const cdp3d::Rect& r = popups.pin.digits;
+        const float pitch = std::max(1.0f, r.h / 11);
+        cdp3d::lcd::drawMatrix(piece(r), (view.pinDigits + "______").substr(0, 6), 10, (r.h - 7 * pitch) / 2, pitch,
+                               {120, 220, 255, 255});
+    } else {
+        for (int row = 1; row < 3 && row < static_cast<int>(popups.ir.rows.size()); ++row) {
+            cdp3d::lcd::Config cfg;
+            cfg.color = row == 1 ? cdp3d::Rgba{255, 255, 255, 255} : cdp3d::Rgba{210, 255, 210, 255};
+            cfg.scrollSpeedPx = 8;
+            cfg.drawSeparators = false;
+            cdp3d::lcd::renderScroll(piece(popups.ir.rows[static_cast<size_t>(row)]),
+                                     row == 1 ? view.irQuestion : view.irStatus, ticks, row == 1, cfg);
+        }
+    }
+}
+
 void CdView::repaint(Canvas& canvas, const IRect& area, const Drawn& now) {
     if (now.popup >= 0) {
         const std::shared_ptr<const Image> popup = piece(popupFiles_[static_cast<size_t>(now.popup)]);
         canvas.copy(popup ? *popup : *background_, 0, 0, area);
+        for (const Piece& part : popupPieces_) {
+            if (part.rect.intersects(area)) {
+                canvas.blend(part.surface, part.rect.x, part.rect.y, area);
+            }
+        }
         return;
     }
     canvas.copy(*background_, 0, 0, area);
@@ -286,11 +398,16 @@ IRect CdView::update(Canvas& canvas, const cdp3d::ViewState& view, const std::st
     now.cover = now.power && view.coverVisible && !cover_.empty() ? coverVersion_ : 0;
     now.levels = now.eq ? shownLevels(spectrum, nowMs) : std::vector<int>(columns_.size(), 0);
     renderLines(view, nowMs, now);
+    renderPopup(view, nowMs, now);
 
     IRect dirty;
     if (!drawn_.valid || now.power != drawn_.power || now.popup != drawn_.popup) {
         dirty = canvas.bounds();
-    } else if (now.popup < 0) {
+    } else if (now.popup >= 0) {
+        if (now.popupText != drawn_.popupText) {
+            dirty = popupRect(now.popup);
+        }
+    } else {
         for (size_t i = 0; i < buttons_.size(); ++i) {
             if (now.buttons[i] != drawn_.buttons[i]) {
                 dirty = dirty.unite(buttons_[i].rect);
