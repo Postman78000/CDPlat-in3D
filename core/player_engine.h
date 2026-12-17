@@ -83,6 +83,7 @@ public:
     void selectBluetoothDevice(int index) override;
     void configureSpectrum(int bands, bool stereo, int maxLevel) override;
     std::vector<int> getSpectrumLevels() override;
+    std::array<double, 2> getOutputLevels() override;
     unsigned capabilities() const override;
 
 private:

@@ -958,6 +958,7 @@ void testCoverAndSpectrum() {
         return false;
     }));
     CHECK(f.view().spectrum.size() == 14);
+    CHECK(f.view().levelLeft > -60 && f.view().levelRight > -60);      // vu-mètres
     for (const int level : f.view().spectrum) {
         CHECK(level >= 0 && level <= 12);
     }

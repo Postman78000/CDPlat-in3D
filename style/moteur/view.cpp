@@ -226,7 +226,7 @@ void View::children(Canvas& canvas, const Node& node, const Box& box, const Scre
     const bool row = node.type == NodeType::Row;
     std::vector<const Node*> shown;
     std::vector<float> sizes;
-    float used = 0, grow = 0;
+    float used = 0, grow = 0, spread = 0;
     for (const Node& child : node.children) {
         if (!visible(child, state)) {
             continue;
@@ -235,11 +235,18 @@ void View::children(Canvas& canvas, const Node& node, const Box& box, const Scre
         sizes.push_back(child.flex > 0 ? 0 : preferred(child, state, row));
         used += sizes.back();
         grow += child.flex;
+        spread += child.extra;
     }
     if (shown.empty()) {
         return;
     }
-    const float free = (row ? inner.w : inner.h) - used - node.gap * (shown.size() - 1);
+    float free = (row ? inner.w : inner.h) - used - node.gap * (shown.size() - 1);
+    if (grow == 0 && spread > 0 && free > 0) {
+        for (size_t i = 0; i < shown.size(); ++i) {
+            sizes[i] += free * shown[i]->extra / spread;
+        }
+        free = 0;
+    }
     float position = row ? inner.x : inner.y;
     float gap = node.gap;
     if (grow == 0) {
@@ -276,7 +283,7 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
         active = state.command(node.command).active;
     }
     // Appareil éteint : plus un voyant, sauf sur le choix de la source
-    if (!lit_ && !node.command.empty() && node.command.rfind("source.", 0) != 0) {
+    if (!lit_ && (!node.command.empty() || !node.activeCondition.empty()) && node.command.rfind("source.", 0) != 0) {
         active = false;
     }
     if (!node.command.empty() && node.type != NodeType::List) {
@@ -413,14 +420,56 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::List:
             list(canvas, node, box, state);
             break;
+        case NodeType::Needle:
+            needle(canvas, node, box, state);
+            break;
         default:
             break;
+    }
+}
+
+// L'angle suit l'échelle du style, droite par morceaux ; éteint ou sans mesure : en butée basse
+void View::needle(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    if (node.scale.size() < 2) {
+        return;
+    }
+    const float value = lit_ && state.has(node.field) ? static_cast<float>(state.number(node.field))
+                                                      : node.scale.front().first;
+    float degrees = node.scale.front().second;
+    for (size_t i = 1; i < node.scale.size(); ++i) {
+        const auto& [v0, a0] = node.scale[i - 1];
+        const auto& [v1, a1] = node.scale[i];
+        if (value > v0 && v1 > v0) {
+            degrees = a0 + (a1 - a0) * std::min(1.0f, (value - v0) / (v1 - v0));
+        }
+    }
+    const float s = scale_;
+    const float radians = degrees * 3.14159265f / 180;
+    const float dx = std::sin(radians), dy = -std::cos(radians);
+    const float cx = (box.x + node.pivotX) * s, cy = (box.y + node.pivotY) * s;
+    canvas.line({cx + dx * node.inner * s, cy + dy * node.inner * s},
+                {cx + dx * node.reach * s, cy + dy * node.reach * s},
+                std::max(1.0f, node.strokeWidth * s), node.color);
+    if (node.hasPeak && lit_ && state.has(node.field) && value >= node.peak) {
+        const float r = node.peakRadius * s;
+        canvas.fill({(box.x + node.peakX) * s - r, (box.y + node.peakY) * s - r, 2 * r, 2 * r},
+                    Paint::solid(node.peakColor), r);
     }
 }
 
 void View::list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
     const auto& items = node.items == "memoires" ? state.memories : state.list;
     if (node.columns > 0) {
+        // Pistes en boutons : la page suit celle qui se joue, sans empêcher de feuilleter
+        if (node.items != "memoires") {
+            const int perPage = node.columns * gridRows(node, box.h);
+            for (size_t i = 0; i < items.size(); ++i) {
+                if (items[i].current && followed_ != static_cast<int>(i)) {
+                    followed_ = static_cast<int>(i);
+                    page_ = followed_ / perPage;
+                }
+            }
+        }
         grid(canvas, node, box, items);
         return;
     }
@@ -465,11 +514,16 @@ void View::list(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
     }
 }
 
+int View::gridRows(const Node& node, float height) {
+    const int rows = std::max(1, node.count);
+    return node.rowPitch > 0 ? std::max(rows, static_cast<int>(height / node.rowPitch)) : rows;
+}
+
 // Grille de boutons : le logo de la station, son numéro tant que la mémoire est libre
 void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vector<ListItem>& items) {
     const float s = scale_;
     const int columns = node.columns;
-    const int rows = std::max(1, node.count);
+    const int rows = gridRows(node, box.h);
     const int perPage = columns * rows;
     const int pages = std::max(1, (static_cast<int>(items.size()) + perPage - 1) / perPage);
     page_ = (page_ % pages + pages) % pages;        // après la dernière page, la première
@@ -486,8 +540,11 @@ void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vec
         const ListItem& item = items[static_cast<size_t>(slot)];
         Box cell{box.x + kGap + static_cast<float>(i % columns) * (w + kGap),
                  box.y + kGap + static_cast<float>(i / columns) * (h + kGap), w, h};
-        const bool pressed = held_ && held_->node == &node && held_->value == slot + 1;
-        zones_.push_back({&node, scaled(cell), slot + 1, node.command, {}});
+        const int value = node.command == "memoire" ? slot + 1 : slot;
+        const bool pressed = held_ && held_->node == &node && held_->value == value;
+        if (!node.command.empty()) {
+            zones_.push_back({&node, scaled(cell), value, node.command, {}});
+        }
         cell.y += pressed ? 2.0f : 0.0f;
         canvas.shadow(scaled(cell), {0, (pressed ? 1 : 3) * s, 4 * s, 0, {70, 48, 20, 90}, false}, 9 * s);
         canvas.fill(scaled(cell), Paint::solid(item.filled ? colors.key : colors.panel), 9 * s);
@@ -496,7 +553,23 @@ void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vec
         if (!lit_) {
             continue;       // éteint : la touche seule
         }
-        if (item.filled && logo.rgba && logo.width > 0 && logo.height > 0) {
+        const bool pictured = item.filled && logo.rgba && logo.width > 0 && logo.height > 0;
+        if (node.labels && !pictured) {
+            // Voyant et numéro, le libellé dessous
+            TextStyle number = textStyle(node, s);
+            number.color = item.current ? node.activeColor : node.color;
+            const float half = inner.h / 2;
+            drawText(canvas, number, item.number, scaled({inner.x, inner.y, inner.w, half}), Align::Center);
+            const float dot = 3 * s;
+            const float at = (inner.x + inner.w / 2) * s - textWidth(number, item.number) / 2 - 9 * s;
+            canvas.fill({at - dot, (inner.y + half / 2) * s - dot, 2 * dot, 2 * dot},
+                        Paint::solid(item.current ? node.activeColor : colors.panel), dot);
+            TextStyle name = text;
+            name.color = item.filled ? node.dimColor : colors.dim;
+            const float wide = std::min(inner.w * s, textWidth(name, item.text));
+            drawText(canvas, name, item.text,
+                     {(inner.x + inner.w / 2) * s - wide / 2, (inner.y + half) * s, wide, half * s});
+        } else if (pictured) {
             const float k = std::min(inner.w / static_cast<float>(logo.width),
                                      inner.h / static_cast<float>(logo.height));
             const float width = static_cast<float>(logo.width) * k, height = static_cast<float>(logo.height) * k;
@@ -511,7 +584,7 @@ void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vec
             text.color = item.filled ? node.color : node.dimColor;
             drawText(canvas, text, item.filled ? initials(item.text) : item.number, scaled(inner), Align::Center);
         }
-        if (item.current) {
+        if (item.current && !node.labels) {
             canvas.stroke(scaled(cell), Paint::solid(node.activeColor), 3 * s, 9 * s);
         }
     }
@@ -642,7 +715,9 @@ const View::Zone* View::zoneAt(float x, float y) const {
 
 Command View::command(const Zone& zone, Phase phase, float x) const {
     int value = zone.value;
-    if (zone.node && zone.node->type == NodeType::Slider && zone.box.w > 0) {
+    // Curseur, ou bouton tournant : le volume est la place du doigt en largeur
+    if (zone.node && (zone.node->type == NodeType::Slider || zone.node->type == NodeType::Needle) &&
+        zone.box.w > 0) {
         value = static_cast<int>(std::lround(std::clamp((x - zone.box.x) / zone.box.w, 0.0f, 1.0f) * 100));
     }
     return {zone.command, phase, value, zone.text};
@@ -674,7 +749,8 @@ std::vector<Command> View::press(float x, float y) {
     if (!zone->node) {
         return {};
     }
-    return {command(*zone, zone->node->type == NodeType::Slider ? Phase::Tap : Phase::Press, x)};
+    const bool slides = zone->node->type == NodeType::Slider || zone->node->type == NodeType::Needle;
+    return {command(*zone, slides ? Phase::Tap : Phase::Press, x)};
 }
 
 std::vector<Command> View::move(float x, float y) {
@@ -689,7 +765,8 @@ std::vector<Command> View::move(float x, float y) {
         return {};
     }
     for (const Zone& zone : zones_) {
-        if (held_ && zone.node && zone.node == held_->node && zone.node->type == NodeType::Slider) {
+        if (held_ && zone.node && zone.node == held_->node &&
+            (zone.node->type == NodeType::Slider || zone.node->type == NodeType::Needle)) {
             return {command(zone, Phase::Tap, x)};
         }
     }
@@ -710,7 +787,7 @@ std::vector<Command> View::release(float x, float y) {
     if (held && held->command == kBand) {
         return {Command{kBand, Phase::Release, held->value, {}}};
     }
-    if (!held || (held->node && held->node->type == NodeType::Slider)) {
+    if (!held || (held->node && (held->node->type == NodeType::Slider || held->node->type == NodeType::Needle))) {
         return {};
     }
     const Zone* zone = zoneAt(x, y);

@@ -11,6 +11,9 @@
 #include "track_source.h"
 
 #include "core/equalizer.h"
+#include "core/level_meter.h"
+
+#include <array>
 #include "core/pcm_output.h"
 
 #include <atomic>
@@ -117,6 +120,8 @@ public:
     // Spectre du son entendu (avant volume) : `bands` niveaux de 0 à `rows` ; des zéros si rien
     // ne se joue. Appelable depuis tout fil, sans verrou
     std::vector<int> spectrum(int bands, int rows) const;
+    // Niveaux gauche et droit avant volume, en dBFS ; silence si rien ne se joue
+    std::array<double, 2> levels() const;
 
     EngineStatus status() const;
     std::vector<EngineEvent> takeEvents();
@@ -212,6 +217,7 @@ private:
     std::atomic<unsigned> renderRate_{cdp::kDefaultPcmRate};
     std::atomic<unsigned> underruns_{0};
     SpectrumTap tap_;
+    LevelMeter meter_;
     std::atomic<int64_t> lastRenderNs_{0};
     std::atomic<uint64_t> scrubFrames_{0};
     std::atomic<int> scrubbing_{0};

@@ -161,6 +161,7 @@ struct UsbView {
 
     std::map<std::string, ButtonView> buttons;
     std::vector<int> spectrum;
+    double levelLeft{-120}, levelRight{-120};      // dBFS
     bool bluetooth{false};          // le son sort en Bluetooth
 
     // Pochette de l'album en cours ; `coverRevision` change avec l'image

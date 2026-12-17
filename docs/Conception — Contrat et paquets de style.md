@@ -27,7 +27,7 @@ L'état est une table de champs typés (texte, nombre, booléen, liste, image, n
 | plage | `numero`, `total`, `temps`, `duree`, `reste`, `progression`, `direct`, `tampon` |
 | son | `format`, `replaygain`, `volume`, `muet`, `bluetooth`, `egaliseur` |
 | images | `pochette` (avec son origine), `couleurs` (deux teintes tirées de la pochette) |
-| niveaux | `spectre[]`, `niveau_g`, `niveau_d` (échelle VU, -20 à +3 dB) |
+| niveaux | `spectre[]`, `niveau_g`, `niveau_d` (niveau efficace en dBFS, -40 à 0, avec l'inertie d'un vu-mètre ; fourni par l'hôte) |
 | liste | `liste.info`, `liste[]` (numéro, texte, détail, courant) ; le titre de la liste appartient au style |
 | radio | `memoires[8]`, `cadran.position`, `reseau`, `qualite`, `memorisee`, `precedent_titre` |
 | lecture | `aleatoire`, `repetition` |

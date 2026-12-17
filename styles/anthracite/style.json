@@ -1,0 +1,211 @@
+{
+ "id": "anthracite",
+ "nom": "Anthracite",
+ "contrat": 1,
+ "polices": {
+  "p5": "polices/ibm-plex-mono-500.ttf",
+  "p6": "polices/ibm-plex-mono-600.ttf"
+ },
+ "couleurs": {
+  "texte": "#c9cbd0",
+  "clair": "#e6e7ea",
+  "ambre": "#ffb23e",
+  "encre": "#2b2418"
+ },
+ "textes": {
+  "fr": {
+   "entete_cd": "CD[ · PLAGE {numero:2}/{total}]",
+   "entete_radio": "[{surtitre}]",
+   "entete_usb": "USB[ · PISTE {numero:2}/{total}]",
+   "artiste": "ARTISTE",
+   "station": "STATION",
+   "album": "{album}[ · {annee}]",
+   "direct": "EN DIRECT",
+   "tampon": "TAMPON {tampon} %",
+   "liste_cd": "PLAGES DU DISQUE",
+   "liste_cd_court": "PLAGES",
+   "liste_radio": "MÉMOIRES",
+   "liste_usb": "À SUIVRE",
+   "indice_cd": "{total} plages · {duree_totale}",
+   "indice_radio": "appui long = enregistrer",
+   "indice_radio_court": "appui long = enreg.",
+   "indice_usb": "{liste.info}",
+   "cd": "CD",
+   "radio": "RADIO",
+   "usb": "USB",
+   "vol": "VOL",
+   "alea": "ALÉA",
+   "repet": "RÉPÉT.",
+   "eq": "EQ",
+   "rech": "RECH.",
+   "pays": "PAYS",
+   "genre": "GENRE",
+   "doss": "DOSS.",
+   "fenetre_fermer": "FERMER",
+   "fenetre_valider": "VALIDER",
+   "fenetre_effacer": "EFFACER",
+   "fenetre_espace": "ESPACE",
+   "fenetre_code": "CODE BLUETOOTH",
+   "fenetre_recherche": "RECHERCHE",
+   "fenetre_renommer": "RENOMMER",
+   "fenetre_attente": "Patientez…",
+   "eq_plat": "PLAT",
+   "eq_actif": "ACTIF",
+   "eq_coupe": "COUPÉ",
+   "eq_styles": "STYLES",
+   "eq_lecture": "LECTURE",
+   "eq_enregistrer": "ENREGISTRER",
+   "dossier_lieux": "OÙ CHERCHER",
+   "dossier_choisir": "✓ Choisir ce dossier",
+   "dossier_parent": "Dossier parent",
+   "albums": "ALBUMS",
+   "rotation": "ROTATION DE L'ÉCRAN",
+   "rotation_0": "0° — paysage",
+   "rotation_90": "90° — portrait",
+   "rotation_180": "180° — paysage inversé",
+   "rotation_270": "270° — portrait inversé",
+   "marque": "CDPLAT · IN3D",
+   "flux": "FLUX",
+   "disque": "DISQUE",
+   "memo": "MÉMO.",
+   "vu_g": "VU · G",
+   "vu_d": "VU · D",
+   "crete": "CRÊTE",
+   "source": "SOURCE",
+   "volume": "VOLUME",
+   "heure": "{temps}[ / {duree}]"
+  },
+  "en": {
+   "entete_cd": "CD[ · TRACK {numero:2}/{total}]",
+   "entete_radio": "[{surtitre}]",
+   "entete_usb": "USB[ · TRACK {numero:2}/{total}]",
+   "artiste": "ARTIST",
+   "station": "STATION",
+   "album": "{album}[ · {annee}]",
+   "direct": "ON AIR",
+   "tampon": "BUFFER {tampon} %",
+   "liste_cd": "DISC TRACKS",
+   "liste_cd_court": "TRACKS",
+   "liste_radio": "PRESETS",
+   "liste_usb": "UP NEXT",
+   "indice_cd": "{total} tracks · {duree_totale}",
+   "indice_radio": "hold = store",
+   "indice_radio_court": "hold = store",
+   "indice_usb": "{liste.info}",
+   "cd": "CD",
+   "radio": "RADIO",
+   "usb": "USB",
+   "vol": "VOL",
+   "alea": "SHUFF",
+   "repet": "REPEAT",
+   "eq": "EQ",
+   "rech": "FIND",
+   "pays": "COUNTRY",
+   "genre": "GENRE",
+   "doss": "FOLDER",
+   "fenetre_fermer": "CLOSE",
+   "fenetre_valider": "OK",
+   "fenetre_effacer": "ERASE",
+   "fenetre_espace": "SPACE",
+   "fenetre_code": "BLUETOOTH CODE",
+   "fenetre_recherche": "SEARCH",
+   "fenetre_renommer": "RENAME",
+   "fenetre_attente": "Please wait…",
+   "eq_plat": "FLAT",
+   "eq_actif": "ON",
+   "eq_coupe": "OFF",
+   "eq_styles": "STYLES",
+   "eq_lecture": "LOAD",
+   "eq_enregistrer": "SAVE",
+   "dossier_lieux": "WHERE TO LOOK",
+   "dossier_choisir": "✓ Choose this folder",
+   "dossier_parent": "Parent folder",
+   "albums": "ALBUMS",
+   "rotation": "SCREEN ROTATION",
+   "rotation_0": "0° — landscape",
+   "rotation_90": "90° — portrait",
+   "rotation_180": "180° — flipped landscape",
+   "rotation_270": "270° — flipped portrait",
+   "marque": "CDPLAT · IN3D",
+   "flux": "STREAM",
+   "disque": "DISC",
+   "memo": "PRESET",
+   "vu_g": "VU · L",
+   "vu_d": "VU · R",
+   "crete": "PEAK",
+   "source": "SOURCE",
+   "volume": "VOLUME",
+   "heure": "{temps}[ / {duree}]"
+  }
+ },
+ "classes": {
+  "touche": {
+   "type": "rangee",
+   "repartition": "centre",
+   "alignement": "centre",
+   "rayon": 10,
+   "police": "p6",
+   "couleur": "#d8d9dc",
+   "corps": 15,
+   "espacement": 3,
+   "fond": {
+    "angle": 180,
+    "arrets": [
+     [
+      0,
+      "#4a4d53"
+     ],
+     [
+      1,
+      "#2c2e33"
+     ]
+    ]
+   },
+   "ombres": [
+    [
+     0,
+     4,
+     0,
+     0,
+     "#17181b"
+    ],
+    [
+     0,
+     6,
+     12,
+     0,
+     "#00000080"
+    ],
+    [
+     0,
+     1,
+     0,
+     0,
+     "#ffffff1f",
+     "interne"
+    ]
+   ],
+   "appuye": {
+    "decalage": 2,
+    "ombres": [
+     [
+      0,
+      2,
+      0,
+      0,
+      "#17181b"
+     ]
+    ]
+   }
+  }
+ },
+ "fenetre": {
+  "voile": "#000000b3",
+  "fond": "#2a2c31",
+  "touche": "#41444b",
+  "texte": "#e6e7ea",
+  "doux": "#9a9ca2",
+  "accent": "#ffb23e",
+  "police": "p6"
+ }
+}

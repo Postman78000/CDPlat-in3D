@@ -3,6 +3,8 @@
 
 #include "audio_spectrum_analyzer.h"
 #include "audio_stream.h"
+#include "level_meter.h"
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -68,6 +70,9 @@ public:
      * @brief Vérifie si l'analyseur est actif
      */
     bool is_running() const;
+
+    // Niveaux gauche et droit du dernier bloc entendu, en dBFS
+    std::array<double, 2> levelsDb() const { return {meter_.dbfs(0), meter_.dbfs(1)}; }
     
     /**
      * @brief Récupère l'analyseur brut (accès avancé)
@@ -75,6 +80,7 @@ public:
     AudioSpectrumAnalyzer* get_analyzer() { return analyzer_.get(); }
     
 private:
+    LevelMeter meter_;
     std::unique_ptr<AudioSpectrumAnalyzer> analyzer_;
     std::vector<int> display_levels_;
     bool stereo_mode_;

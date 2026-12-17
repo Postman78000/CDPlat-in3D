@@ -567,6 +567,53 @@ void testErrors() {
     fs::remove_all(folder);
 }
 
+// Style B : se charge, se dessine dans les deux sens ; aiguilles et bouton de volume répondent
+void testAnthracite(const char* out) {
+    Style style;
+    std::vector<std::string> errors;
+    const bool loaded = loadStyle(kRoot + "/styles/anthracite", style, errors);
+    for (const std::string& error : errors) {
+        std::cerr << error << '\n';
+    }
+    CHECK(loaded);
+    if (!loaded) {
+        return;
+    }
+    const struct { const char* name; int w, h; } screens[] = {
+        {"paysage", 1440, 700}, {"portrait", 824, 1830}, {"large", 1920, 1200}};
+    for (const auto& screen : screens) {
+        View view(style);
+        view.resize(screen.w, screen.h);
+        Canvas quiet, loud;
+        quiet.resize(screen.w, screen.h);
+        loud.resize(screen.w, screen.h);
+        ScreenState state = demoRadio();
+        for (int n = static_cast<int>(state.memories.size()) + 1; n <= 64; ++n) {     // toutes les mémoires
+            state.memories.push_back({std::to_string(n), "Station " + std::to_string(n), "", false, n < 20});
+        }
+        state.set("niveau_g", -40.0);
+        state.set("niveau_d", -40.0);
+        view.render(quiet, state);
+        state.set("niveau_g", -6.0);
+        state.set("niveau_d", -12.0);
+        view.render(loud, state);
+        CHECK(quiet.image().rgba != loud.image().rgba);      // les aiguilles ont bougé
+        if (out) {
+            stbi_write_png((std::string(out) + "/anthracite-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
+                           loud.image().rgba.data(), screen.w * 4);
+            Canvas disc;
+            disc.resize(screen.w, screen.h);
+            ScreenState album = demo();
+            for (int n = static_cast<int>(album.list.size()) + 1; n <= 17; ++n) {
+                album.list.push_back({std::to_string(n), "Titre " + std::to_string(n), "", false, true});
+            }
+            view.render(disc, album);
+            stbi_write_png((std::string(out) + "/anthracite-cd-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
+                           disc.image().rgba.data(), screen.w * 4);
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -581,6 +628,7 @@ int main(int argc, char** argv) {
     if (!loaded) {
         return TEST_RESULT();
     }
+    testAnthracite(argc > 1 ? argv[1] : nullptr);
     testTexts(style);
     testTouch(style);
     testUpdate(style);

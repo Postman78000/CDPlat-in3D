@@ -30,6 +30,7 @@ void SpectrumLCDAdapter::stop() {
 
 void SpectrumLCDAdapter::push_audio_samples(const int16_t* samples, size_t num_frames) {
     if (analyzer_ && analyzer_->is_running()) {
+        meter_.push(samples, num_frames);
         analyzer_->push_audio_samples(samples, num_frames);
     }
 }
