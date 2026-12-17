@@ -781,8 +781,8 @@ void testRipples() {
     CHECK(!view.animating());
 }
 
-// La pastille du coin, commune à tous les styles, demande le choix du style
-void testStyleButton() {
+// Le fond vide, où un appui long ouvre le choix du style, se distingue des touches
+void testBackground() {
     Style style;
     std::vector<std::string> errors;
     CHECK(loadStyle(kRoot + "/styles/champagne", style, errors));
@@ -790,15 +790,9 @@ void testStyleButton() {
     view.resize(1440, 700);
     Canvas canvas;
     canvas.resize(1440, 700);
-    const ScreenState state = demo();
-    view.render(canvas, state);
-    const auto plain = canvas.image().rgba;
-    view.setStyleButton(true);
-    view.render(canvas, state);
-    CHECK(canvas.image().rgba != plain);
-    CHECK(view.press(1425, 12).empty());
-    const std::vector<Command> commands = view.release(1425, 12);
-    CHECK(commands.size() == 1 && commands.front().name == "style.choisir" && commands.front().phase == Phase::Tap);
+    view.render(canvas, demo());
+    CHECK(!view.touches(3, 3));
+    CHECK(view.touches(1380, 55));     // la touche marche
 }
 
 int main(int argc, char** argv) {
@@ -823,7 +817,7 @@ int main(int argc, char** argv) {
     testStyle(argc > 1 ? argv[1] : nullptr, "annees-50", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "zen", false);
     testRipples();
-    testStyleButton();
+    testBackground();
     testKanji();
     testTexts(style);
     testTouch(style);

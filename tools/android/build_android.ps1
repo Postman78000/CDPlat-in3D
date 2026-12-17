@@ -103,6 +103,13 @@ try {
     $stl = Join-Path $llvm 'sysroot\usr\lib\aarch64-linux-android\libc++_shared.so'
     Copy-Item $stl $jni -Force
     Copy-Item (Join-Path $buildDir 'interface.cdpack') $assets -Force
+    # Styles et textes communs, avec leur liste : les assets d'un APK ne se parcourent pas
+    $styles = Join-Path $assets 'styles'
+    if (Test-Path $styles) { Remove-Item $styles -Recurse -Force }
+    Copy-Item (Join-Path $buildDir 'styles') $styles -Recurse
+    $names = Get-ChildItem $styles -Recurse -File |
+        ForEach-Object { $_.FullName.Substring($styles.Length + 1).Replace('\', '/') } | Sort-Object
+    [IO.File]::WriteAllText((Join-Path $styles 'liste.txt'), ($names -join "`n") + "`n")
     if ($Official) {
         $version = (Select-String -Path (Join-Path $root 'CMakeLists.txt') -Pattern '^project\(\S+\s+VERSION\s+(\d+\.\d+\.\d+)').Matches[0].Groups[1].Value
         $hostCdpack = Join-Path $root 'build\windows-msvc-release\cdpack.exe'

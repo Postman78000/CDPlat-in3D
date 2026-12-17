@@ -45,6 +45,7 @@ struct CarouselGles::Impl {
 
     const Style* style{nullptr};
     SDL_Window* window{nullptr};
+    bool borrowed{false};     // fenêtre de l'application : rendue, jamais détruite
     SDL_GLContext context{nullptr};
     int rotation{0};
     CarouselLayout layout;
@@ -213,7 +214,13 @@ bool CarouselGles::open(const Style& style, int rotation, std::string& error, SD
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    if (over) {
+#ifdef __ANDROID__
+    impl->borrowed = over != nullptr;
+#endif
+    if (impl->borrowed) {
+        SDL_DestroyWindowSurface(over);
+        impl->window = over;
+    } else if (over) {
         int x = 0, y = 0, w = 0, h = 0;
         SDL_GetWindowPosition(over, &x, &y);
         SDL_GetWindowSize(over, &w, &h);
@@ -280,7 +287,7 @@ void CarouselGles::close() {
     if (impl_->context) {
         SDL_GL_DestroyContext(impl_->context);
     }
-    if (impl_->window) {
+    if (impl_->window && !impl_->borrowed) {
         SDL_DestroyWindow(impl_->window);
     }
     impl_.reset();

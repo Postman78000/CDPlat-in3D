@@ -71,8 +71,13 @@ if(UNIX AND NOT APPLE AND NOT CDP_OS_ANDROID)
 endif()
 
 # Interface unifiée : fenêtre, les trois appareils et un style (essai : --plugin)
-if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
-    add_library(interface_unifiee MODULE
+if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine)
+    # Android : liée dans libmain.so, il n'y a pas de plugin à charger
+    set(_cdp_style_kind MODULE)
+    if(CDP_OS_ANDROID)
+        set(_cdp_style_kind STATIC)
+    endif()
+    add_library(interface_unifiee ${_cdp_style_kind}
         ${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_style/style_host.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/gles_core/keymap.cpp)
     target_include_directories(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
@@ -81,7 +86,11 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
         cdp_style_engine cdp_style_adapters cdp_radio_ui cdp_usb_ui cdp_ui_core cdp_ui_services
         cdp_host cdp_audio cdp_platform cdp_ui_shared SDL3::SDL3 Threads::Threads
         nlohmann_json::nlohmann_json)
+    if(CDP_BUILD_CD)
+        target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_CD=1)
+    endif()
     if(TARGET cdp_style_output)
+        target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_FRAMEBUFFER=1)
         target_link_libraries(interface_unifiee PRIVATE cdp_style_output)
     endif()
     # Carrousel des pochettes en OpenGL ES, chargé par SDL à l'ouverture seulement
