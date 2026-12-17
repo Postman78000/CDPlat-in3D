@@ -692,11 +692,12 @@ void testCarousel() {
     CHECK(touch.release(l, window, 700, l.centerY).empty());     // un glissement ne choisit rien
 }
 
-// Style D : se charge et se dessine dans les deux sens ; les crêtes-mètres et le volume suivent l'état
-void testScandinave(const char* out) {
+// Styles D et suivants : se chargent et se dessinent dans les deux sens ; le volume, et les crêtes-mètres
+// s'il y en a, suivent l'état
+void testStyle(const char* out, const std::string& id, bool meters) {
     Style style;
     std::vector<std::string> errors;
-    const bool loaded = loadStyle(kRoot + "/styles/scandinave", style, errors);
+    const bool loaded = loadStyle(kRoot + "/styles/" + id, style, errors);
     for (const std::string& error : errors) {
         std::cerr << error << '\n';
     }
@@ -724,14 +725,29 @@ void testScandinave(const char* out) {
         };
         const auto first = shot();
         if (out) {
-            stbi_write_png((std::string(out) + "/scandinave-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
+            stbi_write_png((std::string(out) + "/" + id + "-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
                            canvas.image().rgba.data(), screen.w * 4);
         }
         state.set("niveau_g", -30);
         const auto quieter = shot();
-        CHECK(quieter != first);
+        CHECK((quieter != first) == meters);
         state.set("volume", 20);
         CHECK(shot() != quieter);
+    }
+}
+
+// La police réduite du style japonais a chacun de ses caractères
+void testKanji() {
+    Style style;
+    std::vector<std::string> errors;
+    CHECK(loadStyle(kRoot + "/styles/japonais", style, errors));
+    const auto found = style.fonts.find("kj");
+    CHECK(found != style.fonts.end());
+    if (found == style.fonts.end()) {
+        return;
+    }
+    for (const char* sign : {"\xE7\x9B\xA4", "\xE6\x94\xBE", "\xE9\x80\x81", "\xE9\x9F\xB3", "\xE6\xBA\x90", "\xE3\x82\x92", "\xE8\x81\xB4", "\xE3\x81\x8F", "\xE9\x87\x8F"}) {
+        CHECK(found->second->has(sign));
     }
 }
 
@@ -751,7 +767,9 @@ int main(int argc, char** argv) {
     }
     testAnthracite(argc > 1 ? argv[1] : nullptr);
     testGalerie(argc > 1 ? argv[1] : nullptr);
-    testScandinave(argc > 1 ? argv[1] : nullptr);
+    testStyle(argc > 1 ? argv[1] : nullptr, "scandinave", true);
+    testStyle(argc > 1 ? argv[1] : nullptr, "japonais", false);
+    testKanji();
     testTexts(style);
     testTouch(style);
     testUpdate(style);
