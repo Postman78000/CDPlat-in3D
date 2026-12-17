@@ -1,0 +1,1158 @@
+{
+ "largeur": 1440,
+ "hauteur": 700,
+ "racine": {
+  "type": "rangee",
+  "enfants": [
+   {
+    "type": "colonne",
+    "enfants": [
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "音",
+        "interligne": 1,
+        "corps": 22,
+        "h": 26,
+        "police": "kj",
+        "aligne": "centre",
+        "couleur": "#efe6d4"
+       },
+       {
+        "type": "texte",
+        "texte": "を",
+        "interligne": 1,
+        "corps": 22,
+        "h": 26,
+        "police": "kj",
+        "aligne": "centre",
+        "couleur": "#efe6d4"
+       },
+       {
+        "type": "texte",
+        "texte": "聴",
+        "interligne": 1,
+        "corps": 22,
+        "h": 26,
+        "police": "kj",
+        "aligne": "centre",
+        "couleur": "#efe6d4"
+       },
+       {
+        "type": "texte",
+        "texte": "く",
+        "interligne": 1,
+        "corps": 22,
+        "h": 26,
+        "police": "kj",
+        "aligne": "centre",
+        "couleur": "#efe6d4"
+       }
+      ],
+      "ecart": 2,
+      "h": 110
+     },
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "盤",
+        "interligne": 1,
+        "corps": 30,
+        "h": 36,
+        "police": "kj",
+        "aligne": "centre"
+       },
+       {
+        "type": "texte",
+        "texte": "@cd",
+        "interligne": 1,
+        "corps": 12,
+        "h": 14,
+        "police": "m4",
+        "aligne": "centre",
+        "espacement": 3
+       }
+      ],
+      "l": 96,
+      "h": 88,
+      "rayon": 6,
+      "fond": "#ffffff12",
+      "fondActif": "@vermillon",
+      "repartition": "centre",
+      "ecart": 4,
+      "commande": "source.cd",
+      "actifSi": "source=cd",
+      "couleur": "#c9c0ae",
+      "couleurActive": "#fbf6ec"
+     },
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "放送",
+        "interligne": 1,
+        "corps": 30,
+        "h": 36,
+        "police": "kj",
+        "aligne": "centre"
+       },
+       {
+        "type": "texte",
+        "texte": "@radio",
+        "interligne": 1,
+        "corps": 12,
+        "h": 14,
+        "police": "m4",
+        "aligne": "centre",
+        "espacement": 3
+       }
+      ],
+      "l": 96,
+      "h": 88,
+      "rayon": 6,
+      "fond": "#ffffff12",
+      "fondActif": "@vermillon",
+      "repartition": "centre",
+      "ecart": 4,
+      "commande": "source.radio",
+      "actifSi": "source=radio",
+      "couleur": "#c9c0ae",
+      "couleurActive": "#fbf6ec"
+     },
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "音源",
+        "interligne": 1,
+        "corps": 30,
+        "h": 36,
+        "police": "kj",
+        "aligne": "centre"
+       },
+       {
+        "type": "texte",
+        "texte": "@usb",
+        "interligne": 1,
+        "corps": 12,
+        "h": 14,
+        "police": "m4",
+        "aligne": "centre",
+        "espacement": 3
+       }
+      ],
+      "l": 96,
+      "h": 88,
+      "rayon": 6,
+      "fond": "#ffffff12",
+      "fondActif": "@vermillon",
+      "repartition": "centre",
+      "ecart": 4,
+      "commande": "source.usb",
+      "actifSi": "source=usb",
+      "couleur": "#c9c0ae",
+      "couleurActive": "#fbf6ec"
+     }
+    ],
+    "l": 150,
+    "fond": "#23324d",
+    "marge": [
+     22,
+     0
+    ],
+    "ecart": 18,
+    "alignement": "centre"
+   },
+   {
+    "type": "colonne",
+    "enfants": [
+     {
+      "type": "rangee",
+      "enfants": [
+       {
+        "type": "pile",
+        "l": 330,
+        "h": 330,
+        "enfants": [
+         {
+          "type": "icone",
+          "position": [
+           0.0,
+           0.0
+          ],
+          "l": 330,
+          "h": 330,
+          "trace": "M329.0 165.0L328.4 179.3L326.5 193.5L323.4 207.4L319.1 221.1L313.6 234.3L307.0 247.0L299.3 259.1L290.6 270.4L281.0 281.0L270.4 290.6L259.1 299.3L247.0 307.0L234.3 313.6L221.1 319.1L207.4 323.4L193.5 326.5L179.3 328.4L165.0 329.0L150.7 328.4L136.5 326.5L122.6 323.4L108.9 319.1L95.7 313.6L83.0 307.0L70.9 299.3L59.6 290.6L49.0 281.0L39.4 270.4L30.7 259.1L23.0 247.0L16.4 234.3L10.9 221.1L6.6 207.4L3.5 193.5L1.6 179.3L1.0 165.0L1.6 150.7L3.5 136.5L6.6 122.6L10.9 108.9L16.4 95.7L23.0 83.0L30.7 70.9L39.4 59.6L49.0 49.0L59.6 39.4L70.9 30.7L83.0 23.0L95.7 16.4L108.9 10.9L122.6 6.6L136.5 3.5L150.7 1.6L165.0 1.0L179.3 1.6L193.5 3.5L207.4 6.6L221.1 10.9L234.3 16.4L247.0 23.0L259.1 30.7L270.4 39.4L281.0 49.0L290.6 59.6L299.3 70.9L307.0 83.0L313.6 95.7L319.1 108.9L323.4 122.6L326.5 136.5L328.4 150.7L329.0 165.0",
+          "vue": [
+           330,
+           330
+          ],
+          "plein": false,
+          "trait": 1.5,
+          "couleur": "#2a3d5c22"
+         },
+         {
+          "type": "icone",
+          "position": [
+           26.400000000000006,
+           26.400000000000006
+          ],
+          "l": 277.2,
+          "h": 277.2,
+          "trace": "M276.2 138.6L275.7 150.6L274.1 162.5L271.5 174.2L267.9 185.7L263.3 196.8L257.8 207.4L251.3 217.5L244.0 227.0L235.9 235.9L227.0 244.0L217.5 251.3L207.4 257.8L196.8 263.3L185.7 267.9L174.2 271.5L162.5 274.1L150.6 275.7L138.6 276.2L126.6 275.7L114.7 274.1L103.0 271.5L91.5 267.9L80.4 263.3L69.8 257.8L59.7 251.3L50.2 244.0L41.3 235.9L33.2 227.0L25.9 217.5L19.4 207.4L13.9 196.8L9.3 185.7L5.7 174.2L3.1 162.5L1.5 150.6L1.0 138.6L1.5 126.6L3.1 114.7L5.7 103.0L9.3 91.5L13.9 80.4L19.4 69.8L25.9 59.7L33.2 50.2L41.3 41.3L50.2 33.2L59.7 25.9L69.8 19.4L80.4 13.9L91.5 9.3L103.0 5.7L114.7 3.1L126.6 1.5L138.6 1.0L150.6 1.5L162.5 3.1L174.2 5.7L185.7 9.3L196.8 13.9L207.4 19.4L217.5 25.9L227.0 33.2L235.9 41.3L244.0 50.2L251.3 59.7L257.8 69.8L263.3 80.4L267.9 91.5L271.5 103.0L274.1 114.7L275.7 126.6L276.2 138.6",
+          "vue": [
+           277.2,
+           277.2
+          ],
+          "plein": false,
+          "trait": 1.5,
+          "couleur": "#2a3d5c55"
+         },
+         {
+          "type": "boite",
+          "position": [
+           40.0,
+           40.0
+          ],
+          "l": 250,
+          "h": 250,
+          "fond": {
+           "angle": 135,
+           "arrets": [
+            [
+             0,
+             "#23324d"
+            ],
+            [
+             1,
+             "#4a6a9c"
+            ]
+           ]
+          },
+          "ombres": [
+           [
+            0,
+            16,
+            30,
+            0,
+            "#1d1b194c"
+           ]
+          ]
+         },
+         {
+          "type": "pochette",
+          "position": [
+           40.0,
+           40.0
+          ],
+          "l": 250,
+          "h": 250,
+          "police": "m3",
+          "corps": 60,
+          "couleur": "#ffffff"
+         }
+        ]
+       },
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "rangee",
+          "enfants": [
+           {
+            "type": "rangee",
+            "enfants": [
+             {
+              "type": "rangee",
+              "enfants": [
+               {
+                "type": "texte",
+                "texte": "放",
+                "interligne": 1,
+                "corps": 23,
+                "h": 28,
+                "police": "kj",
+                "aligne": "centre",
+                "couleur": "@vermillon",
+                "si": "source=radio"
+               },
+               {
+                "type": "texte",
+                "texte": "盤",
+                "interligne": 1,
+                "corps": 23,
+                "h": 28,
+                "police": "kj",
+                "aligne": "centre",
+                "couleur": "@vermillon",
+                "si": "source=cd"
+               },
+               {
+                "type": "texte",
+                "texte": "音",
+                "interligne": 1,
+                "corps": 23,
+                "h": 28,
+                "police": "kj",
+                "aligne": "centre",
+                "couleur": "@vermillon",
+                "si": "source=usb"
+               }
+              ],
+              "flex": 1,
+              "fond": "#f4ecdc",
+              "repartition": "centre",
+              "alignement": "centre"
+             }
+            ],
+            "l": 44,
+            "h": 44,
+            "fond": "@vermillon",
+            "marge": 2.5
+           },
+           {
+            "type": "colonne",
+            "enfants": [
+             {
+              "type": "texte",
+              "texte": "@entete_cd",
+              "interligne": 1,
+              "corps": 14,
+              "h": 17,
+              "police": "m4",
+              "couleur": "@doux",
+              "espacement": 4,
+              "si": "source=cd"
+             },
+             {
+              "type": "texte",
+              "texte": "@entete_radio",
+              "interligne": 1,
+              "corps": 14,
+              "h": 17,
+              "police": "m4",
+              "couleur": "@doux",
+              "espacement": 4,
+              "si": "source=radio"
+             },
+             {
+              "type": "texte",
+              "texte": "@entete_usb",
+              "interligne": 1,
+              "corps": 14,
+              "h": 17,
+              "police": "m4",
+              "couleur": "@doux",
+              "espacement": 4,
+              "si": "source=usb"
+             }
+            ],
+            "flex": 1,
+            "repartition": "centre"
+           }
+          ],
+          "h": 44,
+          "ecart": 14
+         },
+         {
+          "type": "texte",
+          "texte": "{principal}",
+          "interligne": 1,
+          "corps": 70,
+          "h": 84,
+          "police": "m7"
+         },
+         {
+          "type": "rangee",
+          "enfants": [
+           {
+            "type": "boite",
+            "l": 120,
+            "h": 3,
+            "fond": "@vermillon"
+           }
+          ],
+          "h": 3
+         },
+         {
+          "type": "texte",
+          "texte": "{titre}",
+          "interligne": 1,
+          "corps": 30,
+          "h": 36,
+          "police": "m4",
+          "si": "!message"
+         },
+         {
+          "type": "texte",
+          "texte": "{message}",
+          "interligne": 1,
+          "corps": 30,
+          "h": 36,
+          "police": "m4",
+          "si": "message"
+         },
+         {
+          "type": "texte",
+          "texte": "@album",
+          "interligne": 1,
+          "corps": 17,
+          "h": 20,
+          "police": "m4",
+          "couleur": "@doux"
+         },
+         {
+          "type": "texte",
+          "texte": "{format}",
+          "interligne": 1,
+          "corps": 13,
+          "h": 16,
+          "police": "m4",
+          "couleur": "@doux",
+          "espacement": 2
+         }
+        ],
+        "flex": 1,
+        "repartition": "centre",
+        "ecart": 9
+       },
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "盤",
+          "interligne": 1,
+          "corps": 200,
+          "h": 240,
+          "police": "kj",
+          "aligne": "centre",
+          "couleur": "#b5402f1c",
+          "si": "source=cd"
+         },
+         {
+          "type": "texte",
+          "texte": "放",
+          "interligne": 1,
+          "corps": 200,
+          "h": 240,
+          "police": "kj",
+          "aligne": "centre",
+          "couleur": "#b5402f1c",
+          "si": "source=radio"
+         },
+         {
+          "type": "texte",
+          "texte": "音",
+          "interligne": 1,
+          "corps": 200,
+          "h": 240,
+          "police": "kj",
+          "aligne": "centre",
+          "couleur": "#b5402f1c",
+          "si": "source=usb"
+         }
+        ],
+        "l": 250,
+        "repartition": "centre"
+       }
+      ],
+      "h": 330,
+      "ecart": 40
+     },
+     {
+      "type": "rangee",
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "音量",
+        "interligne": 1,
+        "corps": 17,
+        "h": 20,
+        "police": "kj",
+        "aligne": "centre",
+        "couleur": "@doux",
+        "l": 44
+       },
+       {
+        "type": "curseur",
+        "commande": "volume",
+        "flex": 1,
+        "h": 30,
+        "corps": 3,
+        "couleur": "@texte",
+        "couleurSecondaire": "#c8baa0",
+        "segments": [
+         18.0,
+         0
+        ],
+        "fondActif": "#b5402f"
+       },
+       {
+        "type": "texte",
+        "texte": "{volume}",
+        "interligne": 1,
+        "corps": 34,
+        "h": 41,
+        "police": "m4",
+        "aligne": "droite",
+        "l": 68
+       }
+      ],
+      "h": 30,
+      "ecart": 14,
+      "alignement": "centre"
+     },
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "spectre",
+          "nombre": 48,
+          "ecart": 7,
+          "h": 44,
+          "couleur": "@texte",
+          "segments": [
+           3,
+           2
+          ],
+          "paliers": [
+           [
+            0.62,
+            "#b5402f"
+           ]
+          ],
+          "extra": 1
+         },
+         {
+          "type": "rangee",
+          "enfants": [
+           {
+            "type": "boite",
+            "flex": 1,
+            "h": 1,
+            "fond": "#c8baa0"
+           }
+          ],
+          "h": 1
+         }
+        ],
+        "h": 45,
+        "extra": 1
+       },
+       {
+        "type": "rangee",
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "{temps}",
+          "interligne": 1,
+          "corps": 14,
+          "h": 17,
+          "police": "m4",
+          "couleur": "@doux",
+          "si": "temps"
+         },
+         {
+          "type": "texte",
+          "texte": "@direct",
+          "interligne": 1,
+          "corps": 14,
+          "h": 17,
+          "police": "m4",
+          "couleur": "@vermillon",
+          "si": "direct"
+         },
+         {
+          "type": "texte",
+          "texte": "@ensuite",
+          "interligne": 1,
+          "corps": 14,
+          "h": 17,
+          "police": "m4",
+          "couleur": "@doux",
+          "flex": 1,
+          "aligne": "centre"
+         },
+         {
+          "type": "texte",
+          "texte": "{duree}",
+          "interligne": 1,
+          "corps": 14,
+          "h": 17,
+          "police": "m4",
+          "couleur": "@doux"
+         }
+        ],
+        "h": 18,
+        "ecart": 14
+       }
+      ],
+      "h": 69,
+      "ecart": 6,
+      "extra": 0.8
+     },
+     {
+      "type": "liste",
+      "h": 112,
+      "extra": 1,
+      "si": "source=radio",
+      "elements": "memoires",
+      "commande": "memoire",
+      "colonnes": 8,
+      "nombre": 2,
+      "libelles": true,
+      "police": "m7",
+      "corps": 14,
+      "segments": [
+       11,
+       0
+      ],
+      "couleur": "@texte",
+      "couleurActive": "@vermillon",
+      "couleurSecondaire": "@doux"
+     },
+     {
+      "type": "liste",
+      "h": 112,
+      "extra": 1,
+      "si": "source!=radio",
+      "elements": "liste",
+      "commande": "liste.choisir",
+      "colonnes": 8,
+      "nombre": 2,
+      "libelles": true,
+      "police": "m7",
+      "corps": 14,
+      "segments": [
+       11,
+       0
+      ],
+      "couleur": "@texte",
+      "couleurActive": "@vermillon",
+      "couleurSecondaire": "@doux"
+     },
+     {
+      "type": "rangee",
+      "enfants": [
+       {
+        "commande": "precedent",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M2 2h3v18H2zM14 2v18L5 11zM24 2v18l-9-9z",
+          "l": 26,
+          "h": 22,
+          "couleur": "@texte",
+          "vue": [
+           26,
+           22
+          ],
+          "couleurActive": "@vermillon"
+         }
+        ]
+       },
+       {
+        "commande": "lecture",
+        "actifSi": "marche",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M3 2v18l11-9zM17 2h3v18h-3zM22 2h3v18h-3z",
+          "l": 26,
+          "h": 22,
+          "couleur": "@papier",
+          "vue": [
+           26,
+           22
+          ],
+          "si": "marche",
+          "couleurActive": "@papier"
+         },
+         {
+          "type": "icone",
+          "trace": "M3 2v18l11-9zM17 2h3v18h-3zM22 2h3v18h-3z",
+          "l": 26,
+          "h": 22,
+          "couleur": "@vermillon",
+          "vue": [
+           26,
+           22
+          ],
+          "si": "!marche",
+          "couleurActive": "@papier"
+         }
+        ],
+        "fondActif": "@vermillon"
+       },
+       {
+        "commande": "suivant",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M2 2v18l9-9zM12 2v18l9-9zM21 2h3v18h-3z",
+          "l": 26,
+          "h": 22,
+          "couleur": "@texte",
+          "vue": [
+           26,
+           22
+          ],
+          "couleurActive": "@vermillon"
+         }
+        ]
+       },
+       {
+        "commande": "arret",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M2 2h16v16H2z",
+          "l": 20,
+          "h": 20,
+          "couleur": "@texte",
+          "vue": [
+           20,
+           20
+          ],
+          "couleurActive": "@vermillon"
+         }
+        ]
+       },
+       {
+        "commande": "marche",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
+          "l": 24,
+          "h": 24,
+          "couleur": "@texte",
+          "plein": false,
+          "trait": 2.4,
+          "couleurActive": "@vermillon"
+         }
+        ]
+       }
+      ],
+      "h": 48,
+      "fond": "#6b5a43",
+      "marge": 2,
+      "ecart": 2,
+      "extra": 0.35
+     },
+     {
+      "type": "rangee",
+      "enfants": [
+       {
+        "commande": "aleatoire",
+        "si": "source!=radio",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@alea",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "repetition",
+        "si": "source!=radio",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@repet",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "parcourir",
+        "si": "source=usb",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@albums",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "dossier",
+        "si": "source=usb",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@doss",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "ejecter",
+        "si": "source=cd",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M12 4l8 9H4zM4 16h16v3H4z",
+          "l": 26,
+          "h": 26,
+          "couleur": "@texte",
+          "couleurActive": "@vermillon"
+         }
+        ]
+       },
+       {
+        "commande": "recherche",
+        "si": "source=radio",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@rech",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "pays",
+        "si": "source=radio",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@pays",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "genre",
+        "si": "source=radio",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@genre",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "egaliseur",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "@eq",
+          "interligne": 1,
+          "h": 18
+         }
+        ]
+       },
+       {
+        "commande": "muet",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M4 9h4l5-4v14l-5-4H4z",
+          "l": 26,
+          "h": 26,
+          "couleur": "@texte",
+          "couleurActive": "@vermillon"
+         }
+        ]
+       },
+       {
+        "commande": "bluetooth",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 15,
+        "police": "m7",
+        "couleur": "@texte",
+        "couleurActive": "@vermillon",
+        "espacement": 2,
+        "fond": "@papier",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M7 7l10 10-5 5V2l5 5L7 17",
+          "l": 26,
+          "h": 26,
+          "couleur": "@texte",
+          "plein": false,
+          "trait": 2.2,
+          "couleurActive": "@vermillon"
+         }
+        ]
+       }
+      ],
+      "h": 48,
+      "fond": "#6b5a43",
+      "marge": 2,
+      "ecart": 2,
+      "extra": 0.35
+     }
+    ],
+    "flex": 1,
+    "marge": [
+     14,
+     32,
+     14,
+     32
+    ],
+    "ecart": 8
+   }
+  ],
+  "fond": {
+   "radial": [
+    0.3,
+    0.2
+   ],
+   "arrets": [
+    [
+     0,
+     "#f8f3e8"
+    ],
+    [
+     0.7,
+     "#efe6d4"
+    ],
+    [
+     1,
+     "#e6dbc4"
+    ]
+   ]
+  },
+  "police": "m4",
+  "couleur": "@texte"
+ }
+}
