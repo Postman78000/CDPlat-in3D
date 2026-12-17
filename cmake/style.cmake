@@ -79,7 +79,7 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine)
     endif()
     add_library(interface_unifiee ${_cdp_style_kind}
         ${CMAKE_CURRENT_SOURCE_DIR}/plugins/host_style/style_host.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/gles_core/keymap.cpp)
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/keymap.cpp)
     target_include_directories(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common)
     target_include_directories(interface_unifiee SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_link_libraries(interface_unifiee PRIVATE
@@ -111,4 +111,9 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine)
             "${CMAKE_CURRENT_SOURCE_DIR}/ui/appareils/cd/standard.json" "${CMAKE_BINARY_DIR}/styles/commun/cd.json"
         VERBATIM)
     add_dependencies(interface_unifiee style_assets)
+endif()
+
+if(CDP_BUILD_TESTS AND TARGET SDL3::SDL3)
+    cdp_add_test(test_keymap SDL3::SDL3)
+    target_sources(test_keymap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/keymap.cpp)
 endif()

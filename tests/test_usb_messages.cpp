@@ -29,7 +29,7 @@ const fs::path kRoot = CDP_SOURCE_DIR;
 
 std::vector<fs::path> codeFiles() {
     std::vector<fs::path> files;
-    for (const char* folder : {"usb", "plugins/usb_gles", "plugins/usb_web"}) {
+    for (const char* folder : {"usb", "style/adaptateurs", "plugins/host_style"}) {
         for (const auto& entry : fs::recursive_directory_iterator(kRoot / folder)) {
             const std::string ext = entry.path().extension().string();
             if (entry.is_regular_file() && (ext == ".cpp" || ext == ".h")) {
@@ -87,12 +87,8 @@ void testFile() {
         }
         CHECK(keys.count(key) == 1);
     }
-    for (const std::string& key : keys) {
-        if (!used.count(key)) {
-            std::fprintf(stderr, "  clé inutilisée : %s\n", key.c_str());
-        }
-        CHECK(used.count(key) == 1);
-    }
+    // Les textes que seules les anciennes façades affichaient restent dans le fichier jusqu'au
+    // nettoyage des ressources : leur emploi n'est plus contrôlé
     // Le programme embarque ces mêmes textes
     resetMessages();
     for (const std::string& key : keys) {
@@ -103,9 +99,8 @@ void testFile() {
 // Plus aucun texte d'afficheur dans le code : une chaîne en majuscules de plus de 5 caractères
 void testNoLiteralLeft() {
     const std::regex shouting("\"[A-Z][A-Z0-9 '.:+-]{5,}\"");
-    for (const char* name : {"usb/surface/usb_lcd.cpp", "usb/ui/usb_controller.cpp", "usb/ui/usb_view.cpp",
-                             "usb/audio/audio_engine.cpp", "plugins/usb_gles/render/usb_scene.cpp",
-                             "plugins/usb_web/usb_web_model.cpp", "usb/platform/win32/win32_watcher.cpp"}) {
+    for (const char* name : {"usb/ui/usb_controller.cpp", "usb/ui/usb_view.cpp", "usb/audio/audio_engine.cpp",
+                             "usb/platform/win32/win32_watcher.cpp"}) {
         const std::string text = slurp(kRoot / name);
         std::smatch found;
         if (std::regex_search(text, found, shouting)) {

@@ -29,7 +29,6 @@ endif()
 # Options (cahier des charges §4)
 # ============================================================================
 option(ENABLE_DEBUG "Enable debug console output" ON)
-option(CDP_BUILD_LEGACY_FB_PLUGIN "Construire l'ancien plugin framebuffer/SDL2 (Linux)" OFF)
 # Android : ni lecteur de CD, ni WebView, ni outils ; les tests se lancent par adb
 # (tests/android), pas par ctest sur la machine de compilation
 if(CDP_OS_ANDROID)
@@ -42,13 +41,8 @@ endif()
 option(CDP_BUILD_CD "Construire le lecteur de CD (moteur, bluetooth, infrarouge)" ${_cdp_cd_build_default})
 option(CDP_BUILD_TESTS "Construire le harness et les tests" ${_cdp_tests_default})
 option(CDP_BUILD_TOOLS "Construire les outils (Linux)" ${CDP_OS_LINUX})
-option(CDP_BUILD_GLES_PLUGIN "Construire l'interface 3D OpenGL ES" ON)
 option(CDP_BUILD_RADIO "Construire le tuner de web radios" ON)
 option(CDP_BUILD_USB "Construire le lecteur USB" ON)
-option(CDP_WEBVIEW_DEVTOOLS "Outils de développement de la WebView" OFF)
-
-set(CDP_UI "WEBVIEW" CACHE STRING "Technologie d'interface")
-set_property(CACHE CDP_UI PROPERTY STRINGS WEBVIEW)
 
 if(CDP_OS_LINUX)
     set(_cdp_cd_default LIBCDIO)
@@ -65,9 +59,6 @@ set(CDP_AUDIO_BACKEND "${_cdp_audio_default}" CACHE STRING "ALSA ou MINIAUDIO")
 set_property(CACHE CDP_CD_BACKEND PROPERTY STRINGS LIBCDIO WIN32 NONE)
 set_property(CACHE CDP_AUDIO_BACKEND PROPERTY STRINGS ALSA MINIAUDIO)
 
-if(NOT CDP_UI STREQUAL "WEBVIEW")
-    message(FATAL_ERROR "CDP_UI=${CDP_UI} invalide (seule valeur : WEBVIEW)")
-endif()
 if(NOT CDP_CD_BACKEND MATCHES "^(LIBCDIO|WIN32|NONE)$")
     message(FATAL_ERROR "CDP_CD_BACKEND=${CDP_CD_BACKEND} invalide")
 endif()
@@ -85,9 +76,6 @@ if(CDP_OS_WINDOWS AND CDP_CD_BACKEND STREQUAL "LIBCDIO")
 endif()
 if(CDP_OS_WINDOWS AND CDP_AUDIO_BACKEND STREQUAL "ALSA")
     message(FATAL_ERROR "CDP_AUDIO_BACKEND=ALSA est réservé à Linux")
-endif()
-if(CDP_OS_WINDOWS AND CDP_BUILD_LEGACY_FB_PLUGIN)
-    message(FATAL_ERROR "CDP_BUILD_LEGACY_FB_PLUGIN est réservé à Linux")
 endif()
 
 if(ENABLE_DEBUG)
@@ -219,12 +207,6 @@ find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 
 # Briques communes de l'accès en ligne : file unique des requêtes MusicBrainz (une par seconde
 # pour tout le programme) et index commun des pochettes (EF-COV-05, EF-COV-06)
-# Réglages d'affichage (type d'écran, main) : sans dépendance graphique
-add_library(cdp_display STATIC core/display_settings.cpp)
-set_target_properties(cdp_display PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(cdp_display PUBLIC cdp_platform nlohmann_json::nlohmann_json)
-target_compile_options(cdp_display PRIVATE ${CDP_WARNING_FLAGS})
-
 add_library(cdp_online STATIC
     plugins/common/online/request_gate.cpp
     plugins/common/online/sha1.cpp
@@ -398,8 +380,8 @@ target_include_directories(cdp_text PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(cdp_text PRIVATE ${CDP_WARNING_FLAGS})
 
 add_library(cdp_ui_core STATIC
-    plugins/player_champagne_web/layout_model.cpp
-    plugins/player_champagne_web/ui_controller.cpp
+    plugins/common/cd/layout_model.cpp
+    plugins/common/cd/ui_controller.cpp
 )
 set_target_properties(cdp_ui_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(cdp_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -441,204 +423,16 @@ target_link_libraries(cdp_host PUBLIC nlohmann_json::nlohmann_json)
 target_compile_options(cdp_host PRIVATE ${CDP_WARNING_FLAGS})
 
 # ============================================================================
-# Plugin d'interface WebView
-# ============================================================================
-set(_cdp_web_default ON)
-if(CDP_OS_ANDROID)
-    set(_cdp_web_default OFF)   # pas de WebView native : la 3D est obligatoire (H3)
-endif()
-if(CDP_OS_LINUX)
-    set(_cdp_web_default OFF)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(WEBKITGTK QUIET webkit2gtk-4.1 gtk+-3.0)
-        if(WEBKITGTK_FOUND)
-            set(_cdp_web_default ON)
-        endif()
-    endif()
-endif()
-option(CDP_BUILD_WEB_PLUGIN "Construire l'interface WebView" ${_cdp_web_default})
-
-if(CDP_BUILD_WEB_PLUGIN)
-    if(CDP_OS_LINUX AND NOT WEBKITGTK_FOUND)
-        message(FATAL_ERROR "Interface WebView : installer libgtk-3-dev et libwebkit2gtk-4.1-dev")
-    endif()
-
-    include(FetchContent)
-    set(WEBVIEW_WEBKITGTK_API "4.1" CACHE STRING "API WebKitGTK")
-    foreach(_unused BUILD_TESTS BUILD_EXAMPLES BUILD_DOCS BUILD_SHARED_LIBRARY
-                    BUILD_STATIC_LIBRARY BUILD_AMALGAMATION INSTALL_TARGETS
-                    ENABLE_PACKAGING ENABLE_CHECKS)
-        set(WEBVIEW_${_unused} OFF CACHE BOOL "")
-    endforeach()
-    FetchContent_Declare(webview
-        GIT_REPOSITORY https://github.com/webview/webview
-        GIT_TAG 0.12.0
-        GIT_SHALLOW TRUE)
-    FetchContent_MakeAvailable(webview)
-
-    # Pont WebView commun aux deux appareils
-    add_library(cdp_web_core STATIC plugins/common/web_core/web_bridge.cpp)
-    set_target_properties(cdp_web_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_include_directories(cdp_web_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(cdp_web_core PRIVATE webview::core)
-    target_link_libraries(cdp_web_core PUBLIC cdp_platform nlohmann_json::nlohmann_json)
-
-    add_library(cdp_cd_web STATIC plugins/player_champagne_web/cd_web_appliance.cpp)
-    set_target_properties(cdp_cd_web PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    target_link_libraries(cdp_cd_web PUBLIC
-        cdp_web_core cdp_ui_core cdp_ui_services cdp_host cdp_audio)
-    list(APPEND CDP_TARGETS cdp_cd_web)
-
-    # Hôte 2D des deux appareils. Ne lie pas player_engine : il ne voit que
-    # l'interface IPlayerEngine. Le nom du plugin est conservé pour le programme
-    add_library(player_champagne_web MODULE plugins/host_web/web_host.cpp)
-    target_link_libraries(player_champagne_web PRIVATE
-        cdp_cd_web cdp_web_core cdp_host cdp_platform cdp_ui_shared Threads::Threads)
-    # webview::core fournit ses réglages d'édition de liens
-    target_link_libraries(player_champagne_web PRIVATE webview::core)
-    if(CDP_BUILD_RADIO)
-        add_library(cdp_radio_web_appliance STATIC
-            plugins/radio_web/radio_web_appliance.cpp)
-        set_target_properties(cdp_radio_web_appliance PROPERTIES POSITION_INDEPENDENT_CODE ON)
-        target_link_libraries(cdp_radio_web_appliance PUBLIC
-            cdp_radio_web cdp_web_core cdp_ui_services cdp_host)
-        list(APPEND CDP_TARGETS cdp_radio_web_appliance)
-        target_link_libraries(player_champagne_web PRIVATE cdp_radio_web_appliance)
-        target_compile_definitions(player_champagne_web PRIVATE CDP_HAS_RADIO=1)
-    else()
-        target_compile_definitions(player_champagne_web PRIVATE CDP_HAS_RADIO=0)
-    endif()
-    if(CDP_WEBVIEW_DEVTOOLS)
-        target_compile_definitions(player_champagne_web PRIVATE CDP_WEBVIEW_DEVTOOLS_ENABLED=1)
-    else()
-        target_compile_definitions(player_champagne_web PRIVATE CDP_WEBVIEW_DEVTOOLS_ENABLED=0)
-    endif()
-    set_target_properties(player_champagne_web PROPERTIES
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
-        PREFIX "")
-    list(APPEND CDP_TARGETS player_champagne_web)
-
-else()
-    message(STATUS "Interface WebView : non construite")
-endif()
-
-# Fichiers des interfaces : page web, ressources graphiques et police générée.
-# L'interface 3D lit elle aussi web/assets/ressources.json.
-set(_web_source "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne_web/web")
-# Les mises en page et images viennent de ui/ (J2) ; la page web les lit sous leurs anciens noms
-set(_ui_dir "${CMAKE_CURRENT_SOURCE_DIR}/ui")
-file(GLOB _web_files CONFIGURE_DEPENDS "${_web_source}/*")
-file(GLOB _web_assets CONFIGURE_DEPENDS "${_ui_dir}/*.png")
-file(GLOB _web_messages CONFIGURE_DEPENDS "${_ui_dir}/messages/*.json")
-set(_web_renamed
-    "appareils/cd/standard.json=ressources.json"
-    "appareils/cd/compact.json=ressources_compact.json")
-
-if(CDP_BUILD_RADIO)
-    list(APPEND _web_renamed
-        "appareils/tuner/standard.json=webradio.json"
-        "appareils/tuner/compact.json=webradio_compact.json")
-    file(GLOB _radio_web_files CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/radio_web/web/*")
-    list(APPEND _web_files ${_radio_web_files})
-endif()
-if(CDP_BUILD_USB)
-    file(GLOB _usb_web_files CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/plugins/usb_web/web/*")
-    list(APPEND _web_files ${_usb_web_files})
-endif()
-set(_web_rename_commands "")
-foreach(_pair IN LISTS _web_renamed)
-    string(REPLACE "=" ";" _parts "${_pair}")
-    list(GET _parts 0 _from)
-    list(GET _parts 1 _to)
-    list(APPEND _web_rename_commands COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${_ui_dir}/${_from}" "${CMAKE_BINARY_DIR}/web/assets/${_to}")
-endforeach()
-# Textures des finitions, demandées par les pages radio et USB
-file(GLOB _web_textures CONFIGURE_DEPENDS "${_ui_dir}/images/textures/metal_brosse*.png")
-add_custom_target(web_assets ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/textures"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_textures}
-        "${CMAKE_BINARY_DIR}/web/assets/textures"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_files} "${CMAKE_BINARY_DIR}/web"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_assets} "${CMAKE_BINARY_DIR}/web/assets"
-    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web/assets/messages"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_web_messages} "${CMAKE_BINARY_DIR}/web/assets/messages"
-    ${_web_rename_commands}
-    COMMAND ${CMAKE_COMMAND}
-        "-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/ui/polices/matrice_5x7.json"
-        "-DOUTPUT=${CMAKE_BINARY_DIR}/web/font5x7.js"
-        -P "${CMAKE_CURRENT_SOURCE_DIR}/tools/gen_font_js.cmake"
-    COMMENT "Assemblage des ressources d'interface"
-    VERBATIM)
-if(TARGET player_champagne_web)
-    add_dependencies(player_champagne_web web_assets)
-endif()
-
-# ============================================================================
-# Plugin d'interface 3D natif (SDL3 + OpenGL ES 2.0)
-# ============================================================================
-if(CDP_BUILD_GLES_PLUGIN)
-    include(cmake/gles_ui.cmake)
-endif()
-
-# ============================================================================
-# Ancien plugin LCD framebuffer / SDL2 (optionnel)
-# ============================================================================
-if(CDP_BUILD_LEGACY_FB_PLUGIN)
-    find_package(PNG REQUIRED)
-    find_package(JPEG REQUIRED)
-    find_package(ZLIB REQUIRED)
-
-    add_library(player_champagne SHARED
-        plugins/player_champagne/lcd_interface_plugin.cpp
-        plugins/player_champagne/display_backend.cpp
-        plugins/player_champagne/display_widget.cpp
-    )
-    target_link_libraries(player_champagne PRIVATE
-        player_engine
-        PNG::PNG
-        JPEG::JPEG
-        Threads::Threads
-        CURL::libcurl
-        ZLIB::ZLIB
-        ${CMAKE_DL_LIBS}
-    )
-    target_include_directories(player_champagne PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}
-        ${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne
-    )
-    set_target_properties(player_champagne PROPERTIES
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
-        PREFIX ""
-    )
-    list(APPEND CDP_TARGETS player_champagne)
-
-    add_custom_target(regen_ressources
-        COMMAND ${CMAKE_COMMAND} -E tar czf ressources.bin -- ressources
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/plugins/player_champagne"
-        COMMENT "Regenerate plugins/player_champagne/ressources.bin"
-    )
-endif()
-
-# ============================================================================
 # Main Executable
 # ============================================================================
 if(CDP_BUILD_CD)
 add_executable(cdplayer main.cpp)
-target_link_libraries(cdplayer PRIVATE player_engine cdp_display ${CMAKE_DL_LIBS})
+target_link_libraries(cdplayer PRIVATE player_engine ${CMAKE_DL_LIBS})
 target_include_directories(cdplayer PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/core
 )
 list(APPEND CDP_TARGETS cdplayer)
-foreach(_ui player_champagne_web player_champagne_gles)
-    if(TARGET ${_ui})
-        add_dependencies(cdplayer ${_ui})
-    endif()
-endforeach()
 endif()
 if(CDP_OS_WINDOWS AND CDP_BUILD_CD)
     # Icône de l'exe, des raccourcis et de la fenêtre
@@ -650,10 +444,6 @@ endif()
 
 if(CDP_BUILD_TESTS)
     cdp_add_test(test_toc)
-    cdp_add_test(test_display_settings cdp_display)
-    cdp_add_test(test_installer_display cdp_display)
-    target_compile_definitions(test_installer_display PRIVATE
-        CDP_TEST_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}")
     cdp_add_test(test_source_switcher cdp_host)
     # Séparation des sources des deux appareils (règle 7 du cahier des charges
     # du tuner)
@@ -710,6 +500,9 @@ if(CDP_BUILD_TESTS)
     endif()
 endif()
 
+# SDL3 (fenêtre, contacts, carrousel) et ANGLE sous Windows
+include(cmake/sdl3.cmake)
+
 # ============================================================================
 # FFmpeg et décodage AAC (tuner et lecteur USB)
 # ============================================================================
@@ -727,9 +520,6 @@ if(CDP_BUILD_RADIO)
         set(CDP_PROBE_INSTALL_DIR "bin")
     endif()
     include(cmake/radio.cmake)
-    if(CDP_BUILD_GLES_PLUGIN)
-        include(cmake/radio_gles.cmake)
-    endif()
 endif()
 
 # ============================================================================
@@ -737,9 +527,6 @@ endif()
 # ============================================================================
 if(CDP_BUILD_USB)
     include(cmake/usb.cmake)
-    if(CDP_BUILD_GLES_PLUGIN)
-        include(cmake/usb_gles.cmake)
-    endif()
 endif()
 
 # ============================================================================
@@ -747,6 +534,9 @@ endif()
 # ============================================================================
 if(CDP_BUILD_RADIO AND CDP_BUILD_USB AND TARGET cdp_ui_core)
     include(cmake/style.cmake)
+endif()
+if(TARGET cdplayer AND TARGET interface_unifiee)
+    add_dependencies(cdplayer interface_unifiee)
 endif()
 
 # ============================================================================
@@ -831,12 +621,10 @@ if(CDP_OS_WINDOWS)
     # Arborescence plate : cdplayer.exe, plugins\, web\ et les DLL
     set(CDP_INSTALL_BINDIR ".")
     set(CDP_INSTALL_PLUGINDIR "plugins")
-    set(CDP_INSTALL_WEBDIR "web")
     set(CDP_INSTALL_PACKDIR ".")
 else()
     set(CDP_INSTALL_BINDIR "bin")
     set(CDP_INSTALL_PLUGINDIR "lib/cdplat-in3d/plugins")
-    set(CDP_INSTALL_WEBDIR "share/cdplat-in3d/web")
     set(CDP_INSTALL_PACKDIR "share/cdplat-in3d")
 endif()
 
@@ -848,20 +636,6 @@ if(TARGET ui_pack)
     install(FILES "${CMAKE_BINARY_DIR}/interface.cdpack" "${CMAKE_BINARY_DIR}/interface.cdpack.sha256"
         DESTINATION ${CDP_INSTALL_PACKDIR})
 endif()
-if(TARGET player_champagne_web)
-    install(TARGETS player_champagne_web
-        LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
-        RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
-endif()
-if(TARGET player_champagne_gles)
-    install(TARGETS player_champagne_gles
-        LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
-        RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
-    if(CDP_OS_WINDOWS)
-        # ANGLE est chargé à l'exécution : invisible pour l'analyse des dépendances
-        install(FILES ${CDP_ANGLE_DLLS} DESTINATION ".")
-    endif()
-endif()
 # Interface unifiée et ses styles (à côté de l'exécutable sous Windows, dans share/ sous Linux)
 if(TARGET interface_unifiee)
     install(TARGETS interface_unifiee
@@ -869,8 +643,11 @@ if(TARGET interface_unifiee)
         RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
     install(DIRECTORY "${CMAKE_BINARY_DIR}/styles/" DESTINATION ${CDP_INSTALL_PACKDIR}/styles)
 endif()
-if(TARGET player_champagne_web OR TARGET player_champagne_gles)
-    install(DIRECTORY "${CMAKE_BINARY_DIR}/web/" DESTINATION ${CDP_INSTALL_WEBDIR})
+if(TARGET interface_unifiee)
+    if(CDP_OS_WINDOWS)
+        # ANGLE est chargé à l'exécution : invisible pour l'analyse des dépendances
+        install(FILES ${CDP_ANGLE_DLLS} DESTINATION ".")
+    endif()
     if(CDP_OS_WINDOWS)
         set(_cdp_docdir ".")
     else()
@@ -899,12 +676,8 @@ if(CDP_OS_WINDOWS)
     # Dépendances relevées dans les binaires eux-mêmes : les DLL indirectes
     # (zlib pour libcurl) échappent à TARGET_RUNTIME_DLLS
     set(_cdp_modules "")
-    foreach(_ui player_champagne_web player_champagne_gles)
-        if(TARGET ${_ui})
-            list(APPEND _cdp_modules $<TARGET_FILE:${_ui}>)
-        endif()
-    endforeach()
-    if(TARGET player_champagne_gles)
+    if(TARGET interface_unifiee)
+        list(APPEND _cdp_modules $<TARGET_FILE:interface_unifiee>)
         # Dépendances propres aux DLL d'ANGLE
         list(APPEND _cdp_modules ${CDP_ANGLE_DLLS})
     endif()

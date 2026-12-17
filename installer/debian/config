@@ -5,30 +5,10 @@ set -e
 . "${DEBCONF_MODULE:-/usr/share/debconf/confmodule}"
 conf_dir="${CDP_CONF_DIR:-/etc/cdplat-in3d}"
 
-# Un choix déjà enregistré, même modifié à la main, reste la proposition
-if [ -r "$conf_dir/finition" ]; then
-    current=""
-    read -r current < "$conf_dir/finition" || true
-    case "$current" in
-        champagne|argent|noir|acajou) db_set cdplat-in3d/finition "$current" ;;
-    esac
-fi
-
 # Adresse de contact du lecteur USB : celle de usb.conf reste la proposition
 if [ -r "$conf_dir/usb.conf" ]; then
     value=$(sed -n 's/^contact=//p' "$conf_dir/usb.conf" | tr -d '\r' | head -n 1)
     db_set cdplat-in3d/usb-contact "$value" || true
-fi
-
-# Type d'écran et main (affichage.conf) : un choix déjà enregistré reste la proposition
-display_value() {
-    sed -n "s/^$1=//p" "$conf_dir/affichage.conf" | tr -d '\r' | head -n 1
-}
-if [ -r "$conf_dir/affichage.conf" ]; then
-    value=$(display_value ecran)
-    case "$value" in 4-3|16-9|16-10) db_set cdplat-in3d/ecran "$value" ;; esac
-    value=$(display_value main)
-    case "$value" in droite|gauche) db_set cdplat-in3d/main "$value" ;; esac
 fi
 
 # Valeur d'une clé de webradio.conf
@@ -51,9 +31,6 @@ else
     fi
 fi
 
-db_input high cdplat-in3d/finition || true
-db_input high cdplat-in3d/ecran || true
-db_input high cdplat-in3d/main || true
 db_input high cdplat-in3d/radio-pays || true
 db_input high cdplat-in3d/usb-contact || true
 db_go || true

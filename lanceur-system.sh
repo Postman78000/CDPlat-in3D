@@ -19,7 +19,7 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Configuration
-DEFAULT_PLUGIN_NAME="player_champagne_web"
+DEFAULT_PLUGIN_NAME="interface_unifiee"
 DEVICE="/dev/cdrom"
 VERBOSE=false
 LOG_FILE=""
@@ -98,39 +98,23 @@ ${GREEN}USAGE:${NC}
   $(basename "$0") [OPTION]
 
 ${GREEN}OPTIONS:${NC}
-    (no option)         Launch with default plugin (${DEFAULT_PLUGIN_NAME}) in touchscreen mode (logs to file)
+    (no option)         Launch with default plugin (${DEFAULT_PLUGIN_NAME}) (logs to file)
     -v, --verbose       Launch in verbose mode (output displayed in console)
   --list, -l          List all available plugins
   --plugin, -p NAME   Launch with specific plugin
     --alsa-device ALSA  Force ALSA output (custom ALSA device string)
     --jack-audio        Force onboard jack output (${JACK_ALSA_DEVICE})
   --device PATH       Specify CD-ROM device (default: /dev/cdrom)
-  --touchscreen PATH  Specify touchscreen device (default: auto-detect)
-  --mouse             Enable mouse mode (default: touchscreen mode)
-  --interface TYPE    Display backend: framebuffer (default) or sdl2
-  --fullscreen        SDL2 mode: start in fullscreen mode
-  --debug-fps         SDL2 mode: enable FPS counter logging
+  --fullscreen        Start in fullscreen mode
   --help, -h          Show this help message
 
-${GREEN}INPUT MODES:${NC}
-  Default: Touchscreen mode (even if mouse is connected)
-  --mouse: Exclusive mouse mode (touchscreen disabled)
-
-${GREEN}DISPLAY BACKENDS:${NC}
-  Default: Framebuffer (/dev/fb0)
-  --interface sdl2: SDL2 window with OpenGL ES 2.0
-
 ${GREEN}EXAMPLES:${NC}
-  $(basename "$0")                              # Default: framebuffer + touchscreen
+  $(basename "$0")                              # Default launch
   $(basename "$0") --verbose                    # Verbose mode: output in console
-  $(basename "$0") --interface sdl2             # SDL2 window mode
-  $(basename "$0") --interface sdl2 --fullscreen # SDL2 fullscreen
-  $(basename "$0") --interface sdl2 --debug-fps  # SDL2 with FPS counter
     $(basename "$0") --jack-audio                # Force onboard jack output
     $(basename "$0") --alsa-device plughw:1,0    # Force custom ALSA output
   $(basename "$0") --list                       # List plugins
   $(basename "$0") --device /dev/sr0            # Custom CD device
-  $(basename "$0") --mouse                      # Use mouse mode instead of touchscreen
 
 ${BLUE}═══════════════════════════════════════════════════════════════${NC}
 EOF
@@ -165,12 +149,7 @@ list_plugins() {
 }
 
 # Parse arguments
-# INPUT MODE: Default is touchscreen, mouse only if explicitly requested
-FORCE_MOUSE=false
-TOUCHSCREEN_DEVICE=""
-INTERFACE_TYPE="framebuffer"
 FULLSCREEN=false
-DEBUG_FPS=false
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -181,25 +160,9 @@ while [[ $# -gt 0 ]]; do
         --alsa-device) ALSA_DEVICE="$2"; AUDIO_PRESET="custom"; shift 2 ;;
         --jack-audio) ALSA_DEVICE="$JACK_ALSA_DEVICE"; AUDIO_PRESET="jack"; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
-        --touchscreen) TOUCHSCREEN_DEVICE="$2"; shift 2 ;;
-        --mouse) 
-            FORCE_MOUSE=true
-            print_info "Mode souris explicitement demandé (--mouse)"
-            shift 
-            ;;
-        --interface) 
-            INTERFACE_TYPE="$2"
-            print_info "Interface sélectionnée: $INTERFACE_TYPE"
-            shift 2 
-            ;;
         --fullscreen) 
             FULLSCREEN=true
-            print_info "Mode plein écran SDL2 activé"
-            shift 
-            ;;
-        --debug-fps) 
-            DEBUG_FPS=true
-            print_info "Compteur FPS SDL2 activé"
+            print_info "Mode plein écran activé"
             shift 
             ;;
         *) print_error "Unknown option: $1"; show_help; exit 1 ;;
@@ -249,24 +212,10 @@ echo "  Appareil     : $DEVICE"
 echo "  ALSA output  : $ALSA_DEVICE ($AUDIO_PRESET)"
 echo ""
 
-if [ "$FORCE_MOUSE" = true ]; then
-    echo -e "  ${YELLOW}Mode entrée  : SOURIS (--mouse)${NC}"
-else
-    echo -e "  ${GREEN}Mode entrée  : TOUCHSCREEN (défaut)${NC}"
-fi
 
-if [ -n "$TOUCHSCREEN_DEVICE" ]; then
-    echo "  Touchscreen  : $TOUCHSCREEN_DEVICE"
-else
-    echo "  Touchscreen  : auto-detect"
-fi
 
-echo "  Backend      : $INTERFACE_TYPE"
 if [ "$FULLSCREEN" = true ]; then
-    echo -e "  ${YELLOW}Mode SDL2    : FULLSCREEN${NC}"
-fi
-if [ "$DEBUG_FPS" = true ]; then
-    echo -e "  ${YELLOW}Mode SDL2    : FPS DEBUG ENABLED${NC}"
+    echo -e "  ${YELLOW}Affichage    : plein écran${NC}"
 fi
 echo ""
 echo "─────────────────────────────────────────────────────────────────"
@@ -295,11 +244,7 @@ if [ "$MODE" = "development" ]; then
 fi
 
 CMD_ARGS+=("--device" "$DEVICE")
-[ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
-[ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
-[ "$INTERFACE_TYPE" != "framebuffer" ] && CMD_ARGS+=("--interface" "$INTERFACE_TYPE")
 [ "$FULLSCREEN" = true ] && CMD_ARGS+=("--fullscreen")
-[ "$DEBUG_FPS" = true ] && CMD_ARGS+=("--debug-fps")
 
 if [ "$MODE" = "development" ]; then
     if [ "$VERBOSE" = true ]; then

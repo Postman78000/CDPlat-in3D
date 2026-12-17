@@ -17,7 +17,7 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Configuration
-DEFAULT_PLUGIN_NAME="player_champagne_web"
+DEFAULT_PLUGIN_NAME="interface_unifiee"
 DEVICE="/dev/cdrom"
 VERBOSE=false
 LOG_FILE=""
@@ -68,8 +68,6 @@ ${GREEN}OPTIONS:${NC}
         --alsa-device ALSA  Force ALSA output (custom ALSA device string)
         --jack-audio        Force onboard jack output (${JACK_ALSA_DEVICE})
     --device PATH       Specify CD-ROM device (default: /dev/cdrom)
-    --touchscreen PATH  Specify touchscreen device (default: auto-detect)
-        --mouse             Force mouse input (ignore touchscreen)
   --help, -h          Show this help message
 
 ${GREEN}EXAMPLES:${NC}
@@ -80,8 +78,6 @@ ${GREEN}EXAMPLES:${NC}
         $(basename "$0") --jack-audio                # Force onboard jack output
         $(basename "$0") --alsa-device plughw:1,0    # Force custom ALSA output
     $(basename "$0") --device /dev/sr0            # Custom CD device
-    $(basename "$0") --touchscreen /dev/input/event0  # Touchscreen device
-    $(basename "$0") --mouse                      # Force mouse input
 
 ${BLUE}═══════════════════════════════════════════════════════════════${NC}
 EOF
@@ -116,8 +112,6 @@ list_plugins() {
 }
 
 # Parse arguments
-FORCE_MOUSE=false
-TOUCHSCREEN_DEVICE=""
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -128,8 +122,6 @@ while [[ $# -gt 0 ]]; do
         --alsa-device) ALSA_DEVICE="$2"; AUDIO_PRESET="custom"; shift 2 ;;
         --jack-audio) ALSA_DEVICE="$JACK_ALSA_DEVICE"; AUDIO_PRESET="jack"; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
-        --touchscreen) TOUCHSCREEN_DEVICE="$2"; shift 2 ;;
-        --mouse) FORCE_MOUSE=true; shift ;;
         *) print_error "Unknown option: $1"; show_help; exit 1 ;;
     esac
 done
@@ -169,11 +161,6 @@ echo "  Exécutable   : $CDPLAYER_BIN"
 echo "  Plugin       : $PLUGIN_PATH"
 echo "  CD-ROM       : $DEVICE"
 echo "  ALSA output  : $ALSA_DEVICE ($AUDIO_PRESET)"
-if [ -n "$TOUCHSCREEN_DEVICE" ]; then
-    echo "  Touchscreen  : $TOUCHSCREEN_DEVICE"
-else
-    echo "  Touchscreen  : auto-detect"
-fi
 echo ""
 echo "─────────────────────────────────────────────────────────────────"
 echo ""
@@ -220,15 +207,11 @@ if [ "$VERBOSE" = true ] && [ -n "$LOG_FILE" ]; then
     
     # Run program and tee output to both console and log
     CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
-    [ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
-    [ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
     CDPLAT_IN3D_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}" 2>&1 | tee -a "$LOG_FILE"
     EXIT_CODE=${PIPESTATUS[0]}
 else
     # Normal mode: no logging, just run
     CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
-    [ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
-    [ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
     CDPLAT_IN3D_ALSA_DEVICE="$ALSA_DEVICE" "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
     EXIT_CODE=$?
 fi

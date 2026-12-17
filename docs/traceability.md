@@ -7,19 +7,19 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 
 | Exigence | Intitulé | Tests automatiques | Scénarios manuels | Autre vérification |
 | --- | --- | --- | --- | --- |
-| EF-ANI-01 | Modèle 3D de la clé | `test_usb_render.cpp` | — |  |
-| EF-ANI-02 | Port | `test_stack3_render.cpp`, `test_usb_render.cpp` | — |  |
-| EF-ANI-03 | Séquence d'insertion | `test_stack3_render.cpp`, `test_usb_key_sequence.cpp` | 1 |  |
-| EF-ANI-04 | Séquence de retrait | `test_stack3_render.cpp`, `test_usb_key_sequence.cpp` | 2 |  |
-| EF-ANI-05 | Toutes les durées, distances et angles sont des constantes nommées regroupées dans la section `sequence` de… | `test_usb_key_sequence.cpp` | — |  |
-| EF-ANI-06 | Un clic ou une touche pendant l'animation la termine immédiatement (saut à l'état final) ; ce contact ne dé… | `test_usb_key_sequence.cpp` | 12 |  |
-| EF-ANI-07 | Les événements qui arrivent pendant une animation (autre clé, retrait) sont mis en file et traités à la fin… | `test_usb_key_sequence.cpp` | — |  |
+| EF-ANI-01 | Modèle 3D de la clé | — | — |  |
+| EF-ANI-02 | Port | — | — |  |
+| EF-ANI-03 | Séquence d'insertion | — | 1 |  |
+| EF-ANI-04 | Séquence de retrait | — | 2 |  |
+| EF-ANI-05 | Toutes les durées, distances et angles sont des constantes nommées regroupées dans la section `sequence` de… | — | — |  |
+| EF-ANI-06 | Un clic ou une touche pendant l'animation la termine immédiatement (saut à l'état final) ; ce contact ne dé… | — | 12 |  |
+| EF-ANI-07 | Les événements qui arrivent pendant une animation (autre clé, retrait) sont mis en file et traités à la fin… | — | — |  |
 | EF-ANI-08 | La lecture demandée pendant l'animation démarre aussitôt que la piste est prête ; sinon le lecteur attend (… | — | — | par construction : la lecture ne dépend pas de l'animation |
 | EF-CAR-01 | Ouverture | `test_usb_controller.cpp` | — |  |
-| EF-CAR-02 | Disposition | `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-CAR-02 | Disposition | — | — |  |
 | EF-CAR-03 | Pochette commune des albums non identifiés | `test_usb_controller.cpp` | — |  |
 | EF-CAR-04 | Pochettes | `test_usb_controller.cpp` | — |  |
-| EF-CAR-05 | Commandes | `test_usb_controller.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-CAR-05 | Commandes | `test_usb_controller.cpp` | — |  |
 | EF-CAR-06 | Afficheur | `test_usb_controller.cpp` | — |  |
 | EF-COV-01 |  | `test_usb_controller.cpp`, `test_usb_cover.cpp` | — |  |
 | EF-COV-02 | Requête | `test_usb_cover_service.cpp` | 9 |  |
@@ -65,10 +65,10 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-INST-01 | L'installeur Windows et le paquet `.deb` demandent l'adresse de contact à l'étape de la finition (EF-COV-10) | `test_debconf.sh`, `test_usb_sources.cpp` | — |  |
 | EF-INST-02 | Les nouvelles dépendances sont ajoutées au paquet Windows (et à la liste de contrôle de `publish_windows.ps… | — | — | liste de contrôle de `publish_windows.ps1`, dépendances de `build_deb.sh`, `install_dependencies.sh`, `THIRD_PARTY.md` |
 | EF-INST-03 | Un outil en ligne de commande `usb_probe` accompagne le programme, comme `webradio_probe` : liste des clés… | — | — | outil `usb_probe`, essayé à chaque jalon ; pas de test automatique |
-| EF-NAV-01 | Chaque façade porte deux touches de bascule, une vers chacun des deux autres appareils | `test_usb_surface.cpp` | 13 |  |
-| EF-NAV-02 | Chaque touche porte une icône et, si la place le permet, un libellé | `test_usb_surface.cpp` | 13 |  |
+| EF-NAV-01 | Chaque façade porte deux touches de bascule, une vers chacun des deux autres appareils | — | 13 |  |
+| EF-NAV-02 | Chaque touche porte une icône et, si la place le permet, un libellé | — | 13 |  |
 | EF-NAV-03 | `SourceSwitcher` reçoit l'identifiant de l'appareil demandé (`cd`, `radio`, `usb`) au lieu de passer à « l'… | — | 13 |  |
-| EF-NAV-04 | En 3D, la bascule garde l'animation de mini-chaîne, avec les trois boîtiers empilés : CD en bas, tuner au m… | `test_stack3_render.cpp` | 13 |  |
+| EF-NAV-04 | En 3D, la bascule garde l'animation de mini-chaîne, avec les trois boîtiers empilés : CD en bas, tuner au m… | — | 13 |  |
 | EF-NAV-05 | À l'arrivée par bascule, le lecteur de CD garde sa séquence de tiroir et le tuner son animation actuelle | — | 13 |  |
 | EF-PLY-01 | La navigation affiche dans l'afficheur matriciel l'arborescence logique Artistes → Albums → Pistes, constru… | `test_usb_controller.cpp`, `test_usb_scanner.cpp` | 10 |  |
 | EF-PLY-02 | Touches en navigation : Préc./Suiv | `test_usb_controller.cpp` | 10 |  |
@@ -103,22 +103,22 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | EF-SRC-13 | Une clé insérée pendant qu'un autre appareil est affiché, ou quand le lecteur USB est en veille, est prise… | `test_usb_controller.cpp`, `test_usb_sources.cpp` | — |  |
 | EF-SRC-14 | Un dossier local supprimé ou renommé pendant son utilisation est traité comme un retrait de clé | `test_usb_sources.cpp` | — |  |
 | EF-SRC-15 | Retirer une clé virtuelle de la liste n'efface aucun fichier | `test_usb_sources.cpp`, `test_usb_store.cpp` | — |  |
-| EF-UI-01 | Plaque supérieure : panneau USB | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
-| EF-UI-02 | Vignette de gauche | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
-| EF-UI-03 | Afficheur matriciel | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_spectrum.cpp`, `test_usb_surface.cpp` | — |  |
-| EF-UI-04 | Rangée de touches | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-UI-01 | Plaque supérieure : panneau USB | `test_usb_controller.cpp` | — |  |
+| EF-UI-02 | Vignette de gauche | `test_usb_controller.cpp` | — |  |
+| EF-UI-03 | Afficheur matriciel | `test_usb_controller.cpp`, `test_usb_spectrum.cpp` | — |  |
+| EF-UI-04 | Rangée de touches | `test_usb_controller.cpp` | — |  |
 | EF-UI-05 | - Icône : un dossier surmonté d'un connecteur USB, à la place du triangle d'éjection | `test_usb_controller.cpp` | 4 |  |
-| EF-UI-06 | Espace : lecture/pause | `test_usb_controller.cpp`, `test_usb_surface.cpp` | — |  |
+| EF-UI-06 | Espace : lecture/pause | `test_usb_controller.cpp` | — |  |
 | EF-UI-07 | Comme le tuner, le lecteur USB a une interface 2D, utilisée quand la 3D n'est pas disponible ou avec `--ui… | — | 16 |  |
-| EF-UI-08 | Texte matriciel | `test_usb_messages.cpp`, `test_usb_surface.cpp` | — |  |
-| EF-VOL-01 | Aspect | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | 17 |  |
-| EF-VOL-02 | Glissement | `test_usb_controller.cpp`, `test_usb_surface.cpp` | 17 |  |
-| EF-VOL-03 | Appui sur la rainure | `test_usb_controller.cpp`, `test_usb_surface.cpp` | 17 |  |
-| EF-VOL-04 | Molette et clavier | `test_usb_controller.cpp`, `test_usb_surface.cpp` | 17 |  |
-| EF-VOL-05 | Muet | `test_usb_controller.cpp`, `test_usb_render.cpp`, `test_usb_surface.cpp` | 17 |  |
+| EF-UI-08 | Texte matriciel | `test_usb_messages.cpp` | — |  |
+| EF-VOL-01 | Aspect | `test_usb_controller.cpp` | 17 |  |
+| EF-VOL-02 | Glissement | `test_usb_controller.cpp` | 17 |  |
+| EF-VOL-03 | Appui sur la rainure | `test_usb_controller.cpp` | 17 |  |
+| EF-VOL-04 | Molette et clavier | `test_usb_controller.cpp` | 17 |  |
+| EF-VOL-05 | Muet | `test_usb_controller.cpp` | 17 |  |
 | EF-VOL-06 | Lecteur de CD | — | 17 |  |
 | EF-VOL-07 | Télécommandes (lecteur de CD) | — | 17 |  |
-| EF-VOL-08 | Mémorisation et veille | `test_usb_controller.cpp`, `test_usb_surface.cpp` | 17 |  |
+| EF-VOL-08 | Mémorisation et veille | `test_usb_controller.cpp` | 17 |  |
 | EF-VOL-09 | Latence | — | 17 |  |
 | ENF-01 | Rendu fluide pendant les animations, le scan et la lecture | — | — | non mesuré sur la machine de référence |
 | ENF-02 | Première piste jouable après insertion (clé locale, index en cache) | — | 1 |  |
@@ -137,12 +137,17 @@ couvertes » de leur en-tête et par les identifiants cités dans leur code.
 | ENF-15 | Le code compile sans avertissement en `-Wall -Wextra` (GCC/Clang) et `/W4` (MSVC), et passe AddressSanitize… | — | — | 0 avertissement aux compilations ; AddressSanitizer, UBSan et TSan passés aux jalons J1 à J4 |
 | ENF-16 | Contenu d'une clé considéré comme non fiable : aucune exécution, aucune lecture hors de la racine, images d… | `test_usb_audio.cpp`, `test_usb_cover.cpp`, `test_usb_metadata.cpp`, `test_usb_scanner.cpp`, `test_usb_text.cpp` | — |  |
 
-129 exigences : 113 avec au moins un test automatique, 47 avec au moins un scénario
-manuel, 9 sans l'un ni l'autre.
+129 exigences : 102 avec au moins un test automatique, 47 avec au moins un scénario
+manuel, 14 sans l'un ni l'autre.
 
 ## Sans test automatique ni scénario manuel
 
+- EF-ANI-01 : Modèle 3D de la clé
+- EF-ANI-02 : Port
+- EF-ANI-05 : Toutes les durées, distances et angles sont des constantes nommées regroupées dans la section `sequence` de…
+- EF-ANI-07 : Les événements qui arrivent pendant une animation (autre clé, retrait) sont mis en file et traités à la fin…
 - EF-ANI-08 : La lecture demandée pendant l'animation démarre aussitôt que la piste est prête ; sinon le lecteur attend (… — par construction : la lecture ne dépend pas de l'animation
+- EF-CAR-02 : Disposition
 - EF-INST-02 : Les nouvelles dépendances sont ajoutées au paquet Windows (et à la liste de contrôle de `publish_windows.ps… — liste de contrôle de `publish_windows.ps1`, dépendances de `build_deb.sh`, `install_dependencies.sh`, `THIRD_PARTY.md`
 - EF-INST-03 : Un outil en ligne de commande `usb_probe` accompagne le programme, comme `webradio_probe` : liste des clés… — outil `usb_probe`, essayé à chaque jalon ; pas de test automatique
 - ENF-01 : Rendu fluide pendant les animations, le scan et la lecture — non mesuré sur la machine de référence

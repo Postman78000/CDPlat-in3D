@@ -62,7 +62,7 @@ if sshpass -e ssh "$TARGET_HOST" "$INSTALL_CMD" 2>&1 | tail -20; then
     echo "   ssh $TARGET_HOST"
     echo ""
     echo "2. Run the application:"
-    echo "   /usr/local/bin/cdplayer --plugin player_champagne.so"
+    echo "   /usr/local/bin/cdplayer --fullscreen"
     echo ""
     echo "   Or with launcher:"
     echo "   /usr/local/bin/cdplayer-launch"

@@ -2,7 +2,7 @@
 
 // Lecteur de CD <-> contrat : sa vue vers l'état d'écran, les commandes vers ses entrées
 
-#include "plugins/player_champagne_web/ui_controller.h"
+#include "plugins/common/cd/ui_controller.h"
 #include "style/contrat/contract.h"
 
 #include <nlohmann/json.hpp>

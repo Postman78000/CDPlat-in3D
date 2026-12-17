@@ -17,7 +17,7 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Configuration
-DEFAULT_PLUGIN_NAME="player_champagne_web"
+DEFAULT_PLUGIN_NAME="interface_unifiee"
 FULLSCREEN=false
 DEVICE="/dev/cdrom"
 VERBOSE=false
@@ -79,7 +79,7 @@ ${GREEN}USAGE:${NC}
   $(basename "$0") [OPTION]
 
 ${GREEN}OPTIONS:${NC}
-    (no option)         Launch with default plugin (${DEFAULT_PLUGIN_NAME}) in touchscreen mode (logs to file)
+    (no option)         Launch with default plugin (${DEFAULT_PLUGIN_NAME}) (logs to file)
     -v, --verbose       Launch in verbose mode (output displayed in console)
     -a, --arch ARCH     Build target: native, arm64 (default: native)
   --list, -l          List all available plugins
@@ -87,16 +87,10 @@ ${GREEN}OPTIONS:${NC}
         --alsa-device ALSA  Force ALSA output (custom ALSA device string)
         --jack-audio        Force onboard jack output (${JACK_ALSA_DEVICE})
   --device PATH       Specify CD-ROM device (default: /dev/cdrom)
-  --touchscreen PATH  Specify touchscreen device (default: auto-detect)
-  --mouse             Enable mouse mode (default: touchscreen mode)
   --help, -h          Show this help message
 
-${GREEN}INPUT MODES:${NC}
-  Default: Touchscreen mode (even if mouse is connected)
-  --mouse: Exclusive mouse mode (touchscreen disabled)
-
 ${GREEN}EXAMPLES:${NC}
-  $(basename "$0")                              # Default: touchscreen mode
+  $(basename "$0")                              # Default launch
     $(basename "$0") --verbose                    # Verbose mode: output in console
   $(basename "$0") --list                       # List plugins
     $(basename "$0") --arch arm64                # Use build-arm64
@@ -104,8 +98,6 @@ ${GREEN}EXAMPLES:${NC}
         $(basename "$0") --jack-audio                # Force onboard jack output
   $(basename "$0") --plugin ${DEFAULT_PLUGIN_NAME}  # Specific plugin
   $(basename "$0") --device /dev/sr0            # Custom CD device
-  $(basename "$0") --touchscreen /dev/input/event0  # Touchscreen device
-  $(basename "$0") --mouse                      # Use mouse mode instead of touchscreen
 
 ${BLUE}═══════════════════════════════════════════════════════════════${NC}
 EOF
@@ -140,9 +132,6 @@ list_plugins() {
 }
 
 # Parse arguments
-# INPUT MODE: Default is touchscreen, mouse only if explicitly requested
-FORCE_MOUSE=false
-TOUCHSCREEN_DEVICE=""
 LIST_ONLY=false
 
 while [[ $# -gt 0 ]]; do
@@ -156,12 +145,6 @@ while [[ $# -gt 0 ]]; do
         --jack-audio) ALSA_DEVICE="$JACK_ALSA_DEVICE"; AUDIO_PRESET="jack"; shift ;;
         --fullscreen) FULLSCREEN=true; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
-        --touchscreen) TOUCHSCREEN_DEVICE="$2"; shift 2 ;;
-        --mouse) 
-            FORCE_MOUSE=true
-            print_info "Mode souris explicitement demandé (--mouse)"
-            shift 
-            ;;
         *) print_error "Unknown option: $1"; show_help; exit 1 ;;
     esac
 done
@@ -225,17 +208,7 @@ echo "  Build target : $BUILD_VARIANT ($BUILD_DIR)"
 echo "  ALSA output  : $ALSA_DEVICE ($AUDIO_PRESET)"
 
 # Display input mode explicitly
-if [ "$FORCE_MOUSE" = true ]; then
-    echo -e "  ${YELLOW}Mode entrée  : SOURIS (--mouse)${NC}"
-else
-    echo -e "  ${GREEN}Mode entrée  : TOUCHSCREEN (défaut)${NC}"
-fi
 
-if [ -n "$TOUCHSCREEN_DEVICE" ]; then
-    echo "  Touchscreen  : $TOUCHSCREEN_DEVICE"
-else
-    echo "  Touchscreen  : auto-detect"
-fi
 echo ""
 echo "─────────────────────────────────────────────────────────────────"
 echo ""
@@ -254,8 +227,6 @@ hide_cursor
 
 # Launch program
 CMD_ARGS=("--plugin" "$PLUGIN_PATH" "--device" "$DEVICE")
-[ -n "$TOUCHSCREEN_DEVICE" ] && CMD_ARGS+=("--touchscreen" "$TOUCHSCREEN_DEVICE")
-[ "$FORCE_MOUSE" = true ] && CMD_ARGS+=("--mouse")
 [ "$FULLSCREEN" = true ] && CMD_ARGS+=("--fullscreen")
 export CDPLAT_IN3D_ALSA_DEVICE="$ALSA_DEVICE"
 "$CDPLAYER_BIN" "${CMD_ARGS[@]}"
