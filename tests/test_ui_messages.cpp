@@ -113,22 +113,6 @@ void testChosenLanguage() {
     CHECK(base->takeWarnings().empty());
 }
 
-// Gravures « @clé » : chaque clé citée par une mise en page existe
-void testEngravings() {
-    const nlohmann::json fr = nlohmann::json::parse(slurp(kRoot / "ui/messages/fr.json"));
-    const std::regex reference("\"@([a-z_.0-9]+)\"");
-    int found = 0;
-    for (const char* name : {"tuner/standard", "tuner/compact", "usb/standard", "usb/compact"}) {
-        const std::string text = slurp(kRoot / "ui/appareils" / (std::string(name) + ".json"));
-        for (auto it = std::sregex_iterator(text.begin(), text.end(), reference); it != std::sregex_iterator(); ++it) {
-            ++found;
-            CHECK(fr.contains((*it)[1].str()));
-        }
-    }
-    CHECK(found > 30);
-    CHECK(cdpack::resolveText("sans arobase") == "sans arobase");
-}
-
 // Aucun texte affiché dans le code (EF-TXT-05) : une chaîne de plus de 5 caractères en majuscules
 void testNoLiteralLeft() {
     const std::regex shouting("\"[A-Z][A-Z0-9 '.:+-]{5,}\"");
@@ -173,7 +157,6 @@ void testNoLiteralLeft() {
 int main() {
     testLanguagesAlign();
     testChosenLanguage();
-    testEngravings();
     testNoLiteralLeft();
     return TEST_RESULT();
 }

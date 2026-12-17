@@ -15,9 +15,6 @@ cmake --build --preset linux-release
 Tests : `cmake --preset linux-debug && cmake --build --preset linux-debug && ctest --preset linux-debug`.
 Recherche de fuites : presets `linux-asan`.
 
-Sans `libwebkit2gtk-4.1-dev` et `libgtk-3-dev`, tout se construit sauf
-l'interface web (message « Interface WebView : non construite »).
-
 ### Machine déjà équipée pour la compilation croisée arm64
 Quand les paquets `-dev:arm64` sont installés, deux conflits Debian empêchent
 `install_dependencies.sh` d'aboutir :
@@ -45,12 +42,10 @@ Description : [CDC_tuner_webradio_3D.md](CDC_tuner_webradio_3D.md).
 - Diagnostic : `webradio_probe --decodeurs --reseau`, puis
   `webradio_probe --pays FR --ecouter 1`.
 
-## Lecteur USB (en cours de développement)
+## Lecteur USB
 
 Construit par défaut (`-DCDP_BUILD_USB=OFF` pour s'en passer). Il demande les
-mêmes bibliothèques FFmpeg que le tuner, plus TagLib 2.x et SQLite. Aux jalons J1
-à J3, il n'existe que le moteur audio, la bibliothèque (scan, métadonnées, base,
-file de lecture) et l'outil `usb_probe`, qui n'est pas joint aux paquets. Suivi :
+mêmes bibliothèques FFmpeg que le tuner, plus TagLib 2.x et SQLite. Suivi :
 [REALISATION_USB.md](REALISATION_USB.md).
 
 - Debian : `sudo apt-get install libtag1-dev libsqlite3-dev libudev-dev`. Sans droits
@@ -60,47 +55,19 @@ file de lecture) et l'outil `usb_probe`, qui n'est pas joint aux paquets. Suivi 
 - Essai : `usb_probe --scan <dossier> [--detail] [--base index.db]` ; `usb_probe --cles
   [--surveiller 60]` pour les clés USB et les clés virtuelles.
 
-## Interface 3D (OpenGL ES)
+## Interface
 
-Construite par défaut (`-DCDP_BUILD_GLES_PLUGIN=OFF` pour s'en passer).
-Description : [CDC_migration_interface_3D.md](CDC_migration_interface_3D.md),
-état : [REALISATION_3D.md](REALISATION_3D.md).
+Une seule interface, à styles, sur Windows, Linux, Raspberry Pi et Android (sans
+lecteur de CD). Cahier des charges :
+[Interface unifiée à styles](Cahier%20des%20charges%20%E2%80%94%20Interface%20unifi%C3%A9e%20%C3%A0%20styles.md).
 
-Debian : `sudo apt-get install libglm-dev libgles-dev libegl-dev libsdl3-dev`.
-Les deux interfaces demandent aussi `libwebp-dev` (pochettes WebP).
+- **Styles** : un dossier par style dans `styles/`, copié à côté de l'exécutable.
+  Un appui long hors de toute touche ouvre le choix ; il est enregistré dans
+  `style.txt` du dossier d'état. `CDPLAT_IN3D_STYLE_DIR` en impose un.
+- **Carrousel des pochettes** : en 3D ; `CDPLAT_IN3D_CARROUSEL=plat` le désactive.
+- **Raspberry Pi sans session graphique** : `CDPLAT_IN3D_OUTPUT=framebuffer`.
 
-### Interface définie en JSON (pack `interface.cdpack`)
-
-Tout l'aspect de l'interface 3D vient du dossier `ui/`, emballé par l'outil `cdpack` (cible CMake `ui_pack`,
-construite avec le reste) en `interface.cdpack` et `interface.cdpack.sha256`. Le pack est installé à
-côté de l'exécutable (Windows) ou dans `share/cdplat-in3d/` (Linux). Un pack absent, mal signé ou invalide
-empêche la 3D de démarrer. Guide du programmeur : [ui/LISEZMOI.md](../ui/LISEZMOI.md).
-
-- **Clés de signature** : `-DCDP_UI_PACK_KEY=developpement` (défaut) produit une clé dans le dossier de
-  build ; `officielle` exige `keys/interface_pack_officielle.pub` (commitée) et la variable
-  `CDPLAT_IN3D_PACK_KEY` (chemin de la clé privée, jamais dans le dépôt). Paire : `cdpack keygen -o <préfixe>`.
-- **Essai sans recompiler** : `cdplayer --ui-source ui` (rechargement à chaud, Ctrl+R).
-- **Langue** : `--lang fr|en`, `CDPLAT_IN3D_LANG`, réglage d'installation, langue du système.
-- **Outil d'export des images** : `-DCDP_BUILD_EXPORT_TOOLS=ON` compile `tools/export_textures`
-  (régénération des images de `ui/images`) ; inutile au build courant.
-- **Tests** : `test_ui_*` (pack, signature, rechargement, textes, installation) et `test_no_hardcoded_ui`
-  (aucun texte, couleur ni constante d'apparence en dur). Traçabilité : `python tools/gen_traceability.py --profile ui`.
-
-### Finitions de la façade
-
-Métal brossé champagne (par défaut), argenté ou noir. Priorité : option
-`--finish champagne|argent|noir` (ou variable `CDPLAT_IN3D_FINISH`), puis choix
-fait à l'installation, puis champagne.
-
-| Installation | Choix | Fichier écrit |
-|---|---|---|
-| Windows (`setup.exe`) | Page de l'installeur ; en silencieux `/S /FINITION=noir` | `finition.txt` à côté de `cdplayer.exe` |
-| Paquet `.deb` | Question debconf ; ensuite `sudo dpkg-reconfigure cdplat-in3d` | `/etc/cdplat-in3d/finition` |
-| Version portable | Aucun : champagne, ou `--finish` | — |
-
-Les textures (`resources/images`) sont produites par `brushed_metal.py`
-(NumPy et Pillow requis, seulement pour les régénérer) :
-`python brushed_metal.py 2048 resources/images`.
+Debian : `sudo apt-get install libgles-dev libegl-dev libsdl3-dev libwebp-dev`.
 Si `libsdl3-dev` n'existe pas sur la distribution, SDL 3.2.10 est téléchargée et
 compilée par CMake, puis livrée dans le paquet. Il faut alors, **avant** la
 configuration, les en-têtes des affichages voulus (`libdrm-dev`, `libgbm-dev`
@@ -112,60 +79,27 @@ que `kmsdrm` et `wayland` sont activés.
 Compilation croisée : installer les mêmes paquets pour l'architecture cible
 (`libsdl3-dev:arm64` ou `:armhf`).
 
-Windows : SDL3, GLM et ANGLE viennent de vcpkg (la première configuration
-compile ANGLE, environ 8 minutes). earcut, stb et la police sont dans
-`third_party/`.
+Windows : SDL3 et ANGLE viennent de vcpkg (la première configuration compile
+ANGLE, environ 8 minutes). earcut, stb et la police sont dans `third_party/`.
 
-```text
-cdplayer --ui auto|3d|2d      # auto : 3D, sinon interface web (défaut)
-         --quality auto|low|medium|high
-         --reduce-motion      # seul l'enfoncement des boutons reste animé
-         --debug-fps          # statistiques en surimpression
-         --screenshot f.png   # capture de l'interface 3D, puis arrêt
-```
+### Textes et réglages partagés (pack `interface.cdpack`)
 
-Variables équivalentes : `CDPLAT_IN3D_UI`, `CDPLAT_IN3D_QUALITY`,
-`CDPLAT_IN3D_REDUCE_MOTION`, `CDPLAT_IN3D_DEBUG_FPS`. Les réglages visuels sont
-dans la section facultative `scene3d` de `ressources.json` (§6 du cahier des
-charges).
+Les textes, les raccourcis clavier, les durées et la description des appareils
+viennent du dossier `ui/`, emballé par l'outil `cdpack` en `interface.cdpack` et
+`interface.cdpack.sha256`, installés à côté de l'exécutable (Windows) ou dans
+`share/cdplat-in3d/` (Linux). Guide : [ui/LISEZMOI.md](../ui/LISEZMOI.md).
 
-### Type d'écran et main (mode pile)
+- **Clés de signature** : `-DCDP_UI_PACK_KEY=developpement` (défaut) produit une clé dans le dossier de
+  build ; `officielle` exige `keys/interface_pack_officielle.pub` (commitée) et la variable
+  `CDPLAT_IN3D_PACK_KEY` (chemin de la clé privée, jamais dans le dépôt). Paire : `cdpack keygen -o <préfixe>`.
+- **Langue** : `--lang fr|en`, `CDPLAT_IN3D_LANG`, réglage d'installation, langue du système.
+- **Tests** : `test_ui_*` (pack, signature, rechargement, textes). Traçabilité :
+  `python tools/gen_traceability.py --profile ui`.
 
-Sur un écran 16/9 ou 16/10, l'interface 3D affiche les trois appareils (lecteur de
-CD, tuner, lecteur USB) compacts et superposés, dans une scène de 1920 × 1080
-unités ; sur un écran 4/3, un seul appareil de 1024 × 600 est affiché, comme en
-3.2.x. Le choix n'est pas détecté : il se règle, du plus fort au plus faible,
-par `--ecran 4-3|16-9|16-10` et `--main droite|gauche`, les variables
-`CDPLAT_IN3D_ECRAN` et `CDPLAT_IN3D_MAIN`, le fichier `affichage.json` du
-dossier des réglages (`{"ecran": "16-9", "main": "gauche"}`), puis
-`affichage.conf` écrit par l'installeur (`ecran=` et `main=`). Sans réglage :
-4/3, droite. « Droite » place les commandes à gauche et les afficheurs à droite ;
-« gauche » échange les deux blocs, sans jamais retourner les textes.
+## Service sans session graphique
 
-Installeurs : `setup.exe /S /ECRAN=16-9 /MAIN=droite` (Windows, pages « Type
-d'écran » et « Main dominante » sinon) ; questions debconf `cdplat-in3d/ecran`
-et `cdplat-in3d/main` (Linux, `dpkg-reconfigure cdplat-in3d`).
-`CDPLAT_IN3D_FORMAT=compact` force le format compact pour un essai.
-
-Tests : `test_compact_layout`, `test_usb_compact_layout`,
-`test_radio_compact_layout` (mises en page), `test_compact_render`,
-`test_usb_compact_render`, `test_radio_compact_render` (images de
-`tests/references/compact/`), `test_stack_compact` (pile, pieds, pointage,
-séquence), `test_display_settings` et `test_installer_display` (réglages et
-installeurs). Après un changement visuel voulu, contrôler les captures
-(`--output dossier`) puis régénérer avec `--update`. Cahier des charges :
-`docs/Cahier des charges — Format compact et mode pile.md`.
-
-Sans session graphique (DRM/KMS), le service
-`cdplat-in3d-kms.service` est fourni mais non activé ; ses prérequis sont en
-tête du fichier.
-
-Tests : `test_gles_render` compare le rendu aux images de
-`tests/references/3d/` et `test_gles_plugin` pilote le plugin par des
-événements SDL ; les deux sont ignorés sans OpenGL ES. Sous Linux sans écran :
-`SDL_VIDEO_DRIVER=offscreen ctest ...`. Après un changement visuel voulu,
-contrôler les captures (`test_gles_render --output dossier`) puis régénérer les
-références avec `test_gles_render --update`.
+Le service `cdplat-in3d-kms.service` est fourni mais non activé ; ses prérequis
+sont en tête du fichier.
 
 ## Compilation croisée armhf (Orange Pi PC)
 
@@ -174,10 +108,8 @@ Avec les dépendances `:armhf` installées (non essayé à ce jour) :
 ```bash
 cmake --preset linux-armhf-release
 cmake --build --preset linux-armhf-release
-./build_deb.sh 2.0.2 build/linux-armhf-release
+./build_deb.sh 4.0.0 build/linux-armhf-release
 ```
-
-`build_deb.sh` exige aussi l'interface web (WebKitGTK `:armhf`), qui sert de repli.
 
 ## Compilation croisée arm64 (WSL Debian)
 
@@ -185,7 +117,7 @@ cmake --build --preset linux-armhf-release
 ./tools/setup_wsl_cross_compile.sh
 cmake --preset linux-arm64-release
 cmake --build --preset linux-arm64-release
-./build_deb_arm64.sh 2.0.0
+./build_deb_arm64.sh 4.0.0
 ```
 
 Pour exécuter les tests avec qemu, ajouter à la configuration
@@ -194,8 +126,7 @@ Pour exécuter les tests avec qemu, ajouter à la configuration
 ## Windows 10 / 11 (MSVC)
 
 Prérequis : Visual Studio ou Build Tools 2022 avec la charge « Développement
-Desktop en C++ » (CMake, Ninja et vcpkg inclus). Le runtime WebView2 est
-préinstallé sous Windows 11.
+Desktop en C++ » (CMake, Ninja et vcpkg inclus).
 
 Depuis un « Developer PowerShell for VS 2022 » :
 
@@ -207,8 +138,8 @@ cd build\windows-msvc-release
 cpack -G ZIP          # cdplat-in3d-<version>-win64.zip
 ```
 
-La première configuration compile les dépendances vcpkg (plusieurs minutes) et
-télécharge `webview`. Pour déboguer : presets `windows-msvc-debug` puis
+La première configuration compile les dépendances vcpkg (plusieurs minutes).
+Pour déboguer : presets `windows-msvc-debug` puis
 `ctest --preset windows-msvc-debug`.
 
 L'exécutable et le plugin doivent venir du même build : des objets `std::` et
@@ -243,20 +174,20 @@ publier, GitHub CLI connecté (`gh auth login`). PowerShell 7.
 | Option | Effet |
 |---|---|
 | `--device <chemin>` | Lecteur CD (`/dev/sr0`, `E:`) ; détecté par défaut |
-| `--fullscreen` | Plein écran (touche **F** pour basculer) |
-| `--webroot <dir>` | Dossier de l'interface web |
+| `--fullscreen` | Plein écran |
+| `--source <cd\|radio\|usb>` | Appareil affiché au démarrage |
+| `--lang <fr\|en>` | Langue |
+| `--screenshot <fichier>` | Capture de l'interface, puis arrêt |
 | `--plugin <chemin>` | Autre plugin d'interface |
-| `--verbose` | Journal détaillé ; active les touches de test L, M, R |
+| `--verbose` | Journal détaillé |
 
-Clavier : **Ctrl+Q** quitte, **Espace** lecture/pause, **E** éjecte, touches
-multimédia prises en charge.
+Les raccourcis clavier sont dans `ui/commun/clavier.json`.
 
 Base de données (CD, bibliothèque USB, web radios, pochettes) : `~/.local/share/cdplat-in3d/cdplat.db` (Linux),
 `%LOCALAPPDATA%\CDPlat-in3D\data\cdplat.db` (Windows). Elle survit à la désinstallation ; pour
 la supprimer volontairement, fermer le programme et effacer ce dossier `data`.
 Journal et cache : `~/.cache/cdplat-in3d/` (Linux),
-`%LOCALAPPDATA%\CDPlat-in3D\cache\` (Windows). WebView2 place en plus son
-profil sous `%APPDATA%`.
+`%LOCALAPPDATA%\CDPlat-in3D\cache\` (Windows).
 
 Variables d'environnement : `CDPLAT_IN3D_ALSA_DEVICE` (sortie ALSA),
 `CDPLAT_IN3D_USER_AGENT` (identifiant envoyé à MusicBrainz, par exemple pour
@@ -272,7 +203,3 @@ d'accès.
 
 ## Windows : fonctions indisponibles
 Bluetooth et télécommande infrarouge (l'interface le signale), serveur SPP.
-
-## Ancienne interface framebuffer (Linux)
-`-DCDP_BUILD_LEGACY_FB_PLUGIN=ON`, puis `--plugin .../player_champagne.so`.
-Le paquet `ressources.bin` se régénère avec `./regenerate_ressources.sh`.

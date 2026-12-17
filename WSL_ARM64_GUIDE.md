@@ -38,7 +38,7 @@ Le script, relançable à volonté, fait chaque étape seulement si elle n'est p
 Dans `build/linux-arm64-release/` :
 
 - `cdplayer` : application principale
-- `plugins/player_champagne_gles.so` : interface 3D OpenGL ES
+- `plugins/interface_unifiee.so` et `styles/` : l'interface et ses styles
 - `interface.cdpack` : pack d'interface, signé avec la clé de développement
 - `usb_probe`, `cd_probe`, `webradio_probe`, `auto_pairing_test` : outils de diagnostic
 
@@ -52,12 +52,12 @@ Le paquet officiel utilise `tools/build_debian_arm64.sh` puis `build_deb_arm64.s
 
 ```bash
 scp build/linux-arm64-release/cdplayer user@cible:/home/user/
-scp build/linux-arm64-release/plugins/player_champagne_gles.so user@cible:/home/user/
+scp build/linux-arm64-release/plugins/interface_unifiee.so user@cible:/home/user/
 ```
 
 ## Dépannage
 
-- **`Could NOT find SQLite3` (ou WebP, TagLib, FFmpeg, SDL3, GLM)** : paquet de développement manquant. Relancer le script sans `--no-install`.
+- **`Could NOT find SQLite3` (ou WebP, TagLib, FFmpeg, SDL3)** : paquet de développement manquant. Relancer le script sans `--no-install`.
 - **`Could not find ... miniz` / `unofficial-sodium`** : dépendances vcpkg absentes. Relancer le script.
 - **`IMPORTED_LOCATION not set for imported target "unofficial-sodium::sodium"`** : `-D_VCPKG_INSTALLED_DIR` et `-DVCPKG_TARGET_TRIPLET` n'ont pas été passés à CMake (le script le fait).
 - **`libsodium requires ... autoconf autoconf-archive automake libtoolize`** : installer ces paquets avec apt.

@@ -5,9 +5,9 @@ set -euo pipefail
 sudo apt-get update
 sudo apt-get install -y \
     build-essential cmake ninja-build pkg-config git file \
-    libgtk-3-dev libwebkit2gtk-4.1-dev \
     libcurl4-openssl-dev nlohmann-json3-dev libfftw3-dev \
     libasound2-dev libcdio-dev libcdio-paranoia-dev libdiscid-dev libssl-dev \
+    libsdl3-dev libgles-dev libegl-dev libwebp-dev \
     libbluetooth-dev libgpiod-dev \
     libavformat-dev libavcodec-dev libavutil-dev libswresample-dev \
     libtag1-dev libsqlite3-dev libudev-dev \
