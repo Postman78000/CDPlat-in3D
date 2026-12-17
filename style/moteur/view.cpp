@@ -15,6 +15,28 @@ namespace {
 
 constexpr const char* kPage = "memoires.page";    // flèches de la grille, internes au dessin
 
+// Parallélogramme : le haut est décalé vers la droite
+std::vector<Point> slanted(const Box& b, float skew) {
+    const float k = std::min(skew, b.w / 2);
+    return {{b.x + k, b.y}, {b.x + b.w, b.y}, {b.x + b.w - k, b.y + b.h}, {b.x, b.y + b.h}};
+}
+
+// Majuscules des lettres latines courantes d'un texte UTF-8, accents compris
+std::string upperCase(std::string text) {
+    for (size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c >= 'a' && c <= 'z') {
+            text[i] = static_cast<char>(c - 0x20);
+        } else if (c == 0xC3 && i + 1 < text.size()) {
+            const auto next = static_cast<unsigned char>(text[++i]);
+            if (next >= 0xA0 && next <= 0xBE && next != 0xB7) {
+                text[i] = static_cast<char>(next - 0x20);
+            }
+        }
+    }
+    return text;
+}
+
 // Rectangle aux quatre pans coupés
 std::vector<Point> octagon(const Box& b, float cut) {
     const float c = std::min({cut, b.w / 2, b.h / 2});
@@ -333,14 +355,16 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
             Paint tinted = node.fill;
             tinted.stops.front().color = coverTint(state.cover);
             canvas.fill(screen, tinted, node.radius * s);
-        } else if (node.cut > 0) {
-            canvas.polygon(octagon(screen, node.cut * s), active && node.hasActiveFill ? node.activeFill : node.fill);
+        } else if (node.cut > 0 || node.skew > 0) {
+            canvas.polygon(node.skew > 0 ? slanted(screen, node.skew * s) : octagon(screen, node.cut * s),
+                           active && node.hasActiveFill ? node.activeFill : node.fill);
         } else {
             canvas.fill(screen, active && node.hasActiveFill ? node.activeFill : node.fill, node.radius * s);
         }
     }
-    if (node.border > 0 && node.cut > 0) {
-        const std::vector<Point> corners = octagon(screen, node.cut * s);
+    if (node.border > 0 && (node.cut > 0 || node.skew > 0)) {
+        const std::vector<Point> corners =
+            node.skew > 0 ? slanted(screen, node.skew * s) : octagon(screen, node.cut * s);
         for (size_t i = 0; i < corners.size(); ++i) {
             canvas.line(corners[i], corners[(i + 1) % corners.size()], node.border * s, node.borderColor);
         }
@@ -375,7 +399,8 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
             if (node.matrix) {
                 drawMatrix(canvas, text, format(node.text, state), screen, align);
             } else {
-                drawText(canvas, text, format(node.text, state), screen, align);
+                const std::string content = format(node.text, state);
+                drawText(canvas, text, node.capitals ? upperCase(content) : content, screen, align);
             }
             break;
         }
@@ -416,6 +441,25 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::Spectrum: {
             const int bars = std::max(1, node.count);
             const float width = (screen.w - node.gap * s * (bars - 1)) / bars;
+            if (node.ring > 0) {
+                // En couronne : les graves en haut, puis dans le sens des aiguilles d'une montre.
+                // Sans signal, chaque rayon garde un repère court.
+                const Point center{screen.x + screen.w / 2, screen.y + screen.h / 2};
+                const float outer = std::min(screen.w, screen.h) / 2;
+                const float inner = outer * node.ring;
+                for (int i = 0; i < bars; ++i) {
+                    const int level = lit_ && !state.spectrum.empty()
+                                          ? state.spectrum[static_cast<size_t>(i) * state.spectrum.size() / bars]
+                                          : 0;
+                    const float reach = inner + (outer - inner) * (0.12f + 0.88f * std::clamp(level, 0, 100) / 100.0f);
+                    const float angle = 6.2831853f * static_cast<float>(i) / static_cast<float>(bars);
+                    const float dx = std::sin(angle), dy = -std::cos(angle);
+                    canvas.line({center.x + dx * inner, center.y + dy * inner},
+                                {center.x + dx * reach, center.y + dy * reach}, node.strokeWidth * s,
+                                (i * 8 / bars) % 2 ? node.dimColor : color);
+                }
+                break;
+            }
             for (int i = 0; i < bars && !state.spectrum.empty(); ++i) {
                 const int level = state.spectrum[static_cast<size_t>(i) * state.spectrum.size() / bars];
                 const float height = screen.h * std::clamp(level, 0, 100) / 100.0f;

@@ -35,6 +35,8 @@ struct Node {
     float stripes{0}, stripePeriod{0};  // trame horizontale : épaisseur et pas
     bool stripesCrossed{false};         // toile : les fils se croisent en diagonale
     float cut{0};                       // pans coupés, à la place des coins arrondis
+    float skew{0};                      // bords latéraux en biais (parallélogramme)
+    float ring{0};                      // spectre en couronne : rayon intérieur, en part du rayon
     float border{0};                    // filet : épaisseur
     Color borderColor{};
     Color stripeColor;
@@ -61,6 +63,7 @@ struct Node {
     int count{0};                       // barres ou lignes
     // Spectre : couleur des segments à partir d'une hauteur (0 à 1), du bas vers le haut
     std::vector<std::pair<float, Color>> steps;
+    bool capitals{false};               // texte en majuscules
     bool display{false};                // afficheur : noir quand l'appareil est éteint
     bool matrix{false};                 // texte en caractères à points
     int columns{0};                     // liste : grille de boutons à images, par pages

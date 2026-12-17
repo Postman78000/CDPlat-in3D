@@ -108,6 +108,14 @@ Ajouts avec le style Art déco :
 | `gradins` | vu-mètre en marches : `niveau_g` monte de la gauche vers le milieu, `niveau_d` de la droite |
 | `{numero:romain}` | nombre en chiffres romains dans un texte |
 
+Ajouts avec le style Futuriste :
+
+| Propriété | Effet |
+|-----------|-------|
+| `couronne` | sur un `spectre` : rayons disposés en cercle ; la valeur est le rayon intérieur, en part du rayon |
+| `biais` | bords latéraux en biais (parallélogramme) |
+| `majuscules` | texte affiché en majuscules, accents compris |
+
 Les animations des maquettes sont des propriétés déclarées (rotation, pulsation, onde, chenillard) avec
 durée et décalage.
 
