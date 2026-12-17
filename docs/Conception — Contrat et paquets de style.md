@@ -91,6 +91,14 @@ Propriétés ajoutées avec le style Galerie :
 | `champ`, `echelle: [[de, 0], [à, 1]]` | `progression` | crête-mètre : barre de niveau découpée par `segments`, colorée par `paliers` |
 | `nombre` | `progression` sans `champ` | forme d'onde décorative fixe ; `progression` colore la partie jouée |
 
+Ajouts avec le style Rustique :
+
+| Élément | Effet |
+|---------|-------|
+| `cadran` | graduation et aiguille ; à la radio, stations réparties sur la bande (`cadran.position`), sinon temps de la plage (`progression`) ; `couleurActive` : aiguille |
+| `oeil` | œil magique : le secteur sombre (`couleurSecondaire`) se referme quand `niveau_g` ou `niveau_d` monte |
+| `trame: [fil, pas, couleur, "croisee"]` | fils croisés en diagonale (toile de haut-parleur) au lieu de lignes horizontales |
+
 Les animations des maquettes sont des propriétés déclarées (rotation, pulsation, onde, chenillard) avec
 durée et décalage.
 

@@ -1,0 +1,1937 @@
+{
+ "largeur": 1440,
+ "hauteur": 700,
+ "racine": {
+  "type": "colonne",
+  "enfants": [
+   {
+    "type": "rangee",
+    "enfants": [
+     {
+      "type": "rangee",
+      "enfants": [
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "rangee",
+          "enfants": [
+           {
+            "type": "texte",
+            "texte": "@entete_cd",
+            "interligne": 1,
+            "corps": 13,
+            "h": 16,
+            "police": "mono",
+            "couleur": "@doux",
+            "espacement": 2,
+            "si": "source=cd",
+            "flex": 1
+           },
+           {
+            "type": "texte",
+            "texte": "@entete_radio",
+            "interligne": 1,
+            "corps": 13,
+            "h": 16,
+            "police": "mono",
+            "couleur": "@doux",
+            "espacement": 2,
+            "si": "source=radio",
+            "flex": 1
+           },
+           {
+            "type": "texte",
+            "texte": "@entete_usb",
+            "interligne": 1,
+            "corps": 13,
+            "h": 16,
+            "police": "mono",
+            "couleur": "@doux",
+            "espacement": 2,
+            "si": "source=usb",
+            "flex": 1
+           },
+           {
+            "type": "texte",
+            "texte": "{format}",
+            "interligne": 1,
+            "corps": 13,
+            "h": 16,
+            "police": "mono",
+            "couleur": "@doux",
+            "espacement": 2,
+            "aligne": "droite"
+           }
+          ],
+          "h": 17
+         },
+         {
+          "type": "texte",
+          "texte": "{principal}",
+          "interligne": 1,
+          "corps": 54,
+          "h": 65,
+          "police": "titre"
+         },
+         {
+          "type": "texte",
+          "texte": "{titre}",
+          "interligne": 1,
+          "corps": 24,
+          "h": 29,
+          "police": "ital",
+          "couleur": "@sepia",
+          "si": "!message"
+         },
+         {
+          "type": "texte",
+          "texte": "{message}",
+          "interligne": 1,
+          "corps": 24,
+          "h": 29,
+          "police": "ital",
+          "couleur": "@sepia",
+          "si": "message"
+         },
+         {
+          "type": "texte",
+          "texte": "@album",
+          "interligne": 1,
+          "corps": 18,
+          "h": 22,
+          "police": "ital",
+          "couleur": "@sepia"
+         },
+         {
+          "type": "cadran",
+          "h": 56,
+          "police": "mono",
+          "corps": 13,
+          "couleur": "#6b4a2a",
+          "couleurActive": "@rouge"
+         }
+        ],
+        "flex": 1,
+        "rayon": 10,
+        "fond": {
+         "radial": [
+          0.5,
+          0.3
+         ],
+         "arrets": [
+          [
+           0,
+           "#fff6de"
+          ],
+          [
+           0.7,
+           "#f0dfb6"
+          ],
+          [
+           1,
+           "#e2cc98"
+          ]
+         ]
+        },
+        "marge": [
+         10,
+         28
+        ],
+        "repartition": "entre"
+       }
+      ],
+      "rayon": 14,
+      "marge": 6,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#e6c27a"
+        ],
+        [
+         1,
+         "#8e6528"
+        ]
+       ]
+      },
+      "ombres": [
+       [
+        0,
+        8,
+        18,
+        0,
+        "#00000080"
+       ]
+      ],
+      "flex": 1
+     },
+     {
+      "type": "rangee",
+      "enfants": [
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "pile",
+          "l": 108,
+          "h": 108,
+          "enfants": [
+           {
+            "type": "boite",
+            "position": [
+             0,
+             0
+            ],
+            "l": 108,
+            "h": 108,
+            "rayon": 54.0,
+            "fond": {
+             "angle": 180,
+             "arrets": [
+              [
+               0,
+               "#e6c27a"
+              ],
+              [
+               1,
+               "#8e6528"
+              ]
+             ]
+            },
+            "ombres": [
+             [
+              0,
+              6,
+              14,
+              0,
+              "#00000080"
+             ]
+            ]
+           },
+           {
+            "type": "oeil",
+            "position": [
+             10.8,
+             10.8
+            ],
+            "l": 86.4,
+            "h": 86.4,
+            "couleur": "#39ff7a",
+            "couleurSecondaire": "#0c1a0e"
+           }
+          ]
+         },
+         {
+          "type": "texte",
+          "texte": "@oeil",
+          "interligne": 1,
+          "corps": 12,
+          "h": 14,
+          "police": "mono",
+          "couleur": "#e9d3a6",
+          "espacement": 2,
+          "aligne": "centre"
+         }
+        ],
+        "l": 140,
+        "alignement": "centre",
+        "ecart": 10,
+        "repartition": "centre"
+       },
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "pile",
+          "l": 108,
+          "h": 108,
+          "enfants": [
+           {
+            "type": "boite",
+            "position": [
+             0,
+             0
+            ],
+            "l": 108,
+            "h": 108,
+            "rayon": 54.0,
+            "fond": {
+             "angle": 180,
+             "arrets": [
+              [
+               0,
+               "#e6c27a"
+              ],
+              [
+               1,
+               "#8e6528"
+              ]
+             ]
+            },
+            "ombres": [
+             [
+              0,
+              6,
+              14,
+              0,
+              "#00000080"
+             ]
+            ]
+           },
+           {
+            "type": "boite",
+            "position": [
+             11.571428571428571,
+             11.571428571428571
+            ],
+            "l": 84.85714285714286,
+            "h": 84.85714285714286,
+            "rayon": 42.42857142857143,
+            "fond": {
+             "radial": [
+              0.38,
+              0.3
+             ],
+             "arrets": [
+              [
+               0,
+               "#f3d898"
+              ],
+              [
+               0.75,
+               "#a77a35"
+              ],
+              [
+               1,
+               "#a77a35"
+              ]
+             ]
+            }
+           },
+           {
+            "type": "aiguille",
+            "position": [
+             0,
+             0
+            ],
+            "l": 108,
+            "h": 108,
+            "champ": "volume",
+            "commande": "volume",
+            "pivot": [
+             54.0,
+             54.0
+            ],
+            "depart": 17.357142857142858,
+            "longueur": 34.714285714285715,
+            "trait": 6.75,
+            "echelle": [
+             [
+              0,
+              -135
+             ],
+             [
+              100,
+              135
+             ]
+            ],
+            "couleur": "#4b2a18"
+           }
+          ]
+         },
+         {
+          "type": "texte",
+          "texte": "@volume_n",
+          "interligne": 1,
+          "corps": 12,
+          "h": 14,
+          "police": "mono",
+          "couleur": "#e9d3a6",
+          "espacement": 2,
+          "aligne": "centre"
+         }
+        ],
+        "l": 140,
+        "alignement": "centre",
+        "ecart": 10,
+        "repartition": "centre"
+       }
+      ],
+      "rayon": 14,
+      "fond": "#0000002e",
+      "repartition": "centre",
+      "ecart": 14,
+      "l": 330
+     }
+    ],
+    "h": 236,
+    "ecart": 20,
+    "extra": 1
+   },
+   {
+    "type": "rangee",
+    "enfants": [
+     {
+      "type": "pile",
+      "l": 232,
+      "h": 232,
+      "enfants": [
+       {
+        "type": "boite",
+        "position": [
+         0,
+         0
+        ],
+        "l": 232,
+        "h": 232,
+        "rayon": 8,
+        "fond": {
+         "angle": 180,
+         "arrets": [
+          [
+           0,
+           "#e6c27a"
+          ],
+          [
+           1,
+           "#8e6528"
+          ]
+         ]
+        },
+        "ombres": [
+         [
+          0,
+          8,
+          18,
+          0,
+          "#00000080"
+         ]
+        ]
+       },
+       {
+        "type": "boite",
+        "position": [
+         9,
+         9
+        ],
+        "l": 214,
+        "h": 214,
+        "fond": {
+         "angle": 135,
+         "arrets": [
+          [
+           0,
+           "#3a2414"
+          ],
+          [
+           1,
+           "#8a6538"
+          ]
+         ]
+        }
+       },
+       {
+        "type": "pochette",
+        "position": [
+         9,
+         9
+        ],
+        "l": 214,
+        "h": 214,
+        "police": "titre",
+        "corps": 54,
+        "couleur": "#ffffff"
+       }
+      ]
+     },
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "colonne",
+        "enfants": [
+         {
+          "type": "texte",
+          "texte": "CDPlat",
+          "interligne": 1,
+          "corps": 30,
+          "h": 36,
+          "police": "ital",
+          "couleur": "#3a2210",
+          "aligne": "centre"
+         },
+         {
+          "type": "texte",
+          "texte": "@plaque_cd",
+          "interligne": 1,
+          "corps": 11,
+          "h": 13,
+          "police": "gras",
+          "couleur": "#4b2d14",
+          "espacement": 2,
+          "aligne": "centre",
+          "si": "source=cd"
+         },
+         {
+          "type": "texte",
+          "texte": "@plaque_radio",
+          "interligne": 1,
+          "corps": 11,
+          "h": 13,
+          "police": "gras",
+          "couleur": "#4b2d14",
+          "espacement": 2,
+          "aligne": "centre",
+          "si": "source=radio"
+         },
+         {
+          "type": "texte",
+          "texte": "@plaque_usb",
+          "interligne": 1,
+          "corps": 11,
+          "h": 13,
+          "police": "gras",
+          "couleur": "#4b2d14",
+          "espacement": 2,
+          "aligne": "centre",
+          "si": "source=usb"
+         }
+        ],
+        "l": 164,
+        "h": 74,
+        "rayon": 6,
+        "marge": [
+         10,
+         4
+        ],
+        "ecart": 4,
+        "fond": {
+         "angle": 180,
+         "arrets": [
+          [
+           0,
+           "#efd28c"
+          ],
+          [
+           1,
+           "#a77d36"
+          ]
+         ]
+        },
+        "ombres": [
+         [
+          0,
+          4,
+          10,
+          0,
+          "#00000073"
+         ]
+        ]
+       }
+      ],
+      "l": 188,
+      "h": 232,
+      "rayon": 12,
+      "fond": "#b89a6e",
+      "trame": [
+       1.6,
+       5,
+       "#00000055",
+       "croisee"
+      ],
+      "repartition": "centre",
+      "alignement": "centre"
+     },
+     {
+      "type": "colonne",
+      "enfants": [
+       {
+        "type": "liste",
+        "h": 232,
+        "extra": 1,
+        "si": "source=radio",
+        "elements": "memoires",
+        "commande": "memoire",
+        "colonnes": 8,
+        "nombre": 2,
+        "libelles": true,
+        "police": "gras",
+        "corps": 14,
+        "segments": [
+         11,
+         0
+        ],
+        "couleur": "@texte",
+        "couleurActive": "@rouge",
+        "couleurSecondaire": "@doux",
+        "flex": 1
+       },
+       {
+        "type": "liste",
+        "h": 232,
+        "extra": 1,
+        "si": "source!=radio",
+        "elements": "liste",
+        "commande": "liste.choisir",
+        "colonnes": 8,
+        "nombre": 2,
+        "libelles": true,
+        "police": "gras",
+        "corps": 14,
+        "segments": [
+         11,
+         0
+        ],
+        "couleur": "@texte",
+        "couleurActive": "@rouge",
+        "couleurSecondaire": "@doux",
+        "flex": 1
+       }
+      ],
+      "h": 232,
+      "flex": 1,
+      "extra": 0,
+      "rayon": 10,
+      "fond": "#d9c59a"
+     }
+    ],
+    "h": 232,
+    "ecart": 16
+   },
+   {
+    "type": "rangee",
+    "enfants": [
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M2 2h3v18H2zM14 2v18L5 11zM24 2v18l-9-9z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#3a2a1a",
+        "vue": [
+         26,
+         22
+        ],
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "precedent"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M3 2v18l11-9zM17 2h3v18h-3zM22 2h3v18h-3z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#7a3b16",
+        "vue": [
+         26,
+         22
+        ],
+        "si": "marche",
+        "couleurActive": "@rouge"
+       },
+       {
+        "type": "icone",
+        "trace": "M3 2v18l11-9zM17 2h3v18h-3zM22 2h3v18h-3z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#7a3b16",
+        "vue": [
+         26,
+         22
+        ],
+        "si": "!marche",
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "lecture",
+      "actifSi": "marche"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M2 2v18l9-9zM12 2v18l9-9zM21 2h3v18h-3z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#3a2a1a",
+        "vue": [
+         26,
+         22
+        ],
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "suivant"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M2 2h16v16H2z",
+        "l": 20,
+        "h": 20,
+        "couleur": "#3a2a1a",
+        "vue": [
+         20,
+         20
+        ],
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "arret"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
+        "l": 24,
+        "h": 24,
+        "couleur": "#3a2a1a",
+        "plein": false,
+        "trait": 2.4,
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "marche"
+     }
+    ],
+    "h": 68,
+    "rayon": 6,
+    "fond": "#2a170c",
+    "marge": [
+     3,
+     4,
+     11,
+     4
+    ],
+    "ecart": 6,
+    "extra": 0.35
+   },
+   {
+    "type": "rangee",
+    "enfants": [
+     {
+      "type": "rangee",
+      "flex": 1.3,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@cd",
+        "interligne": 1,
+        "corps": 15,
+        "h": 18,
+        "police": "gras",
+        "espacement": 2
+       }
+      ],
+      "commande": "source.cd",
+      "actifSi": "source=cd",
+      "fondActif": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#d6c6a2"
+        ],
+        [
+         1,
+         "#e9dcc0"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "rangee",
+      "flex": 1.3,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@radio",
+        "interligne": 1,
+        "corps": 15,
+        "h": 18,
+        "police": "gras",
+        "espacement": 2
+       }
+      ],
+      "commande": "source.radio",
+      "actifSi": "source=radio",
+      "fondActif": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#d6c6a2"
+        ],
+        [
+         1,
+         "#e9dcc0"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "rangee",
+      "flex": 1.3,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@usb",
+        "interligne": 1,
+        "corps": 15,
+        "h": 18,
+        "police": "gras",
+        "espacement": 2
+       }
+      ],
+      "commande": "source.usb",
+      "actifSi": "source=usb",
+      "fondActif": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#d6c6a2"
+        ],
+        [
+         1,
+         "#e9dcc0"
+        ]
+       ]
+      }
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@alea",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "aleatoire",
+      "si": "source!=radio"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@repet",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "repetition",
+      "si": "source!=radio"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@albums",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "parcourir",
+      "si": "source=usb"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@doss",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "dossier",
+      "si": "source=usb"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M12 4l8 9H4zM4 16h16v3H4z",
+        "l": 26,
+        "h": 26,
+        "couleur": "#3a2a1a",
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "ejecter",
+      "si": "source=cd"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@rech",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "recherche",
+      "si": "source=radio"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@pays",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "pays",
+      "si": "source=radio"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@genre",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "genre",
+      "si": "source=radio"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "texte",
+        "texte": "@eq",
+        "interligne": 1,
+        "h": 18
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "egaliseur"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M4 9h4l5-4v14l-5-4H4z",
+        "l": 26,
+        "h": 26,
+        "couleur": "#3a2a1a",
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "muet"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M7 7l10 10-5 5V2l5 5L7 17",
+        "l": 26,
+        "h": 26,
+        "couleur": "#3a2a1a",
+        "plein": false,
+        "trait": 2.2,
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "bluetooth"
+     }
+    ],
+    "h": 68,
+    "rayon": 6,
+    "fond": "#2a170c",
+    "marge": [
+     3,
+     4,
+     11,
+     4
+    ],
+    "ecart": 6,
+    "extra": 0.35
+   }
+  ],
+  "fond": "#53301c",
+  "trame": [
+   6,
+   17,
+   "#00000030"
+  ],
+  "police": "mono",
+  "couleur": "@texte",
+  "marge": [
+   16,
+   28,
+   12,
+   28
+  ],
+  "ecart": 14
+ }
+}

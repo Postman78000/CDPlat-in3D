@@ -315,7 +315,9 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
             canvas.fill(screen, active && node.hasActiveFill ? node.activeFill : node.fill, node.radius * s);
         }
     }
-    if (node.stripePeriod > 0) {
+    if (node.stripePeriod > 0 && node.stripesCrossed) {
+        weave(canvas, node, scaled(box));
+    } else if (node.stripePeriod > 0) {
         for (float y = 0; y < screen.h; y += node.stripePeriod * s) {
             canvas.fill({screen.x, screen.y + y, screen.w, node.stripes * s}, Paint::solid(node.stripeColor));
         }
@@ -437,9 +439,110 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::Needle:
             needle(canvas, node, box, state);
             break;
+        case NodeType::Dial:
+            dial(canvas, node, box, state);
+            break;
+        case NodeType::Eye:
+            eye(canvas, node, box, state);
+            break;
         default:
             break;
     }
+}
+
+// Deux nappes de fils en diagonale, en un seul masque : le coût ne dépend que de la surface
+void View::weave(Canvas& canvas, const Node& node, const Box& screen) {
+    const int x = static_cast<int>(std::lround(screen.x)), y = static_cast<int>(std::lround(screen.y));
+    const int w = static_cast<int>(screen.w), h = static_cast<int>(screen.h);
+    const int period = std::max(2, static_cast<int>(std::lround(node.stripePeriod * scale_)));
+    const int thread = std::max(1, static_cast<int>(std::lround(node.stripes * scale_)));
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    std::vector<uint8_t> cover(static_cast<size_t>(w) * static_cast<size_t>(h), 0);
+    for (int row = 0; row < h; ++row) {
+        for (int col = 0; col < w; ++col) {
+            const bool down = (col + row) % period < thread;
+            const bool up = ((col - row) % period + period) % period < thread;
+            cover[static_cast<size_t>(row) * w + col] = down && up ? 255 : down || up ? 170 : 0;
+        }
+    }
+    canvas.mask(cover.data(), w, h, x, y, node.stripeColor);
+}
+
+// Cadran : graduation, noms à intervalles égaux et aiguille. À la radio, les stations de la bande ;
+// pour un disque ou un fichier, les temps de la plage
+void View::dial(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    const float s = scale_;
+    const Box screen = scaled(box);
+    constexpr int kTicks = 80;
+    for (int i = 0; i <= kTicks; ++i) {
+        const float x = screen.x + (screen.w - 2 * s) * static_cast<float>(i) / kTicks;
+        const bool major = i % 16 == 0;
+        canvas.fill({x, screen.y + 8 * s, (major ? 2.0f : 1.5f) * s, (major ? 22.0f : 14.0f) * s},
+                    Paint::solid(node.color));
+    }
+    if (!lit_) {
+        return;
+    }
+    const bool radio = state.text("source") == "radio";
+    std::vector<std::string> marks = radio ? state.dial : std::vector<std::string>{};
+    if (!radio) {
+        // « durée » est un texte « minutes:secondes »
+        const std::string length = state.text("duree");
+        const size_t colon = length.find(':');
+        if (colon != std::string::npos) {
+            const int total = std::atoi(length.c_str()) * 60 + std::atoi(length.c_str() + colon + 1);
+            for (int i = 0; i < 6; ++i) {
+                marks.push_back(formatClock(total * i / 5));
+            }
+        }
+    }
+    TextStyle text = textStyle(node, s);
+    text.color = node.color;
+    const float room = screen.w / 6;
+    for (size_t i = 0; i < marks.size(); ++i) {
+        const float at = marks.size() > 1 ? static_cast<float>(i) / static_cast<float>(marks.size() - 1) : 0.5f;
+        const float wide = std::min(room - 8 * s, textWidth(text, marks[i]));
+        const float left = screen.x + std::clamp(screen.w * at - wide / 2, 0.0f, screen.w - wide);
+        drawText(canvas, text, marks[i], {left, screen.y + 34 * s, wide, screen.h - 34 * s}, Align::Left);
+    }
+    const char* field = radio ? "cadran.position" : "progression";
+    if (state.has(field)) {
+        const float at = static_cast<float>(std::clamp(state.number(field), 0.0, 1.0));
+        canvas.fill({screen.x + (screen.w - 3 * s) * at, screen.y, 3 * s, 34 * s}, Paint::solid(node.activeColor),
+                    1.5f * s);
+    }
+}
+
+// Œil magique : le secteur sombre se referme quand le niveau monte
+void View::eye(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    const Box screen = scaled(box);
+    const float radius = std::min(screen.w, screen.h) / 2;
+    const Point center{screen.x + screen.w / 2, screen.y + screen.h / 2};
+    const Box disc{center.x - radius, center.y - radius, 2 * radius, 2 * radius};
+    canvas.fill(disc, Paint::solid(node.dimColor), radius);
+    if (!lit_) {
+        return;
+    }
+    canvas.fill(disc, Paint::radial(0.5f, 0.5f, {{0.0f, node.color}, {0.35f, node.color}, {0.75f, node.dimColor}}),
+                radius);
+    double level = -40;
+    for (const char* field : {"niveau_g", "niveau_d"}) {
+        if (state.has(field)) {
+            level = std::max(level, state.number(field));
+        }
+    }
+    const float open = static_cast<float>(std::clamp(-level / 40, 0.0, 1.0));
+    const float half = (4 + 50 * open) * 3.14159265f / 180;
+    std::vector<Point> wedge{center};
+    for (int i = -4; i <= 4; ++i) {
+        const float angle = half * static_cast<float>(i) / 4;
+        wedge.push_back({center.x + std::sin(angle) * radius, center.y - std::cos(angle) * radius});
+    }
+    canvas.polygon(wedge, Paint::solid(node.dimColor));
+    const float core = radius * 0.32f;
+    canvas.fill({center.x - core, center.y - core, 2 * core, 2 * core}, Paint::solid(node.dimColor), core);
 }
 
 // Couleur moyenne de la pochette, assombrie pour que le texte reste lisible dessus
