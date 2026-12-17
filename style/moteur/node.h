@@ -13,7 +13,7 @@
 
 namespace cdpstyle {
 
-enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List, Needle, Dial, Eye };
+enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List, Needle, Dial, Eye, Steps };
 
 struct Node {
     NodeType type{NodeType::Box};
@@ -34,6 +34,9 @@ struct Node {
     float pressedOffset{0};
     float stripes{0}, stripePeriod{0};  // trame horizontale : épaisseur et pas
     bool stripesCrossed{false};         // toile : les fils se croisent en diagonale
+    float cut{0};                       // pans coupés, à la place des coins arrondis
+    float border{0};                    // filet : épaisseur
+    Color borderColor{};
     Color stripeColor;
 
     std::string text;                   // gabarit « {champ} » ou clé « @texte »

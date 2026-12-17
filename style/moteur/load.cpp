@@ -116,7 +116,8 @@ struct Loader {
             {"boite", NodeType::Box},       {"texte", NodeType::Text},      {"icone", NodeType::Icon},
             {"pochette", NodeType::Cover},  {"spectre", NodeType::Spectrum},{"progression", NodeType::Progress},
             {"curseur", NodeType::Slider},  {"liste", NodeType::List},    {"aiguille", NodeType::Needle},
-            {"cadran", NodeType::Dial},     {"oeil", NodeType::Eye}};
+            {"cadran", NodeType::Dial},     {"oeil", NodeType::Eye},
+            {"gradins", NodeType::Steps}};
         Node n;
         const std::string type = source.value("type", "boite");
         if (const auto found = types.find(type); found != types.end()) {
@@ -143,6 +144,11 @@ struct Loader {
             n.atY = source["position"].at(1).get<float>();
         }
         n.radius = source.value("rayon", 0.0f);
+        n.cut = source.value("coupe", 0.0f);
+        if (source.contains("bord")) {
+            n.border = source["bord"].at(0).get<float>();
+            n.borderColor = color(source["bord"].at(1));
+        }
         if (source.contains("fond")) {
             n.hasFill = true;
             n.fill = paint(source["fond"]);
