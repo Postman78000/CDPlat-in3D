@@ -20,7 +20,7 @@
 #include "core/platform.h"
 #include "core/platform_paths.h"
 #include "core/plugin_interface.h"
-#include "gles_core/keymap.h"
+#include "plugins/common/keymap.h"
 #include "src/runtime_log.h"
 
 #include <SDL3/SDL.h>
@@ -1198,7 +1198,7 @@ private:
                     }
                     break;
                 }
-                keyDown(cdp3d::keyName(event.key.key), (event.key.mod & SDL_KMOD_CTRL) != 0,
+                keyDown(cdpui::keyName(event.key.key), (event.key.mod & SDL_KMOD_CTRL) != 0,
                         (event.key.mod & SDL_KMOD_SHIFT) != 0, event.key.repeat);
                 break;
             default:

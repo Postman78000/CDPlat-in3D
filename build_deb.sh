@@ -15,23 +15,12 @@ BUILD_DIR="${2:-$ROOT_DIR/build/linux-release}"
 BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
 
 [ -x "$BUILD_DIR/cdplayer" ] || { echo "Erreur : $BUILD_DIR/cdplayer introuvable" >&2; exit 1; }
-if [ ! -f "$BUILD_DIR/plugins/player_champagne_web.so" ]; then
-    echo "Erreur : interface web absente de $BUILD_DIR." >&2
-    echo "Installez libgtk-3-dev et libwebkit2gtk-4.1-dev (architecture cible), puis reconstruisez." >&2
-    exit 1
-fi
-
 if [ ! -f "$BUILD_DIR/plugins/interface_unifiee.so" ] || [ ! -d "$BUILD_DIR/styles" ]; then
     echo "Erreur : interface unifiée ou styles absents de $BUILD_DIR." >&2
     exit 1
 fi
 
 cached() { grep -qE "^$1:BOOL=(ON|TRUE|1)$" "$BUILD_DIR/CMakeCache.txt"; }
-if cached CDP_BUILD_GLES_PLUGIN && [ ! -f "$BUILD_DIR/plugins/player_champagne_gles.so" ]; then
-    echo "Erreur : interface 3D absente de $BUILD_DIR." >&2
-    exit 1
-fi
-
 case "$(LC_ALL=C file -b "$BUILD_DIR/cdplayer")" in
     *"ARM aarch64"*) ARCH=arm64 ;;
     *"x86-64"*) ARCH=amd64 ;;
@@ -60,7 +49,6 @@ fi
 
 # Dépendances d'exécution, d'après les bibliothèques liées par le build
 DEPS="libc6, libstdc++6, debconf (>= 0.5) | debconf-2.0"
-DEPS="$DEPS, libwebkit2gtk-4.1-0, libgtk-3-0 | libgtk-3-0t64"
 DEPS="$DEPS, libcurl4 | libcurl4t64, libfftw3-double3, libasound2 | libasound2t64"
 DEPS="$DEPS, libwebp7"
 DEPS="$DEPS, libcdio19 | libcdio19t64, libcdio-cdda2 | libcdio-cdda2t64"
@@ -70,7 +58,7 @@ DEPS="$DEPS, libsqlite3-0"
 # SDL3 : paquet du système, sauf si elle a été compilée avec le projet.
 # Aucune dépendance à libegl1 ni libgles2 : SDL les charge à l'exécution, et le
 # pilote propriétaire de l'Orange Pi 4 Pro ne doit pas être masqué (§8.2).
-if cached CDP_BUILD_GLES_PLUGIN && [ ! -f "$STAGE_DIR/usr/local/lib/cdplat-in3d/libSDL3.so.0" ]; then
+if [ ! -f "$STAGE_DIR/usr/local/lib/cdplat-in3d/libSDL3.so.0" ]; then
     DEPS="$DEPS, libsdl3-0"
 fi
 # FFmpeg de la distribution : les versions majeures sont celles que lie le tuner.
@@ -81,7 +69,7 @@ if cached CDP_BUILD_USB; then
     DEPS="$DEPS, libtag2, libudev1"
 fi
 if cached CDP_BUILD_RADIO || cached CDP_BUILD_USB; then
-    plugin=$(ls "$BUILD_DIR"/plugins/player_champagne_web.so)
+    plugin="$BUILD_DIR/plugins/interface_unifiee.so"
     for soname in $(objdump -p "$plugin" | awk '/NEEDED/ && $2 ~ /^lib(avformat|avcodec|avutil|swresample)\.so\./ {print $2}'); do
         # libavformat.so.61 -> libavformat61
         package=$(printf '%s' "$soname" | sed -E 's/\.so\.([0-9]+)$/\1/')
@@ -107,12 +95,12 @@ Architecture: $ARCH
 Depends: $DEPS
 Recommends: $RECOMMENDS
 Maintainer: CDPlat-in3D <noreply@example.invalid>
-Description: Lecteur de CD audio et tuner de web radios, en 3D ou en 2D
+Description: Lecteur de CD audio, tuner de web radios et lecteur USB
  Lecture de CD audio, métadonnées MusicBrainz, pochettes, analyseur de
  spectre, Bluetooth et télécommande infrarouge ; tuner de web radios.
 EOF
 
-# Choix de la finition de la façade à l'installation (debconf)
+# Questions posées à l'installation (debconf)
 cat "$ROOT_DIR/installer/debian/templates" > "$STAGE_DIR/DEBIAN/templates"
 printf '\n' >> "$STAGE_DIR/DEBIAN/templates"
 cat "$ROOT_DIR/installer/debian/templates.pays" >> "$STAGE_DIR/DEBIAN/templates"

@@ -1,9 +1,9 @@
 // Touches SDL -> noms KeyboardEvent.key attendus par UiController::handleKey
 #include "test_check.h"
 
-#include "../plugins/common/gles_core/keymap.h"
+#include "../plugins/common/keymap.h"
 
-using cdp3d::keyName;
+using cdpui::keyName;
 
 int main() {
     CHECK(keyName(SDLK_SPACE) == " ");

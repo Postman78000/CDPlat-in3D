@@ -42,7 +42,6 @@
     "libsodium",
     "json-schema-validator",
     "sdl3",
-    "glm",
     {
       "name": "angle",
       "platform": "windows"

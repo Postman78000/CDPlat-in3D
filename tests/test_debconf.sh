@@ -44,39 +44,34 @@ reset() {
 reset
 LANG=C LC_ALL= run config
 LANG=C LC_ALL= run postinst
-expect "facade=1 finition=champagne pays=FR " "defauts"
+expect "pays=FR " "defauts"
 
 # Pays tiré de la langue du système à la première installation
 reset
 LC_ALL= LANG=fr_BE.UTF-8 run config
 run postinst
-expect "facade=1 finition=champagne pays=BE " "langue"
+expect "pays=BE " "langue"
 
-# Une seule couleur pour les trois appareils : façade et finition du tuner en découlent
+# Pays choisi et langue qui en découle
 lang() { cat "$work/etc/langue"; }
-check_color() {
+check_country() {
     reset
-    printf '%s' "$1" > "$work/db/cdplat-in3d_finition"
-    printf '%s' "$2" > "$work/db/cdplat-in3d_radio-pays"
+    printf '%s' "$1" > "$work/db/cdplat-in3d_radio-pays"
     run postinst
-    expect "facade=$3 finition=$4 pays=$2 " "couleur $1"
-    [ "$(cat "$work/etc/finition")" = "$5" ] || { echo "ECHEC finition $1" >&2; failures=$((failures + 1)); }
-    [ "$(lang)" = "$6" ] || { echo "ECHEC langue $1/$2 : $(lang)" >&2; failures=$((failures + 1)); }
+    expect "pays=$1 " "pays $1"
+    [ "$(lang)" = "$2" ] || { echo "ECHEC langue $1 : $(lang)" >&2; failures=$((failures + 1)); }
 }
-check_color champagne FR 1 champagne champagne fr
-check_color noir BE 2 noir noir fr
-check_color argent US 3 argent argent en
-check_color acajou DE 1 acajou acajou en
-# Valeurs invalides : champagne et France
+check_country BE fr
+check_country US en
+# Valeur invalide : France
 reset
-printf 'or' > "$work/db/cdplat-in3d_finition"
 printf 'France' > "$work/db/cdplat-in3d_radio-pays"
 run postinst
-expect "facade=1 finition=champagne pays=FR " "invalides"
+expect "pays=FR " "invalides"
 [ "$(lang)" = "fr" ] || { echo "ECHEC langue par defaut" >&2; failures=$((failures + 1)); }
 
-# Réinstallation : les réglages AAC ajoutés à la main sont conservés, la couleur et la
-# langue sont ceux des réponses
+# Réinstallation : les réglages AAC ajoutés à la main sont conservés, les anciens réglages de
+# façade sont abandonnés
 reset
 mkdir -p "$work/etc"
 printf 'facade=2
@@ -86,8 +81,7 @@ decodeurs_aac=gstreamer
 ' > "$work/etc/webradio.conf"
 LC_ALL= LANG=fr_BE.UTF-8 run config
 run postinst
-expect "facade=1 finition=champagne pays=CA decodeurs_aac=gstreamer " "reinstallation"
-[ "$(cat "$work/etc/finition")" = "champagne" ] || { echo "ECHEC finition du lecteur" >&2; failures=$((failures + 1)); }
+expect "pays=CA decodeurs_aac=gstreamer " "reinstallation"
 [ "$(lang)" = "fr" ] || { echo "ECHEC langue du Canada" >&2; failures=$((failures + 1)); }
 
 # Adresse de contact du lecteur USB (EF-INST-01, EF-COV-10) : écrite dans usb.conf
@@ -133,45 +127,8 @@ sed -e "s#/etc/cdplat-in3d#$work/etc#g" -e "s#/usr/share/debconf/confmodule#$wor
 sh "$work/postrm" purge
 [ ! -e "$work/etc/usb.conf" ] || { echo "ECHEC usb.conf conserve apres purge" >&2; failures=$((failures + 1)); }
 
-# Type d'écran et main (format compact, mode pile) : affichage.conf
-reset
-run config
-run postinst
-[ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=4-3 main=droite " ] ||
-    { echo "ECHEC affichage par defaut" >&2; failures=$((failures + 1)); }
-for pair in "16-9 gauche" "16-10 droite" "4-3 gauche"; do
-    set -- $pair
-    reset
-    printf '%s' "$1" > "$work/db/cdplat-in3d_ecran"
-    printf '%s' "$2" > "$work/db/cdplat-in3d_main"
-    run postinst
-    [ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=$1 main=$2 " ] ||
-        { echo "ECHEC affichage $pair" >&2; failures=$((failures + 1)); }
-done
-# Valeurs invalides : retour aux défauts
-reset
-printf '21-9' > "$work/db/cdplat-in3d_ecran"
-printf 'ambidextre' > "$work/db/cdplat-in3d_main"
-run postinst
-[ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=4-3 main=droite " ] ||
-    { echo "ECHEC affichage invalide" >&2; failures=$((failures + 1)); }
-# Réinstallation : le fichier, même modifié à la main, est la proposition
-reset
-mkdir -p "$work/etc"
-printf 'ecran=16-9
-main=gauche
-' > "$work/etc/affichage.conf"
-run config
-run postinst
-[ "$(grep -v '^#' "$work/etc/affichage.conf" | tr '\n' ' ')" = "ecran=16-9 main=gauche " ] ||
-    { echo "ECHEC affichage reinstallation" >&2; failures=$((failures + 1)); }
-# Désinstallation complète : affichage.conf supprimé
-sed -e "s#/etc/cdplat-in3d#$work/etc#g" -e "s#/usr/share/debconf/confmodule#$work/absent#g" "$source_dir/installer/debian/postrm" > "$work/postrm"
-sh "$work/postrm" purge
-[ ! -e "$work/etc/affichage.conf" ] || { echo "ECHEC affichage.conf conserve apres purge" >&2; failures=$((failures + 1)); }
-
 # Les modèles déclarent toutes les questions posées
-for name in finition ecran main radio-pays usb-contact; do
+for name in radio-pays usb-contact; do
     cat "$source_dir/installer/debian/templates" "$source_dir/installer/debian/templates.pays" |
         tr -d '\r' | grep -qx "Template: cdplat-in3d/$name" ||
         { echo "ECHEC modele absent : $name" >&2; failures=$((failures + 1)); }

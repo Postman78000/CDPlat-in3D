@@ -1,9 +1,9 @@
 // Contrôleur d'interface : moteur factice et horloge simulée
 #include "../core/disc_state_replay.h"
 #include "../core/media_watch.h"
-#include "../plugins/player_champagne_web/layout_model.h"
-#include "../plugins/player_champagne_web/ui_controller.h"
-#include "../plugins/player_champagne_web/volume_slider.h"
+#include "../plugins/common/cd/layout_model.h"
+#include "../plugins/common/cd/ui_controller.h"
+#include "../plugins/common/cd/volume_slider.h"
 #include "../style/adaptateurs/cd_adapter.h"
 #include "test_check.h"
 #include "fake_system_volume.h"

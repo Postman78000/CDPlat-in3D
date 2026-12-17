@@ -17,15 +17,12 @@ SetCompressor /SOLID lzma
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "usb.nsh"
-!include "finition.nsh"
 !include "tuner.nsh"
 !include "langue.nsh"
-!include "affichage.nsh"
 
 !define APPNAME "CDPlat-in3D"
 !define APPEXE "cdplayer.exe"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\CDPlat-in3D"
-!define WEBVIEW2_CLIENT "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Name "${APPNAME} ${VERSION}"
 OutFile "${OUTFILE}"
@@ -53,12 +50,8 @@ VIAddVersionKey /LANG=1036 "LegalCopyright" "${APPNAME}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
-; Après le choix du dossier : une installation précédente propose son réglage
-Page custom FinishPageCreate FinishPageLeave
 ; Adresse e-mail pour MusicBrainz : page à part, obligatoire, à chaque installation (EF-COV-10)
 Page custom UsbContactPageCreate UsbContactPageLeave
-Page custom DisplayScreenPageCreate DisplayScreenPageLeave
-Page custom DisplayHandPageCreate DisplayHandPageLeave
 Page custom RadioCountryPageCreate RadioCountryPageLeave
 !insertmacro MUI_PAGE_INSTFILES
 !ifdef PERUSER
@@ -101,9 +94,7 @@ Function .onInit
     Abort
   ${EndIf}
   !insertmacro SelectScope
-  Call ReadFinishOption
   Call ReadLanguageOption
-  Call ReadDisplayOptions
   Call ReadUsbOption
   Call ReadRadioOptions
 FunctionEnd
@@ -118,9 +109,7 @@ Section "${APPNAME}" SecApp
   !include "${FILES_NSH}"
 
   SetOutPath "$INSTDIR"
-  Call WriteFinish
   Call WriteLanguage
-  Call WriteDisplay
   Call WriteUsb
   Call WriteRadio
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -142,23 +131,6 @@ SectionEnd
 Section /o "Raccourci sur le Bureau" SecDesktop
   SetOutPath "$INSTDIR"
   CreateShortcut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${APPEXE}"
-SectionEnd
-
-; L'interface exige le runtime WebView2 (préinstallé sous Windows 11)
-Section "-WebView2"
-  SetRegView 64
-  ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT}" "pv"
-  ${If} $0 == ""
-    ReadRegStr $0 HKCU "Software\Microsoft\EdgeUpdate\Clients\${WEBVIEW2_CLIENT}" "pv"
-  ${EndIf}
-  ${If} $0 == ""
-  ${OrIf} $0 == "0.0.0.0"
-    DetailPrint "Runtime WebView2 non détecté"
-    MessageBox MB_ICONEXCLAMATION "Le runtime Microsoft WebView2 n'est pas installé. ${APPNAME} ne pourra pas afficher son interface.$\r$\n$\r$\nTéléchargement : https://developer.microsoft.com/microsoft-edge/webview2/" /SD IDOK
-  ${Else}
-    DetailPrint "Runtime WebView2 détecté : $0"
-  ${EndIf}
-  !insertmacro SelectScope
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

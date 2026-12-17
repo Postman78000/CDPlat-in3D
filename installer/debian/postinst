@@ -5,31 +5,10 @@ set -e
 conf_dir="${CDP_CONF_DIR:-/etc/cdplat-in3d}"
 
 if [ "$1" = "configure" ]; then
-    db_get cdplat-in3d/finition || RET=champagne
-    case "$RET" in
-        champagne|argent|noir|acajou) finish="$RET" ;;
-        *) finish=champagne ;;
-    esac
-    mkdir -p "$conf_dir"
-    printf '%s\n' "$finish" > "$conf_dir/finition"
-    chmod 644 "$conf_dir/finition"
-
-    # Type d'ecran et main (format compact, mode pile) : 4-3 et droite sans reponse valide
-    db_get cdplat-in3d/ecran || RET=4-3
-    case "$RET" in 4-3|16-9|16-10) screen="$RET" ;; *) screen=4-3 ;; esac
-    db_get cdplat-in3d/main || RET=droite
-    case "$RET" in droite|gauche) hand="$RET" ;; *) hand=droite ;; esac
-    {
-        printf '# Reglages d'"'"'affichage poses par l'"'"'installation\n'
-        printf 'ecran=%s\nmain=%s\n' "$screen" "$hand"
-    } > "$conf_dir/affichage.conf"
-    chmod 644 "$conf_dir/affichage.conf"
-
-    # Facade et finition du tuner : celles de la couleur choisie pour les trois appareils
-    radio_finish="$finish"
-    case "$finish" in noir) facade=2 ;; argent) facade=3 ;; *) facade=1 ;; esac
     db_get cdplat-in3d/radio-pays || RET=FR
     case "$RET" in [A-Z][A-Z]) country="$RET" ;; *) country=FR ;; esac
+
+    mkdir -p "$conf_dir"
 
     # Langue de l'interface (EF-TXT-06) : langue officielle du pays (francais pour les pays
     # francophones, anglais sinon) ; un fichier langue pose a la main est remplace
@@ -45,7 +24,7 @@ if [ "$1" = "configure" ]; then
         kept=$(grep -E '^(decodeurs_aac|ffmpeg_aac_dossier)=' "$conf_dir/webradio.conf" || true)
     fi
     {
-        printf 'facade=%s\nfinition=%s\npays=%s\n' "$facade" "$radio_finish" "$country"
+        printf 'pays=%s\n' "$country"
         if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
     } > "$conf_dir/webradio.conf"
     chmod 644 "$conf_dir/webradio.conf"
