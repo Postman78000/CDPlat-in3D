@@ -123,6 +123,12 @@ Ajouts avec le style Années 50 :
 | `ampoules` | guirlande : une ampoule sur quatre allumée, avance d'un cran par seconde de lecture |
 | `teintes` | sur un `spectre` : couleurs qui se suivent par groupes de trois barres |
 
+Ajout avec le style Zen :
+
+| Élément | Effet |
+|---------|-------|
+| `ondes` | ronds dans l'eau qui naissent au centre, s'élargissent et s'effacent pendant la lecture (dix images par seconde) |
+
 Les animations des maquettes sont des propriétés déclarées (rotation, pulsation, onde, chenillard) avec
 durée et décalage.
 

@@ -66,6 +66,7 @@ using Clock = std::chrono::steady_clock;
 constexpr const char* kVersion = "3.0.0";
 constexpr int kSpectrumBars = 36;
 constexpr int kFrameMs = 33;
+constexpr std::chrono::milliseconds kAnimationStep{100};   // animations : dix images par seconde
 
 std::string environment(const char* name) {
     const char* value = std::getenv(name);
@@ -538,7 +539,10 @@ public:
             std::string next = signature(state_);
             if (carousel()) {
                 drawn.clear();
-            } else if (redraw_ || dirty_ || next != drawn) {
+            } else if (redraw_ || dirty_ || next != drawn ||
+                       (view_->animating() && now - animated_ >= kAnimationStep)) {
+                animated_ = now;
+                view_->setTime(std::chrono::duration<double>(now - started).count());
                 const auto before = Clock::now();
                 if (redraw_) {
                     view_->invalidate();
@@ -1049,6 +1053,7 @@ private:
     std::unique_ptr<View> view_;
     Canvas canvas_;
     SDL_Window* window_{nullptr};
+    Clock::time_point animated_{};
 #ifdef __linux__
     std::unique_ptr<Framebuffer> screen_;
     Clock::time_point refreshed_{};

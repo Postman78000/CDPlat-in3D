@@ -521,6 +521,23 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::Eye:
             eye(canvas, node, box, state);
             break;
+        case NodeType::Ripples: {
+            // Ronds dans l'eau : ils naissent au bord de la pochette, s'élargissent et s'effacent.
+            // Ils vivent pendant la lecture et se figent sinon. Relevés ici, tracés par-dessus ensuite.
+            const bool playing = lit_ && (state.text("etat") == "lecture" || state.flag("direct"));
+            animating_ = animating_ || playing;
+            const int rings = std::max(1, node.count);
+            const Point center{screen.x + screen.w / 2, screen.y + screen.h / 2};
+            const float half = std::min(screen.w, screen.h) / 2;
+            for (int i = 0; i < rings; ++i) {
+                const double phase = std::fmod((playing ? time_ / 4.2 : 0.0) + static_cast<double>(i) / rings, 1.0);
+                const float grown = 1.0f - static_cast<float>((1 - phase) * (1 - phase));     // ralentit en s'éloignant
+                Color faded = color;
+                faded.a = static_cast<uint8_t>(color.a * (1.0 - phase));
+                ripples_.push_back({center, half * (0.74f + 0.32f * grown), node.strokeWidth * s, faded});
+            }
+            break;
+        }
         case NodeType::Bulbs: {
             // Une ampoule sur quatre est allumée ; la guirlande avance d'un cran par seconde de lecture
             const int bulbs = std::max(1, node.count);
@@ -969,12 +986,33 @@ void View::drawMatrix(Canvas& canvas, const TextStyle& style, const std::string&
 }
 
 void View::render(Canvas& canvas, const ScreenState& state) {
+    compose(canvas, state);
+    ripple(canvas, nullptr);
+}
+
+// Tracés par-dessus l'écran composé, qu'ils laissent intact ; rend la zone qu'ils couvrent
+IRect View::ripple(Canvas& canvas, std::vector<SavedPixel>* under) {
+    IRect covered;
+    for (const Ripple& r : ripples_) {
+        canvas.ring(r.center, r.radius, r.width, r.color, under);
+        const int reach = static_cast<int>(std::ceil(r.radius + r.width / 2 + 1));
+        const IRect area{static_cast<int>(r.center.x) - reach, static_cast<int>(r.center.y) - reach,
+                         2 * reach + 1, 2 * reach + 1};
+        covered = covered.unite(area.intersect(canvas.bounds()));
+    }
+    return covered;
+}
+
+void View::compose(Canvas& canvas, const ScreenState& state) {
+    ripples_.clear();
     zones_.clear();
     lit_ = state.flag("marche");
+    animating_ = false;
     if (root_) {
         paint(canvas, *root_, {0, 0, width_, height_}, state, false);
         if (state.window.kind != WindowKind::None) {
             window(canvas, state);
+            ripples_.clear();     // rien ne passe devant une fenêtre
         }
     }
 }
@@ -982,8 +1020,14 @@ void View::render(Canvas& canvas, const ScreenState& state) {
 std::vector<IRect> View::update(Canvas& canvas, const ScreenState& state) {
     std::vector<DrawOp> ops;
     canvas.resetClip();
+    // Les tracés animés de l'image précédente sont d'abord effacés
+    if (drawn_.empty()) {
+        under_.clear();
+    } else {
+        canvas.restore(under_);
+    }
     canvas.record(&ops);
-    render(canvas, state);
+    compose(canvas, state);
     canvas.record(nullptr);
     std::vector<IRect> areas;
     if (drawn_.empty()) {
@@ -993,9 +1037,16 @@ std::vector<IRect> View::update(Canvas& canvas, const ScreenState& state) {
     }
     for (const IRect& area : areas) {
         canvas.setClip(area);
-        render(canvas, state);
+        compose(canvas, state);
     }
     canvas.resetClip();
+    const IRect covered = ripple(canvas, &under_);
+    for (const IRect& area : {rippled_, covered}) {
+        if (!area.empty()) {
+            areas.push_back(area);
+        }
+    }
+    rippled_ = covered;
     drawn_ = std::move(ops);
     return areas;
 }

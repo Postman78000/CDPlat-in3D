@@ -13,7 +13,7 @@
 
 namespace cdpstyle {
 
-enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List, Needle, Dial, Eye, Steps, Bulbs };
+enum class NodeType { Row, Column, Stack, Box, Text, Icon, Cover, Spectrum, Progress, Slider, List, Needle, Dial, Eye, Steps, Bulbs, Ripples };
 
 struct Node {
     NodeType type{NodeType::Box};
