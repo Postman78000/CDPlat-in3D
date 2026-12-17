@@ -50,6 +50,9 @@ private:
     void leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
     void list(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void window(Canvas& canvas, const ScreenState& state);
+    Color coverTint(const Picture& cover);
+    void levelBar(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
+    void waveform(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void needle(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void drawMatrix(Canvas& canvas, const TextStyle& style, const std::string& text, const Box& box,
                     Align align);
@@ -75,6 +78,8 @@ private:
     std::optional<Zone> held_;
     bool lit_{true};                // appareil en marche : voyants et afficheur
     int page_{0};                   // page de la grille en boutons
+    decltype(Picture::rgba) tinted_;     // pochette dont `tint_` est la couleur
+    Color tint_;
     int followed_{-1};              // ligne en cours suivie par la grille des pistes
     std::vector<DrawOp> drawn_;     // tracés de l'image en place
 };

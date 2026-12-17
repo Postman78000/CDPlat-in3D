@@ -83,6 +83,14 @@ condition (`si: source == radio`). C'est ainsi que passent les « légères adap
 | Indicateurs | voyant, spectre (barres, circulaire, traits), vu-mètre à aiguille, crêtes-mètre, barre de progression, cadran |
 | Données | liste, pochette, étiquettes |
 
+Propriétés ajoutées avec le style Galerie :
+
+| Propriété | Sur | Effet |
+|-----------|-----|-------|
+| `teinte: true` | un élément à `fond` en dégradé | la première couleur vient de la pochette (moyenne assombrie) ; sans pochette, celle du style |
+| `champ`, `echelle: [[de, 0], [à, 1]]` | `progression` | crête-mètre : barre de niveau découpée par `segments`, colorée par `paliers` |
+| `nombre` | `progression` sans `champ` | forme d'onde décorative fixe ; `progression` colore la partie jouée |
+
 Les animations des maquettes sont des propriétés déclarées (rotation, pulsation, onde, chenillard) avec
 durée et décalage.
 
@@ -115,6 +123,7 @@ Un composant utile à un deuxième style est déplacé dans la bibliothèque com
 - Repris de la branche 2D : surface à zones salies, sorties fenêtre et `/dev/fb0`, tactile.
 - À ajouter : formes anticrénelées, dégradés, ombres, rotation d'images, texte TrueType (`stb_truetype`,
   déjà utilisé par la 3D) avec police de secours pour le japonais.
+- Sur un écran `/dev/fb0` de 16 bits, un tramage ordonné évite les anneaux dans les dégradés.
 - Les fonds et ombres sont calculés une fois ; seuls les éléments changeants sont redessinés (Raspberry).
 - **3D (#46)** : la même disposition, chaque élément recevant une hauteur et une matière ; le texte et les
   indicateurs sont des images du moteur 2D posées sur les faces.
