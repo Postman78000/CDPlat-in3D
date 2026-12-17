@@ -44,7 +44,8 @@ add_library(cdp_style_engine STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/path.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/dot_font.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/view.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/window.cpp)
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/window.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/moteur/carrousel.cpp)
 target_link_libraries(cdp_style_engine PUBLIC cdp_style_contract cdp_style_surface
     PRIVATE nlohmann_json::nlohmann_json)
 set_target_properties(cdp_style_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -81,6 +82,9 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
         cdp_host cdp_audio cdp_platform cdp_ui_shared SDL3::SDL3 Threads::Threads)
     if(TARGET cdp_style_output)
         target_link_libraries(interface_unifiee PRIVATE cdp_style_output)
+        # Carrousel des pochettes en OpenGL ES, chargé par SDL à l'ouverture seulement
+        target_sources(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/carrousel_gles.cpp)
+        target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_CARROUSEL_3D=1)
     endif()
     target_compile_options(interface_unifiee PRIVATE ${CDP_WARNING_FLAGS})
     set_target_properties(interface_unifiee PROPERTIES
