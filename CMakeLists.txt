@@ -862,6 +862,13 @@ if(TARGET player_champagne_gles)
         install(FILES ${CDP_ANGLE_DLLS} DESTINATION ".")
     endif()
 endif()
+# Interface unifiée et ses styles (à côté de l'exécutable sous Windows, dans share/ sous Linux)
+if(TARGET interface_unifiee)
+    install(TARGETS interface_unifiee
+        LIBRARY DESTINATION ${CDP_INSTALL_PLUGINDIR}
+        RUNTIME DESTINATION ${CDP_INSTALL_PLUGINDIR})
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/styles/" DESTINATION ${CDP_INSTALL_PACKDIR}/styles)
+endif()
 if(TARGET player_champagne_web OR TARGET player_champagne_gles)
     install(DIRECTORY "${CMAKE_BINARY_DIR}/web/" DESTINATION ${CDP_INSTALL_WEBDIR})
     if(CDP_OS_WINDOWS)

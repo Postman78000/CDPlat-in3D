@@ -24,6 +24,7 @@
 #include "src/runtime_log.h"
 
 #include <SDL3/SDL.h>
+#include <nlohmann/json.hpp>
 
 #ifdef _MSC_VER
 #pragma warning(push, 0)
@@ -40,11 +41,11 @@
 
 #include "style/adaptateurs/eq_window.h"
 #include "style/adaptateurs/folder_window.h"
-#ifdef __linux__
-#include "style/sortie/framebuffer.h"
 #ifdef CDP_STYLE_CARROUSEL_3D
 #include "style/sortie/carrousel_gles.h"
 #endif
+#ifdef __linux__
+#include "style/sortie/framebuffer.h"
 #endif
 
 #include <array>
@@ -411,14 +412,7 @@ public:
     ~StyleInterfacePlugin() override { shutdown(); }
 
     bool initialize(IPlayerEngine* engine) override {
-        const std::string chosen = environment("CDPLAT_IN3D_STYLE_DIR");
-        const fs::path directory = chosen.empty() ? cdp::executableDir() / "styles" / "champagne"
-                                                  : cdp::pathFromUtf8(chosen);
-        std::vector<std::string> errors;
-        if (!loadStyle(cdp::pathToUtf8(directory), style_, errors)) {
-            for (const std::string& error : errors) {
-                report(error);
-            }
+        if (!loadFirstStyle()) {
             return false;
         }
         // Données communes à tous les styles, installées à côté d'eux
@@ -428,7 +422,7 @@ public:
             cdp::syncEqualizerFromDisk(device);
         }
         sendCdEqualizer();
-        const fs::path common = cdp::executableDir() / "styles" / "commun";
+        const fs::path common = stylesRoot() / "commun";
         installMessages(common / "messages");
         const Switch requestSwitch = [this](const std::string& target) { switchTarget_ = target; };
 
@@ -535,6 +529,9 @@ public:
             }
             if (rotationOpen_) {
                 state_.window = rotationWindow();
+            }
+            if (stylesOpen_) {
+                state_.window = styleWindow();
             }
             std::string next = signature(state_);
             if (carousel()) {
@@ -653,7 +650,7 @@ private:
 #endif
 
     bool openWindow() {
-        view_ = std::make_unique<View>(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
+        makeView();
 #ifdef __linux__
         if (directOutput()) {
             return openScreen();
@@ -671,7 +668,9 @@ private:
             w = static_cast<int>(w * fit);
             h = static_cast<int>(h * fit);
         }
-        window_ = SDL_CreateWindow("CDPlat-in3D", w, h, SDL_WINDOW_RESIZABLE);
+        const SDL_WindowFlags flags =
+            SDL_WINDOW_RESIZABLE | (environment("CDPLAT_IN3D_FULLSCREEN") == "1" ? SDL_WINDOW_FULLSCREEN : 0);
+        window_ = SDL_CreateWindow("CDPlat-in3D", w, h, flags);
         if (!window_) {
             report(std::string("fenêtre : ") + SDL_GetError());
             return false;
@@ -694,7 +693,13 @@ private:
             if (powerKey(command)) {
                 continue;
             }
-            if (rotationOpen_) {
+            if (command.name == "style.choisir") {
+                if (command.phase == Phase::Tap) {
+                    openStyles();
+                }
+            } else if (stylesOpen_) {
+                styleCommand(command);
+            } else if (rotationOpen_) {
                 rotationCommand(command);
             } else if (FolderWindow* folders = openFolders()) {
                 folders->handle(command);
@@ -744,6 +749,125 @@ private:
 #else
         (void)now;
 #endif
+    }
+
+    // Dossiers de styles installés à côté du programme
+    static fs::path stylesRoot() {
+        // À côté de l'exécutable (Windows, build) ; sinon dans share/ (paquet Linux)
+        const fs::path beside = cdp::executableDir() / "styles";
+        std::error_code ec;
+        return fs::is_directory(beside, ec) ? beside
+                                            : cdp::executableDir().parent_path() / "share" / "cdplat-in3d" / "styles";
+    }
+
+    static fs::path styleFile() {
+        const std::string stateDir = environment("CDPLAT_IN3D_STATE_DIR");
+        return (stateDir.empty() ? cdp::cacheDir() : cdp::pathFromUtf8(stateDir)) / "style.txt";
+    }
+
+    // Dossier forcé, puis style choisi à la dernière utilisation, puis Champagne
+    bool loadFirstStyle() {
+        std::vector<fs::path> candidates;
+        const std::string forced = environment("CDPLAT_IN3D_STYLE_DIR");
+        if (!forced.empty()) {
+            candidates.push_back(cdp::pathFromUtf8(forced));
+        } else {
+            std::ifstream saved(styleFile());
+            std::string id;
+            if (saved >> id && id.find_first_of("/\\.") == std::string::npos) {
+                candidates.push_back(stylesRoot() / id);
+            }
+            candidates.push_back(stylesRoot() / "champagne");
+        }
+        for (const fs::path& directory : candidates) {
+            if (loadFrom(directory)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool loadFrom(const fs::path& directory) {
+        Style fresh;
+        std::vector<std::string> errors;
+        if (!loadStyle(cdp::pathToUtf8(directory), fresh, errors)) {
+            for (const std::string& error : errors) {
+                report(error);
+            }
+            return false;
+        }
+        style_ = std::move(fresh);
+        styleDirectory_ = directory;
+        return true;
+    }
+
+    void makeView() {
+        view_ = std::make_unique<View>(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
+        view_->setStyleButton(true);
+    }
+
+    void openStyles() {
+        styles_.clear();
+        std::error_code ec;
+        for (const auto& entry : fs::directory_iterator(stylesRoot(), ec)) {
+            std::ifstream manifest(entry.path() / "style.json");
+            const auto json = nlohmann::json::parse(manifest, nullptr, false);
+            if (json.is_object()) {
+                styles_.push_back({entry.path(), json.value("nom", cdp::pathToUtf8(entry.path().filename()))});
+            }
+        }
+        std::sort(styles_.begin(), styles_.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+        styleChoice_ = 0;
+        for (size_t i = 0; i < styles_.size(); ++i) {
+            if (styles_[i].first.filename() == styleDirectory_.filename()) {
+                styleChoice_ = static_cast<int>(i);
+            }
+        }
+        rotationOpen_ = false;
+        stylesOpen_ = !styles_.empty();
+        dirty_ = true;
+    }
+
+    Window styleWindow() const {
+        Window window;
+        window.kind = WindowKind::List;
+        window.title = "Style";
+        window.selected = styleChoice_;
+        for (const auto& [directory, name] : styles_) {
+            const bool current = directory.filename() == styleDirectory_.filename();
+            window.items.push_back({"", name, "", current, true});
+        }
+        return window;
+    }
+
+    void styleCommand(const Command& command) {
+        if (command.phase != Phase::Tap) {
+            return;
+        }
+        const int last = static_cast<int>(styles_.size()) - 1;
+        if (command.name == "fenetre.choisir" || command.name == "fenetre.valider") {
+            const int choice = command.name == "fenetre.choisir" ? command.value : styleChoice_;
+            if (choice >= 0 && choice <= last) {
+                changeStyle(styles_[static_cast<size_t>(choice)].first);
+            }
+        } else if (command.name == "fenetre.defiler") {
+            styleChoice_ = std::clamp(styleChoice_ + command.value, 0, std::max(0, last));
+        } else if (command.name == "fenetre.fermer") {
+            stylesOpen_ = false;
+        }
+        dirty_ = true;
+    }
+
+    // Changement immédiat : la lecture continue, seul le dessin est remplacé
+    void changeStyle(const fs::path& directory) {
+        stylesOpen_ = false;
+        if (!loadFrom(directory)) {
+            return;
+        }
+        std::ofstream(styleFile()) << cdp::pathToUtf8(directory.filename()) << '\n';
+        makeView();
+        view_->resize(canvas_.width(), canvas_.height());
+        redraw_ = true;
     }
 
     Window rotationWindow() const {
@@ -861,12 +985,12 @@ private:
     // d'échec, le carrousel à plat du style la remplace jusqu'à la fin
     bool carousel() {
 #ifdef CDP_STYLE_CARROUSEL_3D
-        const bool wanted = screen_ && !flowFailed_ && state_.window.kind == WindowKind::Covers &&
-                            environment("CDPLAT_IN3D_CARROUSEL") != "plat" &&
-                            environment("CDPLAT_IN3D_ORIENTATION") != "portrait";
+        const bool wanted = !flowFailed_ && state_.window.kind == WindowKind::Covers &&
+                            canvas_.width() >= canvas_.height() &&
+                            environment("CDPLAT_IN3D_CARROUSEL") != "plat";
         if (wanted && !flow_.isOpen()) {
             std::string error;
-            if (!flow_.open(style_, screen_->rotation(), error)) {
+            if (!flow_.open(style_, currentRotation(), error, window_)) {
                 report(error);
                 flowFailed_ = true;
                 redraw_ = true;
@@ -874,14 +998,10 @@ private:
             }
         }
         if (!wanted) {
-            if (flow_.isOpen()) {
-                flow_.close();
-                carouselMoving_ = false;
-                redraw_ = true;         // l'écran a été repris : tout est à redonner
-            }
+            closeCarousel();
             return false;
         }
-        if (!flow_.pumpEvents()) {
+        if (!window_ && !flow_.pumpEvents()) {
             running_ = false;
         }
         carouselMoving_ = flow_.draw(state_.window, view_->format("@fenetre_fermer", state_));
@@ -891,27 +1011,35 @@ private:
 #endif
     }
 
-#ifdef __linux__
-    // Contacts du carrousel 3D ; les touches et la molette suivent le chemin ordinaire
-    bool carouselInput(const Input& in) {
+    void closeCarousel() {
+#ifdef CDP_STYLE_CARROUSEL_3D
+        if (flow_.isOpen()) {
+            flow_.close();
+            carouselMoving_ = false;
+            redraw_ = true;         // l'écran a été repris : tout est à redonner
+        }
+#endif
+    }
+
+    // Contacts du carrousel 3D ; faux s'il n'est pas affiché
+    bool carouselPointer(Phase phase, float x, float y) {
 #ifdef CDP_STYLE_CARROUSEL_3D
         if (!flow_.isOpen() || state_.window.kind != WindowKind::Covers) {
             return false;
         }
-        switch (in.type) {
-            case Input::Type::Down: flowTouch_.press(in.x, in.y); return true;
-            case Input::Type::Move: send(flowTouch_.move(flow_.layout(), in.x, in.y)); return true;
-            case Input::Type::Up:
-                send(flowTouch_.release(flow_.layout(), state_.window, in.x, in.y));
-                return true;
-            default: return false;
+        if (phase == Phase::Press) {
+            flowTouch_.press(x, y);
+        } else if (phase == Phase::Tap) {
+            send(flowTouch_.move(flow_.layout(), x, y));
+        } else {
+            send(flowTouch_.release(flow_.layout(), state_.window, x, y));
         }
+        return true;
 #else
-        (void)in;
+        (void)phase; (void)x; (void)y;
         return false;
 #endif
     }
-#endif
 
     void waitInputs() {
 #ifdef __linux__
@@ -919,13 +1047,10 @@ private:
             std::vector<Input> inputs;
             screen_->poll(inputs, carouselMoving_ ? 0 : kFrameMs);
             for (const Input& in : inputs) {
-                if (carouselInput(in)) {
-                    continue;
-                }
                 switch (in.type) {
                     case Input::Type::Down:  press(in.x, in.y); break;
                     case Input::Type::Up:    release(in.x, in.y); break;
-                    case Input::Type::Move:  send(view_->move(in.x, in.y)); break;
+                    case Input::Type::Move:  drag(in.x, in.y); break;
                     case Input::Type::Wheel: wheel(in.step); break;
                     case Input::Type::Key:   keyDown(in.key, in.ctrl, in.shift, in.repeat); break;
                 }
@@ -934,19 +1059,31 @@ private:
         }
 #endif
         SDL_Event event;
-        if (SDL_WaitEventTimeout(&event, kFrameMs)) {
+        if (SDL_WaitEventTimeout(&event, carouselMoving_ ? 0 : kFrameMs)) {
             do {
                 handle(event);
             } while (SDL_PollEvent(&event));
         }
     }
 
+    void drag(float x, float y) {
+        if (!carouselPointer(Phase::Tap, x, y)) {
+            send(view_->move(x, y));
+        }
+    }
+
     void press(float x, float y) {
+        if (carouselPointer(Phase::Press, x, y)) {
+            return;
+        }
         send(view_->press(x, y));
         dirty_ = true;
     }
 
     void release(float x, float y) {
+        if (carouselPointer(Phase::Release, x, y)) {
+            return;
+        }
         send(view_->release(x, y));
         dirty_ = true;
     }
@@ -961,7 +1098,7 @@ private:
         if (name.empty()) {
             return;
         }
-        if (rotationOpen_ && !ctrl) {
+        if ((rotationOpen_ || stylesOpen_) && !ctrl) {
             const char* command = name == "ArrowUp" || name == "ArrowDown" ? "fenetre.defiler"
                                   : name == "Enter"                        ? "fenetre.valider"
                                   : name == "Escape"                       ? "fenetre.fermer"
@@ -988,6 +1125,12 @@ private:
             case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 running_ = false;
                 break;
+            case SDL_EVENT_WINDOW_MOVED:
+            case SDL_EVENT_WINDOW_RESIZED:
+                if (window_ && event.window.windowID == SDL_GetWindowID(window_)) {
+                    closeCarousel();
+                }
+                break;
             case SDL_EVENT_WINDOW_EXPOSED:
                 redraw_ = true;
                 break;
@@ -1003,7 +1146,7 @@ private:
                 break;
             case SDL_EVENT_MOUSE_MOTION:
                 if (event.motion.state & SDL_BUTTON_LMASK) {
-                    send(view_->move(event.motion.x * density, event.motion.y * density));
+                    drag(event.motion.x * density, event.motion.y * density);
                 }
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
@@ -1054,16 +1197,16 @@ private:
     Canvas canvas_;
     SDL_Window* window_{nullptr};
     Clock::time_point animated_{};
-#ifdef __linux__
-    std::unique_ptr<Framebuffer> screen_;
-    Clock::time_point refreshed_{};
 #ifdef CDP_STYLE_CARROUSEL_3D
     CarouselGles flow_;
     CarouselTouch flowTouch_;
     bool flowFailed_{false};
 #endif
-    bool carouselMoving_{false};
+#ifdef __linux__
+    std::unique_ptr<Framebuffer> screen_;
+    Clock::time_point refreshed_{};
 #endif
+    bool carouselMoving_{false};
     std::vector<std::unique_ptr<Source>> sources_;
     CdSource* cd_{nullptr};
     UsbSource* usb_{nullptr};
@@ -1073,6 +1216,10 @@ private:
     bool powerHeld_{false};             // touche de marche enfoncée
     Clock::time_point powerPressed_{};
     bool rotationOpen_{false};
+    bool stylesOpen_{false};
+    int styleChoice_{0};
+    std::vector<std::pair<fs::path, std::string>> styles_;
+    fs::path styleDirectory_;
     int rotationChoice_{0};
     bool redraw_{true};     // tout redessiner
     bool dirty_{false};     // comparer, même si l'état n'a pas changé

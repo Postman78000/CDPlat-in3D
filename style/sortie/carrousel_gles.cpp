@@ -196,8 +196,13 @@ const CarouselLayout& CarouselGles::layout() const {
     return impl_ ? impl_->layout : none;
 }
 
-bool CarouselGles::open(const Style& style, int rotation, std::string& error) {
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "kmsdrm");
+bool CarouselGles::open(const Style& style, int rotation, std::string& error, SDL_Window* over) {
+    if (!over) {
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "kmsdrm");
+    }
+#ifdef _WIN32
+    SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1");       // ANGLE, livré avec l'application
+#endif
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         error = std::string("carrousel 3D : ") + SDL_GetError();
         return false;
@@ -208,7 +213,18 @@ bool CarouselGles::open(const Style& style, int rotation, std::string& error) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    impl->window = SDL_CreateWindow("CDPlat-in3D", 1280, 800, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
+    if (over) {
+        int x = 0, y = 0, w = 0, h = 0;
+        SDL_GetWindowPosition(over, &x, &y);
+        SDL_GetWindowSize(over, &w, &h);
+        impl->window = SDL_CreateWindow("CDPlat-in3D", w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
+        if (impl->window) {
+            SDL_SetWindowParent(impl->window, over);
+            SDL_SetWindowPosition(impl->window, x, y);
+        }
+    } else {
+        impl->window = SDL_CreateWindow("CDPlat-in3D", 1280, 800, SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
+    }
     impl->context = impl->window ? SDL_GL_CreateContext(impl->window) : nullptr;
     impl_ = std::move(impl);
     Impl& g = *impl_;
@@ -229,7 +245,9 @@ bool CarouselGles::open(const Style& style, int rotation, std::string& error) {
         return false;
     }
     SDL_GL_SetSwapInterval(1);
-    SDL_HideCursor();
+    if (!over) {
+        SDL_HideCursor();
+    }
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(g.window, &w, &h);
     g.glViewport(0, 0, w, h);

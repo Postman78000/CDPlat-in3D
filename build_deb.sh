@@ -21,6 +21,11 @@ if [ ! -f "$BUILD_DIR/plugins/player_champagne_web.so" ]; then
     exit 1
 fi
 
+if [ ! -f "$BUILD_DIR/plugins/interface_unifiee.so" ] || [ ! -d "$BUILD_DIR/styles" ]; then
+    echo "Erreur : interface unifiée ou styles absents de $BUILD_DIR." >&2
+    exit 1
+fi
+
 cached() { grep -qE "^$1:BOOL=(ON|TRUE|1)$" "$BUILD_DIR/CMakeCache.txt"; }
 if cached CDP_BUILD_GLES_PLUGIN && [ ! -f "$BUILD_DIR/plugins/player_champagne_gles.so" ]; then
     echo "Erreur : interface 3D absente de $BUILD_DIR." >&2

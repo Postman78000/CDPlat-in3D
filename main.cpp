@@ -324,7 +324,11 @@ int main(int argc, char* argv[]) {
     } else {
         const std::filesystem::path gles = cdp::findPlugin("player_champagne_gles");
         const std::filesystem::path web = cdp::findPlugin("player_champagne_web");
+        const std::filesystem::path unified = cdp::findPlugin("interface_unifiee");
         std::error_code ec;
+        if (ui == "auto" && std::filesystem::exists(unified, ec)) {
+            pluginFiles.push_back(unified);
+        }
         // Un build sans interface 3D passe directement à la 2D
         if (ui == "3d" || (ui == "auto" && std::filesystem::exists(gles, ec))) {
             pluginFiles.push_back(gles);
