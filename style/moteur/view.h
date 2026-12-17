@@ -20,6 +20,8 @@ public:
     // Taille de l'écran : choisit paysage ou portrait et l'échelle
     void resize(int width, int height);
     void render(Canvas& canvas, const ScreenState& state);
+    void setTime(double seconds) { time_ = seconds; }   // horloge des animations
+    bool animating() const { return animating_; }       // le dernier dessin bouge avec le temps
     // Ne redessine que ce qui a changé depuis le dernier appel, sur la même toile, et rend les
     // zones modifiées. Tout est redessiné après resize() ou invalidate()
     std::vector<IRect> update(Canvas& canvas, const ScreenState& state);
@@ -45,6 +47,8 @@ private:
     bool visible(const Node& node, const ScreenState& state) const;
     bool matches(const std::string& condition, const ScreenState& state) const;
     float preferred(const Node& node, const ScreenState& state, bool horizontal) const;
+    void compose(Canvas& canvas, const ScreenState& state);
+    IRect ripple(Canvas& canvas, std::vector<SavedPixel>* under);
     void paint(Canvas& canvas, const Node& node, Box box, const ScreenState& state, bool active);
     void children(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
     void leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active);
@@ -81,11 +85,21 @@ private:
     std::vector<Zone> zones_;
     std::optional<Zone> held_;
     bool lit_{true};                // appareil en marche : voyants et afficheur
+    bool animating_{false};
+    double time_{0};
     int page_{0};                   // page de la grille en boutons
     decltype(Picture::rgba) tinted_;     // pochette dont `tint_` est la couleur
     Color tint_;
     int followed_{-1};              // ligne en cours suivie par la grille des pistes
     std::vector<DrawOp> drawn_;     // tracés de l'image en place
+    struct Ripple {
+        Point center;
+        float radius{0}, width{0};
+        Color color;
+    };
+    std::vector<Ripple> ripples_;
+    std::vector<SavedPixel> under_;     // ce que les ronds recouvrent
+    IRect rippled_;
 };
 
 } // namespace cdpstyle

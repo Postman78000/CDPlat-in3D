@@ -263,6 +263,54 @@ void Canvas::line(Point from, Point to, float width, Color color) {
     dirty_ = dirty_.unite(area);
 }
 
+void Canvas::ring(Point center, float radius, float width, Color color, std::vector<SavedPixel>* under) {
+    const float outer = radius + width / 2 + 1, inner = radius - width / 2 - 1;
+    const IRect area = region(center.x - outer, center.y - outer, center.x + outer, center.y + outer);
+    if (record_ || area.empty()) {
+        return;
+    }
+    const auto span = [&](int y, float dy, float from, float to) {
+        const int first = std::max(area.x, static_cast<int>(std::floor(center.x + from)));
+        const int last = std::min(area.right(), static_cast<int>(std::ceil(center.x + to)));
+        for (int x = first; x < last; ++x) {
+            const float distance = std::hypot(x + 0.5f - center.x, dy);
+            const float coverage = coverageOf(std::fabs(distance - radius) - width / 2);
+            if (coverage <= 0) {
+                continue;
+            }
+            if (under) {
+                const uint8_t* p = image_.at(x, y);
+                under->push_back({x, y, {p[0], p[1], p[2], p[3]}});
+            }
+            blend(x, y, color, coverage);
+        }
+    };
+    for (int y = area.y; y < area.bottom(); ++y) {
+        const float dy = y + 0.5f - center.y;
+        if (std::fabs(dy) >= outer) {
+            continue;
+        }
+        const float far = std::sqrt(outer * outer - dy * dy);
+        if (std::fabs(dy) < inner) {
+            const float near = std::floor(std::sqrt(inner * inner - dy * dy));
+            span(y, dy, -far, -near);
+            span(y, dy, near, far);
+        } else {
+            span(y, dy, -far, far);
+        }
+    }
+    dirty_ = dirty_.unite(area);
+}
+
+void Canvas::restore(std::vector<SavedPixel>& under) {
+    for (auto it = under.rbegin(); it != under.rend(); ++it) {
+        if (it->x < image_.width && it->y < image_.height) {
+            std::copy(it->rgba, it->rgba + 4, image_.at(it->x, it->y));
+        }
+    }
+    under.clear();
+}
+
 void Canvas::arc(Point center, float radius, float startDeg, float endDeg, float width, Color color) {
     const float half = width / 2, reach = radius + half + 1;
     const float span = std::clamp(endDeg - startDeg, 0.0f, 360.0f);

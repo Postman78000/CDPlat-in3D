@@ -754,6 +754,33 @@ void testKanji() {
 
 } // namespace
 
+// Les ronds dans l'eau sont tracés par-dessus : après plusieurs images animées, l'écran est
+// exactement celui d'un dessin complet au même instant
+void testRipples() {
+    Style style;
+    std::vector<std::string> errors;
+    CHECK(loadStyle(kRoot + "/styles/zen", style, errors));
+    View view(style);
+    view.resize(1440, 700);
+    Canvas canvas;
+    canvas.resize(1440, 700);
+    ScreenState state = demo();
+    state.set("etat", "lecture");
+    view.update(canvas, state);
+    CHECK(view.animating());
+    for (int i = 1; i <= 5; ++i) {
+        view.setTime(i * 0.4);
+        CHECK(!view.update(canvas, state).empty());
+    }
+    Canvas whole;
+    whole.resize(1440, 700);
+    view.render(whole, state);
+    CHECK(canvas.image().rgba == whole.image().rgba);
+    state.set("etat", "arret");
+    view.update(canvas, state);
+    CHECK(!view.animating());
+}
+
 int main(int argc, char** argv) {
     Style style;
     std::vector<std::string> errors;
@@ -774,6 +801,8 @@ int main(int argc, char** argv) {
     testStyle(argc > 1 ? argv[1] : nullptr, "art-deco", true);
     testStyle(argc > 1 ? argv[1] : nullptr, "futuriste", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "annees-50", false);
+    testStyle(argc > 1 ? argv[1] : nullptr, "zen", false);
+    testRipples();
     testKanji();
     testTexts(style);
     testTouch(style);

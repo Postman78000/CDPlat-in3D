@@ -70,6 +70,12 @@ struct DrawOp {
     uint64_t hash{0};
 };
 
+// Pixel d'origine, pour effacer un tracé animé sans redessiner ce qu'il recouvrait
+struct SavedPixel {
+    int x{0}, y{0};
+    uint8_t rgba[4]{};
+};
+
 class Canvas {
 public:
     void resize(int width, int height);
@@ -93,6 +99,9 @@ public:
     // Arc de cercle à bouts ronds ; degrés, 0 à droite, sens horaire
     void arc(Point center, float radius, float startDeg, float endDeg, float width, Color color);
     void polygon(const std::vector<Point>& points, const Paint& paint);
+    // Cercle fin, hors du dessin noté : seul l'anneau est parcouru, les pixels recouverts sont gardés
+    void ring(Point center, float radius, float width, Color color, std::vector<SavedPixel>* under = nullptr);
+    void restore(std::vector<SavedPixel>& under);     // les rend dans l'ordre inverse, puis vide la liste
     // Image mise à la taille de la boîte, coins arrondis, tournée autour de son centre
     void draw(const Image& source, const Box& box, float radius = 0, float opacity = 1.0f,
               float rotationDeg = 0);

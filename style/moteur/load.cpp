@@ -118,7 +118,8 @@ struct Loader {
             {"curseur", NodeType::Slider},  {"liste", NodeType::List},    {"aiguille", NodeType::Needle},
             {"cadran", NodeType::Dial},     {"oeil", NodeType::Eye},
             {"gradins", NodeType::Steps},
-            {"ampoules", NodeType::Bulbs}};
+            {"ampoules", NodeType::Bulbs},
+            {"ondes", NodeType::Ripples}};
         Node n;
         const std::string type = source.value("type", "boite");
         if (const auto found = types.find(type); found != types.end()) {
