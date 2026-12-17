@@ -692,6 +692,49 @@ void testCarousel() {
     CHECK(touch.release(l, window, 700, l.centerY).empty());     // un glissement ne choisit rien
 }
 
+// Style D : se charge et se dessine dans les deux sens ; les crêtes-mètres et le volume suivent l'état
+void testScandinave(const char* out) {
+    Style style;
+    std::vector<std::string> errors;
+    const bool loaded = loadStyle(kRoot + "/styles/scandinave", style, errors);
+    for (const std::string& error : errors) {
+        std::cerr << error << '\n';
+    }
+    CHECK(loaded);
+    if (!loaded) {
+        return;
+    }
+    const struct { const char* name; int w, h; } screens[] = {
+        {"paysage", 1440, 700}, {"portrait", 824, 1830}, {"large", 1920, 1200}};
+    for (const auto& screen : screens) {
+        View view(style);
+        view.resize(screen.w, screen.h);
+        Canvas canvas;
+        canvas.resize(screen.w, screen.h);
+        ScreenState state = demo();
+        for (int n = static_cast<int>(state.list.size()) + 1; n <= 17; ++n) {
+            state.list.push_back({std::to_string(n), "Titre " + std::to_string(n), "", false, true});
+        }
+        state.set("niveau_g", -6);
+        state.set("niveau_d", -12);
+        state.set("volume", 60);
+        const auto shot = [&] {
+            view.render(canvas, state);
+            return canvas.image().rgba;
+        };
+        const auto first = shot();
+        if (out) {
+            stbi_write_png((std::string(out) + "/scandinave-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
+                           canvas.image().rgba.data(), screen.w * 4);
+        }
+        state.set("niveau_g", -30);
+        const auto quieter = shot();
+        CHECK(quieter != first);
+        state.set("volume", 20);
+        CHECK(shot() != quieter);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -708,6 +751,7 @@ int main(int argc, char** argv) {
     }
     testAnthracite(argc > 1 ? argv[1] : nullptr);
     testGalerie(argc > 1 ? argv[1] : nullptr);
+    testScandinave(argc > 1 ? argv[1] : nullptr);
     testTexts(style);
     testTouch(style);
     testUpdate(style);
