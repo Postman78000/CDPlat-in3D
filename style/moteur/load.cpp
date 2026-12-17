@@ -117,7 +117,8 @@ struct Loader {
             {"pochette", NodeType::Cover},  {"spectre", NodeType::Spectrum},{"progression", NodeType::Progress},
             {"curseur", NodeType::Slider},  {"liste", NodeType::List},    {"aiguille", NodeType::Needle},
             {"cadran", NodeType::Dial},     {"oeil", NodeType::Eye},
-            {"gradins", NodeType::Steps}};
+            {"gradins", NodeType::Steps},
+            {"ampoules", NodeType::Bulbs}};
         Node n;
         const std::string type = source.value("type", "boite");
         if (const auto found = types.find(type); found != types.end()) {
@@ -216,6 +217,9 @@ struct Loader {
         n.labels = source.value("libelles", false);
         n.tint = source.value("teinte", false);
         n.capitals = source.value("majuscules", false);
+        for (const json& entry : source.value("teintes", json::array())) {
+            n.palette.push_back(color(entry));
+        }
         if (n.tint && (!n.hasFill || n.fill.stops.empty())) {
             error("teinte sans dégradé");
         }

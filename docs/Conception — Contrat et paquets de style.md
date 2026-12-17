@@ -116,6 +116,13 @@ Ajouts avec le style Futuriste :
 | `biais` | bords latéraux en biais (parallélogramme) |
 | `majuscules` | texte affiché en majuscules, accents compris |
 
+Ajouts avec le style Années 50 :
+
+| Élément ou propriété | Effet |
+|----------------------|-------|
+| `ampoules` | guirlande : une ampoule sur quatre allumée, avance d'un cran par seconde de lecture |
+| `teintes` | sur un `spectre` : couleurs qui se suivent par groupes de trois barres |
+
 Les animations des maquettes sont des propriétés déclarées (rotation, pulsation, onde, chenillard) avec
 durée et décalage.
 

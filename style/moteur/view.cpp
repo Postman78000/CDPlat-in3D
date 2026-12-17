@@ -471,7 +471,7 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
                 for (float from = 0; from < height && period > 0; from += period) {
                     const float h = std::min(segment, height - from);
                     // La couleur d'un segment dépend de sa place dans l'échelle, pas de la barre
-                    Color lit = color;
+                    Color lit = node.palette.empty() ? color : node.palette[(i / 3) % node.palette.size()];
                     for (const auto& [threshold, step] : node.steps) {
                         if ((from + segment / 2) / screen.h >= threshold) {
                             lit = step;
@@ -521,6 +521,27 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::Eye:
             eye(canvas, node, box, state);
             break;
+        case NodeType::Bulbs: {
+            // Une ampoule sur quatre est allumée ; la guirlande avance d'un cran par seconde de lecture
+            const int bulbs = std::max(1, node.count);
+            int phase = 0;
+            if (lit_ && state.flag("marche")) {
+                for (const char c : state.text("temps")) {
+                    phase = c >= '0' && c <= '9' ? (phase * 10 + (c - '0')) % 4 : phase;
+                }
+            }
+            const float d = screen.h;
+            const float step = bulbs > 1 ? (screen.w - d) / static_cast<float>(bulbs - 1) : 0;
+            for (int i = 0; i < bulbs; ++i) {
+                const Box bulb{screen.x + i * step, screen.y, d, d};
+                const bool on = lit_ && i % 4 == phase;
+                if (on) {
+                    canvas.shadow(bulb, {0, 0, 10 * s, 0, node.color, false}, d / 2);
+                }
+                canvas.fill(bulb, Paint::solid(on ? node.color : node.dimColor), d / 2);
+            }
+            break;
+        }
         case NodeType::Steps:
             steps(canvas, node, box, state);
             break;
