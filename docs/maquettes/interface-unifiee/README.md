@@ -4,7 +4,7 @@ Un seul appareil, trois sources : CD audio, tuner webradio et musique numérisé
 L'écran met en valeur l'artiste et l'album (CD, USB) ou la station (radio), affiche les
 informations sur ce qu'on entend et anime les niveaux sonores.
 
-Neuf styles, chacun en **paysage** (1440 × 700) et en **portrait Android** (412 × 915) :
+Dix styles, chacun en **paysage** (1440 × 700) et en **portrait Android** (412 × 915) :
 
 | | Style | Idée principale |
 |---|---|---|
@@ -17,6 +17,7 @@ Neuf styles, chacun en **paysage** (1440 × 700) et en **portrait Android** (412
 | G | Art déco | Laque noire et or, soleil de rayons autour de la pochette, vu-mètre en gradins, boutons octogonaux. |
 | H | Futuriste | Affichage tête haute cyan et magenta, spectre circulaire, anneaux tournants, cases de données. |
 | I | American fifties | Juke-box et diner : ampoules en chenillard, étiquette manuscrite, panneau « Sélection », damier. |
+| J | Zen | Eau et bambou : ronds dans l’eau autour de la pochette, bandeau vert, spectre en tiges de bambou, touches rondes. |
 
 ## Principes communs
 
@@ -30,7 +31,7 @@ Neuf styles, chacun en **paysage** (1440 × 700) et en **portrait Android** (412
 
 ## Contenu du dossier
 
-- `index.html` — galerie des 18 écrans ; ouvrir dans un navigateur.
+- `index.html` — galerie des 20 écrans ; ouvrir dans un navigateur.
 - `ecrans/` — chaque écran en page HTML autonome. Le sélecteur de source est cliquable et les
   animations tournent. On peut forcer la source au chargement : `?mode=cd`, `?mode=radio` ou `?mode=usb`.
 - `apercus/` — capture PNG de chaque écran.

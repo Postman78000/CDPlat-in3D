@@ -1,6 +1,6 @@
 # Inventaire des maquettes face au programme (lot 1, #42)
 
-Relevé sur les 9 styles et les vues du programme. « Présent » : la donnée ou la commande existe déjà.
+Relevé sur les 10 styles et les vues du programme. « Présent » : la donnée ou la commande existe déjà.
 « Partiel » : elle existe pour une partie des sources. « Absent » : à développer ou à masquer.
 
 ## 1. Données affichées
@@ -9,7 +9,7 @@ Relevé sur les 9 styles et les vues du programme. « Présent » : la donnée o
 |---------|----|-------|-----|--------|----------|
 | Artiste / station en grand, titre | présent | présent | présent | tous | |
 | Album | présent | partiel | présent | tous | radio : seulement ce que la station envoie |
-| Année | **absent** | **absent** | partiel | A, B, C, D, E, G, H, I | CD : à demander à MusicBrainz ; USB : lue dans les tags, pas encore transmise à l'écran |
+| Année | **absent** | **absent** | partiel | A, B, C, D, E, G, H, I, J | CD : à demander à MusicBrainz ; USB : lue dans les tags, pas encore transmise à l'écran |
 | Genre | absent | présent | partiel | C, I | USB : dans les tags, pas transmis |
 | Label (« RSO Records ») | absent | — | absent | C | |
 | Mention « CD-TEXT » | **absent** | — | — | tous | le programme ne lit pas le CD-Text ; libellé à revoir |
@@ -18,14 +18,14 @@ Relevé sur les 9 styles et les vues du programme. « Présent » : la donnée o
 | Format (16/44,1, AAC+ 128k, FLAC 24/96) | présent | présent | présent | tous | |
 | « bit-perfect », « lecture sans pause » | non mesuré | — | non mesuré | C, D | |
 | ReplayGain | — | — | présent | C, D | |
-| Morceau suivant | présent | — | présent | C, D, E | |
-| Titre précédent (« avant : … ») | — | **absent** | — | C, D, E | la radio ne garde pas d'historique |
-| Tampon (« 12 s ») | — | partiel | — | A, C, D, E, G, H | connu en %, pas en secondes |
+| Morceau suivant | présent | — | présent | C, D, E, J | |
+| Titre précédent (« avant : … ») | — | **absent** | — | C, D, E, J | la radio ne garde pas d'historique |
+| Tampon (« 12 s ») | — | partiel | — | A, C, D, E, G, H, J | connu en %, pas en secondes |
 | Signal (« −48 dBm ») | — | partiel | — | H | qualité Wi-Fi en %, pas en dBm |
 | Liste : plages / mémoires / à suivre | présent | présent | présent | A | |
 | Cadran avec noms de stations | — | présent | — | F | |
 | Forme d'onde du morceau | **absent** | — | **absent** | C | demande d'analyser le fichier ou le disque à l'avance |
-| Spectre | présent | présent | présent | A, D, E, H, I | |
+| Spectre | présent | présent | présent | A, D, E, H, I, J | |
 | Niveaux gauche/droite (vu-mètres, crêtes) | **absent** | présent | **absent** | B, C, D, G | mesure existante (`LevelMeter`) à brancher sur CD et USB |
 
 ## 2. Commandes
