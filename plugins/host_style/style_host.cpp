@@ -42,6 +42,9 @@
 #include "style/adaptateurs/folder_window.h"
 #ifdef __linux__
 #include "style/sortie/framebuffer.h"
+#ifdef CDP_STYLE_CARROUSEL_3D
+#include "style/sortie/carrousel_gles.h"
+#endif
 #endif
 
 #include <array>
@@ -530,7 +533,9 @@ public:
                 state_.window = rotationWindow();
             }
             std::string next = signature(state_);
-            if (redraw_ || dirty_ || next != drawn) {
+            if (carousel()) {
+                drawn.clear();
+            } else if (redraw_ || dirty_ || next != drawn) {
                 const auto before = Clock::now();
                 if (redraw_) {
                     view_->invalidate();
@@ -544,7 +549,7 @@ public:
             }
 #ifdef __linux__
             // Chaque seconde : rallume l'écran et recouvre ce qu'un autre programme y aurait écrit
-            if (screen_ && now - refreshed_ >= std::chrono::seconds(1)) {
+            if (screen_ && !carouselOpen() && now - refreshed_ >= std::chrono::seconds(1)) {
                 refreshed_ = now;
                 screen_->unblank();
                 screen_->present(canvas_, {canvas_.bounds()});
@@ -837,12 +842,79 @@ private:
         SDL_GetWindowSizeInPixels(window_, &w, &h);
     }
 
+    bool carouselOpen() const {
+#ifdef CDP_STYLE_CARROUSEL_3D
+        return flow_.isOpen();
+#else
+        return false;
+#endif
+    }
+
+    // La fenêtre des albums en 3D, sur la sortie directe ; vrai si elle a pris l'écran. En cas
+    // d'échec, le carrousel à plat du style la remplace jusqu'à la fin
+    bool carousel() {
+#ifdef CDP_STYLE_CARROUSEL_3D
+        const bool wanted = screen_ && !flowFailed_ && state_.window.kind == WindowKind::Covers &&
+                            environment("CDPLAT_IN3D_CARROUSEL") != "plat" &&
+                            environment("CDPLAT_IN3D_ORIENTATION") != "portrait";
+        if (wanted && !flow_.isOpen()) {
+            std::string error;
+            if (!flow_.open(style_, screen_->rotation(), error)) {
+                report(error);
+                flowFailed_ = true;
+                redraw_ = true;
+                return false;
+            }
+        }
+        if (!wanted) {
+            if (flow_.isOpen()) {
+                flow_.close();
+                carouselMoving_ = false;
+                redraw_ = true;         // l'écran a été repris : tout est à redonner
+            }
+            return false;
+        }
+        if (!flow_.pumpEvents()) {
+            running_ = false;
+        }
+        carouselMoving_ = flow_.draw(state_.window, view_->format("@fenetre_fermer", state_));
+        return true;
+#else
+        return false;
+#endif
+    }
+
+#ifdef __linux__
+    // Contacts du carrousel 3D ; les touches et la molette suivent le chemin ordinaire
+    bool carouselInput(const Input& in) {
+#ifdef CDP_STYLE_CARROUSEL_3D
+        if (!flow_.isOpen() || state_.window.kind != WindowKind::Covers) {
+            return false;
+        }
+        switch (in.type) {
+            case Input::Type::Down: flowTouch_.press(in.x, in.y); return true;
+            case Input::Type::Move: send(flowTouch_.move(flow_.layout(), in.x, in.y)); return true;
+            case Input::Type::Up:
+                send(flowTouch_.release(flow_.layout(), state_.window, in.x, in.y));
+                return true;
+            default: return false;
+        }
+#else
+        (void)in;
+        return false;
+#endif
+    }
+#endif
+
     void waitInputs() {
 #ifdef __linux__
         if (screen_) {
             std::vector<Input> inputs;
-            screen_->poll(inputs, kFrameMs);
+            screen_->poll(inputs, carouselMoving_ ? 0 : kFrameMs);
             for (const Input& in : inputs) {
+                if (carouselInput(in)) {
+                    continue;
+                }
                 switch (in.type) {
                     case Input::Type::Down:  press(in.x, in.y); break;
                     case Input::Type::Up:    release(in.x, in.y); break;
@@ -977,6 +1049,12 @@ private:
 #ifdef __linux__
     std::unique_ptr<Framebuffer> screen_;
     Clock::time_point refreshed_{};
+#ifdef CDP_STYLE_CARROUSEL_3D
+    CarouselGles flow_;
+    CarouselTouch flowTouch_;
+    bool flowFailed_{false};
+#endif
+    bool carouselMoving_{false};
 #endif
     std::vector<std::unique_ptr<Source>> sources_;
     CdSource* cd_{nullptr};

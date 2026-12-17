@@ -2,6 +2,7 @@
 // aperçus des maquettes. Avec un dossier en argument, y écrit les images rendues
 #include "style/moteur/dot_font.h"
 #include "../style/moteur/view.h"
+#include "style/moteur/carrousel.h"
 #include "test_check.h"
 
 #define STB_IMAGE_STATIC
@@ -666,6 +667,31 @@ void testGalerie(const char* out) {
     }
 }
 
+// Carrousel des albums : toucher choisit, glisser fait défiler, « fermer » est dans le bandeau
+void testCarousel() {
+    const CarouselLayout l = CarouselLayout::forScreen(1920, 1200);
+    Window window;
+    window.kind = WindowKind::Covers;
+    window.items.resize(9);
+    window.selected = 4;
+    CarouselTouch touch;
+    const auto tap = [&](float x, float y) {
+        touch.press(x, y);
+        return touch.release(l, window, x, y);
+    };
+    auto sent = tap(960, l.centerY);
+    CHECK(sent.size() == 1 && sent[0].name == "fenetre.choisir" && sent[0].value == 4);
+    sent = tap(960 + l.x(2), l.centerY);
+    CHECK(sent.size() == 1 && sent[0].value == 6);
+    sent = tap(1900, 1180);
+    CHECK(sent.size() == 1 && sent[0].name == "fenetre.fermer");
+    CHECK(tap(960, 20).empty());
+    touch.press(1200, l.centerY);
+    sent = touch.move(l, 1200 - l.unit * 0.75f, l.centerY);
+    CHECK(sent.size() == 1 && sent[0].name == "fenetre.defiler" && sent[0].value == 2);
+    CHECK(touch.release(l, window, 700, l.centerY).empty());     // un glissement ne choisit rien
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -690,6 +716,7 @@ int main(int argc, char** argv) {
     testSpectrumColors(style);
     testPowerOff(style, argc > 1 ? argv[1] : nullptr);
     testDotFont();
+    testCarousel();
     testTrackList(style);
     testPortraitList(style);
     testCovers(style, argc > 1 ? argv[1] : nullptr);

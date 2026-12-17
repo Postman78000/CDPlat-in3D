@@ -65,6 +65,7 @@ struct Window {
     std::vector<std::string> lines;
     std::vector<ListItem> items;
     int selected{-1};
+    int position{0};        // Covers : rang de l'album central parmi tous les albums
     std::string input;      // texte ou code saisi
     bool loading{false};
     bool confirm{false};    // la fenêtre attend « valider » ou « fermer »

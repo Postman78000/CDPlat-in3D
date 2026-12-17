@@ -70,6 +70,7 @@ Window usbWindow(const UsbView& view) {
             break;
         case Screen::Carousel:
             window.kind = WindowKind::Covers;
+            window.position = view.carousel.position;
             if (view.carousel.count > 0) {
                 window.lines = {std::to_string(view.carousel.position + 1) + " / " +
                                 std::to_string(view.carousel.count)};
