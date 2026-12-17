@@ -21,6 +21,18 @@ Compilation et publication : [docs/README_BUILD.md](docs/README_BUILD.md).
 Prenez `CDPlat-in3D-3.7.0-win64-setup.exe` pour une installation, ou le zip pour une version portable.
 L'APK `CDPlat-in3D-3.7.0-android-arm64.apk` est la version Android (préliminaire).
 
+## Pré-version 4.0.0
+
+[Télécharger la pré-version 4.0.0](https://github.com/Postman78000/CDPlat-in3D/releases/tag/v4.0.0) : une seule interface, à dix styles, sur Windows,
+Linux, Raspberry Pi et Android. Champagne est le style par défaut ; un appui long hors de toute touche
+permet d'en choisir un autre. Ces paquets n'ont pas encore été installés ni essayés.
+
+| Système | Fichier |
+|---|---|
+| Windows 10 / 11 | `CDPlat-in3D-4.0.0-win64-setup.exe`, ou le zip pour une version portable |
+| Android (sans lecteur de CD) | `CDPlat-in3D-4.0.0-android-arm64.apk` |
+| Debian 13 / Raspberry Pi OS 64 bits | `cdplat-in3d_4.0.0_arm64.deb` |
+
 Les limites connues et les empreintes SHA-256 accompagnent chaque version.
 
 Toutes les versions : [releases](https://github.com/Postman78000/CDPlat-in3D/releases).
