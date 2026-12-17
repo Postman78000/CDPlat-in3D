@@ -36,6 +36,7 @@ Elles sont remplacées par **une interface unique**, déclinée en **styles**.
 | G | Art déco | laque noire et or | soleil de rayons autour de la pochette, vu-mètre en gradins, touches octogonales, chiffres romains |
 | H | Futuriste | cyan et magenta | spectre circulaire, anneaux tournants, cases de données |
 | I | American fifties | juke-box et diner | chenillard d'ampoules, étiquette manuscrite, panneau « Sélection », damier |
+| J | Zen | eau et bambou | ronds dans l'eau autour de la pochette, bandeau vert, spectre en tiges de bambou, touches rondes |
 
 ## 4. Plateformes et modes d'affichage
 
@@ -125,7 +126,7 @@ Détail : [Inventaire — Interface unifiée](<Inventaire — Interface unifiée
 
 1. En 2D, à 1440×700 et 412×915, chaque écran est conforme à son aperçu (comparaison d'images avec une
    tolérance définie au lot 1).
-2. Les trois sources fonctionnent dans les neuf styles, en paysage et en portrait.
+2. Les trois sources fonctionnent dans les dix styles, en paysage et en portrait.
 3. Changer de style à l'écran ne coupe pas la lecture.
 4. Un style d'essai ajouté par simple copie de dossier apparaît dans le choix, sans recompilation.
 5. Sur Raspberry Pi 3, l'interface reste fluide et le son sans coupure.
