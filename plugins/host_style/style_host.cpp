@@ -44,7 +44,7 @@
 #ifdef CDP_STYLE_CARROUSEL_3D
 #include "style/sortie/carrousel_gles.h"
 #endif
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
 #include "style/sortie/framebuffer.h"
 #endif
 
@@ -146,6 +146,7 @@ private:
     Clock::time_point last_{Clock::now()};
 };
 
+#ifdef CDP_STYLE_CD
 class CdSource : public Source {
 public:
     explicit CdSource(IPlayerEngine& engine) : engine_(engine) {}
@@ -244,6 +245,7 @@ private:
     bool repeat_{false};
     Needles needles_;
 };
+#endif
 
 class RadioSource : public Source {
 public:
@@ -427,13 +429,15 @@ public:
         const Switch requestSwitch = [this](const std::string& target) { switchTarget_ = target; };
 
         std::string error;
+#ifdef CDP_STYLE_CD
         auto cd = std::make_unique<CdSource>(*engine);
         if (!cd->load(common / "cd.json", requestSwitch, error)) {
             report(error);
             return false;
         }
-        cd_ = cd.get();
+        CdSource* disc = cd.get();
         sources_.push_back(std::move(cd));
+#endif
         sources_.push_back(std::make_unique<RadioSource>(
             webradio::loadRadioSetup(cdp::executableDir(), "", ""), requestSwitch));
         auto usb = std::make_unique<UsbSource>();
@@ -448,7 +452,9 @@ public:
         if (!openWindow()) {
             return false;
         }
-        cd_->connect();
+#ifdef CDP_STYLE_CD
+        disc->connect();
+#endif
         const std::string stateDir = environment("CDPLAT_IN3D_STATE_DIR");
         std::vector<cdphost::IAppliance*> appliances;
         for (const auto& source : sources_) {
@@ -502,6 +508,7 @@ public:
                 redraw_ = true;
             }
             rotationLongPress(now);
+            styleLongPress(now);
             int w = 0, h = 0;
             outputSize(w, h);
             if (w <= 0 || h <= 0) {
@@ -536,12 +543,12 @@ public:
             std::string next = signature(state_);
             if (carousel()) {
                 drawn.clear();
-            } else if (redraw_ || dirty_ || next != drawn ||
+            } else if (redraw_ || dirty_ || now < redrawUntil_ || next != drawn ||
                        (view_->animating() && now - animated_ >= kAnimationStep)) {
                 animated_ = now;
                 view_->setTime(std::chrono::duration<double>(now - started).count());
                 const auto before = Clock::now();
-                if (redraw_) {
+                if (redraw_ || now < redrawUntil_) {
                     view_->invalidate();
                 }
                 present(view_->update(canvas_, state_));
@@ -551,7 +558,7 @@ public:
                 redraw_ = false;
                 dirty_ = false;
             }
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
             // Chaque seconde : rallume l'écran et recouvre ce qu'un autre programme y aurait écrit
             if (screen_ && !carouselOpen() && now - refreshed_ >= std::chrono::seconds(1)) {
                 refreshed_ = now;
@@ -578,9 +585,8 @@ public:
         running_ = false;
         switcher_.reset();
         sources_.clear();       // enregistre les reprises
-        cd_ = nullptr;
         usb_ = nullptr;
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         screen_.reset();        // rend la console
 #endif
         if (window_) {
@@ -611,7 +617,7 @@ private:
         cdpack::installMessageSource(cdpack::makeJsonMessages(read(language), read("fr")));
     }
 
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
     // Sans serveur graphique (Raspberry Pi), la façade s'écrit directement sur l'écran
     static bool directOutput() {
         const std::string output = environment("CDPLAT_IN3D_OUTPUT");
@@ -651,7 +657,7 @@ private:
 
     bool openWindow() {
         makeView();
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (directOutput()) {
             return openScreen();
         }
@@ -669,6 +675,9 @@ private:
             h = static_cast<int>(h * fit);
         }
         const SDL_WindowFlags flags =
+#ifdef __ANDROID__
+            SDL_WINDOW_OPENGL |     // le carrousel 3D dessine dans cette même fenêtre
+#endif
             SDL_WINDOW_RESIZABLE | (environment("CDPLAT_IN3D_FULLSCREEN") == "1" ? SDL_WINDOW_FULLSCREEN : 0);
         window_ = SDL_CreateWindow("CDPlat-in3D", w, h, flags);
         if (!window_) {
@@ -693,11 +702,7 @@ private:
             if (powerKey(command)) {
                 continue;
             }
-            if (command.name == "style.choisir") {
-                if (command.phase == Phase::Tap) {
-                    openStyles();
-                }
-            } else if (stylesOpen_) {
+            if (stylesOpen_) {
                 styleCommand(command);
             } else if (rotationOpen_) {
                 rotationCommand(command);
@@ -717,7 +722,7 @@ private:
     // La marche sur l'écran du Raspberry : un appui court agit au relâchement, un appui long ouvre
     // le choix de la rotation. Faux : la commande suit son chemin ordinaire
     bool powerKey(const Command& command) {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (!screen_ || command.name != "marche" || command.phase == Phase::Tap) {
             return false;
         }
@@ -739,7 +744,7 @@ private:
     }
 
     void rotationLongPress(Clock::time_point now) {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_ && powerHeld_ && now - powerPressed_ >= std::chrono::milliseconds(800)) {
             powerHeld_ = false;
             rotationOpen_ = true;
@@ -753,6 +758,11 @@ private:
 
     // Dossiers de styles installés à côté du programme
     static fs::path stylesRoot() {
+        // Android : les styles sont copiés des assets dans le stockage de l'application
+        const std::string given = environment("CDPLAT_IN3D_STYLES_DIR");
+        if (!given.empty()) {
+            return cdp::pathFromUtf8(given);
+        }
         // À côté de l'exécutable (Windows, build) ; sinon dans share/ (paquet Linux)
         const fs::path beside = cdp::executableDir() / "styles";
         std::error_code ec;
@@ -803,7 +813,9 @@ private:
 
     void makeView() {
         view_ = std::make_unique<View>(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
-        view_->setStyleButton(true);
+#ifndef CDP_STYLE_CD
+        view_->setDisc(false);
+#endif
     }
 
     void openStyles() {
@@ -884,7 +896,7 @@ private:
     }
 
     int currentRotation() const {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_) {
             return screen_->rotation();
         }
@@ -911,7 +923,7 @@ private:
 
     void rotate(int degrees) {
         rotationOpen_ = false;
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_) {
             screen_->rotate(degrees);
             std::ofstream(rotationFile()) << degrees << '\n';
@@ -929,7 +941,7 @@ private:
 
     // Sans bureau (ou sans programme de sélection), le style dessine lui-même les dossiers
     std::unique_ptr<FolderWindow> folderWindow() const {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (directOutput() || !cdpusb::makeFolderPicker()->available()) {
             const View view(style_, environment("CDPLAT_IN3D_LANG") == "en" ? "en" : "fr");
             const ScreenState none;
@@ -963,7 +975,7 @@ private:
     }
 
     void outputSize(int& w, int& h) const {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_) {
             w = screen_->width();
             h = screen_->height();
@@ -986,7 +998,6 @@ private:
     bool carousel() {
 #ifdef CDP_STYLE_CARROUSEL_3D
         const bool wanted = !flowFailed_ && state_.window.kind == WindowKind::Covers &&
-                            canvas_.width() >= canvas_.height() &&
                             environment("CDPLAT_IN3D_CARROUSEL") != "plat";
         if (wanted && !flow_.isOpen()) {
             std::string error;
@@ -1042,7 +1053,7 @@ private:
     }
 
     void waitInputs() {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_) {
             std::vector<Input> inputs;
             screen_->poll(inputs, carouselMoving_ ? 0 : kFrameMs);
@@ -1066,7 +1077,19 @@ private:
         }
     }
 
+    // Appui long hors de toute touche (fond, afficheur) : le choix du style, sur toutes les
+    // plateformes. Un glissement l'annule
+    void styleLongPress(Clock::time_point now) {
+        if (backgroundHeld_ && now - backgroundPressed_ >= std::chrono::milliseconds(800)) {
+            backgroundHeld_ = false;
+            openStyles();
+        }
+    }
+
     void drag(float x, float y) {
+        if (std::hypot(x - backgroundX_, y - backgroundY_) > std::min(canvas_.width(), canvas_.height()) * 0.03f) {
+            backgroundHeld_ = false;
+        }
         if (!carouselPointer(Phase::Tap, x, y)) {
             send(view_->move(x, y));
         }
@@ -1076,6 +1099,10 @@ private:
         if (carouselPointer(Phase::Press, x, y)) {
             return;
         }
+        backgroundHeld_ = state_.window.kind == WindowKind::None && !view_->touches(x, y);
+        backgroundPressed_ = Clock::now();
+        backgroundX_ = x;
+        backgroundY_ = y;
         send(view_->press(x, y));
         dirty_ = true;
     }
@@ -1084,6 +1111,7 @@ private:
         if (carouselPointer(Phase::Release, x, y)) {
             return;
         }
+        backgroundHeld_ = false;
         send(view_->release(x, y));
         dirty_ = true;
     }
@@ -1131,6 +1159,12 @@ private:
                     closeCarousel();
                 }
                 break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            case SDL_EVENT_WINDOW_RESTORED:
+            case SDL_EVENT_DID_ENTER_FOREGROUND:
+                redraw_ = true;
+                redrawUntil_ = Clock::now() + std::chrono::milliseconds(600);
+                break;
             case SDL_EVENT_WINDOW_EXPOSED:
                 redraw_ = true;
                 break;
@@ -1155,6 +1189,15 @@ private:
                 }
                 break;
             case SDL_EVENT_KEY_DOWN:
+                // Bouton Retour d'Android : ferme la fenêtre ouverte, sinon quitte
+                if (event.key.key == SDLK_AC_BACK) {
+                    if (state_.window.kind != WindowKind::None) {
+                        send({Command{"fenetre.fermer", Phase::Tap, 0, {}}});
+                    } else {
+                        running_ = false;
+                    }
+                    break;
+                }
                 keyDown(cdp3d::keyName(event.key.key), (event.key.mod & SDL_KMOD_CTRL) != 0,
                         (event.key.mod & SDL_KMOD_SHIFT) != 0, event.key.repeat);
                 break;
@@ -1165,7 +1208,7 @@ private:
 
     // N'envoie à l'écran que les zones redessinées
     void present(const std::vector<IRect>& areas) {
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_) {
             screen_->present(canvas_, areas);
             return;
@@ -1202,13 +1245,13 @@ private:
     CarouselTouch flowTouch_;
     bool flowFailed_{false};
 #endif
-#ifdef __linux__
+#ifdef CDP_STYLE_FRAMEBUFFER
     std::unique_ptr<Framebuffer> screen_;
     Clock::time_point refreshed_{};
 #endif
     bool carouselMoving_{false};
     std::vector<std::unique_ptr<Source>> sources_;
-    CdSource* cd_{nullptr};
+    Clock::time_point redrawUntil_{};   // surface recréée : on redessine un instant
     UsbSource* usb_{nullptr};
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     ScreenState state_;
@@ -1217,6 +1260,9 @@ private:
     Clock::time_point powerPressed_{};
     bool rotationOpen_{false};
     bool stylesOpen_{false};
+    bool backgroundHeld_{false};        // appui en cours hors de toute touche
+    Clock::time_point backgroundPressed_{};
+    float backgroundX_{0}, backgroundY_{0};
     int styleChoice_{0};
     std::vector<std::pair<fs::path, std::string>> styles_;
     fs::path styleDirectory_;

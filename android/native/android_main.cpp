@@ -1,7 +1,7 @@
 // Point d'entrée d'Android (cahier des charges Android, EF-AND-02 et EF-AND-12).
 //
-// SDLActivity charge libmain.so puis appelle SDL_main sur un fil à part. L'hôte 3D, le tuner et le
-// lecteur USB sont liés statiquement : il n'y a ni plugin à chercher ni lecteur de CD. Les chemins
+// SDLActivity charge libmain.so puis appelle SDL_main sur un fil à part. L'interface unifiée, le tuner
+// et le lecteur USB sont liés statiquement : il n'y a ni plugin à chercher ni lecteur de CD. Les chemins
 // de l'application sont fixés par variables d'environnement, que le code commun lit déjà
 // (CDPLAT_IN3D_STATE_DIR, CDPLAT_IN3D_UI_PACK, XDG_CACHE_HOME).
 
@@ -15,12 +15,13 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include <android/log.h>
 
-// Fournis par l'hôte 3D, lié statiquement (plugins/host_gles/gles_host.cpp)
+// Fournis par l'interface unifiée, liée statiquement (plugins/host_style/style_host.cpp)
 extern "C" IInterfacePlugin* createPlugin();
 extern "C" void destroyPlugin(IInterfacePlugin* plugin);
 
@@ -77,6 +78,34 @@ bool copyAsset(const char* asset, const fs::path& target) {
     return ok;
 }
 
+// Styles de l'APK vers le stockage interne : les assets ne se listent pas, liste.txt les nomme.
+// La copie est refaite à chaque démarrage, une mise à jour de l'APK est ainsi prise en compte
+bool copyStyles(const fs::path& target) {
+    std::error_code ec;
+    fs::remove_all(target, ec);
+    size_t size = 0;
+    void* data = SDL_LoadFile("styles/liste.txt", &size);
+    if (!data) {
+        logError("Asset introuvable : styles/liste.txt");
+        return false;
+    }
+    std::istringstream list(std::string(static_cast<const char*>(data), size));
+    SDL_free(data);
+    for (std::string name; std::getline(list, name);) {
+        if (!name.empty() && name.back() == '\r') {
+            name.pop_back();
+        }
+        if (name.empty()) {
+            continue;
+        }
+        fs::create_directories((target / name).parent_path(), ec);
+        if (!copyAsset(("styles/" + name).c_str(), target / name)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 int main(int, char*[]) {
@@ -96,7 +125,13 @@ int main(int, char*[]) {
         return 1;
     }
 
+    const fs::path styles = files / "styles";
+    if (!copyStyles(styles)) {
+        return 1;
+    }
+
     cdp::setEnv("HOME", internal);
+    cdp::setEnv("CDPLAT_IN3D_STYLES_DIR", styles.string().c_str());
     cdp::setEnv("XDG_CACHE_HOME", cache);
     cdp::setEnv("CDPLAT_IN3D_STATE_DIR", (files / "state").string().c_str());
     cdp::setEnv("CDPLAT_IN3D_UI_PACK", pack.string().c_str());
@@ -115,27 +150,23 @@ int main(int, char*[]) {
             logError("Magasin de certificats du système illisible : les flux https échoueront");
         }
     }
-    cdp::setEnv("CDPLAT_IN3D_UI", "3d");
     cdp::setEnv("CDPLAT_IN3D_FULLSCREEN", "1");
-    // Jalon A1 : l'application démarre sur le tuner (le lecteur de CD n'existe pas sur Android)
-    cdp::setEnv("CDPLAT_IN3D_SOURCE", "radio");
     // Portrait et paysage (EF-AND-30) : l'écran suit le téléphone, verrou de rotation compris ;
-    // l'hôte passe le tuner et le lecteur USB au format portrait quand la fenêtre est plus haute
-    // que large
+    // le style choisit sa disposition selon la forme de la fenêtre
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
 
     NoDiscEngine engine;
     IInterfacePlugin* plugin = createPlugin();
     if (!plugin) {
-        logError("Interface 3D indisponible");
+        logError("Interface indisponible");
         return 1;
     }
     int code = 0;
     if (!plugin->initialize(&engine)) {
-        logError("Initialisation de l'interface 3D impossible");
+        logError("Initialisation de l'interface impossible");
         code = 1;
     } else {
-        logInfo("Interface 3D démarrée");
+        logInfo("Interface démarrée");
         code = plugin->runMainThread();
         plugin->shutdown();
     }

@@ -55,7 +55,7 @@ Elles sont remplacées par **une interface unique**, déclinée en **styles**.
 ## 5. Choix du style
 
 - À l'**installation** (avec aperçu de chaque style).
-- À l'**écran**, par une commande **discrète dans un coin**, présente dans tous les styles ; le
+- À l'**écran**, par un **appui long sur une partie sans touche** (fond, afficheur), dans tous les styles ; le
   changement est immédiat, sans redémarrage et sans interrompre la lecture.
 - Le choix est mémorisé. Option de ligne de commande pour le forcer.
 
