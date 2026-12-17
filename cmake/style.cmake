@@ -79,13 +79,14 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine AND CDP_BUILD_CD)
     target_include_directories(interface_unifiee SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_link_libraries(interface_unifiee PRIVATE
         cdp_style_engine cdp_style_adapters cdp_radio_ui cdp_usb_ui cdp_ui_core cdp_ui_services
-        cdp_host cdp_audio cdp_platform cdp_ui_shared SDL3::SDL3 Threads::Threads)
+        cdp_host cdp_audio cdp_platform cdp_ui_shared SDL3::SDL3 Threads::Threads
+        nlohmann_json::nlohmann_json)
     if(TARGET cdp_style_output)
         target_link_libraries(interface_unifiee PRIVATE cdp_style_output)
-        # Carrousel des pochettes en OpenGL ES, chargé par SDL à l'ouverture seulement
-        target_sources(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/carrousel_gles.cpp)
-        target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_CARROUSEL_3D=1)
     endif()
+    # Carrousel des pochettes en OpenGL ES, chargé par SDL à l'ouverture seulement
+    target_sources(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/carrousel_gles.cpp)
+    target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_CARROUSEL_3D=1)
     target_compile_options(interface_unifiee PRIVATE ${CDP_WARNING_FLAGS})
     set_target_properties(interface_unifiee PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"

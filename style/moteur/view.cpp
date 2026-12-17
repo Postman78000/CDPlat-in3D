@@ -1003,6 +1003,17 @@ IRect View::ripple(Canvas& canvas, std::vector<SavedPixel>* under) {
     return covered;
 }
 
+// Discrète : un petit disque à demi teinté, au toucher plus large que son dessin
+void View::styleButton(Canvas& canvas) {
+    constexpr float kTouch = 34, kDisc = 14;
+    const Box touch{width_ - kTouch, 0, kTouch, kTouch};
+    const Box disc{width_ - kDisc - 5, 5, kDisc, kDisc};
+    canvas.fill(scaled(disc), Paint::solid({255, 255, 255, 110}), kDisc / 2 * scale_);
+    canvas.fill(scaled({disc.x + kDisc / 2, disc.y, kDisc / 2, kDisc}), Paint::solid({0, 0, 0, 90}), 0);
+    canvas.stroke(scaled(disc), Paint::solid({0, 0, 0, 110}), 1.5f * scale_, kDisc / 2 * scale_);
+    zones_.push_back({nullptr, scaled(touch), 0, "style.choisir", {}});
+}
+
 void View::compose(Canvas& canvas, const ScreenState& state) {
     ripples_.clear();
     zones_.clear();
@@ -1010,6 +1021,9 @@ void View::compose(Canvas& canvas, const ScreenState& state) {
     animating_ = false;
     if (root_) {
         paint(canvas, *root_, {0, 0, width_, height_}, state, false);
+        if (styleButton_) {
+            styleButton(canvas);
+        }
         if (state.window.kind != WindowKind::None) {
             window(canvas, state);
             ripples_.clear();     // rien ne passe devant une fenêtre

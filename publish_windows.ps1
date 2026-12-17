@@ -311,7 +311,8 @@ try {
                           'usb_probe.exe', 'web\usb.html', 'web\usb.js', 'web\usb.css',
                           'tag.dll', 'sqlite3.dll',
                           'web\assets\webradio.json', 'web\assets\messages\fr.json',
-                          'LICENSE-FFmpeg.txt', 'interface.cdpack', 'interface.cdpack.sha256') {
+                          'LICENSE-FFmpeg.txt', 'interface.cdpack', 'interface.cdpack.sha256',
+                          'plugins\interface_unifiee.dll', 'styles\champagne\style.json', 'styles\commun\cd.json') {
         if (-not (Test-Path (Join-Path $stage $required))) { throw "Fichier manquant dans le paquet : $required" }
     }
 

@@ -781,6 +781,26 @@ void testRipples() {
     CHECK(!view.animating());
 }
 
+// La pastille du coin, commune à tous les styles, demande le choix du style
+void testStyleButton() {
+    Style style;
+    std::vector<std::string> errors;
+    CHECK(loadStyle(kRoot + "/styles/champagne", style, errors));
+    View view(style);
+    view.resize(1440, 700);
+    Canvas canvas;
+    canvas.resize(1440, 700);
+    const ScreenState state = demo();
+    view.render(canvas, state);
+    const auto plain = canvas.image().rgba;
+    view.setStyleButton(true);
+    view.render(canvas, state);
+    CHECK(canvas.image().rgba != plain);
+    CHECK(view.press(1425, 12).empty());
+    const std::vector<Command> commands = view.release(1425, 12);
+    CHECK(commands.size() == 1 && commands.front().name == "style.choisir" && commands.front().phase == Phase::Tap);
+}
+
 int main(int argc, char** argv) {
     Style style;
     std::vector<std::string> errors;
@@ -803,6 +823,7 @@ int main(int argc, char** argv) {
     testStyle(argc > 1 ? argv[1] : nullptr, "annees-50", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "zen", false);
     testRipples();
+    testStyleButton();
     testKanji();
     testTexts(style);
     testTouch(style);
