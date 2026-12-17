@@ -145,6 +145,8 @@ struct Loader {
         }
         n.radius = source.value("rayon", 0.0f);
         n.cut = source.value("coupe", 0.0f);
+        n.skew = source.value("biais", 0.0f);
+        n.ring = source.value("couronne", 0.0f);
         if (source.contains("bord")) {
             n.border = source["bord"].at(0).get<float>();
             n.borderColor = color(source["bord"].at(1));
@@ -213,6 +215,7 @@ struct Loader {
         n.dimColor = source.contains("couleurSecondaire") ? color(source["couleurSecondaire"]) : n.color;
         n.labels = source.value("libelles", false);
         n.tint = source.value("teinte", false);
+        n.capitals = source.value("majuscules", false);
         if (n.tint && (!n.hasFill || n.fill.stops.empty())) {
             error("teinte sans dégradé");
         }
