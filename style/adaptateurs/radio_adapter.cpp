@@ -80,6 +80,7 @@ ScreenState radioState(const RadioView& view) {
     s.set("muet", view.muted);
     s.set("bluetooth", view.bluetooth);
     s.set("cadran.position", view.dialPosition);
+    s.dial = view.dialNames;
 
     int number = 1;
     for (const webradio::PresetView& preset : view.presets) {

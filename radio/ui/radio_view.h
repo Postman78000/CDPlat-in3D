@@ -125,6 +125,7 @@ struct RadioView {
     double vuLeftDb{-20};     // -20 à +3
     double vuRightDb{-20};
     double dialPosition{0};   // 0 à 1 sur la graduation
+    std::vector<std::string> dialNames;   // quelques stations de la bande, réparties à intervalles égaux
 
     const ButtonView button(const std::string& name) const {
         const auto it = buttons.find(name);

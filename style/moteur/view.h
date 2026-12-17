@@ -53,6 +53,9 @@ private:
     Color coverTint(const Picture& cover);
     void levelBar(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void waveform(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
+    void dial(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
+    void eye(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
+    void weave(Canvas& canvas, const Node& node, const Box& screen);
     void needle(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void drawMatrix(Canvas& canvas, const TextStyle& style, const std::string& text, const Box& box,
                     Align align);

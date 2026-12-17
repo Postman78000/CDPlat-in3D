@@ -368,6 +368,9 @@ private:
 // Ce qui décide d'un nouveau dessin
 std::string signature(const ScreenState& s) {
     std::ostringstream out;
+    for (const std::string& name : s.dial) {
+        out << name << ';';
+    }
     for (const auto& [name, value] : s.fields) {
         out << name << '=';
         std::visit([&out](const auto& v) { out << v; }, value);

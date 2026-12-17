@@ -728,6 +728,7 @@ void testStyle(const char* out, const std::string& id, bool meters) {
             stbi_write_png((std::string(out) + "/" + id + "-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
                            canvas.image().rgba.data(), screen.w * 4);
         }
+        state.dial = {"Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"};
         state.set("niveau_g", -30);
         const auto quieter = shot();
         CHECK((quieter != first) == meters);
@@ -769,6 +770,7 @@ int main(int argc, char** argv) {
     testGalerie(argc > 1 ? argv[1] : nullptr);
     testStyle(argc > 1 ? argv[1] : nullptr, "scandinave", true);
     testStyle(argc > 1 ? argv[1] : nullptr, "japonais", false);
+    testStyle(argc > 1 ? argv[1] : nullptr, "rustique", true);
     testKanji();
     testTexts(style);
     testTouch(style);

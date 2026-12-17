@@ -115,7 +115,8 @@ struct Loader {
             {"rangee", NodeType::Row},      {"colonne", NodeType::Column},  {"pile", NodeType::Stack},
             {"boite", NodeType::Box},       {"texte", NodeType::Text},      {"icone", NodeType::Icon},
             {"pochette", NodeType::Cover},  {"spectre", NodeType::Spectrum},{"progression", NodeType::Progress},
-            {"curseur", NodeType::Slider},  {"liste", NodeType::List},    {"aiguille", NodeType::Needle}};
+            {"curseur", NodeType::Slider},  {"liste", NodeType::List},    {"aiguille", NodeType::Needle},
+            {"cadran", NodeType::Dial},     {"oeil", NodeType::Eye}};
         Node n;
         const std::string type = source.value("type", "boite");
         if (const auto found = types.find(type); found != types.end()) {
@@ -159,6 +160,7 @@ struct Loader {
             n.stripes = source["trame"].at(0).get<float>();
             n.stripePeriod = source["trame"].at(1).get<float>();
             n.stripeColor = color(source["trame"].at(2));
+            n.stripesCrossed = source["trame"].size() > 3 && source["trame"].at(3) == "croisee";
         }
         n.text = source.value("texte", "");
         checkText(n.text);

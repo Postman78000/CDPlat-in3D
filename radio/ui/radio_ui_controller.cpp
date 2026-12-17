@@ -1155,6 +1155,11 @@ RadioView RadioUiController::view() const {
     v.bandIndex = selected_ ? band_.indexOf(selected_->uuid) : -1;
     v.zones = band_.zones;
     v.dialPosition = dial_.position();
+    const int shown = std::min(band_.size(), 6);
+    for (int i = 0; i < shown; ++i) {
+        const int at = shown > 1 ? (i * (band_.size() - 1) + (shown - 1) / 2) / (shown - 1) : 0;
+        v.dialNames.push_back(band_.stations[static_cast<size_t>(at)].name);
+    }
     if (!power_) {
         return v;   // en veille, les afficheurs sont éteints
     }
