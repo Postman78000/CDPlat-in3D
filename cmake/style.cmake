@@ -34,7 +34,7 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_style_surface cdp_style_surface)
     target_include_directories(test_style_surface SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/third_party/stb)
     target_compile_definitions(test_style_surface PRIVATE
-        CDP_TEST_FONT="${CMAKE_CURRENT_SOURCE_DIR}/ui/polices/DejaVuSansMono.ttf"
+        CDP_TEST_FONT="${CMAKE_CURRENT_SOURCE_DIR}/third_party/dejavu/DejaVuSansMono.ttf"
         CDP_TEST_STYLES="${CMAKE_CURRENT_SOURCE_DIR}/styles")
 endif()
 

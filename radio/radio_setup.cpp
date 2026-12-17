@@ -45,7 +45,6 @@ RadioSetup loadRadioSetup(const std::filesystem::path& executableDir,
     if (!content.empty()) {
         std::string error;
         if (parseEngineConfig(content, setup.config, error)) {
-            setup.layoutJson = content;
         } else {
             runtime_log::warningf("tuner : %s", error.c_str());
         }

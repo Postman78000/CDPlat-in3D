@@ -6,71 +6,15 @@
     "bluetooth": "SPP (Serial Port Profile) support",
     "last_updated": "2025-02-13"
   },
-  "system": {
-    "display": {
-      "cd_player_width": 1024,
-      "cd_player_height": 600,
-      "framebuffer_bg_color": "0x000000FF"
-    },
-    "mouse": {
-      "cursor_width": 30,
-      "cursor_height": 42,
-      "cursor_color_outline": "0xFF000000",
-      "cursor_color_fill": "0xFFFFFFFF",
-      "smoothing_enabled": true,
-      "acceleration_enabled": true,
-      "smooth_factor": 0.85
-    },
-    "input": {
-      "stdin_timeout_ms": 0
-    },
-    "timeouts": {
-      "power_off_countdown_ms": 5000,
-      "power_on_delay_ms": 500,
-      "curl_timeout_seconds": 10,
-      "equalizer_render_interval_ms": 50
-    },
-    "equalizer": {
-      "default_columns": 14,
-      "default_rectangles": 12,
-      "update_threshold_ms": 50
-    },
-    "matrix_text": {
-      "draw_separators": false
-    },
-    "cache": {
-      "home_fallback": "/tmp",
-      "cache_dir": ".cache",
-      "app_cache_dir": ".cache/cdplat-in3d",
-      "app_bluetooth_device_file": ".cache/cdplayer/bluetooth_device.txt",
-      "permissions": "0755"
-    },
-    "logging": {
-      "debug_initialization": "/tmp/plugin_initialize_called.log",
-      "debug_init": "/tmp/plugin_init.log",
-      "debug_mouse": "/tmp/mouse_init_debug.log",
-      "debug_mouse_events": "/tmp/mouse_events.log"
-    },
-    "image_formats": {
-      "png_magic": [137, 80, 78, 71],
-      "jpeg_magic": [255, 216, 255],
-      "webp_magic": "RIFF...WEBP",
-      "supported_extensions": [".png", ".jpg", ".jpeg", ".webp", ".img"]
-    },
-    "cover_art": {
-      "urls": [
-        "https://coverartarchive.org/release/{mbid}/front.png",
-        "https://coverartarchive.org/release/{mbid}/front.jpg",
-        "https://coverartarchive.org/release/{mbid}/front"
-      ]
-    }
-  },
   "buttons": [
     {
       "name": "usb",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [26, 36],
+      "top_left": [
+        26,
+        36
+      ],
       "icon": "usb",
       "caption": "USB",
       "display_width": 106,
@@ -79,14 +23,16 @@
       "key_event": "",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "cd",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [26, 112],
+      "top_left": [
+        26,
+        112
+      ],
       "icon": "-",
       "caption": "CD",
       "display_width": 106,
@@ -95,14 +41,16 @@
       "key_event": "",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "tuner",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [26, 74],
+      "top_left": [
+        26,
+        74
+      ],
       "icon": "tuner",
       "caption": "TUNER",
       "display_width": 106,
@@ -111,14 +59,16 @@
       "key_event": "",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "mute",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [657, 435],
+      "top_left": [
+        657,
+        435
+      ],
       "icon": "speaker",
       "icon_on": "speaker_off",
       "display_width": 90,
@@ -127,14 +77,16 @@
       "key_event": "",
       "momentary": false,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "eq",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [926, 150],
+      "top_left": [
+        926,
+        150
+      ],
       "icon": "eq",
       "caption": "EQ",
       "display_width": 56,
@@ -143,16 +95,16 @@
       "key_event": "",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "bluetooth",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [54, 162],
-      "image_on": "bluetooth_on.png",
-      "image_off": "bluetooth_off.png",
+      "top_left": [
+        54,
+        162
+      ],
       "display_width": 51,
       "display_height": 51,
       "icon_scale": 0.62,
@@ -160,7 +112,6 @@
       "long_press_command": "I",
       "momentary": false,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false,
       "round": true
     },
@@ -168,9 +119,10 @@
       "name": "previous",
       "widget_type": "button",
       "widget_kind": "momentary",
-      "top_left": [257, 435],
-      "image_on": "previous_on.png",
-      "image_off": "previous_off.png",
+      "top_left": [
+        257,
+        435
+      ],
       "display_width": 90,
       "display_height": 90,
       "icon_scale": 0.6,
@@ -178,16 +130,16 @@
       "bluetooth_command": "KEY_PREVIOUSSONG",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "play",
       "widget_type": "button",
       "widget_kind": "toggle",
-      "top_left": [357, 435],
-      "image_on": "play_on.png",
-      "image_off": "play_off.png",
+      "top_left": [
+        357,
+        435
+      ],
       "display_width": 90,
       "display_height": 90,
       "icon_scale": 0.6,
@@ -195,7 +147,6 @@
       "bluetooth_command": "KEY_PLAYPAUSE",
       "momentary": false,
       "layer": 1,
-      "base_image": "bouton.png",
       "long_press_action": "none",
       "disabled": false
     },
@@ -203,9 +154,10 @@
       "name": "next",
       "widget_type": "button",
       "widget_kind": "momentary",
-      "top_left": [457, 435],
-      "image_on": "next_on.png",
-      "image_off": "next_off.png",
+      "top_left": [
+        457,
+        435
+      ],
       "display_width": 90,
       "display_height": 90,
       "icon_scale": 0.6,
@@ -213,16 +165,16 @@
       "bluetooth_command": "KEY_NEXTSONG",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "stop",
       "widget_type": "button",
       "widget_kind": "momentary",
-      "top_left": [557, 435],
-      "image_on": "stop_on.png",
-      "image_off": "stop_off.png",
+      "top_left": [
+        557,
+        435
+      ],
       "display_width": 90,
       "display_height": 90,
       "icon_scale": 0.6,
@@ -230,16 +182,16 @@
       "bluetooth_command": "KEY_STOPCD",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "eject",
       "widget_type": "button",
       "widget_kind": "momentary",
-      "top_left": [157, 435],
-      "image_on": "eject_on.png",
-      "image_off": "eject_off.png",
+      "top_left": [
+        157,
+        435
+      ],
       "display_width": 90,
       "display_height": 90,
       "icon_scale": 0.6,
@@ -247,16 +199,16 @@
       "bluetooth_command": "KEY_EJECTCD",
       "momentary": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "disabled": false
     },
     {
       "name": "power",
       "widget_type": "button",
       "widget_kind": "power",
-      "top_left": [777, 435],
-      "image_on": "power_on.png",
-      "image_off": "power_off.png",
+      "top_left": [
+        777,
+        435
+      ],
       "display_width": 90,
       "display_height": 90,
       "icon_scale": 0.6,
@@ -265,7 +217,6 @@
       "momentary": false,
       "is_power": true,
       "layer": 1,
-      "base_image": "bouton.png",
       "power_off_command": "d",
       "power_on_command": "",
       "disabled": false
@@ -276,10 +227,16 @@
       "name": "volume_slider",
       "widget_type": "display",
       "widget_kind": "slider",
-      "top_left": [926, 48],
+      "top_left": [
+        926,
+        48
+      ],
       "display_width": 56,
       "display_height": 96,
-      "groove_top_left": [951, 58],
+      "groove_top_left": [
+        951,
+        58
+      ],
       "groove_width": 6,
       "groove_height": 76,
       "knob_width": 40,
@@ -290,21 +247,36 @@
       "name": "lcd_top",
       "widget_type": "display",
       "widget_kind": "matrix_text",
-      "top_left": [342, 185],
+      "top_left": [
+        342,
+        185
+      ],
       "display_width": 552,
       "display_height": 99,
-      "msg1_top_left": [360, 193],
-      "msg2_top_left": [360, 237],
+      "msg1_top_left": [
+        360,
+        193
+      ],
+      "msg2_top_left": [
+        360,
+        237
+      ],
       "layer": 1
     },
     {
       "name": "lcd_bottom",
       "widget_type": "display",
       "widget_kind": "equalizer",
-      "top_left": [342, 284],
+      "top_left": [
+        342,
+        284
+      ],
       "display_width": 552,
       "display_height": 103,
-      "eq_top_left": [366, 289],
+      "eq_top_left": [
+        366,
+        289
+      ],
       "eq_display_width": 504,
       "eq_display_height": 94,
       "columns": 16,
@@ -316,10 +288,12 @@
       "name": "cover_art",
       "widget_type": "display",
       "widget_kind": "cover_art",
-      "top_left": [130, 185],
+      "top_left": [
+        130,
+        185
+      ],
       "display_width": 202,
       "display_height": 202,
-      "image": "cover.png",
       "layer": 2
     }
   ],
@@ -328,8 +302,10 @@
       "name": "reflet_lcd",
       "widget_type": "overlay",
       "widget_kind": "reflet",
-      "top_left": [352, 195],
-      "image": "reflet_complet.png",
+      "top_left": [
+        352,
+        195
+      ],
       "display_width": 533,
       "display_height": 181,
       "layer": 2
@@ -344,15 +320,32 @@
       "cancel_command": "X",
       "select_base_command": "A",
       "select_max": 26,
-      "top_left": [200, 158],
+      "top_left": [
+        200,
+        158
+      ],
       "display_width": 624,
       "display_height": 284,
-      "image": "lcd_fond.png",
-      "msg1_top_left": [210, 168],
-      "msg2_top_left": [210, 216],
-      "msg3_top_left": [210, 264],
-      "msg4_top_left": [210, 312],
-      "msg5_top_left": [210, 360],
+      "msg1_top_left": [
+        210,
+        168
+      ],
+      "msg2_top_left": [
+        210,
+        216
+      ],
+      "msg3_top_left": [
+        210,
+        264
+      ],
+      "msg4_top_left": [
+        210,
+        312
+      ],
+      "msg5_top_left": [
+        210,
+        360
+      ],
       "msg_zoom": 0.9,
       "modal": true,
       "layer": 10
@@ -363,8 +356,10 @@
       "name": "lcd_fond",
       "widget_type": "image",
       "widget_kind": "image",
-      "top_left": [342, 185],
-      "image": "lcd_fond.png",
+      "top_left": [
+        342,
+        185
+      ],
       "display_width": 552,
       "display_height": 202,
       "layer": 0
@@ -378,7 +373,9 @@
     "enabled": true,
     "auto_detect": true,
     "auto_connect_input": true,
-    "search_input_paths": ["/dev/input"],
+    "search_input_paths": [
+      "/dev/input"
+    ],
     "min_spp_keys": 3,
     "min_avrcp_keys": 3,
     "key_mappings": {
@@ -491,7 +488,11 @@
         "Bluetooth connection available",
         "Prefers Bluetooth devices"
       ],
-      "typical_devices": ["SPP remote", "Serial Bluetooth modules", "Custom controllers"]
+      "typical_devices": [
+        "SPP remote",
+        "Serial Bluetooth modules",
+        "Custom controllers"
+      ]
     },
     "features": {
       "auto_reconnect": true,
@@ -507,7 +508,10 @@
       "device_discovery": true,
       "auto_pairing": false,
       "remote_control": true,
-      "audio_profiles": ["A2DP", "SPP"]
+      "audio_profiles": [
+        "A2DP",
+        "SPP"
+      ]
     },
     "ui": {
       "show_input_list_on_startup": true,
@@ -517,13 +521,5 @@
       "device_scan_timeout_ms": 10000,
       "max_devices_display": 5
     }
-  },
-  "fond_ecran": {
-    "width": 1024,
-    "height": 600,
-    "top_left": [0, 0],
-    "image": "boitier.png",
-    "display_width": 1024,
-    "display_height": 600
   }
 }

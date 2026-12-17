@@ -15,7 +15,6 @@ namespace webradio {
 struct RadioSetup {
     EngineConfig config;
     InstallChoices choices;
-    std::string layoutJson;        // vide : mise en page intégrée
     std::string decoderMessages;
     // Vides : cache de l'application et serveurs de Radio Browser. Remplacés par
     // CDPLAT_IN3D_STATE_DIR et CDPLAT_IN3D_RADIO_SERVER (tests, diagnostic)

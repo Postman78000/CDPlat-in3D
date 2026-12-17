@@ -23,8 +23,6 @@ readonly COMMON_PACKAGES=(
 )
 
 readonly ARM64_DEV_PACKAGES=(
-    libgtk-3-dev:arm64
-    libwebkit2gtk-4.1-dev:arm64
     zlib1g-dev:arm64
     libpng-dev:arm64
     libjpeg-dev:arm64
@@ -38,7 +36,7 @@ readonly ARM64_DEV_PACKAGES=(
     libdiscid-dev:arm64
     libbluetooth-dev:arm64
     libgpiod-dev:arm64
-    libsdl2-dev:arm64
+    libsdl3-dev:arm64
     libgles2-mesa-dev:arm64
 )
 

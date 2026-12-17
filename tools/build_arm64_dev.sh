@@ -28,7 +28,7 @@ fi
 # --- 1. Paquets Debian ---------------------------------------------------------------
 HOST_PKGS=(build-essential cmake ninja-build pkg-config git curl zip unzip tar
 	gcc-aarch64-linux-gnu g++-aarch64-linux-gnu autoconf autoconf-archive automake libtool
-	nlohmann-json3-dev libglm-dev)
+	nlohmann-json3-dev)
 ARM64_PKGS=(libasound2-dev libssl-dev libcurl4-openssl-dev libfftw3-dev libdiscid-dev
 	libbluetooth-dev libpng-dev libjpeg-dev zlib1g-dev libsqlite3-dev libwebp-dev libtag1-dev
 	libsdl3-dev libavformat-dev libavcodec-dev libswresample-dev libavutil-dev)
