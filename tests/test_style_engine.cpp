@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -614,6 +615,57 @@ void testAnthracite(const char* out) {
     }
 }
 
+// Style C : se charge, se dessine dans les deux sens ; crêtes-mètres, forme d'onde et teinte suivent l'état
+void testGalerie(const char* out) {
+    Style style;
+    std::vector<std::string> errors;
+    const bool loaded = loadStyle(kRoot + "/styles/galerie", style, errors);
+    for (const std::string& error : errors) {
+        std::cerr << error << '\n';
+    }
+    CHECK(loaded);
+    if (!loaded) {
+        return;
+    }
+    const struct { const char* name; int w, h; } screens[] = {
+        {"paysage", 1440, 700}, {"portrait", 824, 1830}, {"large", 1920, 1200}};
+    for (const auto& screen : screens) {
+        View view(style);
+        view.resize(screen.w, screen.h);
+        Canvas canvas;
+        canvas.resize(screen.w, screen.h);
+        ScreenState state = demo();
+        for (int n = static_cast<int>(state.list.size()) + 1; n <= 17; ++n) {
+            state.list.push_back({std::to_string(n), "Titre " + std::to_string(n), "", false, true});
+        }
+        const auto shot = [&] {
+            view.render(canvas, state);
+            return canvas.image().rgba;
+        };
+        state.set("niveau_g", -30.0);
+        state.set("progression", 0.1);
+        const auto before = shot();
+        state.set("niveau_g", -6.0);
+        CHECK(before != shot());                               // crête-mètre
+        const auto quiet = shot();
+        state.set("progression", 0.8);
+        CHECK(quiet != shot());                                // forme d'onde
+        const auto plain = canvas.image().rgba;
+        const Picture kept = state.cover;
+        state.cover = {};
+        state.cover.width = state.cover.height = 8;
+        state.cover.rgba = std::make_shared<std::vector<uint8_t>>(8 * 8 * 4, uint8_t{200});
+        view.render(canvas, state);
+        CHECK(std::memcmp(plain.data(), canvas.image().rgba.data(), 4) != 0);    // coin teinté
+        state.cover = kept;
+        if (out) {
+            view.render(canvas, state);
+            stbi_write_png((std::string(out) + "/galerie-" + screen.name + ".png").c_str(), screen.w, screen.h, 4,
+                           canvas.image().rgba.data(), screen.w * 4);
+        }
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -629,6 +681,7 @@ int main(int argc, char** argv) {
         return TEST_RESULT();
     }
     testAnthracite(argc > 1 ? argv[1] : nullptr);
+    testGalerie(argc > 1 ? argv[1] : nullptr);
     testTexts(style);
     testTouch(style);
     testUpdate(style);

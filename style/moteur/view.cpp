@@ -307,7 +307,13 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
     };
     cast(false);
     if (node.hasFill || (active && node.hasActiveFill && node.type != NodeType::Slider)) {
-        canvas.fill(screen, active && node.hasActiveFill ? node.activeFill : node.fill, node.radius * s);
+        if (node.tint && lit_ && !state.cover.empty()) {
+            Paint tinted = node.fill;
+            tinted.stops.front().color = coverTint(state.cover);
+            canvas.fill(screen, tinted, node.radius * s);
+        } else {
+            canvas.fill(screen, active && node.hasActiveFill ? node.activeFill : node.fill, node.radius * s);
+        }
     }
     if (node.stripePeriod > 0) {
         for (float y = 0; y < screen.h; y += node.stripePeriod * s) {
@@ -400,6 +406,14 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         }
         case NodeType::Progress:
         case NodeType::Slider: {
+            if (node.type == NodeType::Progress && !node.field.empty()) {
+                levelBar(canvas, node, box, state);
+                break;
+            }
+            if (node.type == NodeType::Progress && node.count > 0) {
+                waveform(canvas, node, box, state);
+                break;
+            }
             const bool slider = node.type == NodeType::Slider;
             const float ratio = static_cast<float>(std::clamp(
                 slider ? state.number("volume") / 100 : state.number("progression"), 0.0, 1.0));
@@ -425,6 +439,65 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
             break;
         default:
             break;
+    }
+}
+
+// Couleur moyenne de la pochette, assombrie pour que le texte reste lisible dessus
+Color View::coverTint(const Picture& cover) {
+    if (cover.rgba != tinted_) {
+        tinted_ = cover.rgba;
+        uint64_t sum[3] = {0, 0, 0}, count = 0;
+        for (size_t i = 0; i + 3 < tinted_->size(); i += 4 * 7) {
+            for (size_t c = 0; c < 3; ++c) {
+                sum[c] += (*tinted_)[i + c];
+            }
+            ++count;
+        }
+        count = std::max<uint64_t>(1, count);
+        auto dimmed = [&](int c) { return static_cast<uint8_t>(sum[c] / count * 55 / 100); };
+        tint_ = {dimmed(0), dimmed(1), dimmed(2), 255};
+    }
+    return tint_;
+}
+
+// Crête-mètre : segments allumés jusqu'au niveau mesuré ; « paliers » change la couleur en haut
+void View::levelBar(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    const float s = scale_;
+    const Box screen = scaled(box);
+    float ratio = 0;
+    if (lit_ && state.has(node.field)) {
+        const auto& [from, low] = node.scale[0];
+        const auto& [to, high] = node.scale[1];
+        const float value = static_cast<float>(state.number(node.field));
+        ratio = low + (high - low) * std::clamp((value - from) / (to - from), 0.0f, 1.0f);
+    }
+    canvas.fill(screen, Paint::solid(node.dimColor), node.radius * s);
+    const float period = std::max(1.0f, node.segmentPeriod * s);
+    for (float x = 0; x < screen.w * ratio; x += period) {
+        Color lit = node.color;
+        for (const auto& [threshold, step] : node.steps) {
+            if (x / screen.w >= threshold) {
+                lit = step;
+            }
+        }
+        canvas.fill({screen.x + x, screen.y, std::min(node.segment * s, screen.w * ratio - x), screen.h},
+                    Paint::solid(lit));
+    }
+}
+
+// Forme d'onde de la maquette : un dessin fixe, seule la partie jouée change de couleur
+void View::waveform(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    const Box screen = scaled(box);
+    const float gap = node.gap * scale_;
+    const float width = (screen.w - gap * static_cast<float>(node.count - 1)) / static_cast<float>(node.count);
+    const double played = lit_ ? std::clamp(state.number("progression"), 0.0, 1.0) : 0.0;
+    for (int i = 0; i < node.count; ++i) {
+        const float shape = 0.18f + 0.78f * std::fabs(std::sin(i * 0.37f) * std::cos(i * 0.11f + 1));
+        const float height = screen.h * shape;
+        const bool done = static_cast<double>(i) / node.count < played;
+        canvas.fill({screen.x + static_cast<float>(i) * (width + gap), screen.y + (screen.h - height) / 2, width,
+                     height},
+                    Paint::solid(done ? node.color : node.dimColor), std::min(width / 2, 2 * scale_));
     }
 }
 

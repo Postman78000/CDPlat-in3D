@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 
 namespace cdpstyle {
@@ -160,6 +161,15 @@ void Framebuffer::unblank() {
 }
 
 void Framebuffer::put(int x, int y, uint8_t r, uint8_t g, uint8_t b) {
+    // Moins de 8 bits par couleur : un tramage ordonné évite les anneaux dans les dégradés
+    static constexpr int kDither[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    const int threshold = kDither[y & 3][x & 3];
+    const auto dithered = [threshold](uint8_t value, int bits) {
+        return static_cast<uint8_t>(std::min(255, value + (threshold << (8 - bits)) / 16));
+    };
+    r = dithered(r, red_.size);
+    g = dithered(g, green_.size);
+    b = dithered(b, blue_.size);
     const uint32_t value = (static_cast<uint32_t>(r >> (8 - red_.size)) << red_.shift) |
                            (static_cast<uint32_t>(g >> (8 - green_.size)) << green_.shift) |
                            (static_cast<uint32_t>(b >> (8 - blue_.size)) << blue_.shift);

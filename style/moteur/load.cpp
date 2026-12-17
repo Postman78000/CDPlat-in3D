@@ -204,6 +204,22 @@ struct Loader {
         n.display = source.value("afficheur", false);
         n.dimColor = source.contains("couleurSecondaire") ? color(source["couleurSecondaire"]) : n.color;
         n.labels = source.value("libelles", false);
+        n.tint = source.value("teinte", false);
+        if (n.tint && (!n.hasFill || n.fill.stops.empty())) {
+            error("teinte sans dégradé");
+        }
+        if (n.type == NodeType::Progress && source.contains("champ")) {
+            n.field = source.value("champ", "");
+            if (!findField(n.field)) {
+                error("champ inconnu : " + n.field);
+            }
+            for (const json& mark : source.at("echelle")) {
+                n.scale.emplace_back(mark.at(0).get<float>(), mark.at(1).get<float>());
+            }
+            if (n.scale.size() != 2 || n.scale[0].first >= n.scale[1].first) {
+                error("échelle de niveau invalide");
+            }
+        }
         n.rowPitch = source.value("rangee", 0.0f);
         if (n.type == NodeType::Needle) {
             n.field = source.value("champ", "");

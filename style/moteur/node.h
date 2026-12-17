@@ -64,9 +64,12 @@ struct Node {
     std::string items;                  // « liste » ou « memoires »
     bool skipCurrent{false};            // liste : commencer après la ligne en cours
     Color dimColor;                     // rainure, seconde colonne
+    bool tint{false};                   // fond : la première couleur vient de la pochette
     bool labels{false};                 // grille : numéro et libellé sous chaque bouton
     float rowPitch{0};                  // grille : hauteur voulue d'une rangée ; 0 : nombre fixe
 
+    // Progression : avec `field`, barre de niveau (échelle « valeur -> part de 0 à 1 ») ; avec
+    // `count`, forme d'onde décorative fixe
     // Aiguille (vu-mètre, repère de bouton tournant) : pivot dans la boîte, longueur depuis `inner`
     // jusqu'à `reach`, échelle « valeur -> degrés » (0 : vers le haut, sens horaire)
     std::string field;
