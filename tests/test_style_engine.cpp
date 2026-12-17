@@ -771,6 +771,7 @@ int main(int argc, char** argv) {
     testStyle(argc > 1 ? argv[1] : nullptr, "scandinave", true);
     testStyle(argc > 1 ? argv[1] : nullptr, "japonais", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "rustique", true);
+    testStyle(argc > 1 ? argv[1] : nullptr, "art-deco", true);
     testKanji();
     testTexts(style);
     testTouch(style);

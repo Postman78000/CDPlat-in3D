@@ -15,6 +15,25 @@ namespace {
 
 constexpr const char* kPage = "memoires.page";    // flèches de la grille, internes au dessin
 
+// Rectangle aux quatre pans coupés
+std::vector<Point> octagon(const Box& b, float cut) {
+    const float c = std::min({cut, b.w / 2, b.h / 2});
+    return {{b.x + c, b.y}, {b.x + b.w - c, b.y}, {b.x + b.w, b.y + c}, {b.x + b.w, b.y + b.h - c},
+            {b.x + b.w - c, b.y + b.h}, {b.x + c, b.y + b.h}, {b.x, b.y + b.h - c}, {b.x, b.y + c}};
+}
+
+std::string romanNumber(long value) {
+    constexpr std::pair<int, const char*> kSigns[] = {{1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"},
+        {100, "C"}, {90, "XC"}, {50, "L"}, {40, "XL"}, {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"}};
+    std::string out;
+    for (const auto& [step, sign] : kSigns) {
+        for (; value >= step && value < 4000; value -= step) {
+            out += sign;
+        }
+    }
+    return out.empty() ? std::to_string(value) : out;
+}
+
 // Zones à redessiner : celles des tracés apparus ou disparus, regroupées quand elles se touchent
 std::vector<IRect> changedAreas(std::vector<DrawOp> before, std::vector<DrawOp> after) {
     auto less = [](const DrawOp& a, const DrawOp& b) {
@@ -125,8 +144,10 @@ std::string View::format(const std::string& pattern, const ScreenState& state) c
             const size_t close = pattern.find('}', i);
             std::string name = pattern.substr(i + 1, close - i - 1);
             size_t digits = 0;
+            bool roman = false;
             if (const size_t colon = name.find(':'); colon != std::string::npos) {
-                digits = static_cast<size_t>(std::stoi(name.substr(colon + 1)));
+                roman = name.compare(colon + 1, std::string::npos, "romain") == 0;
+                digits = roman ? 0 : static_cast<size_t>(std::stoi(name.substr(colon + 1)));
                 name.resize(colon);
             }
             if (!state.has(name)) {
@@ -136,7 +157,8 @@ std::string View::format(const std::string& pattern, const ScreenState& state) c
                 }
                 missing = true;
             } else if (const FieldSpec* field = findField(name); field && field->type == FieldType::Number) {
-                std::string number = std::to_string(std::lround(state.number(name)));
+                std::string number = roman ? romanNumber(std::lround(state.number(name)))
+                                           : std::to_string(std::lround(state.number(name)));
                 if (number.size() < digits) {
                     number.insert(0, digits - number.size(), '0');
                 }
@@ -311,9 +333,19 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
             Paint tinted = node.fill;
             tinted.stops.front().color = coverTint(state.cover);
             canvas.fill(screen, tinted, node.radius * s);
+        } else if (node.cut > 0) {
+            canvas.polygon(octagon(screen, node.cut * s), active && node.hasActiveFill ? node.activeFill : node.fill);
         } else {
             canvas.fill(screen, active && node.hasActiveFill ? node.activeFill : node.fill, node.radius * s);
         }
+    }
+    if (node.border > 0 && node.cut > 0) {
+        const std::vector<Point> corners = octagon(screen, node.cut * s);
+        for (size_t i = 0; i < corners.size(); ++i) {
+            canvas.line(corners[i], corners[(i + 1) % corners.size()], node.border * s, node.borderColor);
+        }
+    } else if (node.border > 0) {
+        canvas.stroke(screen, Paint::solid(node.borderColor), node.border * s, node.radius * s);
     }
     if (node.stripePeriod > 0 && node.stripesCrossed) {
         weave(canvas, node, scaled(box));
@@ -445,6 +477,9 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
         case NodeType::Eye:
             eye(canvas, node, box, state);
             break;
+        case NodeType::Steps:
+            steps(canvas, node, box, state);
+            break;
         default:
             break;
     }
@@ -543,6 +578,27 @@ void View::eye(Canvas& canvas, const Node& node, const Box& box, const ScreenSta
     canvas.polygon(wedge, Paint::solid(node.dimColor));
     const float core = radius * 0.32f;
     canvas.fill({center.x - core, center.y - core, 2 * core, 2 * core}, Paint::solid(node.dimColor), core);
+}
+
+// Vu-mètre en gradins : la voie gauche monte de la gauche vers le milieu, la droite de la droite
+void View::steps(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state) {
+    const Box screen = scaled(box);
+    const int bars = std::max(3, node.count) | 1;           // impair : une marche au sommet
+    const int middle = bars / 2;
+    const float gap = node.gap * scale_;
+    const float width = (screen.w - gap * static_cast<float>(bars - 1)) / static_cast<float>(bars);
+    const auto level = [&](const char* field) {
+        return lit_ && state.has(field) ? std::clamp((state.number(field) + 40) / 40, 0.0, 1.0) : 0.0;
+    };
+    const double left = level("niveau_g"), right = level("niveau_d");
+    for (int i = 0; i < bars; ++i) {
+        const int rank = i <= middle ? i : bars - 1 - i;    // rang depuis le bord
+        const float height = screen.h * (0.3f + 0.7f * static_cast<float>(rank) / static_cast<float>(middle));
+        const double reached = i < middle ? left : i > middle ? right : std::max(left, right);
+        const bool on = reached * (middle + 1) > rank + 0.5;
+        canvas.fill({screen.x + static_cast<float>(i) * (width + gap), screen.y + screen.h - height, width, height},
+                    Paint::solid(on ? node.color : node.dimColor));
+    }
 }
 
 // Couleur moyenne de la pochette, assombrie pour que le texte reste lisible dessus

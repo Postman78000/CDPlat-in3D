@@ -99,6 +99,15 @@ Ajouts avec le style Rustique :
 | `oeil` | œil magique : le secteur sombre (`couleurSecondaire`) se referme quand `niveau_g` ou `niveau_d` monte |
 | `trame: [fil, pas, couleur, "croisee"]` | fils croisés en diagonale (toile de haut-parleur) au lieu de lignes horizontales |
 
+Ajouts avec le style Art déco :
+
+| Élément ou propriété | Effet |
+|----------------------|-------|
+| `coupe` | pans coupés à la place des coins arrondis |
+| `bord: [épaisseur, couleur]` | filet autour de l'élément |
+| `gradins` | vu-mètre en marches : `niveau_g` monte de la gauche vers le milieu, `niveau_d` de la droite |
+| `{numero:romain}` | nombre en chiffres romains dans un texte |
+
 Les animations des maquettes sont des propriétés déclarées (rotation, pulsation, onde, chenillard) avec
 durée et décalage.
 
