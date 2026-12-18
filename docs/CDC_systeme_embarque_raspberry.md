@@ -115,18 +115,25 @@ Sans X11, SDL3 lit les entrées par evdev via libudev (eudev est dans l'image). 
 - **Webradio** : le réseau arrive **après** l'application. Pas de blocage ni d'erreur
   définitive : afficher « connexion… » et réessayer.
 
-### 4.6 Données persistantes (priorité 2)
+### 4.6 Données persistantes sur `/data` (priorité 2)
 
-La racine est en lecture seule et les dossiers XDG pointent aujourd'hui vers `/run/cdplat`
-(RAM) : la base `cdplat.db`, les pochettes et les réglages sont perdus à chaque arrêt.
+La racine reste **en lecture seule**. L'image contient déjà une partition `data` (ext4)
+montée sur `/data`. Elle est agrandie au premier démarrage et vérifiée à chaque démarrage
+par `overlay/usr/sbin/cdplat-data-init`. Le lanceur fait pointer `XDG_DATA_HOME`,
+`XDG_CONFIG_HOME` et `XDG_CACHE_HOME` vers `/data/data`, `/data/config` et `/data/cache`.
 
-- Ajouter une **troisième partition ext4** `/data` dans l'image Buildroot : fichier
-  genimage propre à l'arbre externe, montage `noatime`, création au premier démarrage si
-  besoin.
-- Faire pointer `XDG_DATA_HOME`, `XDG_CONFIG_HOME` et `XDG_CACHE_HOME` dans
-  `board/common/overlay/usr/bin/cdplat-launch` vers `/data`.
-- Limiter les écritures (SQLite en WAL, pas d'écriture à chaque image) et survivre à une
-  coupure de courant (base cohérente au redémarrage).
+À faire côté application :
+
+- **Vérifier que tout ce qui est enregistré passe par ces dossiers** : adresse e-mail
+  MusicBrainz (`usb.json`), base `cdplat.db`, pochettes, mémoires et état des webradios,
+  égaliseur, volume, source, style, rotation, appareils préférés…
+  Aucune écriture ailleurs (dossier de l'exécutable, `/etc`, `/usr/share`) : sur la racine en
+  lecture seule, elle échouerait. Corriger toute exception.
+- **Limiter l'usure de la carte SD** : pas d'écriture à chaque image ni à chaque cran de
+  volume (regrouper, écrire après un délai), SQLite en mode WAL.
+- **Survivre à une coupure de courant** : écrire les fichiers de réglages de façon atomique
+  (fichier temporaire, `fsync`, puis `rename`), et laisser la base cohérente au redémarrage.
+- Si `/data` est en RAM (repli de `cdplat-data-init`), l'appli doit fonctionner normalement.
 
 ### 4.7 Démarrage rapide (priorité 2)
 
@@ -169,7 +176,7 @@ La racine est en lecture seule et les dossiers XDG pointent aujourd'hui vers `/r
 - [ ] La carte démarre directement sur l'interface en plein écran, sans texte de démarrage visible.
 - [ ] Le tactile ou le clavier pilote lecture, pause, pistes, volume et source.
 - [ ] Les trois sources fonctionnent : CD, clé USB, et webradio même si le réseau arrive après.
-- [ ] Les réglages et la base survivent à un redémarrage et à une coupure de courant.
+- [ ] L'adresse e-mail, la base, les pochettes, les mémoires webradio et les réglages survivent à un redémarrage et à une coupure de courant ; rien n'est écrit hors de `/data`.
 - [ ] Le temps jusqu'à la première image et jusqu'à l'interface est mesuré et respecte les objectifs du §4.7.
 - [ ] Aucune régression sur les plateformes existantes ; les tests Linux passent.
 - [ ] `embarque/buildroot-rpi/README.md` est à jour, et un `docs/REALISATION_EMBARQUE.md` décrit les choix, les mesures et les limites.

@@ -28,15 +28,14 @@ echo ">> Base Buildroot : $BASE"
 
 make -C "$BR" O="$OUT" BR2_EXTERNAL="$EXT" "$BASE"
 
-# Recupere les scripts Raspberry Pi d'origine pour les chainer aux notres
+# Chaine le post-build Raspberry Pi d'origine au notre ; notre post-image remplace le sien
 get() { sed -n "s/^$1=\"\(.*\)\"/\1/p" "$OUT/.config"; }
 UP_BUILD="$(get BR2_ROOTFS_POST_BUILD_SCRIPT)"
-UP_IMAGE="$(get BR2_ROOTFS_POST_IMAGE_SCRIPT)"
 
 SCRIPTS="$(mktemp)"
 cat > "$SCRIPTS" <<EOS
 BR2_ROOTFS_POST_BUILD_SCRIPT="${UP_BUILD} \$(BR2_EXTERNAL_CDPLAT_PATH)/board/common/post-build.sh"
-BR2_ROOTFS_POST_IMAGE_SCRIPT="\$(BR2_EXTERNAL_CDPLAT_PATH)/board/common/post-image.sh ${UP_IMAGE}"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="\$(BR2_EXTERNAL_CDPLAT_PATH)/board/common/post-image.sh"
 EOS
 
 "$BR/support/kconfig/merge_config.sh" -m -O "$OUT" "$OUT/.config" \

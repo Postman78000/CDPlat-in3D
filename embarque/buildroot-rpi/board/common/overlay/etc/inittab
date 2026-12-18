@@ -4,11 +4,13 @@
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/hostname -F /etc/hostname
 ::sysinit:/etc/init.d/rcS
+::sysinit:/usr/sbin/cdplat-data-init
 
 # L'application, relancee automatiquement si elle s'arrete
 ::respawn:/usr/bin/cdplat-launch
 
 ::ctrlaltdel:/sbin/reboot
 ::shutdown:/etc/init.d/rcK
+::shutdown:/bin/sync
 ::shutdown:/bin/umount -a -r
 ::restart:/sbin/init

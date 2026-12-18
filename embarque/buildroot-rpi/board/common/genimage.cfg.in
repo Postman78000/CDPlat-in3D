@@ -1,0 +1,42 @@
+# Carte SD CDPlat-in3D :
+#   1. boot   (FAT, lecture seule)   firmware, noyau, config.txt, wpa_supplicant.conf
+#   2. rootfs (ext4, lecture seule)  systeme et application
+#   3. data   (ext4, ecriture)       reglages, base, pochettes, memoires webradio...
+#      Creee petite ici, agrandie jusqu'a la fin de la carte au premier demarrage.
+image boot.vfat {
+	vfat {
+		files = {
+#BOOT_FILES#
+		}
+	}
+	size = 64M
+}
+
+image data.ext4 {
+	ext4 {
+		label = "cdplat-data"
+		use-mke2fs = true
+	}
+	size = 64M
+}
+
+image sdcard.img {
+	hdimage {
+	}
+
+	partition boot {
+		partition-type = 0xC
+		bootable = "true"
+		image = "boot.vfat"
+	}
+
+	partition rootfs {
+		partition-type = 0x83
+		image = "rootfs.ext4"
+	}
+
+	partition data {
+		partition-type = 0x83
+		image = "data.ext4"
+	}
+}

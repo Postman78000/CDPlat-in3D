@@ -19,3 +19,6 @@ ln -sfn /run/dhcpcd "$T/var/lib/dhcpcd"
 mkdir -p "$T/boot"
 grep -q '/boot' "$T/etc/fstab" || \
     echo '/dev/mmcblk0p1  /boot  vfat  ro,noatime  0  0' >> "$T/etc/fstab"
+
+# 5. Point de montage de la partition de donnees (seule zone inscriptible)
+mkdir -p "$T/data"

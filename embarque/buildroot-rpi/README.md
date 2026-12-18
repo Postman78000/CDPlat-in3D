@@ -48,18 +48,41 @@ make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
 | `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai |
 | `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
 | `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
+| `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
+| `overlay/usr/sbin/cdplat-data-init` | Agrandit, vérifie et monte `/data` |
 | `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests et outils désactivés) |
+
+## Carte SD : trois partitions
+
+| # | Nom | Type | Accès | Contenu |
+|---|---|---|---|---|
+| 1 | boot | FAT | lecture seule | firmware, noyau, `config.txt`, `wpa_supplicant.conf` (modifiable depuis un PC) |
+| 2 | rootfs | ext4 | **lecture seule** | système et application |
+| 3 | data | ext4 | **écriture** | tout ce que le programme enregistre, monté sur `/data` |
+
+La partition `data` est créée petite (64 Mo) puis **agrandie jusqu'à la fin de la carte
+au premier démarrage**. À chaque démarrage, elle est vérifiée (`e2fsck`) pour réparer les
+effets d'une coupure de courant. Si elle est irréparable, elle est reformatée. Si le montage
+échoue, `/data` passe en RAM et l'appareil fonctionne quand même. Journal :
+`/run/cdplat-data.log`.
+
+Le programme range tout ce qu'il enregistre dans ses dossiers XDG, que le lanceur fait pointer
+vers `/data` :
+
+| Variable | Dossier | Exemples |
+|---|---|---|
+| `XDG_DATA_HOME` | `/data/data` | base `cdplat.db`, pochettes |
+| `XDG_CONFIG_HOME` | `/data/config` | `usb.json` (adresse e-mail MusicBrainz), égaliseur, mémoires webradio |
+| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio |
 
 ## Fonctionnement au démarrage
 
 1. Le noyau démarre sans texte, la racine est montée en lecture seule.
 2. eudev crée `/dev/cdrom` et monte les clés USB dans `/run/media/<périphérique>`.
-3. `init` lance `/usr/bin/cdplat-launch`, qui lance `cdplayer --fullscreen` avec le plugin
+3. `cdplat-data-init` agrandit si besoin, vérifie et monte `/data`.
+4. `init` lance `/usr/bin/cdplat-launch`, qui lance `cdplayer --fullscreen` avec le plugin
    `interface_unifiee`. Le lanceur relance l'appli si elle s'arrête.
-4. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan.
-
-Les dossiers XDG pointent vers `/run/cdplat` (en RAM) : **les réglages et la base sont
-perdus à l'arrêt** tant qu'une partition de données n'est pas ajoutée.
+5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan.
 
 ## Wi-Fi
 
