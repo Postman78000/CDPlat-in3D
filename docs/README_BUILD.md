@@ -108,7 +108,7 @@ Avec les dépendances `:armhf` installées (non essayé à ce jour) :
 ```bash
 cmake --preset linux-armhf-release
 cmake --build --preset linux-armhf-release
-./build_deb.sh 4.0.0 build/linux-armhf-release
+./build_deb.sh 4.0.1 build/linux-armhf-release
 ```
 
 ## Compilation croisée arm64 (WSL Debian)
@@ -117,7 +117,7 @@ cmake --build --preset linux-armhf-release
 ./tools/setup_wsl_cross_compile.sh
 cmake --preset linux-arm64-release
 cmake --build --preset linux-arm64-release
-./build_deb_arm64.sh 4.0.0
+./build_deb_arm64.sh 4.0.1
 ```
 
 Pour exécuter les tests avec qemu, ajouter à la configuration
