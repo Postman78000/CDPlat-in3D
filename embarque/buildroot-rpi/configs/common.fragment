@@ -7,14 +7,12 @@ BR2_TARGET_GENERIC_ISSUE=""
 # BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_CDPLAT_PATH)/board/common/overlay"
 
-# --- Graphisme : SDL3 sur KMS/DRM, Mesa (EGL + GBM + GLES 2), sans X11 ni Wayland
-BR2_PACKAGE_MESA3D=y
-BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_VC4=y
-BR2_PACKAGE_MESA3D_OPENGL_EGL=y
-BR2_PACKAGE_MESA3D_OPENGL_ES=y
+# --- Graphisme : sortie directe sur /dev/fb0 (DRM fbdev emulation du noyau), sans Mesa, X11 ni
+# Wayland. SDL3 n'est present que pour la liaison du plugin : aucun pilote video n'est active
+# (le carrousel 3D en OpenGL ES, qui demande une fenetre SDL, est remplace par le carrousel a plat)
 BR2_PACKAGE_SDL3=y
-BR2_PACKAGE_SDL3_KMSDRM=y
-BR2_PACKAGE_SDL3_OPENGLES=y
+# BR2_PACKAGE_SDL3_KMSDRM is not set
+# BR2_PACKAGE_SDL3_OPENGLES is not set
 
 # --- Audio et decodage
 BR2_PACKAGE_ALSA_LIB=y

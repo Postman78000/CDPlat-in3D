@@ -14,9 +14,12 @@ CONFIG_NLS_CODEPAGE_437=y
 CONFIG_NLS_ISO8859_1=y
 CONFIG_NLS_UTF8=y
 
-# Affichage KMS integre au noyau (pas de module a charger)
+# Affichage KMS integre au noyau (pas de module a charger) et /dev/fb0 : le programme ecrit
+# directement dans le framebuffer fourni par l'emulation fbdev du pilote DRM
 CONFIG_DRM=y
 CONFIG_DRM_VC4=y
+CONFIG_DRM_FBDEV_EMULATION=y
+CONFIG_FB=y
 
 # Demarrage silencieux et plus rapide
 # CONFIG_LOGO is not set
