@@ -28,6 +28,7 @@ enum class Screen {
     Error,          // message court et détail
     SourceMenu,     // RENOMMER / RETIRER, sur une clé virtuelle (P16)
     Rename,         // saisie du nouveau nom au clavier
+    Contact,        // saisie de l'adresse e-mail de contact (pochettes en ligne)
     DecoderHelp,    // popup : aucun décodeur AAC (EF-FMT-12)
     Bluetooth,      // choix de la sortie Bluetooth (bibliothèque commune)
     Carousel        // carrousel des pochettes (issue #25)
@@ -146,6 +147,9 @@ struct UsbView {
     int menuSelected{0};
     std::string menuKeyName;
     std::string renameText;
+    // Saisie de l'adresse de contact : textes, adresse tapée, et vrai si la dernière validation l'a refusée
+    std::string contactTitle, contactMessage, contactInvalid, contactText;
+    bool contactRefused{false};
     // Popup du décodeur AAC : titre puis lignes
     std::vector<std::string> helpLines;
     bool helpNotice{false};         // un avis (adresse de contact), non une erreur : pas de rouge

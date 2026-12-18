@@ -61,6 +61,7 @@ struct UsbServices {
     // Pochettes en ligne (§7) : sans client HTTP, seuls le cache et les images locales servent
     std::shared_ptr<IHttpClient> coverHttp;
     CoverServiceOptions cover;                 // `contact` vide : celui de `settings`
+    bool askContactOnScreen{true};             // sans boîte du système : saisie au clavier de l'écran quand l'adresse manque
     bool contactAsked{true};                   // l'installeur a demandé l'adresse : pas de popup (EF-COV-10)
     std::shared_ptr<IContactPrompt> contactPrompt;   // saisie de l'adresse à la première mise en marche ; peut être nul
     std::shared_ptr<cdp::ISystemVolume> systemVolume;  // volume de l'appareil physique ; nul : volume propre au lecteur
@@ -273,7 +274,10 @@ private:
     bool coverSettled_{false};                  // l'album en cours a sa pochette
     std::string neighbourKey_;
     bool contactNoticeShown_{false};            // « ADRESSE REQUISE » : une seule fois
-    void showContactPopup();
+    void openContactInput();
+    void contactInputKey(const std::string& name);
+    void finishContactInput(bool accept);
+    void applyContact(const std::string& address);
     // Saisie de l'adresse dans une boîte du système, sur un fil : le résultat est repris par tick()
     struct ContactPending {
         std::atomic<bool> done{false};
@@ -287,6 +291,12 @@ private:
     bool contactTried_{false};
     int queueScroll_{0};                        // défilement de la liste des pistes suivantes
     size_t queueScrollTrack_{static_cast<size_t>(-1)};
+    struct ContactInput {
+        bool active{false};
+        bool refused{false};
+        std::string text;
+    };
+    ContactInput contactInput_;              // saisie de l'adresse au clavier de l'écran, sans boîte du système
     bool contactPopup_{false};               // le popup ouvert est celui de l'adresse de contact
 
     // Sous-menu d'une clé virtuelle (appui long sur Lecture), saisie du nom, popup AAC

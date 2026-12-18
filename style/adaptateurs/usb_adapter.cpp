@@ -46,6 +46,17 @@ Window usbWindow(const UsbView& view) {
             window.input = view.renameText;
             window.confirm = true;
             break;
+        case Screen::Contact:
+            window.kind = WindowKind::TextInput;
+            window.title = view.contactTitle;
+            window.input = view.contactText;
+            window.confirm = true;
+            window.symbols = true;
+            window.lines = {view.contactMessage};
+            if (view.contactRefused) {
+                window.lines.push_back(view.contactInvalid);
+            }
+            break;
         case Screen::SourceMenu:
             window.title = view.menuKeyName;
             addRows(window, view.menuEntries, view.menuSelected);

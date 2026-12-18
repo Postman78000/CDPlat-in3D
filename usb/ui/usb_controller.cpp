@@ -220,12 +220,11 @@ void UsbController::powerOn(bool resume) {
     // réglée : un popup l'explique, la première fois seulement (EF-COV-10)
     if (services_.contactPrompt) {
         askContactIfNeeded();
-    } else if (!services_.contactAsked && !validContact(services_.settings.contact) &&
-        !(services_.store && services_.store->meta("contact_notice") == "1")) {
-        if (services_.store) {
-            services_.store->setMeta("contact_notice", "1");
-        }
-        showContactPopup();
+    } else if (services_.askContactOnScreen && services_.coverHttp && !contactTried_ && !validContact(services_.settings.contact)) {
+        // Pas de boîte du système (Linux, Windows, Raspberry) : l'adresse se saisit sur l'écran,
+        // une fois par lancement tant qu'elle manque ou que la saisie est remise à plus tard
+        contactTried_ = true;
+        openContactInput();
     }
     interactionAt_ = now_;
     if (key_) {
@@ -313,6 +312,9 @@ void UsbController::tick(TimePoint now) {
     if (!sourceList_ || !power_) {
         keyMenu_ = KeyMenu{};
         rename_ = Rename{};
+    }
+    if (!power_) {
+        contactInput_ = ContactInput{};
     }
     // Appui long sur Lecture, ou sur le nom dans l'afficheur, devant une clé virtuelle (P16)
     if (power_ && sourceList_ && !keyMenu_.open && !rename_.active && !pressed_.empty() &&
@@ -465,7 +467,7 @@ void UsbController::pointerUp(const std::string& target, int row) {
 
 // Clic court sur l'afficheur : la ligne touchée de la liste des sources ou de la navigation
 void UsbController::lcdClick(int row) {
-    if (helpOpen_ || rename_.active || keyMenu_.open) {
+    if (helpOpen_ || rename_.active || keyMenu_.open || contactInput_.active) {
         return;
     }
     if (!key_ && !sourceList_ && !bluetooth_.visible()) {
@@ -534,11 +536,19 @@ void UsbController::command(const std::string& name) {
         }
         return;
     }
-    if (name == "bluetooth" && !helpOpen_ && !rename_.active && !keyMenu_.open) {
+    if (name == "bluetooth" && !helpOpen_ && !rename_.active && !keyMenu_.open && !contactInput_.active) {
         closeNavigation();
         sourceList_ = false;
         if (!bluetooth_.open(now_)) {
             // Pas de Bluetooth dans cette installation : la touche reste sans effet
+        }
+        return;
+    }
+    if (contactInput_.active) {
+        if (name == "play") {
+            finishContactInput(true);
+        } else if (name == "stop") {
+            finishContactInput(false);
         }
         return;
     }
@@ -645,6 +655,10 @@ void UsbController::key(const UsbInput& input) {
             helpOpen_ = false;
             contactPopup_ = false;
         }
+        return;
+    }
+    if (contactInput_.active) {
+        contactInputKey(input.text);
         return;
     }
     if (rename_.active) {
@@ -1960,6 +1974,10 @@ void UsbController::finishContact() {
     if (!validContact(address)) {
         return;                                       // remis à plus tard : redemandé au prochain lancement
     }
+    applyContact(address);
+}
+
+void UsbController::applyContact(const std::string& address) {
     services_.settings.contact = address;
     if (services_.sources) {
         services_.sources->setContact(address);       // usb.json
@@ -1972,11 +1990,38 @@ void UsbController::finishContact() {
     }
 }
 
-void UsbController::showContactPopup() {
-    contactPopup_ = true;
-    helpLines_ = {message("pochettes.titre"), message("pochettes.popup.1"), message("pochettes.popup.2"),
-                  message("pochettes.popup.3"), message("pochettes.popup.4")};
-    helpOpen_ = true;
+void UsbController::openContactInput() {
+    contactInput_ = ContactInput{};
+    contactInput_.active = true;
+}
+
+void UsbController::contactInputKey(const std::string& name) {
+    if (name == "Escape") {
+        finishContactInput(false);
+    } else if (name == "Enter") {
+        finishContactInput(true);
+    } else if (name == "Backspace") {
+        if (!contactInput_.text.empty()) {
+            contactInput_.text.pop_back();
+        }
+        contactInput_.refused = false;
+    } else if (name.size() == 1 && static_cast<unsigned char>(name[0]) > 0x20 &&
+               static_cast<unsigned char>(name[0]) < 0x7F && contactInput_.text.size() < 120) {
+        // Une adresse n'a que des caractères ASCII visibles ; la casse ne compte pas
+        contactInput_.text += static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
+        contactInput_.refused = false;
+    }
+}
+
+void UsbController::finishContactInput(bool accept) {
+    if (accept) {
+        if (!validContact(contactInput_.text)) {
+            contactInput_.refused = true;             // la saisie reste ouverte
+            return;
+        }
+        applyContact(contactInput_.text);
+    }
+    contactInput_ = ContactInput{};
 }
 
 void UsbController::drainOnlineCovers() {
@@ -2264,6 +2309,13 @@ void UsbController::buildView() {
     if (rename_.active) {
         v.renameText = rename_.text;
     }
+    if (contactInput_.active) {
+        v.contactTitle = message("pochettes.saisie.titre");
+        v.contactMessage = message("pochettes.saisie.message");
+        v.contactInvalid = message("pochettes.saisie.invalide");
+        v.contactText = contactInput_.text;
+        v.contactRefused = contactInput_.refused;
+    }
     if (helpOpen_) {
         v.helpLines = helpLines_;
         v.helpNotice = contactPopup_;
@@ -2287,6 +2339,8 @@ void UsbController::buildView() {
     }
     if (!power_) {
         v.screen = Screen::Standby;
+    } else if (contactInput_.active) {
+        v.screen = Screen::Contact;
     } else if (helpOpen_) {
         v.screen = Screen::DecoderHelp;
     } else if (error) {

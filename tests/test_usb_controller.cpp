@@ -117,6 +117,7 @@ struct Fixture {
     std::shared_ptr<usbtest::FakeHttp> http;
     std::string contact;
     bool contactAsked{true};
+    bool askContact{false};                // saisie de l'adresse sur l'écran
     bool localCovers{true};
     std::shared_ptr<FakeSystemVolume> system;
     bool autoEqualizer{false};
@@ -137,6 +138,7 @@ struct Fixture {
         }
         services.settings.contact = contact;
         services.contactAsked = contactAsked;
+        services.askContactOnScreen = askContact;
         services.settings.localCovers = localCovers;
         services.engine = rig.engine.get();
         services.sources = sources.get();
@@ -1254,32 +1256,46 @@ void testContactRequired() {
     CHECK(f.http->count() == 0);
 }
 
-void testContactPopup() {
-    // L'installeur n'a pas demandé l'adresse et aucune n'est réglée : popup au premier lancement
+void testContactInput() {
+    // Adresse absente : saisie sur l'écran, clavier de l'écran, à chaque lancement tant qu'elle manque
     Fixture f(true, false);
-    f.contactAsked = false;
+    f.http = std::make_shared<usbtest::FakeHttp>();
+    f.askContact = true;
     f.make();
     f.controller->powerOn();
     f.tick();
-    CHECK(f.view().screen == Screen::DecoderHelp && f.view().helpNotice);
-    CHECK(f.view().helpLines.size() >= 3 && f.view().helpLines[0] == "POCHETTES EN LIGNE");
-    f.press("play");                                                // Lecture ferme le popup
-    CHECK(f.view().screen != Screen::DecoderHelp);
-    // Une seule fois : pas au lancement suivant
+    CHECK(f.view().screen == Screen::Contact && f.view().contactText.empty());
+    auto type = [&](const std::string& text) {
+        for (const char c : text) {
+            f.input(UsbInput::Type::Key, std::string(1, c));
+        }
+        f.tick();
+    };
+    type("Moi@Exemple");
+    CHECK(f.view().contactText == "moi@exemple");                   // minuscules
+    f.input(UsbInput::Type::Key, "Enter");
+    f.tick();
+    CHECK(f.view().screen == Screen::Contact && f.view().contactRefused);   // pas de point : refusée
+    type(".org");
+    CHECK(!f.view().contactRefused && f.view().contactText == "moi@exemple.org");
+    f.input(UsbInput::Type::Key, "Enter");
+    f.tick();
+    CHECK(f.view().screen != Screen::Contact);
+    // Mémorisée : plus demandée
     f.controller->powerOff();
     f.controller->powerOn();
     f.tick();
-    CHECK(f.view().screen != Screen::DecoderHelp);
-    // Une adresse réglée, ou demandée à l'installation : aucun popup
-    for (const bool asked : {true, false}) {
-        Fixture g(true, false);
-        g.contactAsked = asked;
-        g.contact = asked ? std::string() : "moi@exemple.org";
-        g.make();
-        g.controller->powerOn();
-        g.tick();
-        CHECK(g.view().screen != Screen::DecoderHelp);
-    }
+    CHECK(f.view().screen != Screen::Contact);
+    // « Plus tard » : fermée sans adresse
+    Fixture g(true, false);
+    g.http = std::make_shared<usbtest::FakeHttp>();
+    g.askContact = true;
+    g.make();
+    g.controller->powerOn();
+    g.tick();
+    CHECK(g.view().screen == Screen::Contact);
+    g.press("stop");
+    CHECK(g.view().screen != Screen::Contact);
 }
 
 void testNeighbourCovers() {
@@ -1351,7 +1367,7 @@ int main() {
     testFolderButtons();
     testBlankCd();
     testContactRequired();
-    testContactPopup();
+    testContactInput();
     testNeighbourCovers();
     return TEST_RESULT();
 }

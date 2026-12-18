@@ -2,6 +2,7 @@
 // style. Tant qu'une fenêtre est ouverte, elle seule répond aux contacts
 #include "view.h"
 
+#include <cctype>
 #include <cmath>
 
 namespace cdpstyle {
@@ -201,17 +202,40 @@ void View::window(Canvas& canvas, const ScreenState& state) {
         label(canvas, window.input + "_", {field.x + 14, field.y, field.w - 28, field.h}, 24, w.accent, Align::Left);
         y += kKey + kGap;
         std::string found = window.loading ? format("@fenetre_attente", state) : std::string();
-        if (!window.loading && !window.lines.empty()) {
-            found = window.lines.front();
+        if (window.symbols) {
+            // Saisie d'une adresse : l'explication, sur deux lignes au plus, puis l'erreur éventuelle
+            const auto font = style_.fonts.find(w.font);
+            const TextStyle style{font == style_.fonts.end() ? nullptr : font->second.get(), 17, 0, w.text};
+            int shown = 0;
+            for (const std::string& paragraph : window.lines) {
+                for (const std::string& line : wrap(style, paragraph, inner)) {
+                    if (shown < 3) {
+                        label(canvas, line, {x, y + static_cast<float>(shown) * 24, inner, 24}, 17, w.text, Align::Center);
+                        ++shown;
+                    }
+                }
+            }
+        } else {
+            if (!window.loading && !window.lines.empty()) {
+                found = window.lines.front();
+            }
+            label(canvas, found, {x, y, inner, 34}, 19, w.text, Align::Center);
         }
-        label(canvas, found, {x, y, inner, 34}, 19, w.text, Align::Center);
 
         // Clavier calé en bas
-        const char* letters[] = {"1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN"};
-        float top = bottom - 5 * kKey - 4 * kGap;
+        std::vector<std::string> letters = {"1234567890", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN"};
+        if (window.symbols) {
+            for (std::string& row : letters) {
+                for (char& c : row) {
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                }
+            }
+            letters.push_back(".@-_");
+        }
+        const float rowsCount = static_cast<float>(letters.size()) + 1;
+        float top = bottom - rowsCount * kKey - (rowsCount - 1) * kGap;
         const float cell = (inner - 9 * 6) / 10;
-        for (const char* row : letters) {
-            const std::string keys = row;
+        for (const std::string& keys : letters) {
             float left = x + (inner - (keys.size() * (cell + 6) - 6)) / 2;
             for (const char c : keys) {
                 key(canvas, {left, top, cell, kKey}, std::string(1, c), "fenetre.saisie", 0, std::string(1, c));

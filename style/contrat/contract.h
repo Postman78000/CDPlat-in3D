@@ -69,6 +69,7 @@ struct Window {
     std::string input;      // texte ou code saisi
     bool loading{false};
     bool confirm{false};    // la fenêtre attend « valider » ou « fermer »
+    bool symbols{false};    // TextInput : clavier en minuscules avec une rangée « . @ - _ » (adresse e-mail)
     // Égaliseur : un curseur par bande (items : leurs fréquences), en dixièmes de dB
     std::vector<int> levels;
     int range{0};           // étendue : de -range à +range
