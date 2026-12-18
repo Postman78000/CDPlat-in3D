@@ -63,8 +63,17 @@ mkdir -p "$(dirname "$LOG")"
 exec >>"$LOG" 2>&1
 journal() { printf '%s premiere-installation : %s\n' "$(date '+%F %T')" "$*"; }
 
-if ! dpkg-query -W -f='${db:Status-Status}' "$PKG" 2>/dev/null | grep -qx installed; then
-    journal "$PKG n'est pas installé : rien à faire"
+# Lancée par le postinst, l'unité démarre pendant que dpkg configure encore le paquet : attendre la
+# fin de dpkg (au plus 15 minutes) avant de décider
+etat() { dpkg-query -W -f='${db:Status-Status}' "$PKG" 2>/dev/null || true; }
+attente=0
+while [ "$attente" -lt 180 ]; do
+    case "$(etat)" in half-configured|unpacked|half-installed|triggers-awaited|triggers-pending) ;; *) break ;; esac
+    sleep 5
+    attente=$((attente + 1))
+done
+if [ "$(etat)" != installed ]; then
+    journal "$PKG n'est pas installé (état : $(etat)) : rien à faire, marqueur conservé"
     exit 0
 fi
 
