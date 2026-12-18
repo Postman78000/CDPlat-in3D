@@ -1,0 +1,22 @@
+[Unit]
+Description=CDPlat-in3D : installation silencieuse des bibliothèques manquantes
+Documentation=file:///usr/share/doc/cdplat-in3d/README.premiere-installation
+# Sans effet tant que le postinst n'a pas posé le marqueur (et après réussite il est retiré)
+ConditionPathExists=/var/lib/cdplat-in3d/premiere-installation-a-faire
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=3600
+StartLimitBurst=6
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/cdplat-in3d/premiere-installation
+TimeoutStartSec=3600
+Nice=10
+IOSchedulingClass=idle
+# Réseau absent : nouvel essai plus tard, puis au prochain démarrage (le marqueur reste)
+Restart=on-failure
+RestartSec=300
+
+[Install]
+WantedBy=multi-user.target

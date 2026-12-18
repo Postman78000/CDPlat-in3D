@@ -1,0 +1,144 @@
+#!/bin/sh
+# Première installation silencieuse : installe les bibliothèques déclarées par le paquet
+# cdplat-in3d (champ Depends) quand elles manquent, par exemple après « dpkg -i » ou dans une
+# image système. Lancé par cdplat-in3d-premiere-installation.service ; jamais par le postinst,
+# car dpkg tient son verrou pendant celui-ci. Aucune fenêtre, aucune question.
+#
+# Usage : premiere-installation [--verifier]
+#   --verifier : liste les dépendances absentes (une par ligne) sans rien installer ni écrire
+# Variables (essais) : CDP_PKG (cdplat-in3d), CDP_LOG, CDP_MARQUEUR, CDP_APT (apt-get)
+# Code de sortie : 0 tout est présent ou installé ; 1 échec (le marqueur reste : nouvel essai
+# au prochain démarrage ou à la prochaine relance de l'unité)
+set -u
+
+PKG="${CDP_PKG:-cdplat-in3d}"
+LOG="${CDP_LOG:-/var/log/cdplat-in3d-install.log}"
+MARQUEUR="${CDP_MARQUEUR:-/var/lib/cdplat-in3d/premiere-installation-a-faire}"
+APT="${CDP_APT:-apt-get}"
+
+ARCH_PKG=$(dpkg-query -W -f='${Architecture}' "$PKG" 2>/dev/null || true)
+
+# Vrai si « $1 » (paquet) est installé, de l'architecture du paquet ou « all », et satisfait la
+# contrainte « $2 $3 » (opérateur dpkg et version, facultatifs)
+paquet_present() {
+    dpkg-query -W -f='${db:Status-Status} ${Architecture} ${Version}\n' "$1" 2>/dev/null | {
+        trouve=1
+        while read -r etat arch version; do
+            [ "$etat" = installed ] || continue
+            [ "$arch" = all ] || [ "$arch" = "$ARCH_PKG" ] || continue
+            if [ -z "${2:-}" ] || dpkg --compare-versions "$version" "$2" "$3"; then trouve=0; fi
+        done
+        return "$trouve"
+    }
+}
+
+# Dépendances non satisfaites de $PKG : une ligne par groupe « a | b »
+manquantes() {
+    dpkg-query -W -f='${Depends}\n' "$PKG" 2>/dev/null | tr ',' '\n' | while IFS= read -r groupe; do
+        groupe=$(printf '%s' "$groupe" | sed 's/^ *//; s/ *$//')
+        [ -n "$groupe" ] || continue
+        satisfait=1
+        for alt in $(printf '%s' "$groupe" | tr '|' '\n' | sed 's/ /\x01/g'); do
+            alt=$(printf '%s' "$alt" | tr '\001' ' ')
+            nom=$(printf '%s' "$alt" | sed -E 's/^ *([^ (:]+).*/\1/')
+            contrainte=$(printf '%s' "$alt" | sed -nE 's/.*\((<<|<=|=|>=|>>) *([^)]+)\).*/\1 \2/p')
+            if [ -z "$contrainte" ]; then
+                paquet_present "$nom" && satisfait=0
+            else
+                op=${contrainte%% *}; ref=${contrainte#* }
+                case "$op" in "<<") op=lt ;; "<=") op=le ;; "=") op=eq ;; ">=") op=ge ;; ">>") op=gt ;; esac
+                paquet_present "$nom" "$op" "$ref" && satisfait=0
+            fi
+        done
+        [ "$satisfait" -eq 0 ] || printf '%s\n' "$groupe"
+    done
+}
+
+if [ "${1:-}" = "--verifier" ]; then
+    manquantes
+    exit 0
+fi
+
+mkdir -p "$(dirname "$LOG")"
+exec >>"$LOG" 2>&1
+journal() { printf '%s premiere-installation : %s\n' "$(date '+%F %T')" "$*"; }
+
+# Lancée par le postinst, l'unité démarre pendant que dpkg configure encore le paquet : attendre la
+# fin de dpkg (au plus 15 minutes) avant de décider
+etat() { dpkg-query -W -f='${db:Status-Status}' "$PKG" 2>/dev/null || true; }
+attente=0
+while [ "$attente" -lt 180 ]; do
+    case "$(etat)" in half-configured|unpacked|half-installed|triggers-awaited|triggers-pending) ;; *) break ;; esac
+    sleep 5
+    attente=$((attente + 1))
+done
+if [ "$(etat)" != installed ]; then
+    journal "$PKG n'est pas installé (état : $(etat)) : rien à faire, marqueur conservé"
+    exit 0
+fi
+
+manque=$(manquantes)
+if [ -z "$manque" ]; then
+    journal "toutes les bibliothèques sont présentes : rien à faire"
+    rm -f "$MARQUEUR"
+    exit 0
+fi
+journal "bibliothèques absentes :"
+printf '%s\n' "$manque" | sed 's/^/    /'
+
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 LC_ALL=C
+OPTIONS="-y -q --no-install-recommends -o DPkg::Lock::Timeout=900 -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef"
+
+# Attente du réseau (l'unité le demande, mais « en ligne » peut être déclaré trop tôt)
+essai=0
+until $APT $OPTIONS update; do
+    essai=$((essai + 1))
+    if [ "$essai" -ge 6 ]; then
+        journal "échec : index des paquets inaccessible (réseau absent ?) ; nouvel essai plus tard"
+        exit 1
+    fi
+    sleep 20
+done
+
+# Une cible par groupe de dépendances : la première alternative que les dépôts connaissent
+cibles=""
+oldifs=$IFS
+IFS='
+'
+for groupe in $manque; do
+    IFS=$oldifs
+    choisie=""
+    for alt in $(printf '%s' "$groupe" | tr '|' '\n' | sed -E 's/\([^)]*\)//g; s/ //g; s/:.*//'); do
+        candidat=$(apt-cache policy "$alt" 2>/dev/null | sed -n 's/^ *Candidate: //p')
+        if [ -n "$candidat" ] && [ "$candidat" != "(none)" ]; then choisie="$alt"; break; fi
+    done
+    if [ -z "$choisie" ]; then
+        journal "échec : aucun dépôt ne fournit « $groupe »"
+        exit 1
+    fi
+    cibles="$cibles $choisie"
+    IFS='
+'
+done
+IFS=$oldifs
+journal "installation de :$cibles"
+
+# shellcheck disable=SC2086
+# « -f » : le paquet est déjà installé avec des dépendances absentes ; nommer seulement les
+# bibliothèques ne suffit pas, apt exige de réparer ce paquet dans la même transaction
+if $APT $OPTIONS -f install; then
+    reste=$(manquantes)
+    if [ -z "$reste" ]; then
+        # Installées pour le compte du paquet : « apt autoremove » les retirera avec lui
+        # shellcheck disable=SC2086
+        apt-mark auto $cibles >/dev/null 2>&1 || true
+        journal "bibliothèques installées"
+        rm -f "$MARQUEUR"
+        exit 0
+    fi
+    journal "échec : toujours absentes :"
+    printf '%s\n' "$reste" | sed 's/^/    /'
+    exit 1
+fi
+journal "échec de apt-get install ; nouvel essai plus tard"
+exit 1

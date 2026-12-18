@@ -4,7 +4,8 @@
 #   amd64 : cmake --preset linux-release && cmake --build --preset linux-release
 #           ./build_deb.sh 2.0.0 build/linux-release
 #   arm64 : ./build_deb_arm64.sh 2.0.0
-#   armhf : cmake --preset linux-armhf-release && cmake --build --preset linux-armhf-release
+#   armhf : Raspberry Pi OS 32 bits (ARMv6, Pi Zero) : ./build_deb_armhf.sh 2.0.0
+#           autre armhf (ARMv7) : cmake --preset linux-armhf-release, puis
 #           ./build_deb.sh 2.0.0 build/linux-armhf-release
 # L'architecture du paquet est déduite du binaire.
 set -euo pipefail
@@ -47,43 +48,55 @@ if "$BUILD_DIR/cdpack" --help >/dev/null 2>&1 || [ $? -eq 2 ]; then
     "$BUILD_DIR/cdpack" check "$STAGE_DIR/usr/local/share/cdplat-in3d/interface.cdpack"         --pub "$ROOT_DIR/keys/interface_pack_officielle.pub" --version "$VERSION" >/dev/null         || { echo "Erreur : pack d'interface non conforme (signature officielle ou version)" >&2; exit 1; }
 fi
 
-# Dépendances d'exécution, d'après les bibliothèques liées par le build
-DEPS="libc6, libstdc++6, debconf (>= 0.5) | debconf-2.0"
-DEPS="$DEPS, libcurl4 | libcurl4t64, libfftw3-double3, libasound2 | libasound2t64"
-DEPS="$DEPS, libwebp7"
-DEPS="$DEPS, libcdio19 | libcdio19t64, libcdio-cdda2 | libcdio-cdda2t64"
-DEPS="$DEPS, libcdio-paranoia2 | libcdio-paranoia2t64, libssl3 | libssl3t64"
-# Base de données unique de l'utilisateur (CD, bibliothèque USB, web radios)
-DEPS="$DEPS, libsqlite3-0"
-# SDL3 : paquet du système, sauf si elle a été compilée avec le projet.
-# Aucune dépendance à libegl1 ni libgles2 : SDL les charge à l'exécution, et le
-# pilote propriétaire de l'Orange Pi 4 Pro ne doit pas être masqué (§8.2).
-if [ ! -f "$STAGE_DIR/usr/local/lib/cdplat-in3d/libSDL3.so.0" ]; then
-    DEPS="$DEPS, libsdl3-0"
-fi
-# FFmpeg de la distribution : les versions majeures sont celles que lie le tuner.
-# Le paquet n'embarque aucune bibliothèque FFmpeg, donc aucun décodeur AAC
+# Dépendances d'exécution : calculées par dpkg-shlibdeps d'après les bibliothèques réellement liées
+# (NEEDED) par cdplayer, les sondes, l'interface unifiée et les bibliothèques embarquées. Le paquet
+# de chaque bibliothèque et sa version minimale viennent de la machine de compilation : celle-ci
+# doit donc porter les bibliothèques de la cible (paquets -dev de l'architecture visée, ou chroot
+# Raspberry Pi OS pour armhf). Rien n'est écrit à la main, sauf debconf et les recommandations.
+# SDL3 : paquet du système, sauf si elle a été compilée avec le projet (alors embarquée, donc
+# absente de la liste). Aucune dépendance à libegl1 ni libgles2 : SDL les charge à l'exécution, et
+# le pilote propriétaire de l'Orange Pi 4 Pro ne doit pas être masqué (§8.2).
+command -v dpkg-shlibdeps >/dev/null || { echo "Erreur : dpkg-shlibdeps absent (paquet dpkg-dev)" >&2; exit 1; }
+SHLIBS_DIR="$(mktemp -d /tmp/cdplat-in3d-shlibs.XXXXXX)"
+trap 'rm -rf "$STAGE_DIR" "$SHLIBS_DIR"' EXIT
+mkdir -p "$SHLIBS_DIR/debian"
+printf 'Source: cdplat-in3d\n\nPackage: cdplat-in3d\nArchitecture: any\n' > "$SHLIBS_DIR/debian/control"
+SHLIBS_ARGS=()
+while IFS= read -r -d '' file; do
+    if [ "$(head -c4 "$file" | od -An -c | tr -d ' ')" = '177ELF' ]; then SHLIBS_ARGS+=("-e$file"); fi
+done < <(find "$STAGE_DIR/usr/local" -type f -print0)
+[ "${#SHLIBS_ARGS[@]}" -gt 0 ] || { echo "Erreur : aucun binaire ELF dans le paquet" >&2; exit 1; }
+# Compilation croisée : l'architecture de la cible, pour les bibliothèques et objdump
+if [ "$ARCH" != "$(dpkg --print-architecture)" ]; then export DEB_HOST_ARCH="$ARCH"; fi
+SHLIBS_OUT="$(cd "$SHLIBS_DIR" && dpkg-shlibdeps -O -l"$STAGE_DIR/usr/local/lib/cdplat-in3d" "${SHLIBS_ARGS[@]}")" \
+    || { echo "Erreur : dpkg-shlibdeps a échoué" >&2; exit 1; }
+SHLIBS_DEPS="$(printf '%s\n' "$SHLIBS_OUT" | sed -n 's/^shlibs:Depends=//p')"
+[ -n "$SHLIBS_DEPS" ] || { echo "Erreur : dpkg-shlibdeps n'a trouvé aucune dépendance" >&2; exit 1; }
+# Versions minimales : celles de la machine de compilation, souvent plus récentes que le système
+# de l'utilisateur (mises à jour de sécurité de la machine de compilation absentes de l'image).
+# Seules sont conservées celles de la libc et de la bibliothèque C++, dont les symboles fixent un
+# vrai minimum ; pour les autres, le nom du paquet (version majeure de la bibliothèque) suffit.
+SHLIBS_DEPS="$(printf '%s' "$SHLIBS_DEPS" | tr ',' '\n' | sed 's/^ *//' \
+    | sed -E '/^(libc6|libstdc\+\+6|libgcc-s1) /!s/ *\(.*$//' | paste -sd, | sed 's/,/, /g')"
+DEPS="debconf (>= 0.5) | debconf-2.0, $SHLIBS_DEPS"
 RECOMMENDS="bluez"
-# Lecteur USB : étiquettes (TagLib 2) et détection des clés (udev)
-if cached CDP_BUILD_USB; then
-    DEPS="$DEPS, libtag2, libudev1"
-fi
 if cached CDP_BUILD_RADIO || cached CDP_BUILD_USB; then
-    plugin="$BUILD_DIR/plugins/interface_unifiee.so"
-    for soname in $(objdump -p "$plugin" | awk '/NEEDED/ && $2 ~ /^lib(avformat|avcodec|avutil|swresample)\.so\./ {print $2}'); do
-        # libavformat.so.61 -> libavformat61
-        package=$(printf '%s' "$soname" | sed -E 's/\.so\.([0-9]+)$/\1/')
-        DEPS="$DEPS, $package"
-    done
     case "$DEPS" in
         *libavformat*) ;;
-        *) echo "Erreur : bibliothèques FFmpeg introuvables dans $plugin" >&2; exit 1 ;;
+        *) echo "Erreur : bibliothèques FFmpeg absentes des dépendances" >&2; exit 1 ;;
     esac
     RECOMMENDS="$RECOMMENDS, gstreamer1.0-libav"
 fi
-if cached CDP_WITH_LIBDISCID; then DEPS="$DEPS, libdiscid0"; fi
-if cached CDP_WITH_BLUETOOTH; then DEPS="$DEPS, libbluetooth3"; fi
-if cached CDP_WITH_IR_GPIO; then DEPS="$DEPS, libgpiod3"; fi
+echo "Depends: $DEPS"
+
+# Première installation silencieuse des bibliothèques manquantes (dpkg -i, image système)
+install -D -m 755 "$ROOT_DIR/installer/debian/premiere-installation" \
+    "$STAGE_DIR/usr/lib/cdplat-in3d/premiere-installation"
+install -D -m 644 "$ROOT_DIR/installer/debian/cdplat-in3d-premiere-installation.service" \
+    "$STAGE_DIR/usr/lib/systemd/system/cdplat-in3d-premiere-installation.service"
+mkdir -p "$STAGE_DIR/usr/lib/systemd/system/multi-user.target.wants"
+ln -s ../cdplat-in3d-premiere-installation.service \
+    "$STAGE_DIR/usr/lib/systemd/system/multi-user.target.wants/cdplat-in3d-premiere-installation.service"
 
 mkdir -p "$STAGE_DIR/DEBIAN"
 cat > "$STAGE_DIR/DEBIAN/control" <<EOF

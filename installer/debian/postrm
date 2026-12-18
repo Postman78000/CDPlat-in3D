@@ -1,9 +1,16 @@
 #!/bin/sh
 set -e
 
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    rm -f /var/lib/cdplat-in3d/premiere-installation-a-faire
+    rmdir /var/lib/cdplat-in3d 2>/dev/null || true
+fi
+
 if [ "$1" = "purge" ]; then
-    rm -f /etc/cdplat-in3d/finition /etc/cdplat-in3d/langue /etc/cdplat-in3d/webradio.conf /etc/cdplat-in3d/usb.conf \n        /etc/cdplat-in3d/affichage.conf
+    rm -f /etc/cdplat-in3d/finition /etc/cdplat-in3d/langue /etc/cdplat-in3d/webradio.conf /etc/cdplat-in3d/usb.conf \
+        /etc/cdplat-in3d/affichage.conf
     rmdir /etc/cdplat-in3d 2>/dev/null || true
+    rm -f /var/log/cdplat-in3d-install.log
     if [ -e /usr/share/debconf/confmodule ]; then
         . /usr/share/debconf/confmodule
         db_purge
