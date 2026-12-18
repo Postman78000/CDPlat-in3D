@@ -21,19 +21,22 @@ Compilation et publication : [docs/README_BUILD.md](docs/README_BUILD.md).
 Prenez `CDPlat-in3D-3.7.0-win64-setup.exe` pour une installation, ou le zip pour une version portable.
 L'APK `CDPlat-in3D-3.7.0-android-arm64.apk` est la version Android (préliminaire).
 
-## Pré-version 4.0.1
+## Pré-version 4.1.0
 
-[Télécharger la pré-version 4.0.1](https://github.com/Postman78000/CDPlat-in3D/releases/tag/v4.0.1) : une seule interface, à dix styles, sur Windows,
+[Télécharger la pré-version 4.1.0](https://github.com/Postman78000/CDPlat-in3D/releases/tag/v4.1.0) : une seule interface, à dix styles, sur Windows,
 Linux, Raspberry Pi et Android. Champagne est le style par défaut ; un appui long hors de toute touche
-permet d'en choisir un autre. L'adresse e-mail demandée par MusicBrainz pour les pochettes se saisit
-sur l'écran. Seul le paquet Debian a été essayé (Raspberry Pi 3, 64 bits) ; les paquets Windows et
-Android n'ont pas encore été installés.
+permet d'en choisir un autre. Cette version ajoute le paquet Raspberry Pi OS 32 bits (dont le Pi Zero W)
+et installe elle-même les bibliothèques manquantes sous Linux. Essais faits : le paquet 32 bits sur un
+Raspberry Pi 3 en système 32 bits, le paquet 64 bits en chroot émulé. Les autres paquets sont construits,
+pas encore installés ; la fluidité sur Pi Zero W n'est pas mesurée.
 
 | Système | Fichier |
 |---|---|
-| Windows 10 / 11 | `CDPlat-in3D-4.0.1-win64-setup.exe`, ou le zip pour une version portable |
-| Android (sans lecteur de CD) | `CDPlat-in3D-4.0.1-android-arm64.apk` |
-| Debian 13 / Raspberry Pi OS 64 bits | `cdplat-in3d_4.0.1_arm64.deb` |
+| Windows 10 / 11 | `CDPlat-in3D-4.1.0-win64-setup.exe`, ou le zip pour une version portable |
+| Android (sans lecteur de CD) | `CDPlat-in3D-4.1.0-android-arm64.apk` |
+| Debian 13 / Raspberry Pi OS 64 bits | `cdplat-in3d_4.1.0_arm64.deb` |
+| Raspberry Pi OS 32 bits (Pi Zero W, Pi 1 à 4) | `cdplat-in3d_4.1.0_armhf.deb` |
+| Debian 13, PC 64 bits | `cdplat-in3d_4.1.0_amd64.deb` |
 
 Les limites connues et les empreintes SHA-256 accompagnent chaque version.
 
