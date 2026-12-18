@@ -1,0 +1,5 @@
+# Cles USB : montage en lecture seule dans /run/media/<peripherique>
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ACTION=="add", RUN+="/usr/sbin/cdplat-usb-mount add %k"
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ACTION=="remove", RUN+="/usr/sbin/cdplat-usb-mount remove %k"
+# Lecteur CD : lien /dev/cdrom
+SUBSYSTEM=="block", KERNEL=="sr[0-9]*", SYMLINK+="cdrom"

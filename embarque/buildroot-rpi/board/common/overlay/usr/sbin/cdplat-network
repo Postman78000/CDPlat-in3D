@@ -1,0 +1,13 @@
+#!/bin/sh
+# Reseau en tache de fond : Ethernet + Wi-Fi (si /boot/wpa_supplicant.conf existe).
+ip link set lo up
+
+WPA=/boot/wpa_supplicant.conf
+if [ -f "$WPA" ]; then
+    # wlan0 apparait apres le chargement du firmware : on attend jusqu'a 10 s
+    i=0
+    while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
+    [ -e /sys/class/net/wlan0 ] && wpa_supplicant -B -D nl80211 -i wlan0 -c "$WPA"
+fi
+
+dhcpcd -b -q

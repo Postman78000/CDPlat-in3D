@@ -1,0 +1,9 @@
+# A copier sur la partition de demarrage (FAT) de la carte SD,
+# sous le nom wpa_supplicant.conf
+ctrl_interface=/run/wpa_supplicant
+country=FR
+
+network={
+    ssid="NomDeMonReseau"
+    psk="MotDePasse"
+}

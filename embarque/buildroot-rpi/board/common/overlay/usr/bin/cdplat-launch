@@ -1,0 +1,22 @@
+#!/bin/sh
+# Lance par init (respawn). Le reseau demarre en arriere-plan pour ne pas
+# retarder l'affichage.
+# Tout ce que le programme enregistre (adresse e-mail, base, pochettes,
+# memoires des webradios, volume, style...) passe par ces trois dossiers XDG,
+# sur la partition /data. Le reste du systeme est en lecture seule.
+export HOME=/data
+export XDG_DATA_HOME=/data/data
+export XDG_CONFIG_HOME=/data/config
+export XDG_CACHE_HOME=/data/cache
+export XDG_RUNTIME_DIR=/run/cdplat
+# Sortie directe sur /dev/fb0 et entrees evdev (aucun serveur graphique)
+export CDPLAT_IN3D_OUTPUT=framebuffer
+mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" /run/dhcpcd
+
+if [ ! -e /run/cdplat-net ]; then
+    touch /run/cdplat-net
+    /usr/sbin/cdplat-network >/dev/null 2>&1 &
+fi
+
+exec /usr/bin/cdplayer --fullscreen --device /dev/cdrom \
+    --plugin /usr/lib/cdplat-in3d/plugins/interface_unifiee.so

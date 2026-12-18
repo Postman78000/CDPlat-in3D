@@ -1,0 +1,99 @@
+# CDPlat-in3D — système embarqué Buildroot pour Raspberry Pi
+
+Arbre externe Buildroot (`BR2_EXTERNAL`) qui produit une image de carte SD minimale :
+noyau Linux dédié, BusyBox, eudev, SDL3 (liaison seulement), ALSA, réseau, et `cdplayer`
+lancé directement par `init`. L'affichage se fait **directement sur `/dev/fb0`** (framebuffer
+du pilote DRM) : ni Mesa, ni X11, ni Wayland, ni carrousel 3D.
+
+Cartes prises en charge : **Zero W, Zero 2 W, Pi 3B, Pi 4, Pi 5**.
+
+> État : les cinq images (`rpi0w`, `rpi02w`, `rpi3`, `rpi4`, `rpi5`) se compilent (contrôle statique fait). **Aucune image n'a encore démarré,
+> ni sur carte ni dans un émulateur.** Voir `docs/REALISATION_EMBARQUE.md` pour les choix, les
+> mesures, les limites et la liste des vérifications à faire sur carte.
+>
+> Buildroot 2026.11 (`git clone --branch 2026.11 https://github.com/buildroot/buildroot.git`).
+> Le `PATH` ne doit contenir aucune espace (sous WSL, le nettoyer avant `make`).
+
+## Compiler une image
+
+```bash
+git clone https://github.com/buildroot/buildroot.git ~/buildroot
+cd embarque/buildroot-rpi
+./make-config.sh rpi4 ~/buildroot          # rpi0w | rpi02w | rpi3 | rpi4 | rpi5
+make -C ~/cdplat-rpi-build/output-rpi4     # 1re compilation : 1 à 2 h
+```
+
+Image produite : `~/cdplat-rpi-build/output-rpi4/images/sdcard.img`, à écrire avec
+Raspberry Pi Imager (« Utiliser une image personnalisée ») ou `dd`.
+
+Le dossier de compilation est **hors du dépôt**, parce que le paquet copie toute la
+racine du dépôt comme source. Pour le placer ailleurs : `CDPLAT_BUILD_DIR=/chemin`.
+
+Recompiler seulement l'application après une modification du code :
+
+```bash
+make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
+```
+
+## Contenu
+
+| Fichier | Rôle |
+|---|---|
+| `make-config.sh` | Part de la config Raspberry officielle de Buildroot et applique les fragments |
+| `configs/common.fragment` | Paquets communs : SDL3 (sans pilote vidéo), ALSA, ffmpeg, FFTW, TagLib, libcdio, SQLite, WebP, curl… |
+| `board/<carte>/buildroot.fragment` | Firmware Wi-Fi |
+| `board/common/linux.fragment` | Noyau dédié : CD USB, FAT/exFAT, DRM et fbdev intégrés ; systèmes de fichiers, Wi-Fi et réseaux inutiles retirés |
+| `board/common/cmdline.txt` | Démarrage silencieux, racine en lecture seule |
+| `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai |
+| `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
+| `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
+| `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
+| `overlay/usr/sbin/cdplat-data-init` | Agrandit, vérifie et monte `/data` |
+| `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests, outils et carrousel 3D désactivés) |
+| `package/miniz/`, `package/json-schema-validator/` | Bibliothèques du pack d'interface absentes de Buildroot |
+| `package/cdplat-cdpack/`, `package/cdplat-nlohmann-json/` | `cdpack` pour la machine de compilation (fabrique et signe le pack) ; construit `../cdpack-hote` |
+
+## Carte SD : trois partitions
+
+| # | Nom | Type | Accès | Contenu |
+|---|---|---|---|---|
+| 1 | boot | FAT | lecture seule | firmware, noyau, `config.txt`, `wpa_supplicant.conf` (modifiable depuis un PC) |
+| 2 | rootfs | ext4 | **lecture seule** | système et application |
+| 3 | data | ext4 | **écriture** | tout ce que le programme enregistre, monté sur `/data` |
+
+La partition `data` est créée petite (64 Mo) puis **agrandie jusqu'à la fin de la carte
+au premier démarrage**. À chaque démarrage, elle est vérifiée (`e2fsck`) pour réparer les
+effets d'une coupure de courant. Si elle est irréparable, elle est reformatée. Si le montage
+échoue, `/data` passe en RAM et l'appareil fonctionne quand même. Journal :
+`/run/cdplat-data.log`.
+
+Le programme range tout ce qu'il enregistre dans ses dossiers XDG, que le lanceur fait pointer
+vers `/data` :
+
+| Variable | Dossier | Exemples |
+|---|---|---|
+| `XDG_DATA_HOME` | `/data/data` | base `cdplat.db`, pochettes |
+| `XDG_CONFIG_HOME` | `/data/config` | `usb.json` (adresse e-mail MusicBrainz), égaliseur, mémoires webradio |
+| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio |
+
+## Fonctionnement au démarrage
+
+1. Le noyau démarre sans texte, la racine est montée en lecture seule.
+2. eudev crée `/dev/cdrom` et monte les clés USB dans `/run/media/<périphérique>`.
+3. `cdplat-data-init` agrandit si besoin, vérifie et monte `/data`.
+4. `init` lance `/usr/bin/cdplat-launch`, qui lance `cdplayer --fullscreen` avec le plugin
+   `interface_unifiee`. Le lanceur relance l'appli si elle s'arrête.
+5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan.
+
+## Wi-Fi
+
+Copier `board/common/wpa_supplicant.conf.exemple` sur la partition de démarrage
+(visible depuis un PC) sous le nom `wpa_supplicant.conf`, puis renseigner le réseau.
+
+## Points de vigilance matériels
+
+- **Zero W** : un seul cœur ARMv6, donc une interface légère et une résolution modeste.
+- **Zero W / Zero 2 W** : un seul port micro-USB OTG, donc adaptateur OTG + hub USB alimenté
+  pour le lecteur CD. Pas de prise jack : son par HDMI ou DAC I2S.
+- **Pi 5** : pas de prise jack.
+- **Lecteurs CD USB** : prévoir une alimentation séparée ou un hub alimenté.

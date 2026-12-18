@@ -1,0 +1,56 @@
+#!/bin/sh
+# Prepare et monte la partition de donnees /data (seule partition inscriptible).
+# Appele par init avant le lancement de l'application.
+#   - 1er demarrage : agrandit la partition jusqu'a la fin de la carte SD
+#   - chaque demarrage : verifie le systeme de fichiers (coupure de courant)
+#   - en dernier recours : reformate, puis a defaut monte un tmpfs
+DISK=/dev/mmcblk0
+NAME=mmcblk0p3
+PART=/dev/$NAME
+MNT=/data
+LABEL=cdplat-data
+
+exec >>/run/cdplat-data.log 2>&1
+echo "--- $(date) ---"
+
+mkdir -p "$MNT"
+
+if [ ! -b "$PART" ]; then
+    echo "partition $PART absente : /data en RAM"
+    mount -t tmpfs -o size=64m,mode=0755 tmpfs "$MNT"
+    exit 0
+fi
+
+# 1. Agrandissement (si la partition s'arrete avant la fin de la carte)
+disk_size=$(cat /sys/block/mmcblk0/size)
+start=$(cat /sys/block/mmcblk0/$NAME/start)
+size=$(cat /sys/block/mmcblk0/$NAME/size)
+if [ $((start + size)) -lt $((disk_size - 8192)) ]; then
+    echo "agrandissement de $PART"
+    echo ", +" | sfdisk --no-reread --no-tell-kernel -N 3 "$DISK" \
+        && partx -u -n 3 "$DISK" \
+        && e2fsck -fy "$PART" \
+        && resize2fs "$PART"
+fi
+
+# 2. Verification (rapide si le systeme de fichiers est propre)
+e2fsck -p "$PART"
+rc=$?
+if [ $rc -ge 4 ]; then
+    echo "e2fsck -p a echoue ($rc) : reparation forcee"
+    e2fsck -fy "$PART"
+    rc=$?
+fi
+if [ $rc -ge 4 ]; then
+    echo "systeme de fichiers irreparable : reformatage de $PART"
+    mkfs.ext4 -F -q -L "$LABEL" "$PART"
+fi
+
+# 3. Montage
+if ! mount -t ext4 -o noatime,nodev,nosuid "$PART" "$MNT"; then
+    echo "montage impossible : /data en RAM"
+    mount -t tmpfs -o size=64m,mode=0755 tmpfs "$MNT"
+fi
+
+mkdir -p "$MNT/data" "$MNT/config" "$MNT/cache"
+exit 0

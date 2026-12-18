@@ -1,0 +1,7 @@
+config BR2_PACKAGE_MINIZ
+	bool "miniz"
+	help
+	  Compression zlib et archives zip en un seul fichier (utilise par le
+	  pack d'interface de CDPlat-in3D).
+
+	  https://github.com/richgel999/miniz

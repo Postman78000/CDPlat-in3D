@@ -1,0 +1,9 @@
+config BR2_PACKAGE_JSON_SCHEMA_VALIDATOR
+	bool "json-schema-validator"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_JSON_FOR_MODERN_CPP
+	help
+	  Validateur de schemas JSON pour nlohmann/json (utilise par le pack
+	  d'interface de CDPlat-in3D).
+
+	  https://github.com/pboettch/json-schema-validator

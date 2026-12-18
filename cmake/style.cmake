@@ -93,9 +93,14 @@ if(TARGET SDL3::SDL3 AND TARGET cdp_radio_engine)
         target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_FRAMEBUFFER=1)
         target_link_libraries(interface_unifiee PRIVATE cdp_style_output)
     endif()
-    # Carrousel des pochettes en OpenGL ES, chargé par SDL à l'ouverture seulement
-    target_sources(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/carrousel_gles.cpp)
-    target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_CARROUSEL_3D=1)
+    # Carrousel des pochettes en OpenGL ES, chargé par SDL à l'ouverture seulement. Inutile (et
+    # sans en-têtes OpenGL ES) sur un système sans Mesa, dont la sortie est le framebuffer :
+    # -DCDP_STYLE_CARROUSEL_3D=OFF
+    option(CDP_STYLE_CARROUSEL_3D "Carrousel 3D des pochettes (OpenGL ES, fenêtre SDL)" ON)
+    if(CDP_STYLE_CARROUSEL_3D)
+        target_sources(interface_unifiee PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/style/sortie/carrousel_gles.cpp)
+        target_compile_definitions(interface_unifiee PRIVATE CDP_STYLE_CARROUSEL_3D=1)
+    endif()
     target_compile_options(interface_unifiee PRIVATE ${CDP_WARNING_FLAGS})
     set_target_properties(interface_unifiee PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins"
