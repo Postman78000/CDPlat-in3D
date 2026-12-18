@@ -3,7 +3,14 @@
 # Inclus par le CMakeLists.txt racine.
 
 find_package(miniz CONFIG REQUIRED)
-find_package(unofficial-sodium CONFIG REQUIRED)
+find_package(unofficial-sodium CONFIG QUIET)
+if(NOT TARGET unofficial-sodium::sodium)
+    # Hors vcpkg (Buildroot, distributions) : libsodium n'installe qu'un fichier pkg-config
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CDP_SODIUM REQUIRED IMPORTED_TARGET libsodium)
+    add_library(unofficial-sodium::sodium INTERFACE IMPORTED)
+    target_link_libraries(unofficial-sodium::sodium INTERFACE PkgConfig::CDP_SODIUM)
+endif()
 find_package(nlohmann_json_schema_validator CONFIG REQUIRED)
 
 set(_ui_pack "${CMAKE_CURRENT_SOURCE_DIR}/plugins/common/ui_pack")
