@@ -73,6 +73,8 @@ nlohmann::json UsbView::toJson() const {
     out["menuSelected"] = menuSelected;
     out["menuKeyName"] = menuKeyName;
     out["renameText"] = renameText;
+    out["contactText"] = contactText;
+    out["contactRefused"] = contactRefused;
     out["helpLines"] = helpLines;
     out["helpNotice"] = helpNotice;
     out["errorTitle"] = errorTitle;

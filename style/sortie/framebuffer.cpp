@@ -49,6 +49,10 @@ Framebuffer::~Framebuffer() {
     }
     if (tty_ >= 0) {
         ioctl(tty_, KDSETMODE, KD_TEXT);
+        static const char show[] = "\033[?25h";
+        if (::write(tty_, show, sizeof(show) - 1) < 0) {
+            // rien à restaurer
+        }
         ::close(tty_);
     }
 }
@@ -113,14 +117,35 @@ bool Framebuffer::open(const std::string& device, bool azerty, std::string& erro
     if (real) {
         // Console en mode graphique : son texte ne repeint plus l'écran. Sans effet si elle
         // n'est pas accessible
+        // Sans droit sur le mode (lancement par SSH, par exemple), la console reste ouverte : le
+        // curseur clignotant du texte est tout de même masqué
+        int fallback = -1;
         for (const char* name : {"/dev/tty0", "/dev/tty1", "/dev/tty"}) {
-            tty_ = ::open(name, O_RDWR);
-            if (tty_ >= 0 && ioctl(tty_, KDSETMODE, KD_GRAPHICS) == 0) {
+            const int tty = ::open(name, O_RDWR);
+            if (tty < 0) {
+                continue;
+            }
+            if (ioctl(tty, KDSETMODE, KD_GRAPHICS) == 0) {
+                tty_ = tty;
                 break;
             }
-            if (tty_ >= 0) {
-                ::close(tty_);
-                tty_ = -1;
+            if (fallback < 0) {
+                fallback = tty;
+            } else {
+                ::close(tty);
+            }
+        }
+        if (tty_ >= 0 && fallback >= 0) {
+            ::close(fallback);
+            fallback = -1;
+        }
+        if (tty_ < 0) {
+            tty_ = fallback;
+        }
+        if (tty_ >= 0) {
+            static const char hide[] = "\033[?25l";
+            if (::write(tty_, hide, sizeof(hide) - 1) < 0) {
+                // console non accessible en écriture : le curseur reste visible
             }
         }
         unblank();
