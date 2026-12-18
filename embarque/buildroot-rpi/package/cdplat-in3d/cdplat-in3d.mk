@@ -5,7 +5,7 @@ CDPLAT_IN3D_VERSION = local
 CDPLAT_IN3D_SITE = $(call qstrip,$(BR2_PACKAGE_CDPLAT_IN3D_SOURCE_DIR))
 CDPLAT_IN3D_SITE_METHOD = local
 CDPLAT_IN3D_LICENSE_FILES = THIRD_PARTY.md
-CDPLAT_IN3D_DEPENDENCIES = host-pkgconf sdl3 alsa-lib ffmpeg fftw taglib \
+CDPLAT_IN3D_DEPENDENCIES = host-pkgconf sdl3 alsa-lib ffmpeg fftw-double taglib \
 	libcdio libcdio-paranoia sqlite webp json-for-modern-cpp libcurl openssl eudev \
 	miniz libsodium json-schema-validator host-cdplat-cdpack
 
