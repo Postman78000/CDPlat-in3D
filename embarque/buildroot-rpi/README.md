@@ -1,19 +1,18 @@
 # CDPlat-in3D — système embarqué Buildroot pour Raspberry Pi
 
 Arbre externe Buildroot (`BR2_EXTERNAL`) qui produit une image de carte SD minimale :
-noyau Linux, BusyBox, eudev, Mesa, SDL3 sur KMS/DRM (sans X11 ni Wayland), ALSA,
-réseau, et `cdplayer` lancé directement par `init`.
+noyau Linux dédié, BusyBox, eudev, SDL3 (liaison seulement), ALSA, réseau, et `cdplayer`
+lancé directement par `init`. L'affichage se fait **directement sur `/dev/fb0`** (framebuffer
+du pilote DRM) : ni Mesa, ni X11, ni Wayland, ni carrousel 3D.
 
 Cartes prises en charge : **Zero W, Zero 2 W, Pi 3B, Pi 4, Pi 5**.
 
-> État : brouillon. Les configurations ont été générées sans erreur et toutes les
-> options demandées sont prises en compte sur les cinq cartes. **Aucune image n'a encore
-> été compilée ni testée sur une vraie carte.**
+> État : l'image `rpi02w` se compile (contrôle statique fait). **Aucune image n'a encore démarré,
+> ni sur carte ni dans un émulateur.** Voir `docs/REALISATION_EMBARQUE.md` pour les choix, les
+> mesures, les limites et la liste des vérifications à faire sur carte.
 >
-> Point bloquant connu : le pack d'interface (`cmake/ui_pack.cmake`) exige `miniz`,
-> `unofficial-sodium` et `nlohmann_json_schema_validator` (noms vcpkg), absents ou nommés
-> autrement dans Buildroot, ainsi qu'un `cdpack` de la machine hôte en compilation croisée.
-> Voir `docs/CDC_systeme_embarque_raspberry.md`, §4.1.
+> Buildroot 2026.11 (`git clone --branch 2026.11 https://github.com/buildroot/buildroot.git`).
+> Le `PATH` ne doit contenir aucune espace (sous WSL, le nettoyer avant `make`).
 
 ## Compiler une image
 
@@ -41,16 +40,18 @@ make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
 | Fichier | Rôle |
 |---|---|
 | `make-config.sh` | Part de la config Raspberry officielle de Buildroot et applique les fragments |
-| `configs/common.fragment` | Paquets communs : SDL3 (KMS/DRM, GLES), Mesa, ALSA, ffmpeg, FFTW, TagLib, libcdio, SQLite, WebP, curl… |
-| `board/<carte>/buildroot.fragment` | Pilote GPU (vc4 ou v3d) et firmware Wi-Fi |
-| `board/common/linux.fragment` | Options noyau : CD USB, FAT/exFAT, KMS intégré, débogage retiré |
+| `configs/common.fragment` | Paquets communs : SDL3 (sans pilote vidéo), ALSA, ffmpeg, FFTW, TagLib, libcdio, SQLite, WebP, curl… |
+| `board/<carte>/buildroot.fragment` | Firmware Wi-Fi |
+| `board/common/linux.fragment` | Noyau dédié : CD USB, FAT/exFAT, DRM et fbdev intégrés ; systèmes de fichiers, Wi-Fi et réseaux inutiles retirés |
 | `board/common/cmdline.txt` | Démarrage silencieux, racine en lecture seule |
 | `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai |
 | `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
 | `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
 | `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
 | `overlay/usr/sbin/cdplat-data-init` | Agrandit, vérifie et monte `/data` |
-| `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests et outils désactivés) |
+| `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests, outils et carrousel 3D désactivés) |
+| `package/miniz/`, `package/json-schema-validator/` | Bibliothèques du pack d'interface absentes de Buildroot |
+| `package/cdplat-cdpack/`, `package/cdplat-nlohmann-json/` | `cdpack` pour la machine de compilation (fabrique et signe le pack) ; construit `../cdpack-hote` |
 
 ## Carte SD : trois partitions
 
