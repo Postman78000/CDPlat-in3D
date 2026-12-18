@@ -46,6 +46,16 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "linux-armv6-release",
+      "description": "Raspberry Pi OS 32 bits (Pi Zero, Pi 1) : compilation native dans le chroot de tools/pios_armhf.sh",
+      "inherits": "linux-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_FLAGS": "-march=armv6 -mfpu=vfp -mfloat-abi=hard",
+        "CMAKE_CXX_FLAGS": "-march=armv6 -mfpu=vfp -mfloat-abi=hard"
+      }
+    },
+    {
       "name": "windows-base",
       "hidden": true,
       "inherits": "base",
@@ -102,6 +112,7 @@
     { "name": "linux-asan", "configurePreset": "linux-asan" },
     { "name": "linux-arm64-release", "configurePreset": "linux-arm64-release" },
     { "name": "linux-armhf-release", "configurePreset": "linux-armhf-release" },
+    { "name": "linux-armv6-release", "configurePreset": "linux-armv6-release" },
     { "name": "windows-msvc-debug", "configurePreset": "windows-msvc-debug" },
     { "name": "windows-msvc-release", "configurePreset": "windows-msvc-release" },
     { "name": "android-arm64-release", "configurePreset": "android-arm64-release" },

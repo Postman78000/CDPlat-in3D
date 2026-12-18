@@ -202,6 +202,20 @@ endif()
 # Dépendances communes
 # ============================================================================
 find_package(Threads REQUIRED)
+# ARM 32 bits ancien (ARMv6 : Pi Zero, Pi 1) : pas d'instruction atomique 64 bits, le compilateur
+# appelle libatomic (std::atomic<int64_t> du moteur audio). Détecté, pas supposé par l'architecture.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(CheckCXXSourceCompiles)
+    check_cxx_source_compiles("
+        #include <atomic>
+        #include <cstdint>
+        std::atomic<std::int64_t> v;
+        int main() { return static_cast<int>(v.load() + v.fetch_add(1)); }" CDP_ATOMIC64_SANS_LIB)
+    if(NOT CDP_ATOMIC64_SANS_LIB)
+        link_libraries(atomic)
+        message(STATUS "Atomiques 64 bits : libatomic ajoutée")
+    endif()
+endif()
 find_package(CURL REQUIRED)
 find_package(nlohmann_json 3.11 CONFIG REQUIRED)
 

@@ -101,15 +101,133 @@ viennent du dossier `ui/`, emballé par l'outil `cdpack` en `interface.cdpack` e
 Le service `cdplat-in3d-kms.service` est fourni mais non activé ; ses prérequis
 sont en tête du fichier.
 
-## Compilation croisée armhf (Orange Pi PC)
+## Raspberry Pi OS 32 bits, dont Pi Zero W (armhf ARMv6)
 
-Avec les dépendances `:armhf` installées (non essayé à ce jour) :
+Le Pi Zero W (BCM2835) est ARMv6 avec VFP. Un armhf Debian standard est ARMv7 (Thumb-2) : un
+binaire ou une bibliothèque de ce paquet y lève « Instruction illégale ». Raspberry Pi OS 32 bits
+repose sur Raspbian, recompilé pour ARMv6 (`-march=armv6+fp`, hard-float).
+
+**Choix : chroot Raspberry Pi OS sous QEMU utilisateur**, depuis un Debian 64 bits ou WSL, et non
+compilation croisée avec sysroot. Raisons :
+
+- Le compilateur croisé Debian (`arm-linux-gnueabihf-gcc`) est réglé pour ARMv7 et fournit lui-même
+  `crt*.o` et `libgcc.a` en Thumb-2, liés dans tout exécutable : `-march=armv6` sur la ligne de
+  commande ne suffit pas, il faudrait un sysroot *et* un compilateur croisé ARMv6 (clang avec lld,
+  ou gcc de Raspberry Pi), le tout à maintenir.
+- Dans le chroot, compilateur, libc, libgcc, en-têtes et bibliothèques sont ceux de la cible, aux
+  mêmes versions que l'image installée : les dépendances calculées (§ suivant) sont exactes.
+- Les bibliothèques statiques de vcpkg (miniz, libsodium, json-schema-validator) se compilent
+  nativement, avec le triplet dédié `vcpkg-triplets/armv6-linux.cmake`.
+- Coût : QEMU rend la compilation plusieurs fois plus lente (environ 40 minutes pour le projet,
+  plus l'installation de vcpkg, avec 12 cœurs). Le système extrait occupe 3 Go.
+
+Le système de fichiers vient de l'image officielle Raspberry Pi OS Lite 32 bits, dont le SHA-256
+est contrôlé (`PIOS_IMAGE_URL` en fixe la date) ; ses dépôts, clés et signatures sont ceux de
+l'image, rien n'est désactivé.
+
+Prérequis sur l'hôte : `sudo apt-get install qemu-user-static qemu-user-binfmt xz-utils rsync
+fdisk`. Sous WSL (sans systemd), `setup` enregistre `qemu-arm` dans binfmt_misc ; à refaire après
+chaque redémarrage de WSL (la commande `run` le refait seule).
+
+```bash
+tools/pios_armhf.sh setup           # une fois : image, paquets de compilation, vcpkg armv6-linux
+CDPLAT_IN3D_PACK_KEY=<clé privée officielle> ./build_deb_armhf.sh 4.0.1
+```
+
+Le dépôt est monté dans le chroot en `/work` ; la compilation écrit dans `build/linux-armv6-release/`
+(propriétaire root) et le paquet `cdplat-in3d_<version>_armhf.deb` à la racine du dépôt. La clé
+privée est montée en lecture seule dans le chroot le temps de la commande, jamais copiée.
+`build_deb_armhf.sh` refuse tout objet qui ne soit pas ARMv6 (`readelf -A`, `Tag_CPU_arch: v6`).
+
+Contrôle à la main :
+
+```bash
+readelf -A build/linux-armv6-release/cdplayer | grep -E 'CPU_arch|FP_arch|THUMB'
+# Tag_CPU_arch: v6   Tag_FP_arch: VFPv2   Tag_THUMB_ISA_use: Thumb-1
+QEMU_CPU=arm1176 tools/pios_armhf.sh run /work/build/linux-armv6-release/cdplayer --help
+```
+
+`QEMU_CPU=arm1176` émule le cœur du Pi Zero : une instruction ARMv7 y échoue immédiatement.
+
+ARMv6 n'a pas d'instruction atomique 64 bits : le CMake le détecte et lie `libatomic` (paquet
+`libatomic1`, ajouté seul aux dépendances). Rien ne change pour amd64, arm64 et ARMv7.
+
+**Essais faits** : binaires et plugin `Tag_CPU_arch: v6`, `Thumb-1`, `VFPv2` ; `cdplayer --help`
+sous `QEMU_CPU=arm1176` ; dépendances vérifiées dans le chroot ; rattrapage de première installation
+essayé sur arm64 (Debian 13 sous QEMU, 15 bibliothèques installées) et sur armhf (cas « tout est
+présent »). **Pas encore essayé** sur une vraie carte ARMv6.
+
+**Ce qui n'est pas établi** : la fluidité sur Pi Zero W (un cœur à 1 GHz, 512 Mo) n'a pas été
+mesurée ; QEMU ne donne aucune indication de performance. Voir le ticket « version économe Pi Zero ».
+
+### Autre armhf (ARMv7, Orange Pi PC) : compilation croisée
+
+Avec les dépendances `:armhf` installées (non essayé à ce jour), pour des cartes ARMv7 seulement :
 
 ```bash
 cmake --preset linux-armhf-release
 cmake --build --preset linux-armhf-release
 ./build_deb.sh 4.0.1 build/linux-armhf-release
 ```
+
+## Dépendances du paquet et première installation
+
+### Dépendances calculées
+
+`build_deb.sh` n'écrit plus les `Depends` à la main : `dpkg-shlibdeps` les déduit des bibliothèques
+liées (NEEDED) par `cdplayer`, les sondes, `interface_unifiee.so` et les bibliothèques embarquées,
+avec le paquet et la version minimale de chaque bibliothèque **sur la machine de compilation**.
+Elle doit donc porter les bibliothèques de la cible : paquets `-dev` de l'architecture visée
+(amd64, arm64) ou chroot Raspberry Pi OS (armhf). Ajoutés à la main : `debconf` seulement.
+
+Contrôle indépendant, à lancer sur une machine qui porte ces bibliothèques :
+
+```bash
+tools/verifier_dependances.sh cdplat-in3d_4.0.1_arm64.deb
+tools/pios_armhf.sh run /work/tools/verifier_dependances.sh /work/cdplat-in3d_4.0.1_armhf.deb
+```
+
+Il relit les NEEDED de chaque binaire du `.deb`, trouve le paquet qui fournit chaque bibliothèque
+(`dpkg -S`) et vérifie qu'il figure dans `Depends` ou parmi ses dépendances. Il ne voit pas ce que
+le programme ouvre à l'exécution (`dlopen`) : SDL3 charge EGL et GLES elle-même, sans dépendance
+(le pilote propriétaire de l'Orange Pi 4 Pro ne doit pas être masqué).
+
+Avec `apt install ./cdplat-in3d_<version>_<arch>.deb` (ou `apt install` depuis un dépôt), apt
+installe donc toutes les bibliothèques avant le paquet, sans question.
+
+### Première installation silencieuse (`dpkg -i`, image ISO)
+
+`dpkg -i` ne résout aucune dépendance : il refuse de configurer le paquet si elles manquent. Les
+constructeurs d'image et les installations à la main le contournent (`dpkg -i --force-depends`,
+ou paquet décompressé sans apt) ; le paquet embarque alors son propre rattrapage :
+
+- le `postinst` ne touche jamais à apt (dpkg tient son verrou) : il pose le marqueur
+  `/var/lib/cdplat-in3d/premiere-installation-a-faire` et, si systemd tourne, lance l'unité sans
+  l'attendre ;
+- `cdplat-in3d-premiere-installation.service` (activée par le paquet, conditionnée au marqueur,
+  après `network-online.target`) exécute `/usr/lib/cdplat-in3d/premiere-installation` ;
+- le script compare `Depends` à l'état de dpkg. Si tout est présent, il retire le marqueur et ne
+  change rien. Sinon : `apt-get update` (jusqu'à 6 essais), puis `apt-get -f install --no-install-recommends`
+  (répare le paquet en installant ses dépendances), sans fenêtre ni question (`DEBIAN_FRONTEND=noninteractive`, attente
+  du verrou jusqu'à 15 minutes) ;
+- journal : `/var/log/cdplat-in3d-install.log` ; sans réseau, le marqueur reste, l'unité réessaie
+  toutes les 5 minutes (6 fois par heure au plus) puis au démarrage suivant.
+
+`/usr/lib/cdplat-in3d/premiere-installation --verifier` liste les dépendances absentes sans rien
+installer.
+
+### Construire l'image ISO
+
+1. Cas simple : dans le chroot de l'image, `apt-get install -y ./cdplat-in3d_<version>_armhf.deb`
+   (réseau et dépôts Raspberry Pi OS disponibles) installe tout ; rien de plus à faire.
+2. Image construite sans réseau, ou paquet posé par `dpkg -i --force-depends` : le `postinst` pose
+   le marqueur, l'unité est déjà activée par le paquet. Au **premier démarrage avec réseau**
+   (Wi-Fi configuré dans l'image, par exemple), les bibliothèques s'installent seules ; vérifier
+   `/var/log/cdplat-in3d-install.log`.
+3. Pour imposer l'installation au premier démarrage même si rien n'a été détecté :
+   `touch /var/lib/cdplat-in3d/premiere-installation-a-faire` dans l'image.
+4. Avant de graver : ne pas laisser dans l'image `/var/lib/apt/lists` vide si l'on compte sur
+   cette voie (le script fait `apt-get update`, mais il lui faut du réseau) ; préférer le cas 1.
 
 ## Compilation croisée arm64 (WSL Debian)
 

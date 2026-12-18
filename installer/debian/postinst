@@ -46,3 +46,17 @@ if [ "$1" = "configure" ]; then
     } > "$conf_dir/usb.conf"
     chmod 644 "$conf_dir/usb.conf"
 fi
+
+# Première installation silencieuse des bibliothèques (voir docs/README_BUILD.md) : dpkg tient son
+# verrou, donc le postinst n'appelle jamais apt. Il pose un marqueur et demande à systemd de lancer
+# l'unité dès que dpkg a fini (ou au prochain démarrage, dans une image système). L'unité ne
+# change rien si tout est présent. Aucun échec ici n'interrompt l'installation.
+if [ "$1" = "configure" ]; then
+    etat_dir="${CDP_ETAT_DIR:-/var/lib/cdplat-in3d}"
+    mkdir -p "$etat_dir" || true
+    : > "$etat_dir/premiere-installation-a-faire" || true
+    if [ -z "${CDP_ETAT_DIR:-}" ] && [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl start --no-block cdplat-in3d-premiere-installation.service >/dev/null 2>&1 </dev/null || true
+    fi
+fi

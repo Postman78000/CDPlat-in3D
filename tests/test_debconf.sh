@@ -23,7 +23,7 @@ db_purge() { :; }
 EOF
 
 run() {
-    FAKE_DB="$work/db" DEBCONF_MODULE="$work/confmodule" CDP_CONF_DIR="$work/etc" \
+    FAKE_DB="$work/db" DEBCONF_MODULE="$work/confmodule" CDP_CONF_DIR="$work/etc" CDP_ETAT_DIR="$work/etat" \
         sh "$source_dir/installer/debian/$1" configure
 }
 
