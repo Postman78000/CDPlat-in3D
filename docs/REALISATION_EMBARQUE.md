@@ -28,8 +28,8 @@ Contrôle statique de l'image `rpi02w` : `cdplayer`, `interface_unifiee.so`, le 
 - **Aucun démarrage**, donc aucune mesure du temps jusqu'à la première image ni jusqu'à l'interface : les objectifs du §4.7 (moins de 8 s sur Pi 4, moins de 15 s sur Zero 2 W) sont à vérifier sur carte. Rien n'est affirmé.
 - **Aucune écriture hors de `/data` vérifiée.** À contrôler avec la racine en lecture seule (liste ci-dessous). Le programme passe par les dossiers XDG, mais ce n'est pas établi par essai.
 - **Mémoire** : budget de moins de 300 Mo sur les cartes à 512 Mo non mesuré.
-- **Zero W (ARMv6, 1 cœur)** : l'image `rpi0w` n'est pas compilée dans cette étape. Je ne dis rien de sa fluidité.
-- **`rpi3` et `rpi5`** : non compilées dans cette étape. `rpi4` : voir l'état en tête de `embarque/buildroot-rpi/README.md`.
+- **Zero W (ARMv6, 1 cœur)** : l'image `rpi0w` se compile (sdcard.img 671 Mo, cible 96 Mo, application 500 Ko, pack signé présent). Je ne dis rien de sa fluidité : rien n'a démarré.
+- **`rpi02w`, `rpi3`, `rpi4`, `rpi5`** : les images se compilent (sdcard.img 671 Mo, cible 107 Mo), application et pack signé présents. Aucune n'a démarré.
 - **AAC** : le décodeur par GStreamer n'est pas dans l'image. Les stations AAC ne fonctionnent que si le décodeur natif de FFmpeg est utilisé ; non vérifié.
 - **Entrées** (tactile, clavier, souris, télécommande IR par GPIO) : non essayées.
 

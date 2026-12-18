@@ -7,7 +7,7 @@ du pilote DRM) : ni Mesa, ni X11, ni Wayland, ni carrousel 3D.
 
 Cartes prises en charge : **Zero W, Zero 2 W, Pi 3B, Pi 4, Pi 5**.
 
-> État : l'image `rpi02w` se compile (contrôle statique fait). **Aucune image n'a encore démarré,
+> État : les cinq images (`rpi0w`, `rpi02w`, `rpi3`, `rpi4`, `rpi5`) se compilent (contrôle statique fait). **Aucune image n'a encore démarré,
 > ni sur carte ni dans un émulateur.** Voir `docs/REALISATION_EMBARQUE.md` pour les choix, les
 > mesures, les limites et la liste des vérifications à faire sur carte.
 >
