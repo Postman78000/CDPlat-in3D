@@ -1,0 +1,8 @@
+
+# --- CDPlat-in3D : demarrage rapide
+dtoverlay=vc4-kms-v3d
+dtparam=audio=on
+disable_splash=1
+boot_delay=0
+avoid_warnings=1
+disable_overscan=1

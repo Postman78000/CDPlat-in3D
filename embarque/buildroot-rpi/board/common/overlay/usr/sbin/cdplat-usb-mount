@@ -1,0 +1,15 @@
+#!/bin/sh
+# Appele par udev : cdplat-usb-mount add|remove <peripherique>
+DEV="$2"
+MNT="/run/media/$DEV"
+case "$1" in
+  add)
+    mkdir -p "$MNT"
+    mount -o ro,noatime "/dev/$DEV" "$MNT" 2>/dev/null || rmdir "$MNT"
+    ;;
+  remove)
+    umount -l "$MNT" 2>/dev/null
+    rmdir "$MNT" 2>/dev/null
+    ;;
+esac
+exit 0

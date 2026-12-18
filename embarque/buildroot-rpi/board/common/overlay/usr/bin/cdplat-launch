@@ -1,0 +1,18 @@
+#!/bin/sh
+# Lance par init (respawn). Le reseau demarre en arriere-plan pour ne pas
+# retarder l'affichage.
+export HOME=/run/cdplat
+export XDG_RUNTIME_DIR=/run/cdplat
+export XDG_DATA_HOME=/run/cdplat/data
+export XDG_CONFIG_HOME=/run/cdplat/config
+export XDG_CACHE_HOME=/run/cdplat/cache
+export SDL_VIDEO_DRIVER=kmsdrm
+mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" /run/dhcpcd
+
+if [ ! -e /run/cdplat-net ]; then
+    touch /run/cdplat-net
+    /usr/sbin/cdplat-network >/dev/null 2>&1 &
+fi
+
+exec /usr/bin/cdplayer --fullscreen --device /dev/cdrom \
+    --plugin /usr/lib/cdplat-in3d/plugins/interface_unifiee.so

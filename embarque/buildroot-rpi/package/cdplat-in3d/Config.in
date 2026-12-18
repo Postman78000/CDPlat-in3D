@@ -1,0 +1,25 @@
+config BR2_PACKAGE_CDPLAT_IN3D
+	bool "cdplat-in3d"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_SDL3
+	select BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_FFMPEG
+	select BR2_PACKAGE_FFTW
+	select BR2_PACKAGE_TAGLIB
+	select BR2_PACKAGE_LIBCDIO
+	select BR2_PACKAGE_LIBCDIO_PARANOIA
+	select BR2_PACKAGE_SQLITE
+	select BR2_PACKAGE_WEBP
+	select BR2_PACKAGE_JSON_FOR_MODERN_CPP
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_OPENSSL
+	select BR2_PACKAGE_EUDEV
+	help
+	  Lecteur CD / webradio / USB en 3D (SDL3 sur KMS/DRM, OpenGL ES 2).
+
+config BR2_PACKAGE_CDPLAT_IN3D_SOURCE_DIR
+	string "Dossier des sources CDPlat-in3D"
+	default "$(BR2_EXTERNAL_CDPLAT_PATH)/../.."
+	depends on BR2_PACKAGE_CDPLAT_IN3D
+	help
+	  Par defaut : la racine du depot qui contient embarque/buildroot-rpi.

@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_CDPLAT_PATH/package/cdplat-in3d/Config.in"

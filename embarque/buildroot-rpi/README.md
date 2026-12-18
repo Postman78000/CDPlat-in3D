@@ -1,0 +1,75 @@
+# CDPlat-in3D — système embarqué Buildroot pour Raspberry Pi
+
+Arbre externe Buildroot (`BR2_EXTERNAL`) qui produit une image de carte SD minimale :
+noyau Linux, BusyBox, eudev, Mesa, SDL3 sur KMS/DRM (sans X11 ni Wayland), ALSA,
+réseau, et `cdplayer` lancé directement par `init`.
+
+Cartes prises en charge : **Zero W, Zero 2 W, Pi 3B, Pi 4, Pi 5**.
+
+> État : brouillon. Les configurations ont été générées sans erreur et toutes les
+> options demandées sont prises en compte sur les cinq cartes. **Aucune image n'a encore
+> été compilée ni testée sur une vraie carte.**
+>
+> Point bloquant connu : le pack d'interface (`cmake/ui_pack.cmake`) exige `miniz`,
+> `unofficial-sodium` et `nlohmann_json_schema_validator` (noms vcpkg), absents ou nommés
+> autrement dans Buildroot, ainsi qu'un `cdpack` de la machine hôte en compilation croisée.
+> Voir `docs/CDC_systeme_embarque_raspberry.md`, §4.1.
+
+## Compiler une image
+
+```bash
+git clone https://github.com/buildroot/buildroot.git ~/buildroot
+cd embarque/buildroot-rpi
+./make-config.sh rpi4 ~/buildroot          # rpi0w | rpi02w | rpi3 | rpi4 | rpi5
+make -C ~/cdplat-rpi-build/output-rpi4     # 1re compilation : 1 à 2 h
+```
+
+Image produite : `~/cdplat-rpi-build/output-rpi4/images/sdcard.img`, à écrire avec
+Raspberry Pi Imager (« Utiliser une image personnalisée ») ou `dd`.
+
+Le dossier de compilation est **hors du dépôt**, parce que le paquet copie toute la
+racine du dépôt comme source. Pour le placer ailleurs : `CDPLAT_BUILD_DIR=/chemin`.
+
+Recompiler seulement l'application après une modification du code :
+
+```bash
+make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
+```
+
+## Contenu
+
+| Fichier | Rôle |
+|---|---|
+| `make-config.sh` | Part de la config Raspberry officielle de Buildroot et applique les fragments |
+| `configs/common.fragment` | Paquets communs : SDL3 (KMS/DRM, GLES), Mesa, ALSA, ffmpeg, FFTW, TagLib, libcdio, SQLite, WebP, curl… |
+| `board/<carte>/buildroot.fragment` | Pilote GPU (vc4 ou v3d) et firmware Wi-Fi |
+| `board/common/linux.fragment` | Options noyau : CD USB, FAT/exFAT, KMS intégré, débogage retiré |
+| `board/common/cmdline.txt` | Démarrage silencieux, racine en lecture seule |
+| `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai |
+| `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
+| `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
+| `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests et outils désactivés) |
+
+## Fonctionnement au démarrage
+
+1. Le noyau démarre sans texte, la racine est montée en lecture seule.
+2. eudev crée `/dev/cdrom` et monte les clés USB dans `/run/media/<périphérique>`.
+3. `init` lance `/usr/bin/cdplat-launch`, qui lance `cdplayer --fullscreen` avec le plugin
+   `interface_unifiee`. Le lanceur relance l'appli si elle s'arrête.
+4. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan.
+
+Les dossiers XDG pointent vers `/run/cdplat` (en RAM) : **les réglages et la base sont
+perdus à l'arrêt** tant qu'une partition de données n'est pas ajoutée.
+
+## Wi-Fi
+
+Copier `board/common/wpa_supplicant.conf.exemple` sur la partition de démarrage
+(visible depuis un PC) sous le nom `wpa_supplicant.conf`, puis renseigner le réseau.
+
+## Points de vigilance matériels
+
+- **Zero W** : un seul cœur ARMv6, donc une interface légère et une résolution modeste.
+- **Zero W / Zero 2 W** : un seul port micro-USB OTG, donc adaptateur OTG + hub USB alimenté
+  pour le lecteur CD. Pas de prise jack : son par HDMI ou DAC I2S.
+- **Pi 5** : pas de prise jack.
+- **Lecteurs CD USB** : prévoir une alimentation séparée ou un hub alimenté.
