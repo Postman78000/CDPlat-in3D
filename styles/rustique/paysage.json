@@ -752,7 +752,92 @@
       ],
       "couleurActive": "@rouge",
       "commande": "lecture",
-      "actifSi": "marche"
+      "actifSi": "marche",
+      "si": "source!=radio"
+     },
+     {
+      "type": "rangee",
+      "flex": 1,
+      "rayon": 7,
+      "fond": {
+       "angle": 180,
+       "arrets": [
+        [
+         0,
+         "#fffaf0"
+        ],
+        [
+         1,
+         "#ece2cc"
+        ]
+       ]
+      },
+      "police": "gras",
+      "couleur": "#3a2a1a",
+      "corps": 15,
+      "espacement": 2,
+      "repartition": "centre",
+      "alignement": "centre",
+      "ombres": [
+       [
+        0,
+        7,
+        0,
+        0,
+        "#b9a885"
+       ],
+       [
+        0,
+        10,
+        14,
+        0,
+        "#00000073"
+       ]
+      ],
+      "appuye": {
+       "decalage": 4,
+       "ombres": [
+        [
+         0,
+         2,
+         0,
+         0,
+         "#b9a885"
+        ]
+       ]
+      },
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M1 2v18l11-9zM14 5h11v12H14z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#7a3b16",
+        "vue": [
+         26,
+         22
+        ],
+        "si": "marche",
+        "couleurActive": "@rouge"
+       },
+       {
+        "type": "icone",
+        "trace": "M1 2v18l11-9zM14 5h11v12H14z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#7a3b16",
+        "vue": [
+         26,
+         22
+        ],
+        "si": "!marche",
+        "couleurActive": "@rouge"
+       }
+      ],
+      "couleurActive": "@rouge",
+      "commande": "lecture",
+      "actifSi": "marche",
+      "si": "source=radio"
      },
      {
       "type": "rangee",
@@ -888,7 +973,8 @@
        }
       ],
       "couleurActive": "@rouge",
-      "commande": "arret"
+      "commande": "arret",
+      "si": "source!=radio"
      },
      {
       "type": "rangee",

@@ -119,6 +119,13 @@ ScreenState radioState(const RadioView& view) {
 
 std::vector<RadioInput> radioInputs(const Command& command, const ScreenState& state) {
     if (const char* button = buttonFor(kButtons, command.name)) {
+        // Bouton unique Lecture/Arrêt : un flux en direct s'arrête, sans pause. Dans une fenêtre,
+        // la touche garde son rôle de validation.
+        const std::string playback = state.text("etat");
+        if (command.name == "lecture" && state.window.kind == WindowKind::None &&
+            (playback == "lecture" || playback == "chargement")) {
+            button = "stop";
+        }
         return touch<RadioInput>(button, command.phase);
     }
     auto one = [](RadioInput::Type type, const std::string& text = {}, int index = 0) {

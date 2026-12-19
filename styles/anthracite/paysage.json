@@ -1565,7 +1565,40 @@
         ],
         "si": "!marche"
        }
-      ]
+      ],
+      "si": "source!=radio"
+     },
+     {
+      "classe": "touche",
+      "commande": "lecture",
+      "flex": 1,
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M1 2v18l11-9zM14 5h11v12H14z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#ffb23e",
+        "vue": [
+         26,
+         22
+        ],
+        "si": "marche"
+       },
+       {
+        "type": "icone",
+        "trace": "M1 2v18l11-9zM14 5h11v12H14z",
+        "l": 26,
+        "h": 22,
+        "couleur": "#d8d9dc",
+        "vue": [
+         26,
+         22
+        ],
+        "si": "!marche"
+       }
+      ],
+      "si": "source=radio"
      },
      {
       "classe": "touche",
@@ -1601,7 +1634,8 @@
          20
         ]
        }
-      ]
+      ],
+      "si": "source!=radio"
      },
      {
       "classe": "touche",

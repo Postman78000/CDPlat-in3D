@@ -745,7 +745,56 @@
           "si": "!marche",
           "couleurActive": "#05060f"
          }
-        ]
+        ],
+        "si": "source!=radio"
+       },
+       {
+        "commande": "lecture",
+        "actifSi": "marche",
+        "type": "rangee",
+        "flex": 1,
+        "corps": 19,
+        "police": "h5",
+        "couleur": "@cyan",
+        "couleurActive": "#ffffff",
+        "espacement": 2,
+        "biais": 21.0,
+        "fond": "@cyan",
+        "repartition": "centre",
+        "alignement": "centre",
+        "appuye": {
+         "decalage": 2,
+         "ombres": []
+        },
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M1 2v18l11-9zM14 5h11v12H14z",
+          "l": 26,
+          "h": 22,
+          "couleur": "#05060f",
+          "vue": [
+           26,
+           22
+          ],
+          "si": "marche",
+          "couleurActive": "#05060f"
+         },
+         {
+          "type": "icone",
+          "trace": "M1 2v18l11-9zM14 5h11v12H14z",
+          "l": 26,
+          "h": 22,
+          "couleur": "#05060f",
+          "vue": [
+           26,
+           22
+          ],
+          "si": "!marche",
+          "couleurActive": "#05060f"
+         }
+        ],
+        "si": "source=radio"
        },
        {
         "commande": "suivant",
@@ -809,7 +858,8 @@
           ],
           "couleurActive": "#ffffff"
          }
-        ]
+        ],
+        "si": "source!=radio"
        },
        {
         "commande": "marche",
