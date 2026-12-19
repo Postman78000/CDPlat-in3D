@@ -71,6 +71,15 @@ void rememberVolume(int level);
 // Mode « memoire » : vrai si le niveau commun a changé depuis `seen` ; il est alors dans `level`
 bool followRemembered(unsigned& seen, int& level);
 
+// Plafond du volume : CDPLAT_IN3D_HDMI_LIMIT (image Raspberry) quand le son sort par HDMI,
+// sinon 100. Certains écrans s'éteignent à plein volume
+int volumeLimit();
+void setVolumeLimit(int limit);    // essais : impose le plafond ; -1 : retour à la détection
+// Niveau ramené entre 0 et le plafond ; un dépassement demandé est à signaler à l'utilisateur
+int limitVolume(int level);
+// Vrai une fois après un dépassement refusé
+bool takeVolumeWarning();
+
 // Volume de cet appareil, partagé par tous les appareils du programme. Nul si
 // CDPLAT_IN3D_SYSTEM_VOLUME vaut 0 (tests) ou si la plateforme n'a pas de mixeur
 std::shared_ptr<ISystemVolume> deviceVolume();
@@ -89,13 +98,20 @@ public:
     bool follow(int& level) {
         const ISystemVolume::State now = system_ ? system_->state() : ISystemVolume::State{};
         if (now.level < 0) {
-            return followRemembered(remembered_, level);    // sans mixeur (HDMI du Raspberry)
+            if (!followRemembered(remembered_, level)) {    // sans mixeur (HDMI du Raspberry)
+                return false;
+            }
+            level = limitVolume(level);
+            return true;
         }
         if (now.revision == seen_) {
             return false;
         }
         seen_ = now.revision;
-        level = now.level;
+        level = limitVolume(now.level);
+        if (level != now.level) {       // monté en dehors du programme
+            set(level);
+        }
         rememberVolume(level);
         return true;
     }

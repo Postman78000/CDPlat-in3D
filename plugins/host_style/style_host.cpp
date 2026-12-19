@@ -576,6 +576,16 @@ public:
             if (wifi_.isOpen()) {
                 state_.window = wifi_.window();
             }
+            if (cdp::takeVolumeWarning()) {
+                warningUntil_ = now + std::chrono::seconds(6);
+            }
+            if (now < warningUntil_) {
+                state_.window = Window{};
+                state_.window.kind = WindowKind::Message;
+                state_.window.title = cdpack::text("volume.limite.titre");
+                state_.window.lines = {cdpack::text("volume.limite.texte",
+                                                    {{"valeur", std::to_string(cdp::volumeLimit())}})};
+            }
             std::string next = signature(state_);
             if (carousel()) {
                 drawn.clear();
@@ -805,6 +815,14 @@ private:
 
     void send(const std::vector<Command>& commands) {
         for (const Command& command : commands) {
+            // Avertissement affiché : sa touche le ferme, sans toucher à ce qui est derrière
+            if (Clock::now() < warningUntil_ && command.name.rfind("fenetre.", 0) == 0) {
+                if (command.phase == Phase::Tap && command.name != "fenetre.defiler") {
+                    warningUntil_ = {};
+                    dirty_ = true;
+                }
+                continue;
+            }
             if (command.name == "configuration") {
                 if (command.phase == Phase::Release || command.phase == Phase::Tap) {
                     openConfig();
@@ -1499,6 +1517,7 @@ private:
     std::future<int> wifiProbe_;
     Clock::time_point wifiNext_{};
     int wifiLevel_{-1};
+    Clock::time_point warningUntil_{};    // plafond du volume HDMI dépassé
     int configChoice_{0};
     bool configOpen_{false};
     WifiWindow wifi_;

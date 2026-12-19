@@ -51,15 +51,16 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
     const bool followed = systemVolume_.follow(volume_);
     const bool linked = systemVolume_.linked();
     const int forced = cdp::startVolume();
-    engine_.setVolume(linked ? 100 : followed ? volume_ : forced >= 0 ? forced : kStartVolume);
+    engine_.setVolume(linked ? 100 : followed ? volume_
+                                        : std::min(forced >= 0 ? forced : kStartVolume, cdp::volumeLimit()));
     if (!linked) {
-        volume_ = std::clamp(engine_.volume(), 0, 100);
+        volume_ = std::clamp(engine_.volume(), 0, cdp::volumeLimit());
     }
     muted_ = engine_.isMuted();
 }
 
 void UiController::applyVolume(int volume) {
-    volume_ = std::clamp(volume, 0, 100);
+    volume_ = cdp::limitVolume(volume);
     systemVolume_.set(volume_);
     engine_.setVolume(systemVolume_.gain(volume_));
 }
@@ -683,8 +684,11 @@ void UiController::handleEvent(const PlayerEvent& event) {
         case PlayerEvent::VOLUME_CHANGED:
             // Liée au système, la télécommande n'indique que le pas à lui appliquer
             if (!systemVolume_.linked()) {
-                volume_ = std::clamp(event.intValue, 0, 100);
+                volume_ = cdp::limitVolume(event.intValue);
                 systemVolume_.set(volume_);      // télécommande : niveau mémorisé
+                if (volume_ != event.intValue) {
+                    engine_.setVolume(systemVolume_.gain(volume_));
+                }
             } else if (event.volumeStep != 0) {
                 applyVolume(volume_ + event.volumeStep);
             } else {

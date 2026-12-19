@@ -110,6 +110,24 @@ void testUnavailable() {
 #ifndef _WIN32
 // Mode « memoire » : zéro la première fois, puis le dernier niveau, commun aux appareils,
 // avec ou sans mixeur
+void testLimit() {
+    setVolumeLimit(50);
+    takeVolumeWarning();
+    CHECK(limitVolume(40) == 40 && !takeVolumeWarning());
+    CHECK(limitVolume(80) == 50);
+    CHECK(takeVolumeWarning() && !takeVolumeWarning());
+    Mixer mixer;
+    auto sync = std::make_shared<SystemVolumeSync>(
+        [&mixer] { return std::make_unique<Backend>(mixer); }, milliseconds(5));
+    mixer.level = 100;                                  // monté en dehors du programme
+    VolumeLink link(sync);
+    int level = 0;
+    CHECK(eventually([&] { link.follow(level); return level == 50; }));
+    CHECK(eventually([&] { return mixer.level == 50; }));
+    setVolumeLimit(-1);
+    takeVolumeWarning();
+}
+
 void testRemembered() {
     const auto dir = std::filesystem::temp_directory_path() / ("cdp_volume_" + std::to_string(getpid()));
     std::filesystem::remove_all(dir);
@@ -136,6 +154,7 @@ int main() {
 #ifndef _WIN32
     testRemembered();
 #endif
+    testLimit();
     testSync();
     testStartLevel();
     testUnavailable();

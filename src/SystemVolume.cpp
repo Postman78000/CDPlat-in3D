@@ -6,6 +6,8 @@
 
 #include "../core/platform.h"
 
+#include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -332,6 +334,35 @@ std::unique_ptr<IVolumeBackend> makeBackend() { return nullptr; }
 
 namespace {
 
+int limitSetting{-1};                  // imposé par les essais
+std::atomic<bool> limitExceeded{false};
+
+// La sortie réellement utilisée est-elle une prise HDMI ?
+bool hdmiOutput() {
+#if CDP_AUDIO_ALSA
+    std::string device = audioDeviceName();
+    if (device.empty() || device == "default") {
+        device = playbackDevices().front();
+    }
+    std::string name = device;
+    if (name == "default") {
+        // Défaut d'ALSA : la carte nommée par ALSA_CARD, sinon la première
+        const char* wanted = std::getenv("ALSA_CARD");
+        for (const SoundCard& card : listSoundCards()) {
+            if (!wanted || card.id == wanted) {
+                return classifyCard(card) == OutputKind::Hdmi;
+            }
+        }
+        return false;
+    }
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name.find("hdmi") != std::string::npos;
+#else
+    return false;
+#endif
+}
+
 bool remembering() {
     const char* setting = std::getenv("CDPLAT_IN3D_START_VOLUME");
     return setting && std::strcmp(setting, "memoire") == 0;
@@ -364,7 +395,7 @@ int startVolume() {
         Remembered& kept = remembered();
         std::lock_guard<std::mutex> lock(kept.mutex);
         kept.load();
-        return kept.level;
+        return std::min(kept.level, volumeLimit());
     }
     const char* setting = std::getenv("CDPLAT_IN3D_START_VOLUME");
     if (!setting || !*setting) {
@@ -374,6 +405,30 @@ int startVolume() {
     const long level = std::strtol(setting, &end, 10);
     return *end == '\0' && level >= 0 && level <= 100 ? static_cast<int>(level) : -1;
 }
+
+int volumeLimit() {
+    if (limitSetting >= 0) {
+        return limitSetting;
+    }
+    static const int limit = [] {
+        const char* setting = std::getenv("CDPLAT_IN3D_HDMI_LIMIT");
+        const int value = setting ? std::atoi(setting) : 0;
+        return value > 0 && value < 100 && hdmiOutput() ? value : 100;
+    }();
+    return limit;
+}
+
+void setVolumeLimit(int limit) { limitSetting = limit; }
+
+int limitVolume(int level) {
+    const int limit = volumeLimit();
+    if (level > limit && limit < 100) {
+        limitExceeded = true;
+    }
+    return std::clamp(level, 0, limit);
+}
+
+bool takeVolumeWarning() { return limitExceeded.exchange(false); }
 
 void rememberVolume(int level) {
     if (!remembering()) {

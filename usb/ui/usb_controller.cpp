@@ -61,6 +61,7 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     if (!systemVolume_.follow(volume_) && cdp::startVolume() >= 0) {
         volume_ = cdp::startVolume();
     }
+    volume_ = std::min(volume_, cdp::volumeLimit());
     engine_.setVolume(systemVolume_.gain(volume_));
     scanner_ = std::make_unique<LibraryScanner>(services_.store);
     ReplayGainSettings gain;
@@ -778,7 +779,7 @@ void UsbController::key(const UsbInput& input) {
 // ---------------------------------------------------------------- volume
 
 void UsbController::setVolume(int volume, bool show) {
-    volume_ = std::clamp(volume, 0, 100);
+    volume_ = cdp::limitVolume(volume);
     muted_ = false;
     systemVolume_.set(volume_);
     engine_.setVolume(systemVolume_.gain(volume_));
@@ -989,7 +990,7 @@ void UsbController::insertKey(const UsbKey& key) {
     savedResume_ = services_.store->loadResume(key.id);
     if (savedResume_) {
         if (!systemVolume_.linked() && cdp::startVolume() < 0) {
-            volume_ = std::clamp(savedResume_->volume, 0, 100);
+            volume_ = std::clamp(savedResume_->volume, 0, cdp::volumeLimit());
             engine_.setVolume(volume_);
         }
         shuffle_ = std::clamp(savedResume_->shuffle, 0, 2);

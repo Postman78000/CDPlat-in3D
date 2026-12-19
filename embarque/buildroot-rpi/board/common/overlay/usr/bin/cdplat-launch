@@ -15,6 +15,8 @@ export CDPLAT_IN3D_OUTPUT=framebuffer
 export CDPLAT_IN3D_RESPAWN=1
 # Niveau sonore au demarrage : le dernier regle (0 la premiere fois), et non celui de la carte son
 export CDPLAT_IN3D_START_VOLUME=memoire
+# Son par HDMI : volume plafonne a 50 %, certains ecrans s'eteignant au-dela
+export CDPLAT_IN3D_HDMI_LIMIT=50
 # Carte son I2S : son pilote est charge si elle est detectee ; elle devient alors la sortie par
 # defaut, a la place du HDMI ou de la prise jack (un DAC USB reconnu reste prioritaire)
 /bin/sh /usr/sbin/cdplat-son >>/run/cdplat-son.log 2>&1
