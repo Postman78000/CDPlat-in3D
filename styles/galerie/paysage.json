@@ -991,23 +991,75 @@
       "espacement": 2
      },
      {
-      "classe": "touche",
-      "commande": "bluetooth",
+      "type": "rangee",
       "flex": 1,
+      "ecart": 6,
+      "repartition": "centre",
+      "alignement": "centre",
       "enfants": [
        {
         "type": "icone",
         "trace": "M7 7l10 10-5 5V2l5 5L7 17",
         "l": 52,
         "h": 52,
-        "couleur": "@texte",
+        "couleur": "#f3efe640",
+        "couleurActive": "@or",
+        "actifSi": "bluetooth",
         "plein": false,
-        "trait": 2.2,
-        "couleurActive": "@or"
+        "trait": 2.2
+       },
+       {
+        "type": "pile",
+        "si": "wifi",
+        "l": 52,
+        "h": 52,
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M10 19.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi1",
+          "plein": true
+         },
+         {
+          "type": "icone",
+          "trace": "M8.2 14.8a5.5 5.5 0 0 1 7.6 0",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi1",
+          "plein": false,
+          "trait": 2.2
+         },
+         {
+          "type": "icone",
+          "trace": "M5 11.4a10 10 0 0 1 14 0",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi2",
+          "plein": false,
+          "trait": 2.2
+         },
+         {
+          "type": "icone",
+          "trace": "M1.8 8a14.5 14.5 0 0 1 20.4 0",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi3",
+          "plein": false,
+          "trait": 2.2
+         }
+        ]
        }
-      ],
-      "corps": 16,
-      "espacement": 2
+      ]
      }
     ],
     "extra": 1,

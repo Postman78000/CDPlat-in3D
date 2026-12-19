@@ -59,6 +59,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <future>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -528,6 +529,7 @@ public:
                 redraw_ = true;
             }
             wifi_.tick(now);
+            pollWifi(now);
             int w = 0, h = 0;
             outputSize(w, h);
             if (w <= 0 || h <= 0) {
@@ -566,6 +568,11 @@ public:
                 state_.window = configWindow();
             }
             state_.commands["configuration"].available = true;
+            // Voyant Wi-Fi : masqué sans Wi-Fi, un arc de plus par niveau de signal
+            state_.set("wifi", wifiLevel_ >= 0);
+            for (int bar = 1; bar <= 3; ++bar) {
+                state_.set("wifi" + std::to_string(bar), wifiLevel_ >= bar);
+            }
             if (wifi_.isOpen()) {
                 state_.window = wifi_.window();
             }
@@ -844,6 +851,9 @@ private:
             config_.push_back("configuration.wifi");
         }
         const std::string id = active().id();
+        if (active().isOn() && state_.command("bluetooth").available) {
+            config_.push_back("configuration.bluetooth");
+        }
         if (id == "cd" && active().isOn() && (engine_->capabilities() & IPlayerEngine::CAP_BLUETOOTH) != 0) {
             config_.push_back("configuration.appairer");
         }
@@ -857,6 +867,18 @@ private:
         configChoice_ = 0;
         configOpen_ = true;
         dirty_ = true;
+    }
+
+    // Interroger wpa_supplicant lance un programme : en tâche de fond, pour ne pas figer l'écran
+    void pollWifi(Clock::time_point now) {
+        if (wifiProbe_.valid()) {
+            if (wifiProbe_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                wifiLevel_ = wifiProbe_.get();
+            }
+        } else if (now >= wifiNext_) {
+            wifiNext_ = now + std::chrono::seconds(3);
+            wifiProbe_ = std::async(std::launch::async, cdp::wifi::linkLevel);
+        }
     }
 
     Window configWindow() const {
@@ -900,7 +922,9 @@ private:
             rotationOpen_ = true;
             rotationChoice_ = currentRotation() / 90;
         } else {
-            active().send({name, Phase::Tap, 0, {}}, state_);   // affaire de l'appareil affiché
+            // Affaire de l'appareil affiché ; tuner et USB ouvrent leur liste comme par leur touche
+            const bool key = name == "configuration.bluetooth" && std::string(active().id()) != "cd";
+            active().send({key ? "bluetooth" : name, Phase::Tap, 0, {}}, state_);
         }
     }
 
@@ -1472,6 +1496,9 @@ private:
     bool soundOpen_{false};
     bool soundFirst_{false};
     std::vector<std::string> config_;           // réglages proposés par la roue crantée
+    std::future<int> wifiProbe_;
+    Clock::time_point wifiNext_{};
+    int wifiLevel_{-1};
     int configChoice_{0};
     bool configOpen_{false};
     WifiWindow wifi_;

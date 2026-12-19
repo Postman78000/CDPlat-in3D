@@ -62,6 +62,7 @@ void testWired() {
 } // namespace
 
 int main() {
+    CHECK(signalBars(-40) == 3 && signalBars(-60) == 2 && signalBars(-80) == 1);
     testWired();
     testParse();
     testConf();

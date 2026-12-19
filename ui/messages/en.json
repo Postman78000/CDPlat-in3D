@@ -5,6 +5,7 @@
   "configuration.rotation": "Screen rotation",
   "configuration.son": "Audio output",
   "configuration.wifi": "Wi-Fi network",
+  "configuration.bluetooth": "Bluetooth output",
   "configuration.appairer": "Pair a Bluetooth remote",
   "configuration.source": "Source: drive or folder",
   "configuration.dossiers": "Rename or remove a folder",

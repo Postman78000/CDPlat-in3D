@@ -42,6 +42,10 @@ bool available();
 void startScan();
 std::vector<Network> scanResults();
 Status status();
+// Qualité de la liaison : -1 pas de Wi-Fi sur cet appareil, 0 pas connecté, 1 à 3
+int linkLevel();
+// Niveau 1 à 3 d'un signal en dBm
+int signalBars(int signal);
 
 std::filesystem::path confFile();
 // Enregistre le réseau et le fait prendre en compte. `previous` reçoit l'ancien contenu

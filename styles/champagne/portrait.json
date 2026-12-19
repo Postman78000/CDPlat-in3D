@@ -47,20 +47,74 @@
       "h": 56,
       "enfants": [
        {
-        "classe": "touche",
-        "l": 44,
+        "type": "rangee",
+        "l": 46,
         "h": 44,
-        "rayon": 22,
-        "commande": "bluetooth",
+        "ecart": 6,
+        "repartition": "centre",
+        "alignement": "centre",
         "enfants": [
          {
           "type": "icone",
           "trace": "M7 7l10 10-5 5V2l5 5L7 17",
           "l": 20,
           "h": 20,
-          "couleur": "#2c2010",
+          "couleur": "#2c201040",
+          "couleurActive": "#2f5bd8",
+          "actifSi": "bluetooth",
           "plein": false,
           "trait": 2.2
+         },
+         {
+          "type": "pile",
+          "si": "wifi",
+          "l": 20,
+          "h": 20,
+          "enfants": [
+           {
+            "type": "icone",
+            "trace": "M10 19.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi1",
+            "plein": true
+           },
+           {
+            "type": "icone",
+            "trace": "M8.2 14.8a5.5 5.5 0 0 1 7.6 0",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi1",
+            "plein": false,
+            "trait": 2.2
+           },
+           {
+            "type": "icone",
+            "trace": "M5 11.4a10 10 0 0 1 14 0",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi2",
+            "plein": false,
+            "trait": 2.2
+           },
+           {
+            "type": "icone",
+            "trace": "M1.8 8a14.5 14.5 0 0 1 20.4 0",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi3",
+            "plein": false,
+            "trait": 2.2
+           }
+          ]
          }
         ]
        },

@@ -1209,32 +1209,73 @@
         ]
        },
        {
-        "commande": "bluetooth",
         "type": "rangee",
         "flex": 1,
-        "corps": 14,
-        "police": "h5",
-        "couleur": "@cyan",
-        "couleurActive": "#ffffff",
-        "espacement": 2,
-        "biais": 13.0,
-        "fond": "#3ff2ff1c",
+        "ecart": 6,
         "repartition": "centre",
         "alignement": "centre",
-        "appuye": {
-         "decalage": 2,
-         "ombres": []
-        },
         "enfants": [
          {
           "type": "icone",
           "trace": "M7 7l10 10-5 5V2l5 5L7 17",
           "l": 26,
           "h": 26,
-          "couleur": "@cyan",
+          "couleur": "#3ff2ff40",
+          "couleurActive": "#ffffff",
+          "actifSi": "bluetooth",
           "plein": false,
-          "trait": 2.2,
-          "couleurActive": "#ffffff"
+          "trait": 2.2
+         },
+         {
+          "type": "pile",
+          "si": "wifi",
+          "l": 26,
+          "h": 26,
+          "enfants": [
+           {
+            "type": "icone",
+            "trace": "M10 19.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z",
+            "l": 26,
+            "h": 26,
+            "couleur": "#3ff2ff40",
+            "couleurActive": "#ffffff",
+            "actifSi": "wifi1",
+            "plein": true
+           },
+           {
+            "type": "icone",
+            "trace": "M8.2 14.8a5.5 5.5 0 0 1 7.6 0",
+            "l": 26,
+            "h": 26,
+            "couleur": "#3ff2ff40",
+            "couleurActive": "#ffffff",
+            "actifSi": "wifi1",
+            "plein": false,
+            "trait": 2.2
+           },
+           {
+            "type": "icone",
+            "trace": "M5 11.4a10 10 0 0 1 14 0",
+            "l": 26,
+            "h": 26,
+            "couleur": "#3ff2ff40",
+            "couleurActive": "#ffffff",
+            "actifSi": "wifi2",
+            "plein": false,
+            "trait": 2.2
+           },
+           {
+            "type": "icone",
+            "trace": "M1.8 8a14.5 14.5 0 0 1 20.4 0",
+            "l": 26,
+            "h": 26,
+            "couleur": "#3ff2ff40",
+            "couleurActive": "#ffffff",
+            "actifSi": "wifi3",
+            "plein": false,
+            "trait": 2.2
+           }
+          ]
          }
         ]
        }

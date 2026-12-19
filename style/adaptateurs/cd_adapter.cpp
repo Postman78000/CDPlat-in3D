@@ -147,6 +147,9 @@ std::vector<UiInput> cdInputs(const Command& command, const ScreenState& state) 
     if (command.name == "volume") {
         return one(UiInput::Type::Volume, {}, command.value);
     }
+    if (command.name == "configuration.bluetooth") {
+        return {makeInput<UiInput>(UiInput::Type::ChooseBluetooth)};
+    }
     if (command.name == "configuration.appairer") {
         return {makeInput<UiInput>(UiInput::Type::PairRemote)};
     }

@@ -5,6 +5,7 @@
   "configuration.rotation": "Rotation de l'écran",
   "configuration.son": "Sortie sonore",
   "configuration.wifi": "Réseau Wi-Fi",
+  "configuration.bluetooth": "Sortie Bluetooth",
   "configuration.appairer": "Appairer une télécommande Bluetooth",
   "configuration.source": "Source : clé ou dossier",
   "configuration.dossiers": "Renommer ou retirer un dossier",

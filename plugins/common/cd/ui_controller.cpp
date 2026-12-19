@@ -229,7 +229,12 @@ void UiController::handleInput(const UiInput& input) {
             }
             pressedButton_.clear();
             break;
-        case UiInput::Type::PairRemote:
+        case UiInput::Type::ChooseBluetooth:
+        if (isPowerOn() && hasCapability(IPlayerEngine::CAP_BLUETOOTH)) {
+            triggerBluetoothOutputSelection();
+        }
+        break;
+    case UiInput::Type::PairRemote:
         if (isPowerOn() && hasCapability(IPlayerEngine::CAP_BLUETOOTH)) {
             triggerBluetoothInputSelection();
         }

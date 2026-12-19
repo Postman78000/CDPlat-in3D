@@ -35,6 +35,7 @@ struct UiInput {
         Key,             // text = KeyboardEvent.key, ctrl
         Volume,          // index = volume voulu (0 à 100), par le curseur
         VolumeStep,      // index = pas du volume (molette, flèches)
+        ChooseBluetooth, // liste des sorties Bluetooth (fenêtre de configuration)
         PairRemote       // écoute d'une nouvelle télécommande Bluetooth (fenêtre de configuration)
     };
     Type type{Type::PointerDown};

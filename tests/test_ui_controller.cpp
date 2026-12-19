@@ -293,6 +293,16 @@ void testBluetoothInput(const LayoutModel& layout) {
     CHECK(!f.vm()["popups"]["pin"]["visible"]);
 }
 
+// Entrée « Sortie Bluetooth » de la fenêtre de configuration
+void testBluetoothFromMenu(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.powerOn();
+    f.engine.take();
+    f.input(Type::ChooseBluetooth, "");
+    CHECK(f.vm()["popups"]["bt"]["visible"]);
+    CHECK(!f.engine.take().empty());
+}
+
 void testUnavailable(const LayoutModel& layout) {
     Fixture f(layout);
     f.engine.caps = IPlayerEngine::CAP_CD | IPlayerEngine::CAP_AUDIO;
@@ -738,6 +748,7 @@ int main() {
     testButtons(layout);
     testBluetoothOutput(layout);
     testBluetoothInput(layout);
+    testBluetoothFromMenu(layout);
     testUnavailable(layout);
     testDisc(layout);
     testLateInterface(layout);

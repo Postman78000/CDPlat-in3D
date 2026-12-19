@@ -229,6 +229,21 @@ std::vector<Network> scanResults() { return parseScan(cli("scan_results")); }
 
 Status status() { return parseStatus(cli("status")); }
 
+int signalBars(int signal) { return signal >= -55 ? 3 : signal >= -67 ? 2 : 1; }
+
+int linkLevel() {
+    std::error_code ec;
+    if (!fs::exists(setting("CDPLAT_IN3D_WPA_SOCKET", "/run/wpa_supplicant/wlan0"), ec)) {
+        return -1;
+    }
+    if (!status().connected) {
+        return 0;
+    }
+    const std::string poll = cli("signal_poll");
+    const size_t at = poll.find("RSSI=");
+    return at == std::string::npos ? 1 : signalBars(std::atoi(poll.c_str() + at + 5));
+}
+
 fs::path confFile() { return settingsDir() / "wifi.conf"; }
 
 bool connect(const Network& network, const std::string& key, std::string& previous) {
