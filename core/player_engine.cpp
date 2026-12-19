@@ -1160,12 +1160,10 @@ void PlayerEngine::startBluetoothInputListenWindow(int timeoutSeconds) {
 void PlayerEngine::run() {
     // Initialize components
     drive_ = new CDDrive();
+    // La carte son n'est ouverte qu'à la lecture : une carte I2S n'admet qu'un utilisateur, et le
+    // tuner ou le lecteur USB doivent pouvoir la prendre tant que le CD ne joue pas
     output_ = new AudioOutput(analog_audio_device_);
-    
-    if (!output_->initialize()) {
-        runtime_log::errorf("ALSA: audio device initialization failed");
-    }
-    
+
     player_ = new AudioPlayer(*drive_, *output_);
     player_->setVerbose(verbose_);
     loadVolume();
@@ -1436,6 +1434,10 @@ void PlayerEngine::processStandby() {
         player_->stop();
         drive_->close();
         cd_initialized_ = false;
+    }
+    // Veille par le bouton marche : la carte est rendue aux autres appareils
+    if (output_) {
+        output_->close();
     }
     media_watch_ = cdp::MediaWatch();
     last_media_present_ = false;

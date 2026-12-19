@@ -62,8 +62,14 @@ private:
     std::thread thread_;
 };
 
-// Volume imposé au démarrage par CDPLAT_IN3D_START_VOLUME (0 à 100) ; -1 : aucun
+// Volume imposé au démarrage par CDPLAT_IN3D_START_VOLUME (0 à 100) ; -1 : aucun.
+// Valeur « memoire » (image Raspberry) : le dernier niveau réglé, 0 la première fois
 int startVolume();
+
+// Mode « memoire » : enregistre le niveau, commun aux trois appareils ; sinon sans effet
+void rememberVolume(int level);
+// Mode « memoire » : vrai si le niveau commun a changé depuis `seen` ; il est alors dans `level`
+bool followRemembered(unsigned& seen, int& level);
 
 // Volume de cet appareil, partagé par tous les appareils du programme. Nul si
 // CDPLAT_IN3D_SYSTEM_VOLUME vaut 0 (tests) ou si la plateforme n'a pas de mixeur
@@ -81,20 +87,22 @@ public:
 
     // Vrai si un niveau nouveau est arrivé depuis le dernier appel ; il est alors dans `level`
     bool follow(int& level) {
-        if (!system_) {
-            return false;
+        const ISystemVolume::State now = system_ ? system_->state() : ISystemVolume::State{};
+        if (now.level < 0) {
+            return followRemembered(remembered_, level);    // sans mixeur (HDMI du Raspberry)
         }
-        const ISystemVolume::State now = system_->state();
-        if (now.level < 0 || now.revision == seen_) {
+        if (now.revision == seen_) {
             return false;
         }
         seen_ = now.revision;
         level = now.level;
+        rememberVolume(level);
         return true;
     }
 
     // Réglage fait dans le programme
     void set(int level) {
+        rememberVolume(level);
         if (linked()) {
             system_->setLevel(std::clamp(level, 0, 100));
             seen_ = system_->state().revision;
@@ -104,6 +112,7 @@ public:
 private:
     std::shared_ptr<ISystemVolume> system_;
     unsigned seen_{0};
+    unsigned remembered_{0};
 };
 
 } // namespace cdp

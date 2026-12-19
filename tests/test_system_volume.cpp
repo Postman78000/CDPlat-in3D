@@ -5,6 +5,11 @@
 #include "core/system_volume.h"
 
 #include <atomic>
+#include <filesystem>
+#include <fstream>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 using namespace cdp;
 using std::chrono::milliseconds;
@@ -102,7 +107,35 @@ void testUnavailable() {
 
 } // namespace
 
+#ifndef _WIN32
+// Mode « memoire » : zéro la première fois, puis le dernier niveau, commun aux appareils,
+// avec ou sans mixeur
+void testRemembered() {
+    const auto dir = std::filesystem::temp_directory_path() / ("cdp_volume_" + std::to_string(getpid()));
+    std::filesystem::remove_all(dir);
+    setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+    setenv("CDPLAT_IN3D_START_VOLUME", "memoire", 1);
+    CHECK(startVolume() == 0);
+    VolumeLink cd, radio;          // aucun mixeur : le HDMI du Raspberry
+    int cdLevel = 80, radioLevel = 80;
+    CHECK(cd.follow(cdLevel) && cdLevel == 0);
+    CHECK(radio.follow(radioLevel) && radioLevel == 0);
+    cd.set(35);
+    CHECK(radio.follow(radioLevel) && radioLevel == 35);
+    CHECK(radio.gain(radioLevel) == 35);
+    CHECK(startVolume() == 35);
+    int saved = -1;
+    std::ifstream(dir / "cdplat-in3d" / "volume") >> saved;
+    CHECK(saved == 35);
+    unsetenv("CDPLAT_IN3D_START_VOLUME");
+    std::filesystem::remove_all(dir);
+}
+#endif
+
 int main() {
+#ifndef _WIN32
+    testRemembered();
+#endif
     testSync();
     testStartLevel();
     testUnavailable();

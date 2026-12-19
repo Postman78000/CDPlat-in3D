@@ -76,7 +76,7 @@ vers `/data` :
 |---|---|---|
 | `XDG_DATA_HOME` | `/data/data` | base `cdplat.db`, pochettes |
 | `XDG_CONFIG_HOME` | `/data/config` | `usb.json` (adresse e-mail MusicBrainz), égaliseur, mémoires webradio |
-| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio. Au démarrage, `cdplat-launch` impose un niveau sonore de 20 % (`CDPLAT_IN3D_START_VOLUME`) |
+| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio. Au démarrage, `cdplat-launch` reprend le dernier volume réglé, zéro la première fois (`CDPLAT_IN3D_START_VOLUME=memoire`, niveau dans `/data/config/cdplat-in3d/volume`) |
 
 ## Fonctionnement au démarrage
 

@@ -746,7 +746,7 @@ void RadioUiController::followSystemVolume() {
     if (!systemVolume_.follow(level)) {
         return;
     }
-    backend_.setVolume(100);
+    backend_.setVolume(systemVolume_.gain(level));
     if (level == saved_.volume) {
         return;
     }

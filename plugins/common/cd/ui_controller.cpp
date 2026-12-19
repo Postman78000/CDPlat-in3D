@@ -48,9 +48,10 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
     }
     // Le curseur reprend le volume de l'appareil ; à défaut, il démarre à 50 % (cahier §0.4)
     systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
-    const bool linked = systemVolume_.follow(volume_);
+    const bool followed = systemVolume_.follow(volume_);
+    const bool linked = systemVolume_.linked();
     const int forced = cdp::startVolume();
-    engine_.setVolume(linked ? 100 : forced >= 0 ? forced : kStartVolume);
+    engine_.setVolume(linked ? 100 : followed ? volume_ : forced >= 0 ? forced : kStartVolume);
     if (!linked) {
         volume_ = std::clamp(engine_.volume(), 0, 100);
     }
@@ -68,7 +69,7 @@ void UiController::followSystemVolume() {
     if (!systemVolume_.follow(level)) {
         return;
     }
-    engine_.setVolume(100);
+    engine_.setVolume(systemVolume_.gain(level));
     if (level == volume_) {
         return;
     }
@@ -678,6 +679,7 @@ void UiController::handleEvent(const PlayerEvent& event) {
             // Liée au système, la télécommande n'indique que le pas à lui appliquer
             if (!systemVolume_.linked()) {
                 volume_ = std::clamp(event.intValue, 0, 100);
+                systemVolume_.set(volume_);      // télécommande : niveau mémorisé
             } else if (event.volumeStep != 0) {
                 applyVolume(volume_ + event.volumeStep);
             } else {

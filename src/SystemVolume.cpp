@@ -2,12 +2,15 @@
 #include "core/system_volume.h"
 
 #include "core/audio_outputs.h"
+#include "core/platform_paths.h"
 
 #include "../core/platform.h"
 
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #if defined(__ANDROID__)
@@ -327,7 +330,42 @@ std::unique_ptr<IVolumeBackend> makeBackend() { return nullptr; }
 
 } // namespace
 
+namespace {
+
+bool remembering() {
+    const char* setting = std::getenv("CDPLAT_IN3D_START_VOLUME");
+    return setting && std::strcmp(setting, "memoire") == 0;
+}
+
+// Niveau commun aux appareils, relu du fichier à la première demande
+struct Remembered {
+    std::mutex mutex;
+    int level{-1};
+    unsigned revision{1};
+
+    void load() {
+        if (level < 0) {
+            std::ifstream in(settingsDir() / "volume");
+            int saved = 0;
+            level = in >> saved ? std::clamp(saved, 0, 100) : 0;
+        }
+    }
+};
+
+Remembered& remembered() {
+    static Remembered value;
+    return value;
+}
+
+} // namespace
+
 int startVolume() {
+    if (remembering()) {
+        Remembered& kept = remembered();
+        std::lock_guard<std::mutex> lock(kept.mutex);
+        kept.load();
+        return kept.level;
+    }
     const char* setting = std::getenv("CDPLAT_IN3D_START_VOLUME");
     if (!setting || !*setting) {
         return -1;
@@ -335,6 +373,48 @@ int startVolume() {
     char* end = nullptr;
     const long level = std::strtol(setting, &end, 10);
     return *end == '\0' && level >= 0 && level <= 100 ? static_cast<int>(level) : -1;
+}
+
+void rememberVolume(int level) {
+    if (!remembering()) {
+        return;
+    }
+    Remembered& kept = remembered();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.load();
+    level = std::clamp(level, 0, 100);
+    if (level == kept.level) {
+        return;
+    }
+    kept.level = level;
+    ++kept.revision;
+    // Remplacé d'un coup : une coupure de courant ne laisse pas un fichier tronqué
+    std::error_code ec;
+    const std::filesystem::path file = settingsDir() / "volume";
+    const std::filesystem::path partial = settingsDir() / "volume.tmp";
+    std::filesystem::create_directories(file.parent_path(), ec);
+    {
+        std::ofstream out(partial, std::ios::trunc);
+        if (!(out << level << '\n') || !out.flush()) {
+            return;
+        }
+    }
+    std::filesystem::rename(partial, file, ec);
+}
+
+bool followRemembered(unsigned& seen, int& level) {
+    if (!remembering()) {
+        return false;
+    }
+    Remembered& kept = remembered();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.load();
+    if (kept.revision == seen) {
+        return false;
+    }
+    seen = kept.revision;
+    level = kept.level;
+    return true;
 }
 
 std::shared_ptr<ISystemVolume> deviceVolume() {

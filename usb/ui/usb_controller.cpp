@@ -799,7 +799,7 @@ void UsbController::followSystemVolume() {
     if (!systemVolume_.follow(level)) {
         return;
     }
-    engine_.setVolume(100);
+    engine_.setVolume(systemVolume_.gain(level));
     if (level == volume_) {
         return;
     }
