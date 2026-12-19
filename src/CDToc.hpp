@@ -37,6 +37,30 @@ struct MusicBrainzToc {
 
 namespace cd_toc {
 
+// Écart entre la dernière piste audio et la session de données d'un CD « enrichi » ou protégé
+constexpr cdp_lsn_t kSessionGapSectors = 11400;
+
+// Pistes lisibles, numérotées à partir de 1. Une piste de données lue comme de l'audio ferait un
+// bruit violent : elle est écartée, et l'écart entre sessions est retiré de la piste qui la précède
+inline std::vector<TocTrack> audioTracks(const Toc& toc) {
+    std::vector<TocTrack> out;
+    for (size_t i = 0; i < toc.tracks.size(); ++i) {
+        TocTrack track = toc.tracks[i];
+        if (!track.audio) {
+            continue;
+        }
+        if (i + 1 < toc.tracks.size() && !toc.tracks[i + 1].audio) {
+            const cdp_lsn_t end = toc.tracks[i + 1].firstLsn - kSessionGapSectors - 1;
+            if (end > track.firstLsn && end < track.lastLsn) {
+                track.lastLsn = end;
+            }
+        }
+        track.number = static_cast<int>(out.size()) + 1;
+        out.push_back(track);
+    }
+    return out;
+}
+
 // Durée de chaque piste en secondes
 inline std::vector<int> trackDurations(const Toc& toc) {
     std::vector<int> durations;

@@ -23,5 +23,16 @@ int main() {
     CHECK(cd_toc::trackDurations(Toc{}).empty());
     CHECK(cd_toc::cddbDiscId(Toc{}).empty());
     CHECK(cd_toc::musicBrainzToc(Toc{}).offsets.empty());
+    // CD enrichi : la piste de données n'est pas lue, l'écart de session est retiré
+    Toc mixed;
+    mixed.tracks = {{1, 0, 19999, true}, {2, 20000, 59999, true}, {3, 60000, 69999, false}};
+    const std::vector<TocTrack> audio = cd_toc::audioTracks(mixed);
+    CHECK(audio.size() == 2);
+    CHECK(audio[1].number == 2 && audio[1].lastLsn == 60000 - 11400 - 1);
+    // Piste de données en tête : les pistes audio sont renumérotées à partir de 1
+    mixed.tracks = {{1, 0, 999, false}, {2, 1000, 1999, true}};
+    CHECK(cd_toc::audioTracks(mixed).size() == 1);
+    CHECK(cd_toc::audioTracks(mixed)[0].number == 1 && cd_toc::audioTracks(mixed)[0].firstLsn == 1000);
+
     return TEST_RESULT();
 }
