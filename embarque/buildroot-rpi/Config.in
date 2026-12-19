@@ -1,3 +1,4 @@
 source "$BR2_EXTERNAL_CDPLAT_PATH/package/miniz/Config.in"
 source "$BR2_EXTERNAL_CDPLAT_PATH/package/json-schema-validator/Config.in"
 source "$BR2_EXTERNAL_CDPLAT_PATH/package/cdplat-in3d/Config.in"
+source "$BR2_EXTERNAL_CDPLAT_PATH/package/cdplat-splash/Config.in"

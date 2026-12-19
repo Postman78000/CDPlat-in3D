@@ -26,6 +26,7 @@ struct Pointer {            // pointeur de souris, commun à tous les périphér
 
 struct InputDevice {
     int fd{-1};
+    std::string node;           // « event3 » : reconnaître un périphérique déjà ouvert
     bool touch{false};
     bool mouse{false};
     int minX{0}, maxX{1}, minY{0}, maxY{1};

@@ -13,8 +13,11 @@ GENIMAGE_TMP="${BUILD_DIR}/genimage.tmp"
 sed -i '/^dtoverlay=vc4-/d; /^disable_splash=/d; /^boot_delay=/d; /# --- CDPlat-in3D/,$d' "$CFG"
 cat "${COMMON}/config-extra.txt" >> "$CFG"
 
-# 2. Liste des fichiers de la partition de demarrage
-FILES=()
+# 2. Liste des fichiers de la partition de demarrage, avec le fichier de reglage du Wi-Fi a remplir
+cp "${COMMON}/wpa_supplicant.conf.exemple" "${BINARIES_DIR}/wpa_supplicant.conf"
+# Date de l'image, pour savoir depuis un PC laquelle est sur la carte
+date '+image du %d/%m/%Y %H:%M' >"${BINARIES_DIR}/version.txt"
+FILES=( wpa_supplicant.conf version.txt )
 for i in "${BINARIES_DIR}"/*.dtb "${BINARIES_DIR}"/rpi-firmware/*; do
 	[ -e "$i" ] || continue
 	FILES+=( "${i#${BINARIES_DIR}/}" )

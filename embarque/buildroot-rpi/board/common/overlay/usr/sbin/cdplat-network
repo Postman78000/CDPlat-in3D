@@ -2,12 +2,21 @@
 # Reseau en tache de fond : Ethernet + Wi-Fi (si /boot/wpa_supplicant.conf existe).
 ip link set lo up
 
+# Le fichier peut venir de Windows : fins de ligne nettoyees dans une copie en RAM
 WPA=/boot/wpa_supplicant.conf
 if [ -f "$WPA" ]; then
     # wlan0 apparait apres le chargement du firmware : on attend jusqu'a 10 s
     i=0
     while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
-    [ -e /sys/class/net/wlan0 ] && wpa_supplicant -B -D nl80211 -i wlan0 -c "$WPA"
+    (umask 077; tr -d '\r' <"$WPA" >/run/wpa_supplicant.conf)
+    [ -e /sys/class/net/wlan0 ] && wpa_supplicant -D nl80211 -i wlan0 -c /run/wpa_supplicant.conf \
+        -C /run/wpa_supplicant >>/run/cdplat-wpa.log 2>&1 &
+else
+    echo "pas de $WPA : Wi-Fi non configure"
 fi
 
+mkdir -p /run/dhcpcd-db
 dhcpcd -b -q
+
+# Mise a l'heure : ntpd reste en tache de fond et attend que le reseau arrive
+ntpd -p 0.pool.ntp.org -p 1.pool.ntp.org

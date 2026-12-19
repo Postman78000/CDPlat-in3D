@@ -3,8 +3,16 @@
 ::sysinit:/bin/mkdir -p /dev/pts /dev/shm
 ::sysinit:/bin/mount -a
 ::sysinit:/bin/hostname -F /etc/hostname
+# Ecran d'attente : au plus tot (pilote d'ecran charge sans attendre udev) puis apres udev, si
+# l'ecran est deja la. Un ecran plus lent est attendu par cdplat-launch
+::sysinit:/sbin/modprobe -q vc4
+::sysinit:/usr/bin/cdplat-splash --verbose --wait 0 >>/run/cdplat-splash.log 2>&1
 ::sysinit:/etc/init.d/rcS
+::sysinit:/usr/bin/cdplat-splash --verbose --wait 0 >>/run/cdplat-splash.log 2>&1
 ::sysinit:/usr/sbin/cdplat-data-init
+
+# Journal de diagnostic ecrit sur la partition de demarrage, lisible depuis un PC
+::once:/usr/sbin/cdplat-diag
 
 # L'application, relancee automatiquement si elle s'arrete
 ::respawn:/usr/bin/cdplat-launch

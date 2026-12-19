@@ -15,6 +15,10 @@ done
 rm -rf "$T/var/lib/dhcpcd"
 ln -sfn /run/dhcpcd "$T/var/lib/dhcpcd"
 
+rm -rf "$T/var/db/dhcpcd"
+mkdir -p "$T/var/db"
+ln -sfn /run/dhcpcd-db "$T/var/db/dhcpcd"
+
 # 4. Partition de demarrage visible en lecture seule (wpa_supplicant.conf)
 mkdir -p "$T/boot"
 grep -q '/boot' "$T/etc/fstab" || \
