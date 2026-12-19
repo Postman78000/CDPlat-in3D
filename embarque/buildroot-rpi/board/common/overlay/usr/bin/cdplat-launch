@@ -15,8 +15,16 @@ mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR
 
 if [ ! -e /run/cdplat-net ]; then
     touch /run/cdplat-net
-    /usr/sbin/cdplat-network >/dev/null 2>&1 &
+    /usr/sbin/cdplat-network >>/run/cdplat-net.log 2>&1 &
+fi
+
+# Au premier lancement : attend que l'ecran soit reconnu (un ecran HDMI peut mettre plus de
+# 10 s), affiche l'ecran d'attente avec l'angle choisi et le laisse voir avant l'application
+if [ ! -e /run/cdplat-splash-fait ]; then
+    touch /run/cdplat-splash-fait
+    /usr/bin/cdplat-splash --verbose --wait 40 \
+        --rotation-file /data/data/cdplat-in3d/rotation >>/run/cdplat-splash.log 2>&1 && sleep 3
 fi
 
 exec /usr/bin/cdplayer --fullscreen --device /dev/cdrom \
-    --plugin /usr/lib/cdplat-in3d/plugins/interface_unifiee.so
+    --plugin /usr/lib/cdplat-in3d/plugins/interface_unifiee.so >>/run/cdplat-app.log 2>&1

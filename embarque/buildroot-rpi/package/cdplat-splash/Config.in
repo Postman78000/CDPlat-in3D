@@ -1,0 +1,5 @@
+config BR2_PACKAGE_CDPLAT_SPLASH
+	bool "cdplat-splash"
+	help
+	  Écran d'attente CDPlat-in3D affiché sur /dev/fb0 pendant le
+	  démarrage, choisi selon la taille et la disposition de l'écran.

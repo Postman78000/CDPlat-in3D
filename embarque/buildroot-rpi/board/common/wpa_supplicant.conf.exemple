@@ -1,6 +1,5 @@
-# A copier sur la partition de demarrage (FAT) de la carte SD,
-# sous le nom wpa_supplicant.conf
-ctrl_interface=/run/wpa_supplicant
+# Wi-Fi de CDPlat-in3D : remplacer NomDeMonReseau et MotDePasse (garder les guillemets),
+# enregistrer, puis remettre la carte dans le Raspberry. En Ethernet, ne rien changer.
 country=FR
 
 network={

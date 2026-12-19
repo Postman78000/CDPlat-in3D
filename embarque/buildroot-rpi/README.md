@@ -1,9 +1,9 @@
 # CDPlat-in3D — système embarqué Buildroot pour Raspberry Pi
 
 Arbre externe Buildroot (`BR2_EXTERNAL`) qui produit une image de carte SD minimale :
-noyau Linux dédié, BusyBox, eudev, SDL3 (liaison seulement), ALSA, réseau, et `cdplayer`
+noyau Linux dédié, BusyBox, eudev, SDL3, ALSA, Mesa (carrousel 3D), réseau, et `cdplayer`
 lancé directement par `init`. L'affichage se fait **directement sur `/dev/fb0`** (framebuffer
-du pilote DRM) : ni Mesa, ni X11, ni Wayland, ni carrousel 3D.
+du pilote DRM) : ni X11, ni Wayland. Seul le carrousel 3D passe par OpenGL ES (Mesa) et SDL sur KMS/DRM.
 
 Cartes prises en charge : **Zero W, Zero 2 W, Pi 3B, Pi 4, Pi 5**.
 
@@ -49,7 +49,8 @@ make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
 | `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
 | `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
 | `overlay/usr/sbin/cdplat-data-init` | Agrandit, vérifie et monte `/data` |
-| `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests, outils et carrousel 3D désactivés) |
+| `package/cdplat-splash/` | Écran d'attente du démarrage sur `/dev/fb0` ; images de `../splash/` (paysage et portrait) |
+| `package/cdplat-in3d/` | Compile le dépôt avec CMake (`CDP_AUDIO_BACKEND=ALSA`, tests et outils désactivés, carrousel 3D activé) |
 | `package/miniz/`, `package/json-schema-validator/` | Bibliothèques du pack d'interface absentes de Buildroot |
 | `package/cdplat-cdpack/`, `package/cdplat-nlohmann-json/` | `cdpack` pour la machine de compilation (fabrique et signe le pack) ; construit `../cdpack-hote` |
 
@@ -79,16 +80,23 @@ vers `/data` :
 ## Fonctionnement au démarrage
 
 1. Le noyau démarre sans texte, la racine est montée en lecture seule.
+   `init` charge le pilote d'écran (`vc4`) et `cdplat-splash` affiche l'écran d'attente :
+   l'image dont la disposition, les proportions et la taille sont les plus proches de
+   l'écran. Au lancement de l'application, `cdplat-launch` attend que l'écran soit reconnu
+   (40 s au plus), affiche l'image avec l'angle de rotation choisi et la laisse 3 secondes.
+   Elle reste jusqu'à la première image de l'application. Un journal de diagnostic est écrit
+   sur la partition de démarrage (`cdplat-diag.txt`, 1, 3 et 5 minutes après le lancement).
 2. eudev crée `/dev/cdrom` et monte les clés USB dans `/run/media/<périphérique>`.
 3. `cdplat-data-init` agrandit si besoin, vérifie et monte `/data`.
 4. `init` lance `/usr/bin/cdplat-launch`, qui lance `cdplayer --fullscreen` avec le plugin
    `interface_unifiee`. Le lanceur relance l'appli si elle s'arrête.
-5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan.
+5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan, puis `ntpd` met l'horloge à l'heure
+   (le Raspberry n'a pas d'horloge sauvegardée, et HTTPS exige une date juste).
 
 ## Wi-Fi
 
-Copier `board/common/wpa_supplicant.conf.exemple` sur la partition de démarrage
-(visible depuis un PC) sous le nom `wpa_supplicant.conf`, puis renseigner le réseau.
+La partition de démarrage (visible depuis un PC) contient `wpa_supplicant.conf` : y remplacer
+le nom du réseau et le mot de passe. Écrire de nouveau l'image remet le fichier à zéro.
 
 ## Points de vigilance matériels
 

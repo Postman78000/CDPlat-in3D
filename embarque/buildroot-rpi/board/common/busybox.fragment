@@ -1,0 +1,2 @@
+# Heure par le reseau : le Raspberry n'a pas d'horloge, et HTTPS exige une date juste
+CONFIG_NTPD=y

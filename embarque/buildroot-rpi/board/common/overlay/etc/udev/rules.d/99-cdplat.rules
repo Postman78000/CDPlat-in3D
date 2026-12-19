@@ -1,4 +1,7 @@
 # Cles USB : montage en lecture seule dans /run/media/<peripherique>
+# Disque partitionne : seules ses partitions comptent. Une ancienne signature ISO 9660 restee sur
+# le disque entier le ferait sinon monter a la place, en bloquant la vraie partition
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{DEVTYPE}=="disk", TEST=="%k1", ENV{ID_FS_USAGE}=""
 SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", ACTION=="add", RUN+="/usr/sbin/cdplat-usb-mount add %k"
 SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ACTION=="remove", RUN+="/usr/sbin/cdplat-usb-mount remove %k"
 # Lecteur CD : lien /dev/cdrom

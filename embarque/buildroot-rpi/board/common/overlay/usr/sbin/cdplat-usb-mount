@@ -4,8 +4,11 @@ DEV="$2"
 MNT="/run/media/$DEV"
 case "$1" in
   add)
+    # Disque partitionne : seules ses partitions se montent (voir 99-cdplat.rules)
+    [ -e "/sys/class/block/$DEV/${DEV}1" ] && exit 0
     mkdir -p "$MNT"
-    mount -o ro,noatime "/dev/$DEV" "$MNT" 2>/dev/null || rmdir "$MNT"
+    echo "montage de /dev/$DEV" >>/run/cdplat-usb.log
+    mount -o ro,noatime "/dev/$DEV" "$MNT" 2>>/run/cdplat-usb.log || rmdir "$MNT"
     ;;
   remove)
     umount -l "$MNT" 2>/dev/null

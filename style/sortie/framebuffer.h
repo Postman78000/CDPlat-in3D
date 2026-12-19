@@ -8,7 +8,10 @@
 #include "entrees.h"
 #include "style/surface/canvas.h"
 
+#include <chrono>
 #include <memory>
+#include <set>
+#include <string>
 
 namespace cdpstyle {
 
@@ -52,11 +55,17 @@ private:
     int width_{0}, height_{0}, bytes_{0}, stride_{0}, offsetX_{0}, offsetY_{0};
     struct Channel { int shift{0}, size{8}; } red_, green_, blue_;
     std::vector<InputDevice> devices_;
+    // Périphériques apparus après le lancement (écran lent à s'annoncer, branchement à chaud)
+    std::set<std::string> knownInputs_;
+    std::chrono::steady_clock::time_point nextScan_{};
+    bool hotplug_{false};
     std::unique_ptr<InputDecoder> decoder_;
     const Canvas* canvas_{nullptr};
     // La flèche : montrée par un mouvement de souris, cachée par un toucher. La déclaration d'un
     // périphérique ne suffit pas : la prise HDMI du Raspberry se donne pour une souris
     bool mouse_{false};
+    // Effacement remis au premier dessin : l'écran d'attente du démarrage reste jusque-là
+    bool clear_{false};
     IRect pointer_{};           // place occupée par la flèche à l'écran
 };
 

@@ -112,7 +112,7 @@ bool Framebuffer::open(const std::string& device, bool azerty, std::string& erro
         return false;
     }
     map_ = static_cast<uint8_t*>(map);
-    std::memset(map_, 0, length_);
+    clear_ = true;
     decoder_ = std::make_unique<InputDecoder>(width_, height_, azerty);
     if (real) {
         // Console en mode graphique : son texte ne repeint plus l'écran. Sans effet si elle
@@ -149,6 +149,7 @@ bool Framebuffer::open(const std::string& device, bool azerty, std::string& erro
             }
         }
         unblank();
+        hotplug_ = true;
         openInputs();
     }
     return true;
@@ -175,7 +176,7 @@ void Framebuffer::rotate(int degrees) {
     const bool turned = degrees == 90 || degrees == 270;
     width_ = turned ? screenHeight_ : screenWidth_;
     height_ = turned ? screenWidth_ : screenHeight_;
-    std::memset(map_, 0, length_);
+    clear_ = true;
     pointer_ = {};
     canvas_ = nullptr;          // l'ancienne image n'a plus la bonne disposition
     decoder_->rotate(degrees);
@@ -245,6 +246,10 @@ void Framebuffer::drawPointer() {
 
 void Framebuffer::present(const Canvas& canvas, const std::vector<IRect>& areas) {
     canvas_ = &canvas;
+    if (clear_ && !areas.empty()) {
+        clear_ = false;
+        std::memset(map_, 0, length_);
+    }
     for (const IRect& area : areas) {
         copy(canvas, area);
     }
@@ -254,6 +259,9 @@ void Framebuffer::present(const Canvas& canvas, const std::vector<IRect>& areas)
 }
 
 void Framebuffer::poll(std::vector<Input>& events, int timeoutMs) {
+    if (hotplug_ && std::chrono::steady_clock::now() >= nextScan_) {
+        openInputs();
+    }
     std::vector<pollfd> fds;
     for (const InputDevice& d : devices_) {
         fds.push_back({d.fd, POLLIN, 0});
@@ -267,6 +275,7 @@ void Framebuffer::poll(std::vector<Input>& events, int timeoutMs) {
         if (fds[i].revents & (POLLERR | POLLHUP)) {
             ::close(devices_[i].fd);
             devices_[i].fd = -1;
+            knownInputs_.erase(devices_[i].node);      // rebranché, il sera repris
             continue;
         }
         const size_t had = events.size();
@@ -284,6 +293,9 @@ void Framebuffer::poll(std::vector<Input>& events, int timeoutMs) {
             }
         }
     }
+    devices_.erase(std::remove_if(devices_.begin(), devices_.end(),
+                                  [](const InputDevice& d) { return d.fd < 0; }),
+                   devices_.end());
     // Les entrées sont données sur tout l'écran : les ramener à la bande
     for (size_t i = before; originX_ && i < events.size(); ++i) {
         events[i].x -= static_cast<decltype(events[i].x)>(originX_);
@@ -297,12 +309,18 @@ void Framebuffer::poll(std::vector<Input>& events, int timeoutMs) {
 }
 
 void Framebuffer::openInputs() {
+    nextScan_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    std::set<std::string> present;
     DIR* dir = opendir("/dev/input");
     if (!dir) {
         return;
     }
     while (const dirent* entry = readdir(dir)) {
         if (std::strncmp(entry->d_name, "event", 5) != 0) {
+            continue;
+        }
+        present.insert(entry->d_name);
+        if (knownInputs_.count(entry->d_name)) {
             continue;
         }
         const std::string file = std::string("/dev/input/") + entry->d_name;
@@ -318,8 +336,10 @@ void Framebuffer::openInputs() {
         ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys);
         ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(abs)), abs);
         ioctl(fd, EVIOCGBIT(EV_REL, sizeof(rel)), rel);
+        knownInputs_.insert(entry->d_name);
         InputDevice d;
         d.fd = fd;
+        d.node = entry->d_name;
         const bool single = testBit(events, EV_ABS) && testBit(abs, ABS_X) && testBit(abs, ABS_Y) &&
                             testBit(keys, BTN_TOUCH);
         const bool multi = testBit(events, EV_ABS) && testBit(abs, ABS_MT_POSITION_X);
@@ -341,6 +361,10 @@ void Framebuffer::openInputs() {
         devices_.push_back(d);
     }
     closedir(dir);
+    // Un numéro libéré peut être redonné à un autre périphérique
+    for (auto it = knownInputs_.begin(); it != knownInputs_.end();) {
+        it = present.count(*it) ? std::next(it) : knownInputs_.erase(it);
+    }
 }
 
 } // namespace cdpstyle

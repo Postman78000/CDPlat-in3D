@@ -1,0 +1,34 @@
+#!/bin/sh
+# Ecrit sur la partition de demarrage (visible depuis un PC) un releve de ce qui s'est passe :
+# /boot/cdplat-diag.txt, refait 1, 3 et 5 minutes apres le lancement.
+releve() {
+OUT=/run/cdplat-diag.txt
+section() { echo; echo "===== $1"; }
+{
+    section "duree depuis le demarrage"; cat /proc/uptime
+    section "image"; cat /boot/version.txt
+    section "carte"; tr -d '\0' </proc/device-tree/model; echo
+    section "ecran"; cat /proc/fb; cat /sys/class/graphics/fb0/virtual_size
+    for s in /sys/class/drm/*/status; do echo "$s $(cat "$s")"; done
+    section "ecran d'attente"; cat /run/cdplat-splash.log
+    section "application"; ps | grep '[c]dplayer'; tail -n 60 /run/cdplat-app.log
+    section "entrees"; cat /proc/bus/input/devices
+    section "usb"; lsusb; cat /run/cdplat-usb.log; blkid; grep -E '^/dev/' /proc/mounts
+    section "reseau"; date; ip addr; ip route; cat /run/resolv.conf /run/cdplat-net.log
+    section "wifi"; tail -n 60 /run/cdplat-wpa.log
+    wpa_cli -p /run/wpa_supplicant -i wlan0 status
+    wpa_cli -p /run/wpa_supplicant -i wlan0 scan_results
+    section "nom"; ls /boot/wpa_supplicant.conf; ping -c 1 -W 3 musicbrainz.org
+    section "modules"; lsmod
+    section "noyau"; dmesg
+} >"$OUT" 2>&1
+
+mount -o remount,rw /boot && cp "$OUT" /boot/cdplat-diag.txt
+sync
+mount -o remount,ro /boot
+}
+
+for attente in 60 120 120; do
+    sleep $attente
+    releve
+done
