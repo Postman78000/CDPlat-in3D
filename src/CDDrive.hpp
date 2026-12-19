@@ -45,9 +45,11 @@ public:
 private:
     struct Impl;
     const TocTrack* findTrack(int track) const;
+    void keepAudioTracks();                       // à la fin de open()
 
     std::unique_ptr<Impl> impl_;
-    Toc toc_;
+    Toc toc_;                                     // pistes audio seules : ce qui se lit
+    Toc disc_;                                    // table complète : identifiants du disque
     bool access_denied_{false};
 };
 

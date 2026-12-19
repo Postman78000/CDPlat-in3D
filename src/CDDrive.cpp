@@ -178,7 +178,8 @@ bool CDDrive::open(const char* device) {
     toc_.first = 1;
     toc_.last = trackCount;
     toc_.leadout = cdio_get_track_lsn(impl_->cdio, CDIO_CDROM_LEADOUT_TRACK);
-    return true;
+    keepAudioTracks();
+    return !toc_.tracks.empty();
 
 #elif CDP_CD_WIN32
     impl_->handle = openDevice(device, GENERIC_READ);
@@ -231,7 +232,8 @@ bool CDDrive::open(const char* device) {
     toc_.first = first;
     toc_.last = first + count - 1;
     toc_.leadout = tocAddress(raw.TrackData[count].Address);
-    return true;
+    keepAudioTracks();
+    return !toc_.tracks.empty();
 #endif
 }
 
@@ -252,6 +254,7 @@ void CDDrive::close() {
     }
 #endif
     toc_ = Toc{};
+    disc_ = Toc{};
 }
 
 void CDDrive::eject() {
@@ -301,6 +304,13 @@ bool CDDrive::hasMedia(const char* device) const {
     CloseHandle(probe);
     return present != FALSE;
 #endif
+}
+
+void CDDrive::keepAudioTracks() {
+    disc_ = toc_;
+    toc_.tracks = cd_toc::audioTracks(disc_);
+    toc_.first = 1;
+    toc_.last = static_cast<int>(toc_.tracks.size());
 }
 
 const TocTrack* CDDrive::findTrack(int track) const {
@@ -359,7 +369,7 @@ int CDDrive::readSector(void* buffer, cdp_lsn_t lsn, int sectors) {
 }
 
 std::string CDDrive::getDiscId() const {
-    return isOpen() ? cd_toc::cddbDiscId(toc_) : std::string();
+    return isOpen() ? cd_toc::cddbDiscId(disc_) : std::string();
 }
 
 std::vector<int> CDDrive::getTrackDurations() const {
@@ -367,5 +377,5 @@ std::vector<int> CDDrive::getTrackDurations() const {
 }
 
 MusicBrainzToc CDDrive::getMusicBrainzToc() const {
-    return cd_toc::musicBrainzToc(toc_);
+    return cd_toc::musicBrainzToc(disc_);
 }
