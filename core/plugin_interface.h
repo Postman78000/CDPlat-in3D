@@ -192,6 +192,10 @@ public:
 extern "C" {
     typedef IInterfacePlugin* (*CreatePluginFunc)();
     typedef void (*DestroyPluginFunc)(IInterfacePlugin*);
+    // Facultatif (« pluginExitCode ») : code de retour après un initialize() en échec
+    typedef int (*PluginExitCodeFunc)();
+    // Rendu par « pluginExitCode » après la fermeture : le programme doit être relancé
+    constexpr int kPluginRestartCode = 75;
 }
 
 // Macros to simplify plugin creation

@@ -44,7 +44,8 @@ make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
 | `board/<carte>/buildroot.fragment` | Firmware Wi-Fi |
 | `board/common/linux.fragment` | Noyau dédié : CD USB, FAT/exFAT, DRM et fbdev intégrés ; systèmes de fichiers, Wi-Fi et réseaux inutiles retirés |
 | `board/common/cmdline.txt` | Démarrage silencieux, racine en lecture seule |
-| `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai |
+| `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai, bus I2C |
+| `board/common/overlay/usr/sbin/cdplat-son` | Détecte une carte son I2S PCM5122 (Suptronics X400 en `0x4c`, HiFiBerry DAC+ en `0x4d`) et ne charge son pilote que si elle répond ; journal `/run/cdplat-son.log`. Un DAC sans I2C (PCM5102) est chargé si la sortie choisie est « DAC GPIO » |
 | `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
 | `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
 | `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
@@ -75,7 +76,7 @@ vers `/data` :
 |---|---|---|
 | `XDG_DATA_HOME` | `/data/data` | base `cdplat.db`, pochettes |
 | `XDG_CONFIG_HOME` | `/data/config` | `usb.json` (adresse e-mail MusicBrainz), égaliseur, mémoires webradio |
-| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio |
+| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio. Au démarrage, `cdplat-launch` impose un niveau sonore de 20 % (`CDPLAT_IN3D_START_VOLUME`) |
 
 ## Fonctionnement au démarrage
 
@@ -93,10 +94,24 @@ vers `/data` :
 5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan, puis `ntpd` met l'horloge à l'heure
    (le Raspberry n'a pas d'horloge sauvegardée, et HTTPS exige une date juste).
 
+## Sortie sonore
+
+Au premier lancement, l'application demande la sortie : automatique, jack analogique, DAC USB,
+DAC GPIO (I2S) ou HDMI. Un **appui long sur Muet** rouvre ce choix. Il est enregistré dans
+`/data/config/cdplat-in3d/audio.conf` (`sortie=auto|jack|usb|gpio|hdmi`), sur la partition
+`data` : il reste après une coupure et après le remplacement de l'application ; réécrire la
+carte SD l'efface. Une sortie choisie mais absente est remplacée par le choix automatique.
+L'application redémarre quand la sortie change.
+
 ## Wi-Fi
 
 La partition de démarrage (visible depuis un PC) contient `wpa_supplicant.conf` : y remplacer
 le nom du réseau et le mot de passe. Écrire de nouveau l'image remet le fichier à zéro.
+
+Le réseau se choisit aussi à l'écran (seulement si aucun câble Ethernet n'est actif) : **appui long sur Bluetooth**, réseau dans la liste, puis
+clé masquée, affichable avec la touche œil (8 à 63 caractères ; WPA2, WPA3 ou réseau ouvert). Il est enregistré dans
+`/data/config/cdplat-in3d/wifi.conf` et passe avant ceux de la partition de démarrage. Si la
+connexion échoue au bout de 20 s, l'ancien réglage est rétabli.
 
 ## Points de vigilance matériels
 

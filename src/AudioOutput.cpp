@@ -1,4 +1,5 @@
 #include "AudioOutput.hpp"
+#include "../core/audio_outputs.h"
 #include "../core/pcm_output.h"
 #include "../core/platform.h"
 #include "Debug.hpp"
@@ -191,11 +192,7 @@ bool AudioOutput::initialize() {
 
     std::vector<std::string> openCandidates;
     if (device_name_ == "default") {
-        const std::string usbDevice = cdp::detectUsbPlaybackDevice();
-        if (!usbDevice.empty()) {
-            openCandidates.push_back(usbDevice);
-        }
-        openCandidates.push_back("default");
+        openCandidates = cdp::playbackDevices();    // sortie choisie, puis défaut du système
     } else {
         openCandidates.push_back(device_name_);
     }

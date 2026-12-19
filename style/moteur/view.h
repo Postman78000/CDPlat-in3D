@@ -74,6 +74,7 @@ private:
     void key(Canvas& canvas, const Box& box, const std::string& text, const std::string& command, int value,
              const std::string& typed);
     void arrow(Canvas& canvas, const Box& box, bool up, int value);
+    void eye(Canvas& canvas, const Box& box, bool open);
     TextStyle textStyle(const Node& node, float scale) const;
     Box scaled(const Box& box) const;
     const Zone* zoneAt(float x, float y) const;

@@ -40,8 +40,9 @@ class SystemVolumeSync : public ISystemVolume {
 public:
     using Factory = std::function<std::unique_ptr<IVolumeBackend>()>;
 
-    // `factory` est appelée sur le fil de synchronisation (COM, JNI) ; attend la première lecture
-    SystemVolumeSync(Factory factory, std::chrono::milliseconds period);
+    // `factory` est appelée sur le fil de synchronisation (COM, JNI) ; attend la première lecture.
+    // `startLevel` (0 à 100) est imposé au mixeur dès qu'il est lu ; -1 : niveau du mixeur conservé
+    SystemVolumeSync(Factory factory, std::chrono::milliseconds period, int startLevel = -1);
     ~SystemVolumeSync() override;
     SystemVolumeSync(const SystemVolumeSync&) = delete;
     SystemVolumeSync& operator=(const SystemVolumeSync&) = delete;
@@ -50,7 +51,7 @@ public:
     void setLevel(int level) override;
 
 private:
-    void run(const Factory& factory, std::chrono::milliseconds period);
+    void run(const Factory& factory, std::chrono::milliseconds period, int startLevel);
 
     mutable std::mutex mutex_;
     std::condition_variable wake_;
@@ -60,6 +61,9 @@ private:
     bool stop_{false};
     std::thread thread_;
 };
+
+// Volume imposé au démarrage par CDPLAT_IN3D_START_VOLUME (0 à 100) ; -1 : aucun
+int startVolume();
 
 // Volume de cet appareil, partagé par tous les appareils du programme. Nul si
 // CDPLAT_IN3D_SYSTEM_VOLUME vaut 0 (tests) ou si la plateforme n'a pas de mixeur

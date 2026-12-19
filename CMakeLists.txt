@@ -119,6 +119,7 @@ endif()
 add_library(cdp_platform STATIC
     core/equalizer.cpp
     core/platform_paths.cpp
+    core/wifi.cpp
     core/plugin_loader.cpp
 )
 set_target_properties(cdp_platform PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -176,6 +177,8 @@ if(CDP_BUILD_TESTS)
     cdp_add_test(test_user_db cdp_userdb)
     cdp_add_test(test_equalizer)
     cdp_add_test(test_system_volume cdp_audio)
+    cdp_add_test(test_audio_outputs cdp_audio)
+    cdp_add_test(test_wifi)
     # Bibliothèque commune du choix de la sortie Bluetooth (en-tête seul)
     add_executable(test_bluetooth_picker tests/test_bluetooth_picker.cpp)
     target_include_directories(test_bluetooth_picker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
@@ -325,6 +328,7 @@ message(STATUS "IR GPIO: ${CDP_WITH_IR_GPIO} ; Bluetooth: ${CDP_WITH_BLUETOOTH}"
 # Audio commun : sortie PCM et analyseur de spectre (lecteur de CD et tuner)
 # ============================================================================
 add_library(cdp_audio STATIC
+    core/audio_outputs.cpp
     core/audio_spectrum_analyzer.cpp
     core/spectrum_lcd_adapter.cpp
     src/AudioOutput.cpp
@@ -551,6 +555,12 @@ if(CDP_BUILD_RADIO AND CDP_BUILD_USB AND TARGET cdp_ui_core)
 endif()
 if(TARGET cdplayer AND TARGET interface_unifiee)
     add_dependencies(cdplayer interface_unifiee)
+    # Pack absent : arrêt avec message à l'écran (sortie directe, Linux seulement)
+    if(CDP_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME test_pack_absent
+            COMMAND ${CMAKE_COMMAND} -DPLAYER=$<TARGET_FILE:cdplayer> -DPLUGIN=$<TARGET_FILE:interface_unifiee>
+                -DWORK=${CMAKE_BINARY_DIR}/test_pack_absent -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/pack_absent.cmake)
+    endif()
 endif()
 
 # ============================================================================

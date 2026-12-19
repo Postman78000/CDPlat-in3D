@@ -2,6 +2,8 @@
 # --- CDPlat-in3D : demarrage rapide
 dtoverlay=vc4-kms-v3d
 dtparam=audio=on
+# Bus I2C : sert a detecter la carte son I2S (voir usr/sbin/cdplat-son)
+dtparam=i2c_arm=on
 disable_splash=1
 boot_delay=0
 avoid_warnings=1

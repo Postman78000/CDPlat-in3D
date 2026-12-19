@@ -7,6 +7,7 @@ add_library(cdp_style_adapters STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/radio_adapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/usb_adapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/eq_window.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/wifi_window.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/style/adaptateurs/folder_window.cpp)
 target_link_libraries(cdp_style_adapters PUBLIC cdp_style_contract cdp_ui_core cdp_radio_ui cdp_usb_ui
     cdp_usb_messages cdp_platform cdp_ui_shared)

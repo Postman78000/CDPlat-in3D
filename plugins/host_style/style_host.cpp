@@ -6,6 +6,7 @@
 #include "plugins/common/image_convert.h"
 #include "plugins/common/ui_pack/delays.h"
 #include "plugins/common/ui_pack/messages.h"
+#include "plugins/common/ui_pack/ui_pack.h"
 #include "plugins/common/ui_support.h"
 #include "style/adaptateurs/cd_adapter.h"
 #include "style/adaptateurs/radio_adapter.h"
@@ -17,6 +18,7 @@
 #include "usb/ui/usb_controller.h"
 #include "usb/ui/usb_setup.h"
 
+#include "core/audio_outputs.h"
 #include "core/platform.h"
 #include "core/platform_paths.h"
 #include "core/plugin_interface.h"
@@ -41,11 +43,14 @@
 
 #include "style/adaptateurs/eq_window.h"
 #include "style/adaptateurs/folder_window.h"
+#include "style/adaptateurs/wifi_window.h"
 #ifdef CDP_STYLE_CARROUSEL_3D
 #include "style/sortie/carrousel_gles.h"
 #endif
 #ifdef CDP_STYLE_FRAMEBUFFER
 #include "style/sortie/framebuffer.h"
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 #include <array>
@@ -57,6 +62,7 @@
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <thread>
 
 namespace {
 
@@ -68,6 +74,8 @@ constexpr const char* kVersion = "3.0.0";
 constexpr int kSpectrumBars = 36;
 constexpr int kFrameMs = 33;
 constexpr std::chrono::milliseconds kAnimationStep{100};   // animations : dix images par seconde
+constexpr int kPackExitCode = 3;                          // code de retour propre au pack (EF-LOAD-04)
+int exitCode = 1;
 
 std::string environment(const char* name) {
     const char* value = std::getenv(name);
@@ -395,7 +403,7 @@ std::string signature(const ScreenState& s) {
     out << static_cast<const void*>(s.cover.rgba ? s.cover.rgba->data() : nullptr);
     const Window& window = s.window;
     out << static_cast<int>(window.kind) << window.title << window.input << window.selected << window.loading
-        << window.confirm << window.enabled << window.choices.size();
+        << window.confirm << window.page << window.eye << window.enabled << window.choices.size();
     for (int level : window.levels) {
         out << level << ',';
     }
@@ -414,6 +422,11 @@ public:
     ~StyleInterfacePlugin() override { shutdown(); }
 
     bool initialize(IPlayerEngine* engine) override {
+        // Sans pack, les appareils n'ont ni durées ni réglages : ils bloqueraient sans rien dessiner
+        if (!cdpack::sharedResources()) {
+            packFailure();
+            return false;
+        }
         if (!loadFirstStyle()) {
             return false;
         }
@@ -463,6 +476,13 @@ public:
         switcher_ = std::make_unique<cdphost::SourceSwitcher>(
             appliances, (stateDir.empty() ? cdp::cacheDir() : cdp::pathFromUtf8(stateDir)) / "source.json",
             environment("CDPLAT_IN3D_SOURCE"));
+        // Sorties sonores à proposer (ALSA seulement) ; au premier lancement, la question est posée
+        soundDevices_ = cdp::playbackDevices();
+        soundChoosable_ = !cdp::listSoundCards().empty();
+        if (soundChoosable_ && !cdp::loadOutputChoice(cdp::audioConfFile()) &&
+            environment("CDPLAT_IN3D_SCREENSHOT").empty()) {
+            openSound(true);
+        }
         running_ = true;
         return true;
     }
@@ -509,6 +529,9 @@ public:
             }
             rotationLongPress(now);
             styleLongPress(now);
+            muteLongPress(now);
+            bluetoothLongPress(now);
+            wifi_.tick(now);
             int w = 0, h = 0;
             outputSize(w, h);
             if (w <= 0 || h <= 0) {
@@ -539,6 +562,12 @@ public:
             }
             if (stylesOpen_) {
                 state_.window = styleWindow();
+            }
+            if (soundOpen_) {
+                state_.window = soundWindow();
+            }
+            if (wifi_.isOpen()) {
+                state_.window = wifi_.window();
             }
             std::string next = signature(state_);
             if (carousel()) {
@@ -627,6 +656,30 @@ private:
 
     static fs::path rotationFile() { return cdp::dataDir() / "rotation"; }
 
+    // L'appareil s'éteint en coupant le courant : le choix est écrit sur la carte avant de
+    // remplacer l'ancien, pour ne jamais laisser un fichier vide
+    static bool saveRotation(int degrees) {
+        const fs::path file = rotationFile();
+        const fs::path partial = fs::path(file) += ".tmp";
+        const std::string text = std::to_string(degrees) + "\n";
+        const int out = ::open(partial.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (out < 0) {
+            return false;
+        }
+        bool ok = ::write(out, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+        ok = ::fsync(out) == 0 && ok;
+        ok = ::close(out) == 0 && ok;
+        if (!ok || ::rename(partial.c_str(), file.c_str()) != 0) {
+            return false;
+        }
+        const int folder = ::open(file.parent_path().c_str(), O_RDONLY);
+        if (folder >= 0) {
+            ok = ::fsync(folder) == 0;
+            ::close(folder);
+        }
+        return ok;
+    }
+
     bool openScreen() {
         // Disposition du clavier : AZERTY en français, sauf avis contraire
         std::string keyboard = environment("CDPLAT_IN3D_KEYBOARD");
@@ -654,6 +707,52 @@ private:
         return true;
     }
 #endif
+
+    // Pack absent ou invalide (EF-LOAD-04) : les erreurs au journal et à l'écran, puis arrêt.
+    // Seuls textes d'interface écrits dans le code, le pack étant justement indisponible
+    void packFailure() {
+        exitCode = kPackExitCode;
+        std::vector<std::string> lines = cdpack::sharedErrors();
+        for (const std::string& line : lines) {
+            report(line);
+        }
+        const char* title = "Interface indisponible / Interface unavailable";
+        report(title);
+        const std::string capture = environment("CDPLAT_IN3D_SCREENSHOT");
+#ifdef CDP_STYLE_FRAMEBUFFER
+        if (directOutput()) {
+            // Sans serveur graphique, pas de boîte de dialogue : la liste est dessinée sur l'écran
+            if (!loadFirstStyle() || !openWindow()) {
+                return;
+            }
+            int w = 0, h = 0;
+            outputSize(w, h);
+            canvas_.resize(w, h);
+            view_->resize(w, h);
+            ScreenState state;
+            state.window.kind = WindowKind::Message;
+            state.window.title = title;
+            state.window.lines = std::move(lines);
+            present(view_->update(canvas_, state));
+            if (!capture.empty()) {
+                stbi_write_png(capture.c_str(), canvas_.width(), canvas_.height(), 4,
+                               canvas_.image().rgba.data(), canvas_.width() * 4);
+                return;
+            }
+            // Laisse le temps de lire avant que le lanceur ne relance l'application
+            std::this_thread::sleep_for(std::chrono::seconds(60));
+            return;
+        }
+#endif
+        if (!capture.empty()) {
+            return;     // capture automatisée : personne pour fermer la boîte
+        }
+        std::string text;
+        for (const std::string& line : lines) {
+            text += line + '\n';
+        }
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text.c_str(), nullptr);
+    }
 
     bool openWindow() {
         makeView();
@@ -699,10 +798,15 @@ private:
 
     void send(const std::vector<Command>& commands) {
         for (const Command& command : commands) {
-            if (powerKey(command)) {
+            if (powerKey(command) || muteKey(command) || bluetoothKey(command)) {
                 continue;
             }
-            if (stylesOpen_) {
+            if (wifi_.isOpen()) {
+                wifi_.handle(command, Clock::now());
+                dirty_ = true;
+            } else if (soundOpen_) {
+                soundCommand(command);
+            } else if (stylesOpen_) {
                 styleCommand(command);
             } else if (rotationOpen_) {
                 rotationCommand(command);
@@ -754,6 +858,140 @@ private:
 #else
         (void)now;
 #endif
+    }
+
+    // Muet : un appui court agit au relâchement, un appui long ouvre le choix de la sortie sonore
+    bool muteKey(const Command& command) {
+        if (!soundChoosable_ || command.name != "muet" || command.phase == Phase::Tap) {
+            return false;
+        }
+        if (command.phase == Phase::Press) {
+            muteHeld_ = true;
+            mutePressed_ = Clock::now();
+        } else {
+            const bool shortPress = muteHeld_ && command.phase == Phase::Release;
+            muteHeld_ = false;
+            if (shortPress) {
+                active().send({command.name, Phase::Tap, command.value, {}}, state_);
+            }
+        }
+        return true;
+    }
+
+    void muteLongPress(Clock::time_point now) {
+        if (muteHeld_ && now - mutePressed_ >= std::chrono::milliseconds(800)) {
+            muteHeld_ = false;
+            openSound(false);
+        }
+    }
+
+    void openSound(bool first) {
+        eq_.close();
+        rotationOpen_ = stylesOpen_ = false;
+        soundFirst_ = first;
+        soundCards_ = cdp::listSoundCards();
+        const cdp::OutputKind saved =
+            cdp::loadOutputChoice(cdp::audioConfFile()).value_or(cdp::OutputKind::Auto);
+        soundChoice_ = static_cast<int>(saved);     // l'ordre de kOutputKinds suit l'énumération
+        soundOpen_ = true;
+        dirty_ = true;
+    }
+
+    Window soundWindow() const {
+        Window window;
+        window.kind = WindowKind::List;
+        window.title = cdpack::text(soundFirst_ ? "son.titre.premier" : "son.titre.choix");
+        window.selected = soundChoice_;
+        const cdp::OutputKind saved =
+            cdp::loadOutputChoice(cdp::audioConfFile()).value_or(cdp::OutputKind::Auto);
+        for (const cdp::OutputKind kind : cdp::kOutputKinds) {
+            std::string name = cdpack::text(std::string("son.sortie.") + cdp::outputId(kind));
+            if (kind != cdp::OutputKind::Auto && cdp::outputDevices(kind, soundCards_).empty()) {
+                name = cdpack::text("son.sortie.absente", {{"sortie", name}});
+            }
+            window.items.push_back({"", name, "", kind == saved, true});
+        }
+        return window;
+    }
+
+    void soundCommand(const Command& command) {
+        if (command.phase != Phase::Tap) {
+            return;
+        }
+        const int last = static_cast<int>(std::size(cdp::kOutputKinds)) - 1;
+        if (command.name == "fenetre.choisir" || command.name == "fenetre.valider") {
+            const int choice = command.name == "fenetre.choisir" ? command.value : soundChoice_;
+            if (choice >= 0 && choice <= last) {
+                chooseSound(cdp::kOutputKinds[choice]);
+            }
+        } else if (command.name == "fenetre.defiler") {
+            soundChoice_ = std::clamp(soundChoice_ + command.value, 0, last);
+        } else if (command.name == "fenetre.fermer") {
+            // Question du premier lancement écartée : « automatique », pour ne plus la poser
+            if (soundFirst_) {
+                chooseSound(cdp::OutputKind::Auto);
+            }
+            soundOpen_ = false;
+        }
+        dirty_ = true;
+    }
+
+    // Le son est ouvert au démarrage : une autre sortie demande de relancer le programme
+    void chooseSound(cdp::OutputKind kind) {
+        soundOpen_ = false;
+        if (!cdp::saveOutputChoice(cdp::audioConfFile(), kind)) {
+            report("sortie sonore : choix non enregistré");
+            return;
+        }
+        // DAC GPIO pas encore vu : sur le Raspberry, le lanceur charge son pilote à la relance
+        const bool load = kind == cdp::OutputKind::Gpio && !environment("CDPLAT_IN3D_RESPAWN").empty() &&
+                          cdp::outputDevices(kind, soundCards_).empty();
+        if (load || cdp::playbackDevices(kind) != soundDevices_) {
+            exitCode = kPluginRestartCode;
+            running_ = false;
+        }
+    }
+
+    // Appui long sur Bluetooth : le Wi-Fi, là où l'application le gère. Le lecteur de CD garde
+    // le sien (nouvelle télécommande) quand le Bluetooth existe
+    bool wifiOnBluetooth() const {
+        const bool taken = active().id() == std::string("cd") &&
+                           (engine_->capabilities() & IPlayerEngine::CAP_BLUETOOTH) != 0;
+        return !taken && cdp::wifi::available();
+    }
+
+    bool bluetoothKey(const Command& command) {
+        if (command.name != "bluetooth" || command.phase == Phase::Tap ||
+            (!bluetoothHeld_ && (command.phase != Phase::Press || !wifiOnBluetooth()))) {
+            // Fin d'un appui long : le relâchement ne doit pas atteindre l'appareil
+            if (command.name == "bluetooth" && command.phase != Phase::Press && bluetoothUsed_) {
+                bluetoothUsed_ = false;
+                return true;
+            }
+            return false;
+        }
+        if (command.phase == Phase::Press) {
+            bluetoothHeld_ = true;
+            bluetoothUsed_ = false;
+            bluetoothPressed_ = Clock::now();
+        } else {
+            bluetoothHeld_ = false;
+            if (command.phase == Phase::Release) {
+                active().send({command.name, Phase::Tap, command.value, {}}, state_);
+            }
+        }
+        return true;
+    }
+
+    void bluetoothLongPress(Clock::time_point now) {
+        if (bluetoothHeld_ && now - bluetoothPressed_ >= std::chrono::milliseconds(800)) {
+            bluetoothHeld_ = false;
+            bluetoothUsed_ = true;
+            eq_.close();
+            rotationOpen_ = stylesOpen_ = soundOpen_ = false;
+            wifi_.open(now);
+            dirty_ = true;
+        }
     }
 
     // Dossiers de styles installés à côté du programme
@@ -926,7 +1164,9 @@ private:
 #ifdef CDP_STYLE_FRAMEBUFFER
         if (screen_) {
             screen_->rotate(degrees);
-            std::ofstream(rotationFile()) << degrees << '\n';
+            if (!saveRotation(degrees)) {
+                report("rotation : choix non enregistré");
+            }
             redraw_ = true;
         }
 #else
@@ -1126,13 +1366,23 @@ private:
         if (name.empty()) {
             return;
         }
-        if ((rotationOpen_ || stylesOpen_) && !ctrl) {
+        if (wifi_.isOpen() && !ctrl) {
+            wifi_.key(name, shift, Clock::now());
+            dirty_ = true;
+        } else if ((soundOpen_ || rotationOpen_ || stylesOpen_) && !ctrl) {
             const char* command = name == "ArrowUp" || name == "ArrowDown" ? "fenetre.defiler"
                                   : name == "Enter"                        ? "fenetre.valider"
                                   : name == "Escape"                       ? "fenetre.fermer"
                                                                            : nullptr;
             if (command) {
-                rotationCommand({command, Phase::Tap, name == "ArrowUp" ? -1 : 1, {}});
+                const Command choice{command, Phase::Tap, name == "ArrowUp" ? -1 : 1, {}};
+                if (soundOpen_) {
+                    soundCommand(choice);
+                } else if (stylesOpen_) {
+                    styleCommand(choice);
+                } else {
+                    rotationCommand(choice);
+                }
             }
         } else if (FolderWindow* folders = openFolders(); folders && !ctrl) {
             folders->key(name);
@@ -1253,6 +1503,18 @@ private:
     std::vector<std::unique_ptr<Source>> sources_;
     Clock::time_point redrawUntil_{};   // surface recréée : on redessine un instant
     UsbSource* usb_{nullptr};
+    std::vector<std::string> soundDevices_;     // sortie en service depuis le démarrage
+    std::vector<cdp::SoundCard> soundCards_;    // cartes présentes à l'ouverture de la fenêtre
+    Clock::time_point mutePressed_{};
+    int soundChoice_{0};
+    bool soundChoosable_{false};
+    bool soundOpen_{false};
+    bool soundFirst_{false};
+    bool muteHeld_{false};
+    WifiWindow wifi_;
+    Clock::time_point bluetoothPressed_{};
+    bool bluetoothHeld_{false};
+    bool bluetoothUsed_{false};
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     ScreenState state_;
     std::string switchTarget_;
@@ -1275,3 +1537,4 @@ private:
 } // namespace
 
 DECLARE_PLUGIN(StyleInterfacePlugin)
+CDP_PLUGIN_EXPORT int pluginExitCode() { return exitCode; }

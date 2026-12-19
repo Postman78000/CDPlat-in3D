@@ -103,7 +103,9 @@ RadioUiController::RadioUiController(IRadioBackend& backend, RadioSettings setti
     selected_ = saved_.lastStation;
     // Le volume de l'appareil prime sur celui qui a été enregistré
     systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
-    systemVolume_.follow(saved_.volume);
+    if (!systemVolume_.follow(saved_.volume) && cdp::startVolume() >= 0) {
+        saved_.volume = cdp::startVolume();
+    }
     backend_.setVolume(systemVolume_.gain(saved_.volume));
     backend_.setMuted(saved_.muted);
 }

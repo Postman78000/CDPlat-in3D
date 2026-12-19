@@ -58,7 +58,9 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     }
     // Le volume de l'appareil prime sur ceux qui ont été enregistrés
     systemVolume_ = cdp::VolumeLink(services_.systemVolume);
-    systemVolume_.follow(volume_);
+    if (!systemVolume_.follow(volume_) && cdp::startVolume() >= 0) {
+        volume_ = cdp::startVolume();
+    }
     engine_.setVolume(systemVolume_.gain(volume_));
     scanner_ = std::make_unique<LibraryScanner>(services_.store);
     ReplayGainSettings gain;
@@ -996,7 +998,7 @@ void UsbController::insertKey(const UsbKey& key) {
     refreshSnapshot(true);
     savedResume_ = services_.store->loadResume(key.id);
     if (savedResume_) {
-        if (!systemVolume_.linked()) {
+        if (!systemVolume_.linked() && cdp::startVolume() < 0) {
             volume_ = std::clamp(savedResume_->volume, 0, 100);
             engine_.setVolume(volume_);
         }

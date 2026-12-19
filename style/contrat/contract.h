@@ -70,6 +70,8 @@ struct Window {
     bool loading{false};
     bool confirm{false};    // la fenêtre attend « valider » ou « fermer »
     bool symbols{false};    // TextInput : clavier en minuscules avec une rangée « . @ - _ » (adresse e-mail)
+    int page{0};            // TextInput : clavier complet (clé Wi-Fi), 1 minuscules, 2 majuscules, 3 symboles
+    int eye{0};             // TextInput : touche de la saisie masquée, 1 œil fermé, 2 ouvert ; 0 : aucune
     // Égaliseur : un curseur par bande (items : leurs fréquences), en dixièmes de dB
     std::vector<int> levels;
     int range{0};           // étendue : de -range à +range

@@ -49,7 +49,8 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
     // Le curseur reprend le volume de l'appareil ; à défaut, il démarre à 50 % (cahier §0.4)
     systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
     const bool linked = systemVolume_.follow(volume_);
-    engine_.setVolume(linked ? 100 : kStartVolume);
+    const int forced = cdp::startVolume();
+    engine_.setVolume(linked ? 100 : forced >= 0 ? forced : kStartVolume);
     if (!linked) {
         volume_ = std::clamp(engine_.volume(), 0, 100);
     }

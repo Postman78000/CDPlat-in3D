@@ -65,6 +65,30 @@ void testSync() {
     CHECK(sync->state().level == 80);
 }
 
+void testStartLevel() {
+    Mixer mixer;
+    mixer.level = 100;
+    auto sync = std::make_shared<SystemVolumeSync>(
+        [&mixer] { return std::make_unique<Backend>(mixer); }, milliseconds(5), 20);
+    VolumeLink link(sync);
+    int level = 0;
+    CHECK(link.follow(level) && level == 20);
+    CHECK(eventually([&] { return mixer.level == 20; }));
+    mixer.level = 70;                            // imposé une seule fois
+    CHECK(eventually([&] { return sync->state().level == 70; }));
+    CHECK(mixer.writes == 1);
+
+    // Mixeur apparu après le démarrage
+    Mixer late;
+    late.level = -1;
+    auto other = std::make_shared<SystemVolumeSync>(
+        [&late] { return std::make_unique<Backend>(late); }, milliseconds(5), 20);
+    CHECK(other->state().level == -1);
+    late.level = 100;
+    CHECK(eventually([&] { return late.level == 20; }));
+    CHECK(other->state().level == 20);
+}
+
 void testUnavailable() {
     auto sync = std::make_shared<SystemVolumeSync>(
         [] { return std::unique_ptr<IVolumeBackend>(); }, milliseconds(5));
@@ -80,6 +104,7 @@ void testUnavailable() {
 
 int main() {
     testSync();
+    testStartLevel();
     testUnavailable();
     CHECK(!VolumeLink().linked());
     return TEST_RESULT();

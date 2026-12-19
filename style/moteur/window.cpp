@@ -62,6 +62,29 @@ void View::arrow(Canvas& canvas, const Box& box, bool up, int value) {
                    Paint::solid(style_.window.text));
 }
 
+// Œil ouvert : la saisie est lisible ; fermé (barré) : elle est masquée
+void View::eye(Canvas& canvas, const Box& box, bool open) {
+    key(canvas, box, "", "fenetre.oeil", 0, "");
+    const float cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    const float s = scale_;
+    const Color color = style_.window.text;
+    constexpr int kSteps = 12;
+    constexpr float kHalf = 15.0f, kHeight = 9.0f;
+    for (const float side : {-1.0f, 1.0f}) {
+        for (int i = 0; i < kSteps; ++i) {
+            const auto at = [&](int step) {
+                const float t = 2.0f * static_cast<float>(step) / kSteps - 1.0f;
+                return Point{(cx + t * kHalf) * s, (cy + side * kHeight * (1.0f - t * t)) * s};
+            };
+            canvas.line(at(i), at(i + 1), 2.0f * s, color);
+        }
+    }
+    canvas.fill(scaled({cx - 4, cy - 4, 8, 8}), Paint::solid(color), 4 * s);
+    if (!open) {
+        canvas.line({(cx - 13) * s, (cy + 12) * s}, {(cx + 13) * s, (cy - 12) * s}, 2.5f * s, color);
+    }
+}
+
 // Rangée de pochettes à plat : la centrale en grand, ses voisines de part et d'autre
 void View::coversBody(Canvas& canvas, const ScreenState& state, const Box& area) {
     const Window& window = state.window;
@@ -197,12 +220,16 @@ void View::window(Canvas& canvas, const ScreenState& state) {
         arrow(canvas, {x, foot, half, kKey}, true, -page);
         arrow(canvas, {x + half + kGap, foot, half, kKey}, false, page);
     } else if (window.kind == WindowKind::TextInput) {
-        const Box field{x, y, inner, kKey};
+        const float side = window.eye > 0 ? kKey + 6 : 0.0f;
+        const Box field{x, y, inner - side, kKey};
         canvas.fill(scaled(field), Paint::solid(w.key), 10 * scale_);
         label(canvas, window.input + "_", {field.x + 14, field.y, field.w - 28, field.h}, 24, w.accent, Align::Left);
+        if (window.eye > 0) {
+            eye(canvas, {x + inner - kKey, y, kKey, kKey}, window.eye == 2);
+        }
         y += kKey + kGap;
         std::string found = window.loading ? format("@fenetre_attente", state) : std::string();
-        if (window.symbols) {
+        if (window.symbols || window.page > 0) {
             // Saisie d'une adresse : l'explication, sur deux lignes au plus, puis l'erreur éventuelle
             const auto font = style_.fonts.find(w.font);
             const TextStyle style{font == style_.fonts.end() ? nullptr : font->second.get(), 17, 0, w.text};
@@ -232,6 +259,15 @@ void View::window(Canvas& canvas, const ScreenState& state) {
             }
             letters.push_back(".@-_");
         }
+        if (window.page == 1) {
+            for (std::string& row : letters) {
+                for (char& c : row) {
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                }
+            }
+        } else if (window.page == 3) {
+            letters = {"!\"#$%&'()*", "+,-./:;<=>", "?@[\\]^_`{|", "}~"};
+        }
         const float rowsCount = static_cast<float>(letters.size()) + 1;
         float top = bottom - rowsCount * kKey - (rowsCount - 1) * kGap;
         const float cell = (inner - 9 * 6) / 10;
@@ -247,8 +283,14 @@ void View::window(Canvas& canvas, const ScreenState& state) {
         key(canvas, {x, top, 2 * part, kKey}, format("@fenetre_espace", state), "fenetre.saisie", 0, " ");
         key(canvas, {x + 2 * part + 6, top, 2 * part, kKey}, format("@fenetre_effacer", state),
             "fenetre.effacer", 0, "");
-        arrow(canvas, {x + 4 * part + 12, top, part, kKey}, true, -1);
-        arrow(canvas, {x + 5 * part + 18, top, part, kKey}, false, 1);
+        if (window.page > 0) {
+            // La touche annonce le clavier suivant
+            key(canvas, {x + 4 * part + 12, top, 2 * part + 6, kKey},
+                window.page == 1 ? "ABC" : window.page == 2 ? "#+=" : "abc", "fenetre.page", 0, "");
+        } else {
+            arrow(canvas, {x + 4 * part + 12, top, part, kKey}, true, -1);
+            arrow(canvas, {x + 5 * part + 18, top, part, kKey}, false, 1);
+        }
         key(canvas, {x + 6 * part + 24, top, 2 * part, kKey}, format("@fenetre_valider", state),
             "fenetre.valider", 0, "");
     } else if (window.kind == WindowKind::Keypad) {

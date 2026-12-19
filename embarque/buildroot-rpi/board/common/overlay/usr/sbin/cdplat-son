@@ -1,0 +1,52 @@
+#!/bin/sh
+# Carte son I2S a circuit PCM5122 (Suptronics X400, HiFiBerry DAC+) : son pilote n'est charge
+# que si la carte repond sur le bus I2C, ou pour un DAC sans I2C si audio.conf dit « gpio ». L'adresse du circuit indique le montage :
+#   0x4c : X400 et IQaudIO DAC+     0x4d : HiFiBerry DAC+
+# Lance par cdplat-launch. Les variables ne servent qu'aux essais hors Raspberry.
+BOOT="${CDPLAT_BOOT:-/boot}"
+CONFIGFS="${CDPLAT_CONFIGFS:-/sys/kernel/config}"
+CARDS="${CDPLAT_CARDS:-/proc/asound/cards}"
+CONF="${CDPLAT_AUDIO_CONF:-/data/config/cdplat-in3d/audio.conf}"
+
+presente() {
+    grep -qsE 'sndrpihifiberry|IQaudIODAC' "$CARDS"
+}
+
+# Deja chargee (par config.txt, par exemple) : rien a faire
+presente && exit 0
+
+modprobe i2c-dev
+# Le bus I2C (dtparam=i2c_arm=on) peut apparaitre un instant apres le chargement du module
+i=0
+while [ ! -e "${CDPLAT_I2C:-/dev/i2c-1}" ] && [ $i -lt 20 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+
+if i2cget -y 1 0x4c >/dev/null 2>&1; then
+    pilote=iqaudio-dacplus
+elif i2cget -y 1 0x4d >/dev/null 2>&1; then
+    pilote=hifiberry-dacplus
+elif grep -qs '^sortie=gpio' "$CONF"; then
+    # DAC sans bus I2C (PCM5102) : indetectable, charge parce que la sortie GPIO est choisie
+    pilote=hifiberry-dac
+else
+    echo "aucune carte son I2S"
+    exit 0
+fi
+
+[ -d "$CONFIGFS/device-tree" ] || mount -t configfs none "$CONFIGFS"
+dossier="$CONFIGFS/device-tree/overlays/cdplat-son"
+if ! mkdir "$dossier" || ! cat "$BOOT/overlays/$pilote.dtbo" >"$dossier/dtbo"; then
+    echo "carte son detectee, chargement de $pilote impossible"
+    exit 1
+fi
+echo "carte son detectee : $pilote"
+
+# La carte ALSA apparait apres le chargement des modules par udev
+i=0
+while ! presente && [ $i -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+presente || { echo "carte son absente apres le chargement de $pilote"; exit 1; }

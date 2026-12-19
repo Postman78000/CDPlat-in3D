@@ -15,6 +15,10 @@
 #if CDP_OS_WINDOWS
 #include <windows.h>
 #endif
+#ifndef _WIN32
+#include <unistd.h>
+#include <cstdlib>
+#endif
 #include "src/runtime_log.h"
 
 std::atomic<bool> g_running{true};
@@ -47,15 +51,15 @@ static void updateLoop(PlayerEngine& engine, IInterfacePlugin& plugin) {
     }
 }
 
-// Charge l'interface, l'exécute puis la libère ; faux : chargement ou initialisation impossible
-static bool runPlugin(PlayerEngine& engine, const std::filesystem::path& pluginFile) {
+// Charge l'interface, l'exécute puis la libère ; rend le code de retour du programme
+static int runPlugin(PlayerEngine& engine, const std::filesystem::path& pluginFile) {
     // La bibliothèque doit survivre au plugin
     cdp::PluginLibrary library;
     if (!library.open(pluginFile)) {
         runtime_log::errorf("Failed to load plugin: %s", library.error().c_str());
         std::cerr << "Failed to load plugin " << cdp::pathToUtf8(pluginFile)
                   << ": " << library.error() << "\n";
-        return false;
+        return 1;
     }
 
     // Get plugin factory functions
@@ -63,14 +67,14 @@ static bool runPlugin(PlayerEngine& engine, const std::filesystem::path& pluginF
     auto destroyPlugin = reinterpret_cast<DestroyPluginFunc>(library.symbol("destroyPlugin"));
     if (!createPlugin || !destroyPlugin) {
         runtime_log::errorf("Plugin does not export required functions");
-        return false;
+        return 1;
     }
 
     // Create and initialize plugin
     IInterfacePlugin* plugin = createPlugin();
     if (!plugin) {
         runtime_log::errorf("Failed to create plugin instance");
-        return false;
+        return 1;
     }
 
     // Le moteur garde un callback et parfois un analyseur de spectre qui
@@ -81,7 +85,8 @@ static bool runPlugin(PlayerEngine& engine, const std::filesystem::path& pluginF
                             cdp::pathToUtf8(pluginFile.stem()).c_str());
         engine.setEventCallback(nullptr);
         destroyPlugin(plugin);
-        return false;
+        const auto exitCode = reinterpret_cast<PluginExitCodeFunc>(library.symbol("pluginExitCode"));
+        return exitCode ? exitCode() : 1;
     }
 
     // Main loop
@@ -102,7 +107,8 @@ static bool runPlugin(PlayerEngine& engine, const std::filesystem::path& pluginF
     engine.setEventCallback(nullptr);
     plugin->shutdown();
     destroyPlugin(plugin);
-    return true;
+    const auto exitCode = reinterpret_cast<PluginExitCodeFunc>(library.symbol("pluginExitCode"));
+    return exitCode && exitCode() == kPluginRestartCode ? kPluginRestartCode : 0;
 }
 
 int main(int argc, char* argv[]) {
@@ -217,9 +223,19 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    const bool done = runPlugin(engine, pluginFile);
+    const int result = runPlugin(engine, pluginFile);
 
     engine.stop();
     engine.setEventCallback(nullptr);
-    return done ? 0 : 1;
+    if (result == kPluginRestartCode) {
+#ifndef _WIN32
+        // Sans lanceur qui relance le programme (Raspberry), il se relance lui-même
+        if (!std::getenv("CDPLAT_IN3D_RESPAWN")) {
+            execv("/proc/self/exe", argv);
+            runtime_log::errorf("Relance du programme impossible");
+        }
+#endif
+        return 0;
+    }
+    return result;
 }

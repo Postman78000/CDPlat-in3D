@@ -26,6 +26,9 @@ BR2_PACKAGE_FFMPEG=y
 BR2_PACKAGE_FFTW_DOUBLE=y
 BR2_PACKAGE_TAGLIB=y
 
+# Overlays du firmware (carte son I2S) : absents par defaut de la configuration du Pi 5
+BR2_PACKAGE_RPI_FIRMWARE_INSTALL_DTB_OVERLAYS=y
+
 # --- CD audio
 BR2_PACKAGE_LIBCDIO=y
 BR2_PACKAGE_LIBCDIO_PARANOIA=y
