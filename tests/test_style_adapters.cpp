@@ -71,12 +71,21 @@ void testRadio() {
     CHECK(radioInputs({"ejecter"}, s).empty());
     CHECK(radioInputs({"fenetre.fermer"}, s).empty());   // aucune fenêtre ouverte
 
+    // Bouton unique Lecture/Arrêt : arrête le flux qui joue ou se connecte, le lance sinon
+    CHECK(radioInputs({"lecture"}, s)[0].text == "stop");
+    view.state = webradio::StreamState::Connecting;
+    CHECK(radioInputs({"lecture"}, radioState(view))[0].text == "stop");
+    view.state = webradio::StreamState::Stopped;
+    CHECK(radioInputs({"lecture"}, radioState(view))[0].text == "play");
+    view.state = webradio::StreamState::Live;
+
     view.countries.visible = true;
     view.countries.items = {{"FR", "France", 12, false}};
     const ScreenState open = radioState(view);
     CHECK(open.window.kind == WindowKind::List && open.window.items.size() == 1);
     inputs = radioInputs({"fenetre.choisir", Phase::Tap, 0}, open);
     CHECK(inputs.size() == 1 && inputs[0].type == webradio::RadioInput::Type::ListSelect);
+    CHECK(radioInputs({"lecture"}, open)[0].text == "play");   // valide le choix
 
     view.power = false;
     CHECK(!radioState(view).has("principal"));

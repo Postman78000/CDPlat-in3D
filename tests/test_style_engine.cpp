@@ -308,7 +308,8 @@ void testBandDrag(const Style& style) {
     CHECK(up.size() == 1 && up.front().phase == Phase::Release);
 }
 
-// Chaque appareil a son bouton Stop, et le bouton de marche n'est bleu qu'allumé
+// CD et USB ont leur bouton Stop, la radio un seul bouton Lecture/Arrêt (pas de Stop à part),
+// et le bouton de marche n'est bleu qu'allumé
 void testPowerAndStop(const Style& style) {
     for (const char* source : {"cd", "radio", "usb"}) {
         for (const auto& [w, h] : {std::make_pair(1440, 700), std::make_pair(412, 915)}) {
@@ -321,16 +322,18 @@ void testPowerAndStop(const Style& style) {
             s.commands["marche"] = {true, true, false};
             view.render(canvas, s);
             const auto lit = canvas.image().rgba;
-            bool stop = false;
-            for (int y = 4; y < h && !stop; y += 8) {
-                for (int x = 4; x < w && !stop; x += 8) {
+            bool play = false, stop = false;
+            for (int y = 4; y < h; y += 8) {
+                for (int x = 4; x < w; x += 8) {
                     for (const Command& c : view.press(static_cast<float>(x), static_cast<float>(y))) {
-                        stop = c.name == "arret";
+                        play = play || c.name == "lecture";
+                        stop = stop || c.name == "arret";
                     }
                     view.release(-1, -1);
                 }
             }
-            CHECK(stop);
+            CHECK(play);
+            CHECK(stop == (std::string(source) != "radio"));
             s.commands["marche"].active = false;
             view.render(canvas, s);
             CHECK(canvas.image().rgba != lit);

@@ -737,7 +737,41 @@
             ],
             "si": "!marche"
            }
-          ]
+          ],
+          "si": "source!=radio"
+         },
+         {
+          "classe": "touche",
+          "h": 84,
+          "flex": 1,
+          "commande": "lecture",
+          "enfants": [
+           {
+            "type": "icone",
+            "trace": "M2 4v16l11-8zM14 7h10v10H14z",
+            "l": 34,
+            "h": 30,
+            "couleur": "#2f5bd8",
+            "vue": [
+             28,
+             24
+            ],
+            "si": "marche"
+           },
+           {
+            "type": "icone",
+            "trace": "M2 4v16l11-8zM14 7h10v10H14z",
+            "l": 34,
+            "h": 30,
+            "couleur": "#2c2010",
+            "vue": [
+             28,
+             24
+            ],
+            "si": "!marche"
+           }
+          ],
+          "si": "source=radio"
          },
          {
           "classe": "touche",
@@ -767,7 +801,8 @@
             "h": 30,
             "couleur": "#2c2010"
            }
-          ]
+          ],
+          "si": "source!=radio"
          },
          {
           "classe": "touche",
