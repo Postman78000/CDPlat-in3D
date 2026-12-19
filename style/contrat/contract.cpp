@@ -33,7 +33,7 @@ const std::vector<std::string>& commandCatalog() {
         "fenetre.choisir", "fenetre.defiler", "fenetre.valider",  "fenetre.fermer",  "fenetre.saisie",
         "fenetre.effacer", "style.choisir",
         "egaliseur.bande", "egaliseur.plat",  "egaliseur.actif",  "egaliseur.styles", "egaliseur.style",
-        "egaliseur.lire",  "egaliseur.enregistrer",
+        "egaliseur.lire",  "egaliseur.enregistrer", "configuration",
     };
     return commands;
 }

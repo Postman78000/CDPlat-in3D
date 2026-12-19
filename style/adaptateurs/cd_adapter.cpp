@@ -147,6 +147,9 @@ std::vector<UiInput> cdInputs(const Command& command, const ScreenState& state) 
     if (command.name == "volume") {
         return one(UiInput::Type::Volume, {}, command.value);
     }
+    if (command.name == "configuration.appairer") {
+        return {makeInput<UiInput>(UiInput::Type::PairRemote)};
+    }
     if (command.name == "volume.pas") {
         return one(UiInput::Type::VolumeStep, {}, command.value);
     }

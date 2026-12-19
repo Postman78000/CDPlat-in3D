@@ -97,7 +97,7 @@ vers `/data` :
 ## Sortie sonore
 
 Au premier lancement, l'application demande la sortie : automatique, jack analogique, DAC USB,
-DAC GPIO (I2S) ou HDMI. Un **appui long sur Muet** rouvre ce choix. Il est enregistré dans
+DAC GPIO (I2S) ou HDMI. La **roue crantée** (à côté de Marche) rouvre ce choix. Il est enregistré dans
 `/data/config/cdplat-in3d/audio.conf` (`sortie=auto|jack|usb|gpio|hdmi`), sur la partition
 `data` : il reste après une coupure et après le remplacement de l'application ; réécrire la
 carte SD l'efface. Une sortie choisie mais absente est remplacée par le choix automatique.
@@ -108,7 +108,7 @@ L'application redémarre quand la sortie change.
 La partition de démarrage (visible depuis un PC) contient `wpa_supplicant.conf` : y remplacer
 le nom du réseau et le mot de passe. Écrire de nouveau l'image remet le fichier à zéro.
 
-Le réseau se choisit aussi à l'écran (seulement si aucun câble Ethernet n'est actif) : **appui long sur Bluetooth**, réseau dans la liste, puis
+Le réseau se choisit aussi à l'écran (seulement si aucun câble Ethernet n'est actif) : **roue crantée**, « Réseau Wi-Fi », réseau dans la liste, puis
 clé masquée, affichable avec la touche œil (8 à 63 caractères ; WPA2, WPA3 ou réseau ouvert). Il est enregistré dans
 `/data/config/cdplat-in3d/wifi.conf` et passe avant ceux de la partition de démarrage. Si la
 connexion échoue au bout de 20 s, l'ancien réglage est rétabli.

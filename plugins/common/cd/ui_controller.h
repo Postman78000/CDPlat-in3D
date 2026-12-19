@@ -34,7 +34,8 @@ struct UiInput {
         IrCancel,
         Key,             // text = KeyboardEvent.key, ctrl
         Volume,          // index = volume voulu (0 à 100), par le curseur
-        VolumeStep       // index = pas du volume (molette, flèches)
+        VolumeStep,      // index = pas du volume (molette, flèches)
+        PairRemote       // écoute d'une nouvelle télécommande Bluetooth (fenêtre de configuration)
     };
     Type type{Type::PointerDown};
     std::string text;
@@ -112,7 +113,6 @@ private:
         bool on{false};
         bool enabled{false};
         bool pressed{false};
-        bool longPressTriggered{false};
         TimePoint pressStart{};
         TimePoint autoOffAt{};
     };
@@ -227,7 +227,6 @@ private:
     bool btListening_{false};
     bool paused_{false};              // lecture en pause (voyant Lecture/Pause clignotant)
     bool btBlinkOn_{false};
-    bool btIgnoreRelease_{false};
     bool btAnyConnected_{false};
     bool btPreferredConnected_{false};
     TimePoint btListenUntil_{};

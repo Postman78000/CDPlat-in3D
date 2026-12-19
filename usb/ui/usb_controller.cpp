@@ -318,22 +318,6 @@ void UsbController::tick(TimePoint now) {
     if (!power_) {
         contactInput_ = ContactInput{};
     }
-    // Appui long sur Lecture, ou sur le nom dans l'afficheur, devant une clé virtuelle (P16)
-    if (power_ && sourceList_ && !keyMenu_.open && !rename_.active && !pressed_.empty() &&
-        !longHandled_ && (pressed_ == "play" || pressed_ == "lcd") &&
-        now_ - pressedAt_ >= cdpack::delays().usb.longPress && selectedIsVirtualKey()) {
-        longHandled_ = true;
-        longMenu_ = true;
-        openKeyMenu();
-    }
-    // Appui long sur DOSS. : choix de la source (issue #27)
-    if (power_ && !pressed_.empty() && !longHandled_ && pressed_ == "navigate" &&
-        now_ - pressedAt_ >= cdpack::delays().usb.longPress && !helpOpen_ && !rename_.active &&
-        !keyMenu_.open && !bluetooth_.visible()) {
-        longHandled_ = true;
-        longMenu_ = true;
-        openSourceList();
-    }
     // Appui long sur Lecture devant un répertoire : le carrousel, sur le premier album de ce répertoire
     if (power_ && !pressed_.empty() && !longHandled_ && pressed_ == "play" && nav_.active &&
         nav_.mode == NavMode::Folders && !sourceList_ && !helpOpen_ && !rename_.active &&
@@ -439,6 +423,12 @@ void UsbController::handle(const UsbInput& input) {
         break;
     case UsbInput::Type::Key:
         key(input);
+        break;
+    case UsbInput::Type::ChooseSource:
+    case UsbInput::Type::ManageKeys:
+        if (power_ && !helpOpen_ && !rename_.active && !keyMenu_.open) {
+            input.type == UsbInput::Type::ManageKeys ? manageKeys() : openSourceList();
+        }
         break;
     }
 }
@@ -1127,6 +1117,7 @@ void UsbController::openSourceList() {
     }
     sourceEntries_.push_back({message("afficheur.source.ajouter"), UsbKey::Kind::LocalFolder, true, true});
     sourceList_ = true;
+    managingKeys_ = false;
     interactionAt_ = now_;
 }
 
@@ -1240,9 +1231,26 @@ void UsbController::showDecoderHelp() {
     helpOpen_ = true;
 }
 
+// Liste des clés pour renommer ou retirer : un dossier ajouté ouvre son menu au lieu d'être inséré
+void UsbController::manageKeys() {
+    openSourceList();
+    managingKeys_ = true;
+    const int shown = sourceSelected_;
+    for (sourceSelected_ = 0; sourceSelected_ < static_cast<int>(sourceKeys_.size()); ++sourceSelected_) {
+        if (selectedIsVirtualKey()) {
+            return;
+        }
+    }
+    sourceSelected_ = shown;
+}
+
 void UsbController::chooseSource() {
     if (sourceSelected_ < 0 || sourceSelected_ >= static_cast<int>(sourceEntries_.size())) {
         sourceList_ = false;
+        return;
+    }
+    if (managingKeys_ && selectedIsVirtualKey()) {
+        openKeyMenu();
         return;
     }
     if (sourceEntries_[static_cast<size_t>(sourceSelected_)].add) {

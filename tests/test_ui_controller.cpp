@@ -251,13 +251,12 @@ void testBluetoothInput(const LayoutModel& layout) {
     Fixture f(layout);
     f.powerOn();
     f.input(Type::PointerDown, "bluetooth");
-    f.advance(2999);
-    CHECK(f.engine.take().empty());
-    f.advance(1);
-    CHECK(f.engine.take() == "I");           // appui long
+    f.advance(5000);
+    CHECK(f.engine.take().empty());          // maintenu : rien, il n'y a plus d'appui long
+    f.input(Type::PointerCancel, "bluetooth");
+    f.input(Type::PairRemote, "");           // demandé par la fenêtre de configuration
+    CHECK(f.engine.take() == "I");
     CHECK(f.vm()["popups"]["pin"]["visible"]);
-    f.input(Type::PointerUp, "bluetooth");   // relâchement ignoré
-    CHECK(f.engine.take().empty());
     CHECK(f.vm()["buttons"]["bluetooth"]["blinking"]);
 
     // Clignotement (comme l'ancien code : éteint à 450 ms, allumé à 900 ms)
@@ -288,9 +287,7 @@ void testBluetoothInput(const LayoutModel& layout) {
     CHECK(f.engine.take().empty());
 
     // Fin de la fenêtre d'écoute
-    f.input(Type::PointerDown, "bluetooth");
-    f.advance(3000);
-    f.input(Type::PointerUp, "bluetooth");
+    f.input(Type::PairRemote, "");
     f.advance(30000);
     CHECK(!f.vm()["buttons"]["bluetooth"]["blinking"]);
     CHECK(!f.vm()["popups"]["pin"]["visible"]);
@@ -544,9 +541,7 @@ void testIr(const LayoutModel& layout) {
 
     // D3 : l'entrée IR de la liste Bluetooth démarre l'apprentissage
     f.powerOn();
-    f.input(Type::PointerDown, "bluetooth");
-    f.advance(3000);
-    f.input(Type::PointerUp, "bluetooth");
+    f.input(Type::PairRemote, "");
     f.engine.take();
     f.input(Type::Key, "x");
     // la liste n'est acceptée que si la popup de liste est ouverte
@@ -558,9 +553,7 @@ void testIr(const LayoutModel& layout) {
 void testIrEntry(const LayoutModel& layout) {
     Fixture f(layout, true);
     f.powerOn();
-    f.input(Type::PointerDown, "bluetooth");
-    f.advance(3000);
-    f.input(Type::PointerUp, "bluetooth");
+    f.input(Type::PairRemote, "");
     f.input(Type::Key, "m");                 // ouvre la popup de liste pendant l'écoute
     f.engine.take();
     f.event(make(PlayerEvent::BLUETOOTH_DEVICE_LIST));

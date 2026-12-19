@@ -1,5 +1,13 @@
 {
   "_commentaire": "Textes de l'interface 3D. Clés : <appareil|commun|journal|pays|decodeurs>.<zone>.<sens>. Les textes des afficheurs matriciels (clés .afficheur.) sont en ASCII majuscules (EF-UI-08). {nom} : valeur insérée par le programme.",
+  "configuration.titre": "Configuration",
+  "configuration.style": "Style de la façade",
+  "configuration.rotation": "Rotation de l'écran",
+  "configuration.son": "Sortie sonore",
+  "configuration.wifi": "Réseau Wi-Fi",
+  "configuration.appairer": "Appairer une télécommande Bluetooth",
+  "configuration.source": "Source : clé ou dossier",
+  "configuration.dossiers": "Renommer ou retirer un dossier",
   "wifi.titre": "Réseaux Wi-Fi",
   "wifi.rechercher": "Rechercher de nouveau",
   "wifi.ouvert": "{nom} (ouvert)",

@@ -14,7 +14,9 @@ struct UsbInput {
         PointerCancel,  // appui abandonné
         Volume,         // index : valeur absolue 0 à 100 (curseur)
         Wheel,          // index : lignes, positif vers le bas ; text : « lcd » ou « slider »
-        Key             // text : nom de la touche ; ctrl, shift
+        Key,            // text : nom de la touche ; ctrl, shift
+        ChooseSource,   // fenêtre de configuration : liste des clés et dossiers
+        ManageKeys      // la même, pour renommer ou retirer un dossier ajouté
     };
     Type type{Type::PointerDown};
     std::string text;

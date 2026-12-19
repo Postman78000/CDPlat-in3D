@@ -781,7 +781,7 @@
           "si": "source!=radio"
          },
          {
-          "commande": "marche",
+          "commande": "configuration",
           "type": "rangee",
           "flex": 1,
           "corps": 14,
@@ -804,9 +804,43 @@
           "enfants": [
            {
             "type": "icone",
-            "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
+            "trace": "M19.8 10.1L22.4 10.4L22.4 13.6L19.8 13.9L18.9 16.1L20.5 18.2L18.2 20.5L16.1 18.9L13.9 19.8L13.6 22.4L10.4 22.4L10.1 19.8L7.9 18.9L5.8 20.5L3.5 18.2L5.1 16.1L4.2 13.9L1.6 13.6L1.6 10.4L4.2 10.1L5.1 7.9L3.5 5.8L5.8 3.5L7.9 5.1L10.1 4.2L10.4 1.6L13.6 1.6L13.9 4.2L16.1 5.1L18.2 3.5L20.5 5.8L18.9 7.9ZM15.2 12a3.2 3.2 0 1 1-6.4 0a3.2 3.2 0 1 1 6.4 0",
             "l": 24,
             "h": 24,
+            "couleur": "@or",
+            "plein": false,
+            "trait": 1.6,
+            "couleurActive": "#f3e3b5"
+           }
+          ]
+         },
+         {
+          "commande": "marche",
+          "type": "rangee",
+          "flex": 1.6,
+          "corps": 14,
+          "police": "g",
+          "couleur": "@or",
+          "couleurActive": "#f3e3b5",
+          "espacement": 2,
+          "coupe": 15.6,
+          "fond": "#d8b25c24",
+          "bord": [
+           1.5,
+           "#d8b25c"
+          ],
+          "repartition": "centre",
+          "alignement": "centre",
+          "appuye": {
+           "decalage": 2,
+           "ombres": []
+          },
+          "enfants": [
+           {
+            "type": "icone",
+            "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
+            "l": 34,
+            "h": 34,
             "couleur": "@or",
             "plein": false,
             "trait": 2.4,

@@ -784,7 +784,7 @@ void testRipples() {
     CHECK(!view.animating());
 }
 
-// Le fond vide, où un appui long ouvre le choix du style, se distingue des touches
+// Le fond vide se distingue des touches
 void testBackground() {
     Style style;
     std::vector<std::string> errors;

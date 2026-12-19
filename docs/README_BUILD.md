@@ -62,7 +62,7 @@ lecteur de CD). Cahier des charges :
 [Interface unifiée à styles](Cahier%20des%20charges%20%E2%80%94%20Interface%20unifi%C3%A9e%20%C3%A0%20styles.md).
 
 - **Styles** : un dossier par style dans `styles/`, copié à côté de l'exécutable.
-  Un appui long hors de toute touche ouvre le choix ; il est enregistré dans
+  La roue crantée, à côté de Marche, ouvre le choix ; il est enregistré dans
   `style.txt` du dossier d'état. `CDPLAT_IN3D_STYLE_DIR` en impose un.
 - **Carrousel des pochettes** : en 3D ; `CDPLAT_IN3D_CARROUSEL=plat` le désactive.
 - **Raspberry Pi sans session graphique** : `CDPLAT_IN3D_OUTPUT=framebuffer`.

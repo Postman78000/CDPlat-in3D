@@ -147,6 +147,7 @@ private:
     void startScan();
     void refreshSnapshot(bool force);
     void openSourceList();
+    void manageKeys();
     void chooseSource();
     void addFolderFromPicker();
     void finishPicker();
@@ -210,6 +211,7 @@ private:
     std::string pressed_;
     TimePoint pressedAt_{};
     bool longHandled_{false};
+    bool managingKeys_{false};      // liste des clés ouverte pour renommer ou retirer
     bool scrubbing_{false};
 
     // Clé insérée
@@ -299,7 +301,7 @@ private:
     ContactInput contactInput_;              // saisie de l'adresse au clavier de l'écran, sans boîte du système
     bool contactPopup_{false};               // le popup ouvert est celui de l'adresse de contact
 
-    // Sous-menu d'une clé virtuelle (appui long sur Lecture), saisie du nom, popup AAC
+    // Sous-menu d'une clé virtuelle (fenêtre de configuration), saisie du nom, popup AAC
     struct KeyMenu {
         bool open{false};
         std::vector<std::string> entries;

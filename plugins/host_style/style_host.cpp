@@ -527,10 +527,6 @@ public:
                 }
                 redraw_ = true;
             }
-            rotationLongPress(now);
-            styleLongPress(now);
-            muteLongPress(now);
-            bluetoothLongPress(now);
             wifi_.tick(now);
             int w = 0, h = 0;
             outputSize(w, h);
@@ -566,6 +562,10 @@ public:
             if (soundOpen_) {
                 state_.window = soundWindow();
             }
+            if (configOpen_) {
+                state_.window = configWindow();
+            }
+            state_.commands["configuration"].available = true;
             if (wifi_.isOpen()) {
                 state_.window = wifi_.window();
             }
@@ -798,10 +798,15 @@ private:
 
     void send(const std::vector<Command>& commands) {
         for (const Command& command : commands) {
-            if (powerKey(command) || muteKey(command) || bluetoothKey(command)) {
+            if (command.name == "configuration") {
+                if (command.phase == Phase::Release || command.phase == Phase::Tap) {
+                    openConfig();
+                }
                 continue;
             }
-            if (wifi_.isOpen()) {
+            if (configOpen_) {
+                configCommand(command);
+            } else if (wifi_.isOpen()) {
                 wifi_.handle(command, Clock::now());
                 dirty_ = true;
             } else if (soundOpen_) {
@@ -823,65 +828,79 @@ private:
         }
     }
 
-    // La marche sur l'écran du Raspberry : un appui court agit au relâchement, un appui long ouvre
-    // le choix de la rotation. Faux : la commande suit son chemin ordinaire
-    bool powerKey(const Command& command) {
+    // Fenêtre de la roue crantée : les réglages disponibles sur cet appareil, à cet instant
+    void openConfig() {
+        config_.clear();
+        config_.push_back("configuration.style");
 #ifdef CDP_STYLE_FRAMEBUFFER
-        if (!screen_ || command.name != "marche" || command.phase == Phase::Tap) {
-            return false;
+        if (screen_) {
+            config_.push_back("configuration.rotation");
         }
-        if (command.phase == Phase::Press) {
-            powerHeld_ = true;
-            powerPressed_ = Clock::now();
-        } else {
-            const bool shortPress = powerHeld_ && command.phase == Phase::Release;
-            powerHeld_ = false;
-            if (shortPress) {
-                active().send({command.name, Phase::Tap, command.value, {}}, state_);
-            }
-        }
-        return true;
-#else
-        (void)command;
-        return false;
 #endif
+        if (soundChoosable_) {
+            config_.push_back("configuration.son");
+        }
+        if (cdp::wifi::available()) {
+            config_.push_back("configuration.wifi");
+        }
+        const std::string id = active().id();
+        if (id == "cd" && active().isOn() && (engine_->capabilities() & IPlayerEngine::CAP_BLUETOOTH) != 0) {
+            config_.push_back("configuration.appairer");
+        }
+        if (id == "usb" && active().isOn()) {
+            config_.push_back("configuration.source");
+            config_.push_back("configuration.dossiers");
+        }
+        eq_.close();
+        wifi_.close();
+        rotationOpen_ = stylesOpen_ = soundOpen_ = false;
+        configChoice_ = 0;
+        configOpen_ = true;
+        dirty_ = true;
     }
 
-    void rotationLongPress(Clock::time_point now) {
-#ifdef CDP_STYLE_FRAMEBUFFER
-        if (screen_ && powerHeld_ && now - powerPressed_ >= std::chrono::milliseconds(800)) {
-            powerHeld_ = false;
-            rotationOpen_ = true;
-            rotationChoice_ = screen_->rotation() / 90;
-            dirty_ = true;
+    Window configWindow() const {
+        Window window;
+        window.kind = WindowKind::List;
+        window.title = cdpack::text("configuration.titre");
+        window.selected = configChoice_;
+        for (const std::string& name : config_) {
+            window.items.push_back({"", cdpack::text(name), "", false, true});
         }
-#else
-        (void)now;
-#endif
+        return window;
     }
 
-    // Muet : un appui court agit au relâchement, un appui long ouvre le choix de la sortie sonore
-    bool muteKey(const Command& command) {
-        if (!soundChoosable_ || command.name != "muet" || command.phase == Phase::Tap) {
-            return false;
+    void configCommand(const Command& command) {
+        if (command.phase != Phase::Tap) {
+            return;
         }
-        if (command.phase == Phase::Press) {
-            muteHeld_ = true;
-            mutePressed_ = Clock::now();
-        } else {
-            const bool shortPress = muteHeld_ && command.phase == Phase::Release;
-            muteHeld_ = false;
-            if (shortPress) {
-                active().send({command.name, Phase::Tap, command.value, {}}, state_);
+        const int last = static_cast<int>(config_.size()) - 1;
+        if (command.name == "fenetre.choisir" || command.name == "fenetre.valider") {
+            const int choice = command.name == "fenetre.choisir" ? command.value : configChoice_;
+            if (choice >= 0 && choice <= last) {
+                openSetting(config_[static_cast<size_t>(choice)]);
             }
+        } else if (command.name == "fenetre.defiler") {
+            configChoice_ = std::clamp(configChoice_ + command.value, 0, std::max(0, last));
+        } else if (command.name == "fenetre.fermer") {
+            configOpen_ = false;
         }
-        return true;
+        dirty_ = true;
     }
 
-    void muteLongPress(Clock::time_point now) {
-        if (muteHeld_ && now - mutePressed_ >= std::chrono::milliseconds(800)) {
-            muteHeld_ = false;
+    void openSetting(const std::string name) {
+        configOpen_ = false;
+        if (name == "configuration.style") {
+            openStyles();
+        } else if (name == "configuration.son") {
             openSound(false);
+        } else if (name == "configuration.wifi") {
+            wifi_.open(Clock::now());
+        } else if (name == "configuration.rotation") {
+            rotationOpen_ = true;
+            rotationChoice_ = currentRotation() / 90;
+        } else {
+            active().send({name, Phase::Tap, 0, {}}, state_);   // affaire de l'appareil affiché
         }
     }
 
@@ -949,48 +968,6 @@ private:
         if (load || cdp::playbackDevices(kind) != soundDevices_) {
             exitCode = kPluginRestartCode;
             running_ = false;
-        }
-    }
-
-    // Appui long sur Bluetooth : le Wi-Fi, là où l'application le gère. Le lecteur de CD garde
-    // le sien (nouvelle télécommande) quand le Bluetooth existe
-    bool wifiOnBluetooth() const {
-        const bool taken = active().id() == std::string("cd") &&
-                           (engine_->capabilities() & IPlayerEngine::CAP_BLUETOOTH) != 0;
-        return !taken && cdp::wifi::available();
-    }
-
-    bool bluetoothKey(const Command& command) {
-        if (command.name != "bluetooth" || command.phase == Phase::Tap ||
-            (!bluetoothHeld_ && (command.phase != Phase::Press || !wifiOnBluetooth()))) {
-            // Fin d'un appui long : le relâchement ne doit pas atteindre l'appareil
-            if (command.name == "bluetooth" && command.phase != Phase::Press && bluetoothUsed_) {
-                bluetoothUsed_ = false;
-                return true;
-            }
-            return false;
-        }
-        if (command.phase == Phase::Press) {
-            bluetoothHeld_ = true;
-            bluetoothUsed_ = false;
-            bluetoothPressed_ = Clock::now();
-        } else {
-            bluetoothHeld_ = false;
-            if (command.phase == Phase::Release) {
-                active().send({command.name, Phase::Tap, command.value, {}}, state_);
-            }
-        }
-        return true;
-    }
-
-    void bluetoothLongPress(Clock::time_point now) {
-        if (bluetoothHeld_ && now - bluetoothPressed_ >= std::chrono::milliseconds(800)) {
-            bluetoothHeld_ = false;
-            bluetoothUsed_ = true;
-            eq_.close();
-            rotationOpen_ = stylesOpen_ = soundOpen_ = false;
-            wifi_.open(now);
-            dirty_ = true;
         }
     }
 
@@ -1317,19 +1294,7 @@ private:
         }
     }
 
-    // Appui long hors de toute touche (fond, afficheur) : le choix du style, sur toutes les
-    // plateformes. Un glissement l'annule
-    void styleLongPress(Clock::time_point now) {
-        if (backgroundHeld_ && now - backgroundPressed_ >= std::chrono::milliseconds(800)) {
-            backgroundHeld_ = false;
-            openStyles();
-        }
-    }
-
     void drag(float x, float y) {
-        if (std::hypot(x - backgroundX_, y - backgroundY_) > std::min(canvas_.width(), canvas_.height()) * 0.03f) {
-            backgroundHeld_ = false;
-        }
         if (!carouselPointer(Phase::Tap, x, y)) {
             send(view_->move(x, y));
         }
@@ -1339,10 +1304,6 @@ private:
         if (carouselPointer(Phase::Press, x, y)) {
             return;
         }
-        backgroundHeld_ = state_.window.kind == WindowKind::None && !view_->touches(x, y);
-        backgroundPressed_ = Clock::now();
-        backgroundX_ = x;
-        backgroundY_ = y;
         send(view_->press(x, y));
         dirty_ = true;
     }
@@ -1351,7 +1312,6 @@ private:
         if (carouselPointer(Phase::Release, x, y)) {
             return;
         }
-        backgroundHeld_ = false;
         send(view_->release(x, y));
         dirty_ = true;
     }
@@ -1369,14 +1329,16 @@ private:
         if (wifi_.isOpen() && !ctrl) {
             wifi_.key(name, shift, Clock::now());
             dirty_ = true;
-        } else if ((soundOpen_ || rotationOpen_ || stylesOpen_) && !ctrl) {
+        } else if ((configOpen_ || soundOpen_ || rotationOpen_ || stylesOpen_) && !ctrl) {
             const char* command = name == "ArrowUp" || name == "ArrowDown" ? "fenetre.defiler"
                                   : name == "Enter"                        ? "fenetre.valider"
                                   : name == "Escape"                       ? "fenetre.fermer"
                                                                            : nullptr;
             if (command) {
                 const Command choice{command, Phase::Tap, name == "ArrowUp" ? -1 : 1, {}};
-                if (soundOpen_) {
+                if (configOpen_) {
+                    configCommand(choice);
+                } else if (soundOpen_) {
                     soundCommand(choice);
                 } else if (stylesOpen_) {
                     styleCommand(choice);
@@ -1505,26 +1467,19 @@ private:
     UsbSource* usb_{nullptr};
     std::vector<std::string> soundDevices_;     // sortie en service depuis le démarrage
     std::vector<cdp::SoundCard> soundCards_;    // cartes présentes à l'ouverture de la fenêtre
-    Clock::time_point mutePressed_{};
     int soundChoice_{0};
     bool soundChoosable_{false};
     bool soundOpen_{false};
     bool soundFirst_{false};
-    bool muteHeld_{false};
+    std::vector<std::string> config_;           // réglages proposés par la roue crantée
+    int configChoice_{0};
+    bool configOpen_{false};
     WifiWindow wifi_;
-    Clock::time_point bluetoothPressed_{};
-    bool bluetoothHeld_{false};
-    bool bluetoothUsed_{false};
     std::unique_ptr<cdphost::SourceSwitcher> switcher_;
     ScreenState state_;
     std::string switchTarget_;
-    bool powerHeld_{false};             // touche de marche enfoncée
-    Clock::time_point powerPressed_{};
     bool rotationOpen_{false};
     bool stylesOpen_{false};
-    bool backgroundHeld_{false};        // appui en cours hors de toute touche
-    Clock::time_point backgroundPressed_{};
-    float backgroundX_{0}, backgroundY_{0};
     int styleChoice_{0};
     std::vector<std::pair<fs::path, std::string>> styles_;
     fs::path styleDirectory_;

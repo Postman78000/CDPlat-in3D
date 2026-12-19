@@ -1,5 +1,13 @@
 {
   "_commentaire": "Interface texts, English. Keys must exist in fr.json (fallback to French otherwise). {name}: value inserted by the program.",
+  "configuration.titre": "Settings",
+  "configuration.style": "Front panel style",
+  "configuration.rotation": "Screen rotation",
+  "configuration.son": "Audio output",
+  "configuration.wifi": "Wi-Fi network",
+  "configuration.appairer": "Pair a Bluetooth remote",
+  "configuration.source": "Source: drive or folder",
+  "configuration.dossiers": "Rename or remove a folder",
   "wifi.titre": "Wi-Fi networks",
   "wifi.rechercher": "Search again",
   "wifi.ouvert": "{nom} (open)",
