@@ -670,8 +670,8 @@
        {
         "type": "icone",
         "trace": "M2 2h3v18H2zM14 2v18L5 11zM24 2v18l-9-9z",
-        "l": 26,
-        "h": 22,
+        "l": 52,
+        "h": 44,
         "couleur": "@texte",
         "vue": [
          26,
@@ -688,8 +688,8 @@
        {
         "type": "icone",
         "trace": "M3 2v18l11-9zM17 2h3v18h-3zM22 2h3v18h-3z",
-        "l": 26,
-        "h": 22,
+        "l": 52,
+        "h": 44,
         "couleur": "#16130e",
         "vue": [
          26,
@@ -700,8 +700,8 @@
        {
         "type": "icone",
         "trace": "M3 2v18l11-9zM17 2h3v18h-3zM22 2h3v18h-3z",
-        "l": 26,
-        "h": 22,
+        "l": 52,
+        "h": 44,
         "couleur": "@texte",
         "vue": [
          26,
@@ -722,8 +722,8 @@
        {
         "type": "icone",
         "trace": "M1 2v18l11-9zM14 5h11v12H14z",
-        "l": 26,
-        "h": 22,
+        "l": 52,
+        "h": 44,
         "couleur": "#16130e",
         "vue": [
          26,
@@ -734,8 +734,8 @@
        {
         "type": "icone",
         "trace": "M1 2v18l11-9zM14 5h11v12H14z",
-        "l": 26,
-        "h": 22,
+        "l": 52,
+        "h": 44,
         "couleur": "@texte",
         "vue": [
          26,
@@ -756,8 +756,8 @@
        {
         "type": "icone",
         "trace": "M2 2v18l9-9zM12 2v18l9-9zM21 2h3v18h-3z",
-        "l": 26,
-        "h": 22,
+        "l": 52,
+        "h": 44,
         "couleur": "@texte",
         "vue": [
          26,
@@ -774,8 +774,8 @@
        {
         "type": "icone",
         "trace": "M2 2h16v16H2z",
-        "l": 20,
-        "h": 20,
+        "l": 40,
+        "h": 40,
         "couleur": "@texte",
         "vue": [
          20,
@@ -793,8 +793,8 @@
        {
         "type": "icone",
         "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
-        "l": 24,
-        "h": 24,
+        "l": 48,
+        "h": 48,
         "couleur": "@texte",
         "plein": false,
         "trait": 2.4,
@@ -884,8 +884,8 @@
        {
         "type": "icone",
         "trace": "M12 4l8 9H4zM4 16h16v3H4z",
-        "l": 26,
-        "h": 26,
+        "l": 52,
+        "h": 52,
         "couleur": "@texte"
        }
       ],
@@ -964,8 +964,8 @@
        {
         "type": "icone",
         "trace": "M4 9h4l5-4v14l-5-4H4z",
-        "l": 26,
-        "h": 26,
+        "l": 52,
+        "h": 52,
         "couleur": "@texte",
         "couleurActive": "@or"
        }
@@ -981,8 +981,8 @@
        {
         "type": "icone",
         "trace": "M7 7l10 10-5 5V2l5 5L7 17",
-        "l": 26,
-        "h": 26,
+        "l": 52,
+        "h": 52,
         "couleur": "@texte",
         "plein": false,
         "trait": 2.2,
