@@ -173,7 +173,8 @@
           "corps": 38,
           "couleur": "#ffffff"
          }
-        ]
+        ],
+        "vignette": true
        },
        {
         "type": "colonne",
@@ -630,7 +631,8 @@
       ],
       "h": 372,
       "ecart": 36,
-      "extra": 0.35
+      "extra": 0.35,
+      "fondPochette": "#05060fa6"
      },
      {
       "type": "liste",

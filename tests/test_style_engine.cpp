@@ -825,6 +825,49 @@ void testPressMark(const Style& style, const char* out) {
     CHECK(shot(3.0, nullptr) == rest);
 }
 
+// Sans analyseur de spectre : ses niveaux ne changent plus rien à l'écran, et la pochette passe en
+// fond de l'afficheur dans les six styles qui l'avaient
+void testBackdrop(const char* out) {
+    auto pixels = std::make_shared<std::vector<uint8_t>>();
+    constexpr int kSide = 300;
+    for (int y = 0; y < kSide; ++y) {
+        for (int x = 0; x < kSide; ++x) {
+            const bool disc = (x - 190) * (x - 190) + (y - 110) * (y - 110) < 70 * 70;
+            pixels->insert(pixels->end(), {static_cast<uint8_t>(disc ? 250 : x * 220 / kSide),
+                                           static_cast<uint8_t>(disc ? 210 : 40 + y * 120 / kSide),
+                                           static_cast<uint8_t>(disc ? 120 : 200 - y * 150 / kSide), 255});
+        }
+    }
+    for (const std::string id : {"champagne", "futuriste", "annees-50", "japonais", "scandinave", "zen"}) {
+        Style style;
+        std::vector<std::string> errors;
+        CHECK(loadStyle(kRoot + "/styles/" + id, style, errors));
+        const struct { const char* name; int w, h; } screens[] = {{"paysage", 1440, 700}, {"portrait", 824, 1830}};
+        for (const auto& screen : screens) {
+            View view(style);
+            view.resize(screen.w, screen.h);
+            view.setSpectrum(false);
+            Canvas canvas;
+            canvas.resize(screen.w, screen.h);
+            ScreenState state = demo();
+            const auto shot = [&] {
+                view.render(canvas, state);
+                return canvas.image().rgba;
+            };
+            const auto bare = shot();
+            state.spectrum.assign(state.spectrum.size(), 100);
+            CHECK(shot() == bare);
+            state.cover.width = state.cover.height = kSide;
+            state.cover.rgba = pixels;
+            CHECK(shot() != bare);
+            if (out) {
+                stbi_write_png((std::string(out) + "/fond-" + id + "-" + screen.name + ".png").c_str(), screen.w,
+                               screen.h, 4, canvas.image().rgba.data(), screen.w * 4);
+            }
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     Style style;
     std::vector<std::string> errors;
@@ -846,6 +889,7 @@ int main(int argc, char** argv) {
     testStyle(argc > 1 ? argv[1] : nullptr, "futuriste", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "annees-50", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "zen", false);
+    testBackdrop(argc > 1 ? argv[1] : nullptr);
     testRipples();
     testBackground();
     testKanji();

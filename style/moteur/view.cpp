@@ -329,6 +329,11 @@ void View::children(Canvas& canvas, const Node& node, const Box& box, const Scre
 
 void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& state, bool active) {
     bool pressed = false;
+    const bool behind = !spectrum_ && lit_ && !state.cover.empty();
+    // Sans spectre, les emplacements restent : la mise en page ne bouge pas
+    if (!spectrum_ && (node.type == NodeType::Spectrum || node.spectrumFrame || (behind && node.coverHidden))) {
+        return;
+    }
     if (!node.activeCondition.empty()) {
         active = matches(node.activeCondition, state);
     } else if (!node.command.empty()) {
@@ -391,13 +396,30 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
     if (node.display && !lit_) {
         return;
     }
+    const bool outer = overCover_;
+    if (behind && node.backdrop) {
+        backdrop(canvas, node, screen, state.cover);
+        // Seul un voile sombre appelle un contour autour des écritures
+        overCover_ = node.veil.r + node.veil.g + node.veil.b < 200;
+    }
     leaf(canvas, node, box, state, active);
     children(canvas, node, box, state, active);
+    overCover_ = outer;
     // Par-dessus le contenu. Les curseurs montrent déjà le doigt par leur position
     if (pressed && node.type != NodeType::Slider && node.type != NodeType::Needle) {
         pressMark(canvas, box, node.radius, node.cut, node.skew);
     }
 }
+
+namespace {
+// Encre éclaircie vers le blanc, pour les écritures posées sur la pochette assombrie
+Color whitened(Color color) {
+    for (uint8_t* part : {&color.r, &color.g, &color.b}) {
+        *part = static_cast<uint8_t>(*part + (255 - *part) * 35 / 100);
+    }
+    return color;
+}
+} // namespace
 
 void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active) {
     const float s = scale_;
@@ -413,7 +435,19 @@ void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenSt
                 drawMatrix(canvas, text, format(node.text, state), screen, align);
             } else {
                 const std::string content = format(node.text, state);
-                drawText(canvas, text, node.capitals ? upperCase(content) : content, screen, align);
+                const std::string shown = node.capitals ? upperCase(content) : content;
+                if (overCover_) {
+                    TextStyle outline = text;
+                    outline.color = Color{0, 0, 0, 200};
+                    const float reach = std::max(1.0f, 1.5f * s);
+                    for (const float dx : {-reach, reach}) {
+                        for (const float dy : {-reach, reach}) {
+                            drawText(canvas, outline, shown, {screen.x + dx, screen.y + dy, screen.w, screen.h}, align);
+                        }
+                    }
+                    text.color = whitened(text.color);
+                }
+                drawText(canvas, text, shown, screen, align);
             }
             break;
         }
@@ -939,6 +973,33 @@ void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vec
              scaled({box.x, y, box.w, kPager}), Align::Center);
 }
 
+// La pochette couvre tout le fond, rognée au centre, puis le voile du style assure la lecture.
+// Un fond sans couleur propre déborde un peu du texte qu'il porte
+void View::backdrop(Canvas& canvas, const Node& node, const Box& screen, const Picture& cover) {
+    const float margin = node.hasFill ? 0 : 10 * scale_;
+    const Box area{screen.x - margin, screen.y - margin, screen.w + 2 * margin, screen.h + 2 * margin};
+    if (area.w < 1 || area.h < 1) {
+        return;
+    }
+    const float ratio = area.w / area.h;
+    const int w = std::max(1, std::min(cover.width, static_cast<int>(std::lround(cover.height * ratio))));
+    const int h = std::max(1, std::min(cover.height, static_cast<int>(std::lround(cover.width / ratio))));
+    if (croppedFrom_ != cover.rgba->data() || cropped_.width != w || cropped_.height != h) {
+        cropped_.width = w;
+        cropped_.height = h;
+        cropped_.rgba.resize(static_cast<size_t>(w) * h * 4);
+        const int left = (cover.width - w) / 2, top = (cover.height - h) / 2;
+        for (int y = 0; y < h; ++y) {
+            const auto from = cover.rgba->begin() + (static_cast<size_t>(top + y) * cover.width + left) * 4;
+            std::copy(from, from + w * 4, cropped_.rgba.begin() + static_cast<size_t>(y) * w * 4);
+        }
+        croppedFrom_ = cover.rgba->data();
+    }
+    const float radius = (node.radius > 0 ? node.radius : 12) * scale_;
+    canvas.draw(cropped_, area, radius);
+    canvas.fill(area, Paint::solid(node.veil), radius);
+}
+
 // Afficheur à points : des caractères d'un point d'épaisseur. Le texte prend la hauteur de sa
 // place, rapetisse s'il est long, puis est coupé. Les points éteints restent à peine visibles
 void View::drawMatrix(Canvas& canvas, const TextStyle& style, const std::string& text, const Box& box,
@@ -992,14 +1053,39 @@ void View::drawMatrix(Canvas& canvas, const TextStyle& style, const std::string&
             for (int column = 0; column < kDotColumns; ++column) {
                 if (written && (glyphs[static_cast<size_t>(index)][row] >> (kDotColumns - 1 - column) & 1)) {
                     dot(cell * kCell + column, row, 255);
-                } else if (row >= kDotBody && row < kDotBody + 7) {
+                } else if (!overCover_ && row >= kDotBody && row < kDotBody + 7) {
                     dot(cell * kCell + column, row, 20);
                 }
             }
         }
     }
-    canvas.mask(coverage.data(), width, height, static_cast<int>(std::lround(box.x)),
-                static_cast<int>(std::lround(box.y + (box.h - height) / 2)), style.color);
+    const int left = static_cast<int>(std::lround(box.x));
+    const int top = static_cast<int>(std::lround(box.y + (box.h - height) / 2));
+    Color ink = style.color;
+    if (overCover_) {
+        // Sur la pochette : un contour sombre détache les points, éclaircis vers le blanc
+        const int reach = std::max(2, static_cast<int>(std::lround(pitch * 0.55f)));
+        const int w = width + 2 * reach, h = height + 2 * reach;
+        std::vector<uint8_t> halo(static_cast<size_t>(w) * h, 0);
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const uint8_t lit = coverage[static_cast<size_t>(y) * width + x];
+                if (lit < 128) {
+                    continue;
+                }
+                for (int dy = -reach; dy <= reach; ++dy) {
+                    for (int dx = -reach; dx <= reach; ++dx) {
+                        if (dx * dx + dy * dy <= reach * reach) {
+                            halo[static_cast<size_t>(y + reach + dy) * w + (x + reach + dx)] = 225;
+                        }
+                    }
+                }
+            }
+        }
+        canvas.mask(halo.data(), w, h, left - reach, top - reach, Color{0, 0, 0, 255});
+        ink = whitened(ink);
+    }
+    canvas.mask(coverage.data(), width, height, left, top, ink);
 }
 
 void View::render(Canvas& canvas, const ScreenState& state) {

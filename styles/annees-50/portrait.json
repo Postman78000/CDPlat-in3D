@@ -330,7 +330,8 @@
               "corps": 80,
               "couleur": "#ffffff"
              }
-            ]
+            ],
+            "vignette": true
            }
           ],
           "h": 300,
@@ -636,7 +637,8 @@
          22
         ],
         "ecart": 10,
-        "repartition": "centre"
+        "repartition": "centre",
+        "fondPochette": "#fbf3dfc4"
        },
        {
         "type": "rangee",
@@ -669,7 +671,8 @@
           "marge": [
            10,
            18
-          ]
+          ],
+          "cadreSpectre": true
          }
         ],
         "h": 100

@@ -365,7 +365,8 @@
             "corps": 32,
             "couleur": "#ffffff"
            }
-          ]
+          ],
+          "vignette": true
          }
         ]
        },
@@ -411,7 +412,8 @@
             "corps": 24,
             "couleur": "#ffffff"
            }
-          ]
+          ],
+          "vignette": true
          }
         ]
        },
@@ -563,7 +565,8 @@
       ]
      }
     ],
-    "afficheur": true
+    "afficheur": true,
+    "fondPochette": "#05070d8c"
    },
    {
     "type": "colonne",

@@ -67,6 +67,11 @@ struct Node {
     bool capitals{false};               // texte en majuscules
     bool display{false};                // afficheur : noir quand l'appareil est éteint
     bool matrix{false};                 // texte en caractères à points
+    // Sans analyseur de spectre (cartes trop faibles) : la pochette sert de fond
+    bool backdrop{false};               // fond : la pochette, sous le voile
+    Color veil;
+    bool coverHidden{false};            // vignette, inutile quand la pochette est en fond
+    bool spectrumFrame{false};          // cadre du spectre, inutile sans lui
     int columns{0};                     // liste : grille de boutons à images, par pages
     float segment{0}, segmentPeriod{0}; // barres découpées ; liste : corps ; curseur : bouton
     std::string items;                  // « liste » ou « memoires »

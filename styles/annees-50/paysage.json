@@ -154,7 +154,8 @@
               "corps": 58,
               "couleur": "#ffffff"
              }
-            ]
+            ],
+            "vignette": true
            },
            {
             "type": "colonne",
@@ -463,7 +464,8 @@
            24
           ],
           "ecart": 24,
-          "alignement": "centre"
+          "alignement": "centre",
+          "fondPochette": "#fbf3dfc4"
          },
          {
           "type": "colonne",
@@ -670,7 +672,8 @@
           "marge": [
            10,
            18
-          ]
+          ],
+          "cadreSpectre": true
          },
          {
           "type": "rangee",
