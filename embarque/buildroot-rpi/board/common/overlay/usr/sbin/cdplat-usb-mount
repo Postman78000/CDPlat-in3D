@@ -8,7 +8,15 @@ case "$1" in
     [ -e "/sys/class/block/$DEV/${DEV}1" ] && exit 0
     mkdir -p "$MNT"
     echo "montage de /dev/$DEV" >>/run/cdplat-usb.log
-    mount -o ro,noatime "/dev/$DEV" "$MNT" 2>>/run/cdplat-usb.log || rmdir "$MNT"
+    # Cles FAT et exFAT inscriptibles par « pi » (depot de musiques par FTP), ecriture sans
+    # retard ; les autres formats, ou en cas d'echec, en lecture seule. ID_FS_TYPE vient d'udev
+    commun=rw,noatime,uid=1000,gid=1000,umask=022
+    case "$ID_FS_TYPE" in
+        vfat)  mount -t vfat -o "$commun,flush,utf8" "/dev/$DEV" "$MNT" ;;
+        exfat) mount -t exfat -o "$commun" "/dev/$DEV" "$MNT" ;;
+        *)     false ;;
+    esac 2>>/run/cdplat-usb.log ||
+        mount -o ro,noatime "/dev/$DEV" "$MNT" 2>>/run/cdplat-usb.log || rmdir "$MNT"
     ;;
   remove)
     umount -l "$MNT" 2>/dev/null

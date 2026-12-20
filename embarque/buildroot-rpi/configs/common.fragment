@@ -53,6 +53,13 @@ BR2_PACKAGE_WPA_SUPPLICANT_WPA3=y
 BR2_PACKAGE_WPA_SUPPLICANT_CTRL_IFACE=y
 BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
 
+# --- Acces a distance : SSH (dropbear) et FTP, compte « pi » seul (voir board/common/users.txt)
+BR2_PACKAGE_DROPBEAR=y
+BR2_PACKAGE_VSFTPD=y
+BR2_PACKAGE_SUDO=y
+BR2_ROOTFS_USERS_TABLES="$(BR2_EXTERNAL_CDPLAT_PATH)/board/common/users.txt"
+# BR2_TARGET_ENABLE_ROOT_LOGIN is not set
+
 # --- Mise a l'heure par le reseau (ntpd de BusyBox)
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_CDPLAT_PATH)/board/common/busybox.fragment"
 

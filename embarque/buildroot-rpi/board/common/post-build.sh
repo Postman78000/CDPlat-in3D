@@ -7,9 +7,14 @@ T="$1"
 sed -i '/getty/d' "$T/etc/inittab"
 
 # 2. Retire les services inutiles ou geres par cdplat-network
-for s in S01syslogd S02klogd S40network S41dhcpcd S45wpa_supplicant S80dhcp-relay S10mdev; do
+for s in S01syslogd S02klogd S40network S41dhcpcd S45wpa_supplicant S80dhcp-relay S10mdev \
+    S50dropbear S70vsftpd; do
     rm -f "$T/etc/init.d/$s"
 done
+
+# SSH et FTP sont lances par cdplat-network ; sudo refuse un fichier ouvert a l'ecriture
+chmod 0440 "$T/etc/sudoers.d/pi"
+chmod 0644 "$T/etc/vsftpd.conf" "$T/etc/vsftpd.userlist"
 
 # 3. Systeme en lecture seule : donnees volatiles dans /run (tmpfs)
 rm -rf "$T/var/lib/dhcpcd"

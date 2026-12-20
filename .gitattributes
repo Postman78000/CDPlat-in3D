@@ -36,3 +36,4 @@ tests/data/usb/*.wv binary
 tests/data/usb/*.py text eol=lf
 # Scripts et regles de l image Raspberry : un CR les rend inexecutables
 embarque/buildroot-rpi/board/common/overlay/** text eol=lf
+embarque/buildroot-rpi/board/common/users.txt text eol=lf

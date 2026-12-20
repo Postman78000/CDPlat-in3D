@@ -36,5 +36,13 @@ fi
 mkdir -p /run/dhcpcd-db
 dhcpcd -b -q
 
+# Acces a distance (compte « pi ») : SSH sans connexion root, cle de la machine gardee dans /data,
+# et FTP sur les cles USB
+mkdir -p /run/media /data/config/dropbear
+CLE=/data/config/dropbear/ed25519
+[ -s "$CLE" ] || { rm -f "$CLE"; dropbearkey -t ed25519 -f "$CLE" >/dev/null; }
+pidof dropbear >/dev/null || dropbear -w -r "$CLE"
+pidof vsftpd >/dev/null || vsftpd /etc/vsftpd.conf &
+
 # Mise a l'heure : ntpd reste en tache de fond et attend que le reseau arrive
 ntpd -p 0.pool.ntp.org -p 1.pool.ntp.org
