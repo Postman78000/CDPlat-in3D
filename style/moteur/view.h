@@ -78,6 +78,8 @@ private:
     TextStyle textStyle(const Node& node, float scale) const;
     Box scaled(const Box& box) const;
     const Zone* zoneAt(float x, float y) const;
+    const Zone* shownPress() const;     // l'appui à montrer : le doigt posé, ou un toucher bref
+    void pressMark(Canvas& canvas, const Box& box, float radius, float cut, float skew);
     Command command(const Zone& zone, Phase phase, float x) const;
 
     const Style& style_;
@@ -87,6 +89,8 @@ private:
     float width_{0}, height_{0};        // écran en unités de la maquette
     std::vector<Zone> zones_;
     std::optional<Zone> held_;
+    std::optional<Zone> flash_;     // touche relâchée avant d'avoir été assez vue
+    double shownAt_{-1};            // premier dessin de l'appui ; négatif : pas encore dessiné
     bool lit_{true};                // appareil en marche : voyants et afficheur
     bool animating_{false};
     bool disc_{true};

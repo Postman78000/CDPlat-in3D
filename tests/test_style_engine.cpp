@@ -798,6 +798,33 @@ void testBackground() {
     CHECK(view.touches(1380, 55));     // la touche marche
 }
 
+// Appui : visible même si le doigt est parti avant le dessin, puis effacé après 150 ms
+void testPressMark(const Style& style, const char* out) {
+    View view(style);
+    view.resize(1440, 700);
+    Canvas canvas;
+    canvas.resize(1440, 700);
+    const ScreenState state = demo();
+    const auto shot = [&](double time, const char* name) {
+        view.setTime(time);
+        view.render(canvas, state);
+        if (out && name) {
+            stbi_write_png((std::string(out) + "/appui-" + name + ".png").c_str(), 1440, 700, 4,
+                           canvas.image().rgba.data(), 1440 * 4);
+        }
+        return canvas.image().rgba;
+    };
+    const auto rest = shot(1.0, "repos");
+    CHECK(!view.press(300, 55).empty());
+    view.release(300, 55);
+    CHECK(shot(2.0, "appuye") != rest);
+    CHECK(view.animating());
+    CHECK(shot(2.3, nullptr) == rest);
+    view.press(300, 55);
+    view.release(5, 5);                 // relâché ailleurs : rien ne reste
+    CHECK(shot(3.0, nullptr) == rest);
+}
+
 int main(int argc, char** argv) {
     Style style;
     std::vector<std::string> errors;
@@ -824,6 +851,7 @@ int main(int argc, char** argv) {
     testKanji();
     testTexts(style);
     testTouch(style);
+    testPressMark(style, argc > 1 ? argv[1] : nullptr);
     testUpdate(style);
     testBandDrag(style);
     testPowerAndStop(style);
@@ -860,8 +888,9 @@ int main(int argc, char** argv) {
             const double mean = difference(canvas, std::string("A-champagne-") + screen.name + ".png");
             std::cout << screen.name << " : écart moyen " << mean << '\n';
             // Le spectre de l'aperçu est aléatoire ; les titres en points, demandés, s'écartent aussi de la
-            // maquette, davantage en portrait où ils occupent plus de place
-            CHECK(mean >= 0 && mean < (screen.w < screen.h ? 27 : 16));    // listes agrandies à la demande
+            // maquette, davantage en portrait où ils occupent plus de place. Le spectre a aussi moins de barres et
+            // de briques que la maquette, pour le Raspberry Pi Zero W
+            CHECK(mean >= 0 && mean < (screen.w < screen.h ? 27 : 17));    // listes agrandies à la demande
         }
         if (argc > 1) {
             stbi_write_png((std::string(argv[1]) + "/" + screen.name + ".png").c_str(), screen.w, screen.h, 4,

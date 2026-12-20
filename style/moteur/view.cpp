@@ -11,6 +11,10 @@
 #include <tuple>
 
 namespace cdpstyle {
+
+namespace {
+constexpr double kPressShown = 0.15;     // durée minimale d'un appui à l'écran, en secondes
+}
 namespace {
 
 constexpr const char* kPage = "memoires.page";    // flèches de la grille, internes au dessin
@@ -125,6 +129,7 @@ void View::resize(int width, int height) {
     height_ = height / scale_;
     zones_.clear();
     held_.reset();
+    flash_.reset();
     drawn_.clear();
 }
 
@@ -334,7 +339,8 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
         active = false;
     }
     if (!node.command.empty() && node.type != NodeType::List) {
-        pressed = held_ && held_->node == &node;
+        const Zone* shown = shownPress();
+        pressed = shown && shown->node == &node;
         zones_.push_back({&node, scaled(box), node.value, node.command, {}});
         if (pressed) {
             box.y += node.pressedOffset;
@@ -387,6 +393,10 @@ void View::paint(Canvas& canvas, const Node& node, Box box, const ScreenState& s
     }
     leaf(canvas, node, box, state, active);
     children(canvas, node, box, state, active);
+    // Par-dessus le contenu. Les curseurs montrent déjà le doigt par leur position
+    if (pressed && node.type != NodeType::Slider && node.type != NodeType::Needle) {
+        pressMark(canvas, box, node.radius, node.cut, node.skew);
+    }
 }
 
 void View::leaf(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state, bool active) {
@@ -858,13 +868,17 @@ void View::grid(Canvas& canvas, const Node& node, const Box& box, const std::vec
         Box cell{box.x + kGap + static_cast<float>(i % columns) * (w + kGap),
                  box.y + kGap + static_cast<float>(i / columns) * (h + kGap), w, h};
         const int value = node.command == "memoire" ? slot + 1 : slot;
-        const bool pressed = held_ && held_->node == &node && held_->value == value;
+        const Zone* shown = shownPress();
+        const bool pressed = shown && shown->node == &node && shown->value == value;
         if (!node.command.empty()) {
             zones_.push_back({&node, scaled(cell), value, node.command, {}});
         }
         cell.y += pressed ? 2.0f : 0.0f;
         canvas.shadow(scaled(cell), {0, (pressed ? 1 : 3) * s, 4 * s, 0, {70, 48, 20, 90}, false}, 9 * s);
         canvas.fill(scaled(cell), Paint::solid(item.filled ? colors.key : colors.panel), 9 * s);
+        if (pressed) {
+            pressMark(canvas, cell, 9, 0, 0);
+        }
         const Box inner{cell.x + 4, cell.y + 4, cell.w - 8, cell.h - 8};
         const Picture& logo = item.picture;
         if (!lit_) {
@@ -1011,6 +1025,12 @@ void View::compose(Canvas& canvas, const ScreenState& state) {
     zones_.clear();
     lit_ = state.flag("marche");
     animating_ = false;
+    if (flash_ && shownAt_ >= 0 && time_ - shownAt_ >= kPressShown) {
+        flash_.reset();
+    }
+    if ((held_ || flash_) && shownAt_ < 0) {
+        shownAt_ = time_;
+    }
     if (root_) {
         paint(canvas, *root_, {0, 0, width_, height_}, state, false);
         if (state.window.kind != WindowKind::None) {
@@ -1018,6 +1038,32 @@ void View::compose(Canvas& canvas, const ScreenState& state) {
             ripples_.clear();     // rien ne passe devant une fenêtre
         }
     }
+    animating_ = animating_ || flash_.has_value();      // à redessiner pour l'éteindre
+}
+
+const View::Zone* View::shownPress() const {
+    return held_ ? &*held_ : flash_ ? &*flash_ : nullptr;
+}
+
+// Voile et double contour aux couleurs du style : visibles autour du doigt, sur tout fond
+void View::pressMark(Canvas& canvas, const Box& box, float radius, float cut, float skew) {
+    const float s = scale_;
+    const Box screen = scaled(box);
+    Color veil = style_.window.accent;
+    veil.a = 80;
+    const Color accent = style_.window.accent;
+    if (cut > 0 || skew > 0) {
+        const std::vector<Point> corners = skew > 0 ? slanted(screen, skew * s) : octagon(screen, cut * s);
+        canvas.polygon(corners, Paint::solid(veil));
+        for (size_t i = 0; i < corners.size(); ++i) {
+            canvas.line(corners[i], corners[(i + 1) % corners.size()], 5 * s, accent);
+        }
+        return;
+    }
+    canvas.fill(screen, Paint::solid(veil), radius * s);
+    canvas.stroke(screen, Paint::solid(accent), 5 * s, radius * s);
+    const Box inner{screen.x + 5 * s, screen.y + 5 * s, screen.w - 10 * s, screen.h - 10 * s};
+    canvas.stroke(inner, Paint::solid(style_.window.panel), 2 * s, std::max(0.0f, radius - 5) * s);
 }
 
 std::vector<IRect> View::update(Canvas& canvas, const ScreenState& state) {
@@ -1093,6 +1139,8 @@ std::vector<Command> View::press(float x, float y) {
         return {};
     }
     held_ = *zone;
+    flash_.reset();
+    shownAt_ = -1;
     if (zone->command == kBand) {
         return {bandCommand(zone->box, zone->value, zone->text, y)};
     }
@@ -1148,6 +1196,9 @@ std::vector<Command> View::release(float x, float y) {
     const Zone* zone = zoneAt(x, y);
     const bool same = zone && zone->node == held->node && zone->value == held->value &&
                       zone->command == held->command && zone->text == held->text;
+    if (same && held->node) {
+        flash_ = held;
+    }
     if (!held->node) {
         return same ? std::vector<Command>{{held->command, Phase::Tap, held->value, held->text}}
                     : std::vector<Command>{};

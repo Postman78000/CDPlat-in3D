@@ -484,11 +484,11 @@
      {
       "type": "spectre",
       "h": 36,
-      "nombre": 24,
-      "ecart": 3,
+      "nombre": 16,
+      "ecart": 4,
       "segments": [
-       4,
-       6
+       6,
+       9
       ],
       "paliers": [
        [
