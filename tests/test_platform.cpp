@@ -2,6 +2,7 @@
 #include "platform_env.h"
 #include "platform_paths.h"
 #include "plugin_loader.h"
+#include "system_power.h"
 #include "test_check.h"
 
 #include <fstream>
@@ -9,7 +10,30 @@
 
 namespace fs = std::filesystem;
 
+// Arrêt après 5 secondes, annulé par la remise en marche, jamais au démarrage ni au changement
+// d'appareil
+void testPowerOffTimer() {
+    cdp::PowerOffTimer timer;
+    const auto start = cdp::PowerOffTimer::Clock::now();
+    const auto at = [&](int ms) { return start + std::chrono::milliseconds(ms); };
+    CHECK(!timer.update("cd", false, at(0)));
+    CHECK(!timer.update("cd", false, at(60000)));
+    CHECK(!timer.update("cd", true, at(61000)));
+    CHECK(!timer.update("cd", false, at(62000)));
+    CHECK(!timer.update("cd", false, at(66900)));
+    CHECK(timer.update("cd", false, at(67000)));
+    CHECK(!timer.update("cd", false, at(80000)));
+    CHECK(!timer.update("cd", true, at(81000)));
+    CHECK(!timer.update("cd", false, at(82000)));
+    CHECK(!timer.update("cd", true, at(84000)));
+    CHECK(!timer.update("cd", true, at(90000)));
+    CHECK(!timer.update("radio", false, at(91000)));
+    CHECK(!timer.update("radio", false, at(99000)));
+    CHECK(!cdp::onRaspberryPi("fichier-absent"));
+}
+
 int main() {
+    testPowerOffTimer();
     const fs::path root = fs::temp_directory_path() / "cdp_test_platform";
     fs::remove_all(root);
     fs::create_directories(root / "from");

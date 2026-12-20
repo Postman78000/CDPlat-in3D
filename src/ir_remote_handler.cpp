@@ -3,6 +3,7 @@
 #include "../core/platform_paths.h"
 #include <gpiod.h>
 #include <cerrno>
+#include <cstdio>
 #include <fcntl.h>
 #include <unistd.h>
 #include <filesystem>
@@ -389,6 +390,26 @@ void IRRemoteHandler::decodeAndDispatch(const std::vector<int>& durations_us, Ne
 }
 
 void IRRemoteHandler::run() {
+    // Plusieurs broches proposées : celle qu'un récepteur tient à l'état haut
+    const std::vector<int> lines = irGpioLines();
+    if (lines.size() > 1 && onRaspberry()) {
+        bool found = false;
+        for (const int line : lines) {
+            gpiod_line_request* probe = requestIrLine(gpio_chip_, static_cast<unsigned int>(line));
+            if (!probe) {
+                continue;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            found = gpiod_line_request_get_value(probe, static_cast<unsigned int>(line)) == 1;
+            gpiod_line_request_release(probe);
+            if (found) {
+                gpio_line_ = line;
+                break;
+            }
+        }
+        std::fprintf(stderr, found ? "[IR] recepteur detecte sur GPIO%d\n"
+                                   : "[IR] aucun recepteur detecte, ecoute de GPIO%d\n", gpio_line_);
+    }
     const unsigned int line_index = static_cast<unsigned int>(gpio_line_);
     gpiod_line_request* request = requestIrLine(gpio_chip_, line_index);
     if (!request) {

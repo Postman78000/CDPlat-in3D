@@ -13,6 +13,16 @@ GENIMAGE_TMP="${BUILD_DIR}/genimage.tmp"
 sed -i '/^dtoverlay=vc4-/d; /^disable_splash=/d; /^boot_delay=/d; /# --- CDPlat-in3D/,$d' "$CFG"
 cat "${COMMON}/config-extra.txt" >> "$CFG"
 
+# Variante de l'overlay du X400 et de l'IQaudIO DAC+ avec « unmute_amp » (GPIO22) : chargee par
+# cdplat-son, qui ne peut pas passer de parametre a un overlay
+OVERLAYS="${BINARIES_DIR}/rpi-firmware/overlays"
+"${HOST_DIR}/bin/dtc" -q -I dtb -O dts "${OVERLAYS}/iqaudio-dacplus.dtbo" |
+	sed 's/^\([[:space:]]*\)compatible = "iqaudio,iqaudio-dac";/&\n\1iqaudio-dac,unmute-amp;/' \
+		>"${BINARIES_DIR}/iqaudio-unmute.dts"
+grep -q 'iqaudio-dac,unmute-amp;' "${BINARIES_DIR}/iqaudio-unmute.dts"
+"${HOST_DIR}/bin/dtc" -q -I dts -O dtb -o "${OVERLAYS}/iqaudio-dacplus-unmute.dtbo" \
+	"${BINARIES_DIR}/iqaudio-unmute.dts"
+
 # 2. Liste des fichiers de la partition de demarrage, avec le fichier de reglage du Wi-Fi a remplir
 cp "${COMMON}/wpa_supplicant.conf.exemple" "${BINARIES_DIR}/wpa_supplicant.conf"
 # Date de l'image, pour savoir depuis un PC laquelle est sur la carte

@@ -22,6 +22,7 @@
 #include "core/platform.h"
 #include "core/platform_paths.h"
 #include "core/plugin_interface.h"
+#include "core/system_power.h"
 #include "plugins/common/keymap.h"
 #include "src/runtime_log.h"
 
@@ -586,6 +587,20 @@ public:
                 state_.window.lines = {cdpack::text("volume.limite.texte",
                                                     {{"valeur", std::to_string(cdp::volumeLimit())}})};
             }
+            // Raspberry éteint depuis 5 secondes sans remise en marche : arrêt du système
+            if (raspberry_ && powerTimer_.update(active().id(), active().isOn(), now)) {
+                powerOffAt_ = now + std::chrono::seconds(1);    // le temps d'afficher le message
+                dirty_ = true;
+            }
+            if (powerOffAt_ != Clock::time_point{}) {
+                state_.window = Window{};
+                state_.window.kind = WindowKind::Message;
+                state_.window.title = cdpack::text("systeme.extinction.titre");
+                state_.window.lines = {cdpack::text("systeme.extinction.texte")};
+            }
+            if (!spectrum_) {
+                state_.spectrum.clear();    // il ne doit pas non plus provoquer de redessin
+            }
             std::string next = signature(state_);
             if (carousel()) {
                 drawn.clear();
@@ -603,6 +618,13 @@ public:
                 drawn = std::move(next);
                 redraw_ = false;
                 dirty_ = false;
+            }
+            // Après le dessin du message ; « poweroff » laisse init arrêter l'application
+            if (powerOffAt_ != Clock::time_point{} && now >= powerOffAt_) {
+                powerOffAt_ = {};
+                if (!cdp::powerOffSystem()) {
+                    report("extinction refusée par le système");
+                }
             }
 #ifdef CDP_STYLE_FRAMEBUFFER
             // Chaque seconde : rallume l'écran et recouvre ce qu'un autre programme y aurait écrit
@@ -1076,6 +1098,7 @@ private:
 #ifndef CDP_STYLE_CD
         view_->setDisc(false);
 #endif
+        view_->setSpectrum(spectrum_);
     }
 
     void openStyles() {
@@ -1528,6 +1551,11 @@ private:
     ScreenState state_;
     std::string switchTarget_;
     bool rotationOpen_{false};
+    // Cartes trop faibles (cdplat-launch) : pochette en fond à la place de l'analyseur de spectre
+    const bool spectrum_{environment("CDPLAT_IN3D_SPECTRUM") != "0"};
+    const bool raspberry_{cdp::onRaspberryPi()};
+    cdp::PowerOffTimer powerTimer_;
+    Clock::time_point powerOffAt_{};    // extinction demandée, message à l'écran
     bool stylesOpen_{false};
     int styleChoice_{0};
     std::vector<std::pair<fs::path, std::string>> styles_;

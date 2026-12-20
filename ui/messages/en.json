@@ -1,5 +1,7 @@
 {
   "_commentaire": "Interface texts, English. Keys must exist in fr.json (fallback to French otherwise). {name}: value inserted by the program.",
+  "systeme.extinction.titre": "Shutting down",
+  "systeme.extinction.texte": "The Raspberry is shutting down. Wait before cutting the power.",
   "volume.limite.titre": "Volume limited",
   "volume.limite.texte": "HDMI output: the volume is limited to {valeur}%. Above that, some screens switch off.",
   "configuration.titre": "Settings",

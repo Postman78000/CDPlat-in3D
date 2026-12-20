@@ -52,7 +52,12 @@ fi
 
 [ -d "$CONFIGFS/device-tree" ] || mount -t configfs none "$CONFIGFS"
 dossier="$CONFIGFS/device-tree/overlays/cdplat-son"
-if ! mkdir "$dossier" || ! cat "$BOOT/overlays/$pilote.dtbo" >"$dossier/dtbo"; then
+# X400 et IQaudIO DAC+ : la variante de l'image reveille aussi l'ampli (GPIO22)
+fichier="$pilote"
+if [ "$pilote" = iqaudio-dacplus ] && [ -f "$BOOT/overlays/$pilote-unmute.dtbo" ]; then
+    fichier="$pilote-unmute"
+fi
+if ! mkdir "$dossier" || ! cat "$BOOT/overlays/$fichier.dtbo" >"$dossier/dtbo"; then
     echo "carte son detectee, chargement de $pilote impossible"
     exit 1
 fi

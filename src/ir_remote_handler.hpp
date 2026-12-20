@@ -77,17 +77,28 @@ using IRUnknownRemoteCallback = std::function<void()>;
 
 // Broche du récepteur (numéro BCM) : GPIO18, ou CDPLAT_IR_GPIO. Avec une carte son I2S (X400,
 // HiFiBerry), GPIO18 porte l'horloge audio et le lanceur du Raspberry désigne GPIO26
-inline int irGpioLine() {
+// CDPLAT_IR_GPIO peut donner plusieurs broches (« 26,25,17 ») : la première où un récepteur est
+// détecté est écoutée, à défaut la première de la liste
+inline std::vector<int> irGpioLines() {
+    std::vector<int> lines;
     const char* text = std::getenv("CDPLAT_IR_GPIO");
-    if (text && *text) {
+    while (text && *text) {
         char* end = nullptr;
         const long line = std::strtol(text, &end, 10);
-        if (*end == '\0' && line >= 0 && line <= 53) {
-            return static_cast<int>(line);
+        if (end == text || (*end != '\0' && *end != ',') || line < 0 || line > 53) {
+            lines.clear();
+            break;
         }
+        lines.push_back(static_cast<int>(line));
+        text = *end == ',' ? end + 1 : end;
     }
-    return 18;
+    if (lines.empty()) {
+        lines.push_back(18);
+    }
+    return lines;
 }
+
+inline int irGpioLine() { return irGpioLines().front(); }
 
 // Récepteur USB brut (rc-core) : durées lues sur /dev/lircN, au format MODE2 (type dans l'octet
 // de poids fort : 0 espace, 1 impulsion, 3 silence). Vrai quand une trame entière est prête
