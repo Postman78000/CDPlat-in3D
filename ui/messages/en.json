@@ -9,6 +9,7 @@
   "configuration.wifi": "Wi-Fi network",
   "configuration.bluetooth": "Bluetooth output",
   "configuration.appairer": "Pair a Bluetooth remote",
+  "configuration.infrarouge": "Set up the infrared remote",
   "configuration.source": "Source: drive or folder",
   "configuration.dossiers": "Rename or remove a folder",
   "wifi.titre": "Wi-Fi networks",

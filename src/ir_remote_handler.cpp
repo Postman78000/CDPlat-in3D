@@ -3,6 +3,9 @@
 #include "../core/platform_paths.h"
 #include <gpiod.h>
 #include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
+#include <filesystem>
 #include <chrono>
 #include <cstring>
 #include <iomanip>
@@ -185,6 +188,70 @@ char IRRemoteHandler::mapButtonToCommand(IRButton button) {
     }
 }
 
+namespace {
+
+long long steadyMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool onRaspberry() {
+    std::ifstream in("/proc/device-tree/model");
+    std::string model;
+    std::getline(in, model);
+    return model.find("Raspberry Pi") != std::string::npos;
+}
+
+// Premier /dev/lircN porté par un périphérique USB (le CEC du HDMI en crée un aussi)
+int openUsbLirc() {
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator("/sys/class/lirc", ec)) {
+        const std::string real = std::filesystem::canonical(entry.path(), ec).string();
+        if (!ec && real.find("/usb") != std::string::npos) {
+            const std::string device = "/dev/" + entry.path().filename().string();
+            const int fd = ::open(device.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+            if (fd >= 0) {
+                return fd;
+            }
+        }
+    }
+    return -1;
+}
+
+// Entrée GPIO avec rappel vers la masse ; nullptr si la puce ou la ligne ne sont pas disponibles
+gpiod_line_request* requestIrLine(const std::string& chip_path, unsigned int line) {
+    gpiod_chip* chip = gpiod_chip_open(chip_path.c_str());
+    if (!chip) {
+        return nullptr;
+    }
+    gpiod_line_settings* settings = gpiod_line_settings_new();
+    gpiod_line_config* line_cfg = gpiod_line_config_new();
+    gpiod_request_config* req_cfg = gpiod_request_config_new();
+    gpiod_line_request* request = nullptr;
+    if (settings && line_cfg && req_cfg &&
+        gpiod_line_settings_set_direction(settings, GPIOD_LINE_DIRECTION_INPUT) == 0 &&
+        gpiod_line_settings_set_bias(settings, GPIOD_LINE_BIAS_PULL_DOWN) == 0 &&
+        gpiod_line_config_add_line_settings(line_cfg, &line, 1, settings) == 0) {
+        gpiod_request_config_set_consumer(req_cfg, "ir-remote-handler");
+        request = gpiod_chip_request_lines(chip, req_cfg, line_cfg);
+    }
+    gpiod_line_settings_free(settings);
+    gpiod_line_config_free(line_cfg);
+    gpiod_request_config_free(req_cfg);
+    gpiod_chip_close(chip);     // la demande de ligne reste valable
+    return request;
+}
+
+} // namespace
+
+bool IRRemoteHandler::sensorPresent() const {
+    if (usb_open_) {
+        return true;
+    }
+    const long long seen = last_idle_high_ms_;
+    return seen >= 0 && steadyMs() - seen < 1000;
+}
+
 void* IRRemoteHandler::threadFunc(void* arg) {
     IRRemoteHandler* self = static_cast<IRRemoteHandler*>(arg);
     self->run();
@@ -322,78 +389,73 @@ void IRRemoteHandler::decodeAndDispatch(const std::vector<int>& durations_us, Ne
 }
 
 void IRRemoteHandler::run() {
-    gpiod_chip* chip = gpiod_chip_open(gpio_chip_.c_str());
-    if (!chip) {
-        ERROR_PRINT("IR: Failed to open GPIO chip %s (%s)\n", gpio_chip_.c_str(), std::strerror(errno));
-        return;
-    }
-
     const unsigned int line_index = static_cast<unsigned int>(gpio_line_);
-    const unsigned int offsets[] = {line_index};
-
-    gpiod_line_settings* settings = gpiod_line_settings_new();
-    gpiod_line_config* line_cfg = gpiod_line_config_new();
-    gpiod_request_config* req_cfg = gpiod_request_config_new();
-    
-    if (!settings || !line_cfg || !req_cfg) {
-        ERROR_PRINT("IR: GPIO allocation failed");
-        gpiod_line_settings_free(settings);
-        gpiod_line_config_free(line_cfg);
-        gpiod_request_config_free(req_cfg);
-        gpiod_chip_close(chip);
-        return;
-    }
-
-    gpiod_request_config_set_consumer(req_cfg, "ir-remote-handler");
-
-    if (gpiod_line_settings_set_direction(settings, GPIOD_LINE_DIRECTION_INPUT) < 0 ||
-        gpiod_line_config_add_line_settings(line_cfg, offsets, 1, settings) < 0) {
-        ERROR_PRINT("IR: GPIO configuration failed");
-        gpiod_line_settings_free(settings);
-        gpiod_line_config_free(line_cfg);
-        gpiod_request_config_free(req_cfg);
-        gpiod_chip_close(chip);
-        return;
-    }
-
-    gpiod_line_request* request = gpiod_chip_request_lines(chip, req_cfg, line_cfg);
-    gpiod_line_settings_free(settings);
-    gpiod_line_config_free(line_cfg);
-    gpiod_request_config_free(req_cfg);
-
+    gpiod_line_request* request = requestIrLine(gpio_chip_, line_index);
     if (!request) {
         ERROR_PRINT("IR: Failed to request GPIO line %d (%s)\n", gpio_line_, std::strerror(errno));
-        gpiod_chip_close(chip);
-        return;
+    } else {
+        DEBUG_PRINT("IR: Listening on " << gpio_chip_ << " line " << gpio_line_);
     }
-
-    DEBUG_PRINT("IR: Listening on " << gpio_chip_ << " line " << gpio_line_);
+    // La présence ne se devine sur GPIO que sur Raspberry : ailleurs la ligne a un autre usage
+    const bool detect_gpio = request && onRaspberry();
 
     std::vector<int> durations_us;
     durations_us.reserve(100);
+    std::vector<int> usb_durations_us;
 
     bool in_frame = false;
-    std::chrono::steady_clock::time_point last_edge_time{};
+    std::chrono::steady_clock::time_point last_edge_time = std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point next_usb_read{};
+    std::chrono::steady_clock::time_point next_usb_search{};
     NecFrame last_frame;
+    int usb = -1;
 
-    int last_value = gpiod_line_request_get_value(request, line_index);
-    if (last_value < 0) {
-        ERROR_PRINT("IR: GPIO read failed");
-        gpiod_line_request_release(request);
-        gpiod_chip_close(chip);
-        return;
-    }
-
-    last_edge_time = std::chrono::steady_clock::now();
+    int last_value = request ? gpiod_line_request_get_value(request, line_index) : 1;
 
     while (running_) {
+        const auto now = std::chrono::steady_clock::now();
+
+        // Récepteur USB, branché à tout moment : le noyau garde les durées entre deux lectures
+        if (usb < 0 && now >= next_usb_search) {
+            next_usb_search = now + std::chrono::seconds(2);
+            usb = openUsbLirc();
+            usb_open_ = usb >= 0;
+            usb_durations_us.clear();
+        }
+        if (usb >= 0 && now >= next_usb_read) {
+            next_usb_read = now + std::chrono::milliseconds(10);
+            uint32_t samples[64];
+            ssize_t got;
+            while ((got = ::read(usb, samples, sizeof(samples))) > 0) {
+                for (ssize_t i = 0; i < got / static_cast<ssize_t>(sizeof(uint32_t)); ++i) {
+                    if (irLircFeed(samples[i], usb_durations_us)) {
+                        decodeAndDispatch(usb_durations_us, last_frame);
+                        usb_durations_us.clear();
+                    }
+                }
+            }
+            if (got == 0 || (got < 0 && errno != EAGAIN && errno != EINTR)) {
+                ::close(usb);       // débranché
+                usb = -1;
+                usb_open_ = false;
+            }
+        }
+
+        if (!request) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+
         const int current_value = gpiod_line_request_get_value(request, line_index);
         if (current_value < 0) {
             ERROR_PRINT("IR: GPIO read error");
-            break;
+            gpiod_line_request_release(request);
+            request = nullptr;
+            continue;
         }
-
-        const auto now = std::chrono::steady_clock::now();
+        if (detect_gpio && current_value == 1) {
+            last_idle_high_ms_ = steadyMs();
+        }
 
         if (current_value != last_value) {
             if (!in_frame) {
@@ -436,8 +498,13 @@ void IRRemoteHandler::run() {
         std::this_thread::sleep_for(std::chrono::microseconds(50));
     }
 
-    gpiod_line_request_release(request);
-    gpiod_chip_close(chip);
+    if (request) {
+        gpiod_line_request_release(request);
+    }
+    if (usb >= 0) {
+        ::close(usb);
+    }
+    usb_open_ = false;
     DEBUG_PRINT("IR: Stopped");
 }
 

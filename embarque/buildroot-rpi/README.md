@@ -45,7 +45,7 @@ make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
 | `board/common/linux.fragment` | Noyau dédié : CD USB, FAT/exFAT, DRM et fbdev intégrés ; systèmes de fichiers, Wi-Fi et réseaux inutiles retirés |
 | `board/common/cmdline.txt` | Démarrage silencieux, racine en lecture seule |
 | `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai, bus I2C |
-| `board/common/overlay/usr/sbin/cdplat-son` | Détecte une carte son I2S PCM5122 (Suptronics X400 en `0x4c`, HiFiBerry DAC+ en `0x4d`) et ne charge son pilote que si elle répond ; journal `/run/cdplat-son.log`. Un DAC sans I2C (PCM5102) est chargé si la sortie choisie est « DAC GPIO » |
+| `board/common/overlay/usr/sbin/cdplat-son` | Détecte une carte son I2S PCM5122 (Suptronics X400 en `0x4c`, HiFiBerry DAC+ en `0x4d`) et ne charge son pilote que si elle répond ; allume l'ampli casque TPA6133A2 (`0x60`) du X400 ; journal `/run/cdplat-son.log`. Un DAC sans I2C (PCM5102) est chargé si la sortie choisie est « DAC GPIO » |
 | `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
 | `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
 | `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
@@ -93,6 +93,15 @@ vers `/data` :
    `interface_unifiee`. Le lanceur relance l'appli si elle s'arrête.
 5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan, puis `ntpd` met l'horloge à l'heure
    (le Raspberry n'a pas d'horloge sauvegardée, et HTTPS exige une date juste).
+
+## Récepteur infrarouge
+
+Télécommande NEC. Récepteur alimenté en 3,3 V (borne 1), masse sur la borne 6, signal sur GPIO18
+(borne 12). Avec une carte son I2S, GPIO18 porte l'horloge audio : le signal va sur **GPIO26
+(borne 37)**, choisi par `cdplat-launch` (`CDPLAT_IR_GPIO`).
+
+Un récepteur USB brut (`/dev/lircN`) est aussi lu. Quand un capteur est détecté, le menu de la
+roue crantée propose « Configurer la télécommande infrarouge » (lecteur CD allumé).
 
 ## Sortie sonore
 

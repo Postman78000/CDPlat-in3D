@@ -376,6 +376,14 @@ void PlayerEngine::startIrLearning() {
 #endif
 }
 
+bool PlayerEngine::irSensorPresent() const {
+#ifdef HAVE_GPIOD
+    return ir_remote_handler_ && ir_remote_handler_->sensorPresent();
+#else
+    return false;
+#endif
+}
+
 void PlayerEngine::cancelIrLearning() {
 #ifdef HAVE_GPIOD
     if (ir_remote_handler_) ir_remote_handler_->cancelLearning();

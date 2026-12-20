@@ -153,6 +153,9 @@ std::vector<UiInput> cdInputs(const Command& command, const ScreenState& state) 
     if (command.name == "configuration.appairer") {
         return {makeInput<UiInput>(UiInput::Type::PairRemote)};
     }
+    if (command.name == "configuration.infrarouge") {
+        return {makeInput<UiInput>(UiInput::Type::LearnIr)};
+    }
     if (command.name == "volume.pas") {
         return one(UiInput::Type::VolumeStep, {}, command.value);
     }

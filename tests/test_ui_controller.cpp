@@ -38,6 +38,8 @@ public:
     void startIrLearning() override { ++irStarted; }
     void cancelIrLearning() override { ++irCancelled; }
     void commitIrLearning() override { ++irCommitted; }
+    bool irSensorPresent() const override { return irSensor; }
+    bool irSensor{false};
     void selectBluetoothDevice(int index) override { selections.push_back(index); }
     unsigned capabilities() const override { return caps; }
     int vol{100};
@@ -291,6 +293,17 @@ void testBluetoothInput(const LayoutModel& layout) {
     f.advance(30000);
     CHECK(!f.vm()["buttons"]["bluetooth"]["blinking"]);
     CHECK(!f.vm()["popups"]["pin"]["visible"]);
+}
+
+// Entrée « Télécommande infrarouge » : sans capteur détecté, rien ne démarre
+void testInfraredFromMenu(const LayoutModel& layout) {
+    Fixture f(layout);
+    f.powerOn();
+    f.input(Type::LearnIr, "");
+    CHECK(f.engine.irStarted == 0);
+    f.engine.irSensor = true;
+    f.input(Type::LearnIr, "");
+    CHECK(f.engine.irStarted == 1);
 }
 
 // Entrée « Sortie Bluetooth » de la fenêtre de configuration
@@ -748,6 +761,7 @@ int main() {
     testButtons(layout);
     testBluetoothOutput(layout);
     testBluetoothInput(layout);
+    testInfraredFromMenu(layout);
     testBluetoothFromMenu(layout);
     testUnavailable(layout);
     testDisc(layout);

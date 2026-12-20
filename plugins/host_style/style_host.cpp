@@ -875,6 +875,9 @@ private:
         if (id == "cd" && active().isOn() && (engine_->capabilities() & IPlayerEngine::CAP_BLUETOOTH) != 0) {
             config_.push_back("configuration.appairer");
         }
+        if (id == "cd" && active().isOn() && engine_->irSensorPresent()) {
+            config_.push_back("configuration.infrarouge");
+        }
         if (id == "usb" && active().isOn()) {
             config_.push_back("configuration.source");
             config_.push_back("configuration.dossiers");

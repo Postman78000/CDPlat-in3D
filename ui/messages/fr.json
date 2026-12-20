@@ -9,6 +9,7 @@
   "configuration.wifi": "Réseau Wi-Fi",
   "configuration.bluetooth": "Sortie Bluetooth",
   "configuration.appairer": "Appairer une télécommande Bluetooth",
+  "configuration.infrarouge": "Configurer la télécommande infrarouge",
   "configuration.source": "Source : clé ou dossier",
   "configuration.dossiers": "Renommer ou retirer un dossier",
   "wifi.titre": "Réseaux Wi-Fi",

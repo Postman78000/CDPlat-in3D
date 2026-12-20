@@ -18,11 +18,13 @@ export CDPLAT_IN3D_START_VOLUME=memoire
 # Son par HDMI : volume plafonne a 50 %, certains ecrans s'eteignant au-dela
 export CDPLAT_IN3D_HDMI_LIMIT=50
 # Carte son I2S : son pilote est charge si elle est detectee ; elle devient alors la sortie par
-# defaut, a la place du HDMI ou de la prise jack (un DAC USB reconnu reste prioritaire)
+# defaut, a la place du HDMI ou de la prise jack (un DAC USB reconnu reste prioritaire).
+# Elle occupe GPIO18 (horloge audio) : le recepteur infrarouge passe alors sur GPIO26
 /bin/sh /usr/sbin/cdplat-son >>/run/cdplat-son.log 2>&1
 for carte in IQaudIODAC sndrpihifiberry; do
     if grep -qs "$carte" /proc/asound/cards; then
         export ALSA_CARD="$carte"
+        export CDPLAT_IR_GPIO=26
     fi
 done
 mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" /run/dhcpcd

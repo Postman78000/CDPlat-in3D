@@ -240,6 +240,11 @@ void UiController::handleInput(const UiInput& input) {
             triggerBluetoothInputSelection();
         }
         break;
+    case UiInput::Type::LearnIr:
+        if (isPowerOn() && engine_.irSensorPresent()) {
+            engine_.startIrLearning();
+        }
+        break;
     case UiInput::Type::BtSelect:
             // Garde contre le relâchement qui a ouvert la popup
             if (bt_.visible && !bt_.loading && now_ - bt_.listShownAt >= cdpack::delays().cd.btListGuard) {

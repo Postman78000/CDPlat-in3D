@@ -2,6 +2,7 @@
 #define IR_REMOTE_HANDLER_HPP
 
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 #include <optional>
 #include <functional>
@@ -74,18 +75,54 @@ using IRLearningCallback = std::function<void(const IRLearningEvent& event)>;
 // Called when a valid IR frame arrives from an address that matches no known remote.
 using IRUnknownRemoteCallback = std::function<void()>;
 
+// Broche du récepteur (numéro BCM) : GPIO18, ou CDPLAT_IR_GPIO. Avec une carte son I2S (X400,
+// HiFiBerry), GPIO18 porte l'horloge audio et le lanceur du Raspberry désigne GPIO26
+inline int irGpioLine() {
+    const char* text = std::getenv("CDPLAT_IR_GPIO");
+    if (text && *text) {
+        char* end = nullptr;
+        const long line = std::strtol(text, &end, 10);
+        if (*end == '\0' && line >= 0 && line <= 53) {
+            return static_cast<int>(line);
+        }
+    }
+    return 18;
+}
+
+// Récepteur USB brut (rc-core) : durées lues sur /dev/lircN, au format MODE2 (type dans l'octet
+// de poids fort : 0 espace, 1 impulsion, 3 silence). Vrai quand une trame entière est prête
+inline bool irLircFeed(uint32_t sample, std::vector<int>& durations_us) {
+    const uint32_t type = sample >> 24;
+    const int length = static_cast<int>(sample & 0x00FFFFFF);
+    if (type == 1) {
+        durations_us.push_back(length);
+    } else if (type == 0 && !durations_us.empty() && length <= 12000) {
+        durations_us.push_back(length);
+    } else if ((type == 0 || type == 3) && !durations_us.empty()) {
+        return true;
+    }
+    if (durations_us.size() > 140) {
+        durations_us.clear();
+    }
+    return false;
+}
+
 /**
  * IR Remote Handler for NEC protocol decoding and command dispatching
  */
 class IRRemoteHandler {
 public:
-    IRRemoteHandler(const std::string& gpio_chip = "/dev/gpiochip0", int gpio_line = 18);
+    IRRemoteHandler(const std::string& gpio_chip = "/dev/gpiochip0", int gpio_line = irGpioLine());
     ~IRRemoteHandler();
 
     // Start/stop listening for IR signals
     bool start(IRCommandCallback callback);
     void stop();
     bool isRunning() const { return running_; }
+
+    // Un capteur est là : récepteur USB ouvert, ou, sur Raspberry, ligne GPIO tenue à l'état haut
+    // par la sortie d'un récepteur (au repos) malgré le rappel vers la masse
+    bool sensorPresent() const;
 
     // Learning mode: learn a new remote.
     // Sequence is the list of IRButton values to learn (in order).
@@ -123,6 +160,8 @@ private:
     std::string gpio_chip_;
     int gpio_line_;
     std::atomic<bool> running_;
+    std::atomic<bool> usb_open_{false};
+    std::atomic<long long> last_idle_high_ms_{-1};
     std::thread polling_thread_;
     IRCommandCallback callback_;
 
