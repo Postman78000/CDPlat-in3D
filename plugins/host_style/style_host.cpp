@@ -1551,8 +1551,8 @@ private:
     ScreenState state_;
     std::string switchTarget_;
     bool rotationOpen_{false};
-    // Cartes trop faibles (cdplat-launch) : pochette en fond à la place de l'analyseur de spectre
-    const bool spectrum_{environment("CDPLAT_IN3D_SPECTRUM") != "0"};
+    // Cartes trop faibles : pochette en fond à la place de l'analyseur de spectre
+    const bool spectrum_{environment("CDPLAT_IN3D_SPECTRUM") != "0" && !cdp::onArmv6()};
     const bool raspberry_{cdp::onRaspberryPi()};
     cdp::PowerOffTimer powerTimer_;
     Clock::time_point powerOffAt_{};    // extinction demandée, message à l'écran

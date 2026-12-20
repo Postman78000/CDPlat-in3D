@@ -6,6 +6,9 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#ifndef _WIN32
+#include <sys/utsname.h>
+#endif
 
 namespace cdp {
 
@@ -43,6 +46,17 @@ inline bool onRaspberryPi(const char* modelFile = "/proc/device-tree/model") {
     std::string model;
     std::getline(in, model);
     return model.find("Raspberry Pi") != std::string::npos;
+}
+
+// Zero, Zero W et Pi 1 (ARMv6) : trop faibles pour l'analyseur de spectre, y compris avec le
+// paquet installé sur Raspberry Pi OS
+inline bool onArmv6() {
+#ifndef _WIN32
+    utsname info{};
+    return uname(&info) == 0 && std::string(info.machine).rfind("armv6", 0) == 0;
+#else
+    return false;
+#endif
 }
 
 // Arrêt propre : systemd sur Raspberry Pi OS, « poweroff » de l'image embarquée sinon

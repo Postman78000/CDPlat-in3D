@@ -131,7 +131,7 @@ chaque redémarrage de WSL (la commande `run` le refait seule).
 
 ```bash
 tools/pios_armhf.sh setup           # une fois : image, paquets de compilation, vcpkg armv6-linux
-CDPLAT_IN3D_PACK_KEY=<clé privée officielle> ./build_deb_armhf.sh 4.1.0
+CDPLAT_IN3D_PACK_KEY=<clé privée officielle> ./build_deb_armhf.sh 4.2.0
 ```
 
 Le dépôt est monté dans le chroot en `/work` ; la compilation écrit dans `build/linux-armv6-release/`
@@ -167,7 +167,7 @@ Avec les dépendances `:armhf` installées (non essayé à ce jour), pour des ca
 ```bash
 cmake --preset linux-armhf-release
 cmake --build --preset linux-armhf-release
-./build_deb.sh 4.1.0 build/linux-armhf-release
+./build_deb.sh 4.2.0 build/linux-armhf-release
 ```
 
 ## Dépendances du paquet et première installation
@@ -183,8 +183,8 @@ Elle doit donc porter les bibliothèques de la cible : paquets `-dev` de l'archi
 Contrôle indépendant, à lancer sur une machine qui porte ces bibliothèques :
 
 ```bash
-tools/verifier_dependances.sh cdplat-in3d_4.1.0_arm64.deb
-tools/pios_armhf.sh run /work/tools/verifier_dependances.sh /work/cdplat-in3d_4.1.0_armhf.deb
+tools/verifier_dependances.sh cdplat-in3d_4.2.0_arm64.deb
+tools/pios_armhf.sh run /work/tools/verifier_dependances.sh /work/cdplat-in3d_4.2.0_armhf.deb
 ```
 
 Il relit les NEEDED de chaque binaire du `.deb`, trouve le paquet qui fournit chaque bibliothèque
@@ -235,7 +235,7 @@ installer.
 ./tools/setup_wsl_cross_compile.sh
 cmake --preset linux-arm64-release
 cmake --build --preset linux-arm64-release
-./build_deb_arm64.sh 4.1.0
+./build_deb_arm64.sh 4.2.0
 ```
 
 Pour exécuter les tests avec qemu, ajouter à la configuration
