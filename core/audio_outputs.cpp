@@ -237,7 +237,7 @@ std::vector<std::string> playbackDevices(OutputKind kind) {
     if (kind != OutputKind::Auto) {
         devices = outputDevices(kind, listSoundCards());
     }
-#ifdef __linux__
+#if CDP_AUDIO_ALSA   // ni Windows ni Android
     if (devices.empty()) {
         const std::string dac = detectUsbPlaybackDevice();
         if (!dac.empty()) {
