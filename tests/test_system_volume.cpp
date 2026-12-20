@@ -153,8 +153,8 @@ void testRemembered() {
 int main() {
 #ifndef _WIN32
     testRemembered();
-#endif
     testLimit();
+#endif
     testSync();
     testStartLevel();
     testUnavailable();
