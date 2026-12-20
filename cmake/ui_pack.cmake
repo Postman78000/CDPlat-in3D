@@ -110,6 +110,9 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/manifest.json")
         COMMENT "Pack d'interface"
         VERBATIM)
     add_custom_target(ui_pack ALL DEPENDS "${CMAKE_BINARY_DIR}/interface.cdpack")
+    # La règle qui crée la clé ne doit tourner que dans une cible : lancée par deux cibles en
+    # parallèle (Makefile), le pack serait signé par une autre clé que celle compilée
+    add_dependencies(ui_pack ui_pack_key)
 endif()
 
 # ---------------------------------------------------------------- tests
@@ -135,6 +138,7 @@ if(CDP_BUILD_TESTS)
         # La clé privée de développement doit exister avant le test
         add_custom_target(ui_pack_dev_key DEPENDS "${_ui_keys}/dev.key" "${_ui_keys}/dev.pub")
         add_dependencies(test_ui_pack_signature ui_pack_dev_key)
+        add_dependencies(ui_pack_dev_key ui_pack_key)
     endif()
 endif()
 

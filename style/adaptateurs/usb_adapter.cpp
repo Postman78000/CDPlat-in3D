@@ -196,6 +196,12 @@ std::vector<UsbInput> usbInputs(const Command& command, const ScreenState& state
     if (command.name == "volume") {
         return one(UsbInput::Type::Volume, {}, std::clamp(command.value, 0, 100));
     }
+    if (command.name == "configuration.source") {
+        return one(UsbInput::Type::ChooseSource);
+    }
+    if (command.name == "configuration.dossiers") {
+        return one(UsbInput::Type::ManageKeys);
+    }
     if (command.name == "volume.pas") {
         return one(UsbInput::Type::Wheel, "slider", -command.value);   // molette vers le haut : plus fort
     }

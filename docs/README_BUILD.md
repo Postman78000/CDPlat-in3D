@@ -62,7 +62,7 @@ lecteur de CD). Cahier des charges :
 [Interface unifiée à styles](Cahier%20des%20charges%20%E2%80%94%20Interface%20unifi%C3%A9e%20%C3%A0%20styles.md).
 
 - **Styles** : un dossier par style dans `styles/`, copié à côté de l'exécutable.
-  Un appui long hors de toute touche ouvre le choix ; il est enregistré dans
+  La roue crantée, à côté de Marche, ouvre le choix ; il est enregistré dans
   `style.txt` du dossier d'état. `CDPLAT_IN3D_STYLE_DIR` en impose un.
 - **Carrousel des pochettes** : en 3D ; `CDPLAT_IN3D_CARROUSEL=plat` le désactive.
 - **Raspberry Pi sans session graphique** : `CDPLAT_IN3D_OUTPUT=framebuffer`.
@@ -131,7 +131,7 @@ chaque redémarrage de WSL (la commande `run` le refait seule).
 
 ```bash
 tools/pios_armhf.sh setup           # une fois : image, paquets de compilation, vcpkg armv6-linux
-CDPLAT_IN3D_PACK_KEY=<clé privée officielle> ./build_deb_armhf.sh 4.1.0
+CDPLAT_IN3D_PACK_KEY=<clé privée officielle> ./build_deb_armhf.sh 4.2.0
 ```
 
 Le dépôt est monté dans le chroot en `/work` ; la compilation écrit dans `build/linux-armv6-release/`
@@ -167,7 +167,7 @@ Avec les dépendances `:armhf` installées (non essayé à ce jour), pour des ca
 ```bash
 cmake --preset linux-armhf-release
 cmake --build --preset linux-armhf-release
-./build_deb.sh 4.1.0 build/linux-armhf-release
+./build_deb.sh 4.2.0 build/linux-armhf-release
 ```
 
 ## Dépendances du paquet et première installation
@@ -183,8 +183,8 @@ Elle doit donc porter les bibliothèques de la cible : paquets `-dev` de l'archi
 Contrôle indépendant, à lancer sur une machine qui porte ces bibliothèques :
 
 ```bash
-tools/verifier_dependances.sh cdplat-in3d_4.1.0_arm64.deb
-tools/pios_armhf.sh run /work/tools/verifier_dependances.sh /work/cdplat-in3d_4.1.0_armhf.deb
+tools/verifier_dependances.sh cdplat-in3d_4.2.0_arm64.deb
+tools/pios_armhf.sh run /work/tools/verifier_dependances.sh /work/cdplat-in3d_4.2.0_armhf.deb
 ```
 
 Il relit les NEEDED de chaque binaire du `.deb`, trouve le paquet qui fournit chaque bibliothèque
@@ -235,7 +235,7 @@ installer.
 ./tools/setup_wsl_cross_compile.sh
 cmake --preset linux-arm64-release
 cmake --build --preset linux-arm64-release
-./build_deb_arm64.sh 4.1.0
+./build_deb_arm64.sh 4.2.0
 ```
 
 Pour exécuter les tests avec qemu, ajouter à la configuration

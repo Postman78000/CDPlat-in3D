@@ -5,6 +5,11 @@
 #include "core/system_volume.h"
 
 #include <atomic>
+#include <filesystem>
+#include <fstream>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 using namespace cdp;
 using std::chrono::milliseconds;
@@ -65,6 +70,30 @@ void testSync() {
     CHECK(sync->state().level == 80);
 }
 
+void testStartLevel() {
+    Mixer mixer;
+    mixer.level = 100;
+    auto sync = std::make_shared<SystemVolumeSync>(
+        [&mixer] { return std::make_unique<Backend>(mixer); }, milliseconds(5), 20);
+    VolumeLink link(sync);
+    int level = 0;
+    CHECK(link.follow(level) && level == 20);
+    CHECK(eventually([&] { return mixer.level == 20; }));
+    mixer.level = 70;                            // imposé une seule fois
+    CHECK(eventually([&] { return sync->state().level == 70; }));
+    CHECK(mixer.writes == 1);
+
+    // Mixeur apparu après le démarrage
+    Mixer late;
+    late.level = -1;
+    auto other = std::make_shared<SystemVolumeSync>(
+        [&late] { return std::make_unique<Backend>(late); }, milliseconds(5), 20);
+    CHECK(other->state().level == -1);
+    late.level = 100;
+    CHECK(eventually([&] { return late.level == 20; }));
+    CHECK(other->state().level == 20);
+}
+
 void testUnavailable() {
     auto sync = std::make_shared<SystemVolumeSync>(
         [] { return std::unique_ptr<IVolumeBackend>(); }, milliseconds(5));
@@ -78,8 +107,56 @@ void testUnavailable() {
 
 } // namespace
 
+#ifndef _WIN32
+// Mode « memoire » : zéro la première fois, puis le dernier niveau, commun aux appareils,
+// avec ou sans mixeur
+void testLimit() {
+    setVolumeLimit(50);
+    takeVolumeWarning();
+    CHECK(limitVolume(40) == 40 && !takeVolumeWarning());
+    CHECK(limitVolume(80) == 50);
+    CHECK(takeVolumeWarning() && !takeVolumeWarning());
+    Mixer mixer;
+    auto sync = std::make_shared<SystemVolumeSync>(
+        [&mixer] { return std::make_unique<Backend>(mixer); }, milliseconds(5));
+    mixer.level = 100;                                  // monté en dehors du programme
+    VolumeLink link(sync);
+    int level = 0;
+    CHECK(eventually([&] { link.follow(level); return level == 50; }));
+    CHECK(eventually([&] { return mixer.level == 50; }));
+    setVolumeLimit(-1);
+    takeVolumeWarning();
+}
+
+void testRemembered() {
+    const auto dir = std::filesystem::temp_directory_path() / ("cdp_volume_" + std::to_string(getpid()));
+    std::filesystem::remove_all(dir);
+    setenv("XDG_CONFIG_HOME", dir.c_str(), 1);
+    setenv("CDPLAT_IN3D_START_VOLUME", "memoire", 1);
+    CHECK(startVolume() == 0);
+    VolumeLink cd, radio;          // aucun mixeur : le HDMI du Raspberry
+    int cdLevel = 80, radioLevel = 80;
+    CHECK(cd.follow(cdLevel) && cdLevel == 0);
+    CHECK(radio.follow(radioLevel) && radioLevel == 0);
+    cd.set(35);
+    CHECK(radio.follow(radioLevel) && radioLevel == 35);
+    CHECK(radio.gain(radioLevel) == 35);
+    CHECK(startVolume() == 35);
+    int saved = -1;
+    std::ifstream(dir / "cdplat-in3d" / "volume") >> saved;
+    CHECK(saved == 35);
+    unsetenv("CDPLAT_IN3D_START_VOLUME");
+    std::filesystem::remove_all(dir);
+}
+#endif
+
 int main() {
+#ifndef _WIN32
+    testRemembered();
+    testLimit();
+#endif
     testSync();
+    testStartLevel();
     testUnavailable();
     CHECK(!VolumeLink().linked());
     return TEST_RESULT();

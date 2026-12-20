@@ -48,16 +48,19 @@ UiController::UiController(IPlayerEngine& engine, LayoutModel layout, UiHooks ho
     }
     // Le curseur reprend le volume de l'appareil ; à défaut, il démarre à 50 % (cahier §0.4)
     systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
-    const bool linked = systemVolume_.follow(volume_);
-    engine_.setVolume(linked ? 100 : kStartVolume);
+    const bool followed = systemVolume_.follow(volume_);
+    const bool linked = systemVolume_.linked();
+    const int forced = cdp::startVolume();
+    engine_.setVolume(linked ? 100 : followed ? volume_
+                                        : std::min(forced >= 0 ? forced : kStartVolume, cdp::volumeLimit()));
     if (!linked) {
-        volume_ = std::clamp(engine_.volume(), 0, 100);
+        volume_ = std::clamp(engine_.volume(), 0, cdp::volumeLimit());
     }
     muted_ = engine_.isMuted();
 }
 
 void UiController::applyVolume(int volume) {
-    volume_ = std::clamp(volume, 0, 100);
+    volume_ = cdp::limitVolume(volume);
     systemVolume_.set(volume_);
     engine_.setVolume(systemVolume_.gain(volume_));
 }
@@ -67,7 +70,7 @@ void UiController::followSystemVolume() {
     if (!systemVolume_.follow(level)) {
         return;
     }
-    engine_.setVolume(100);
+    engine_.setVolume(systemVolume_.gain(level));
     if (level == volume_) {
         return;
     }
@@ -173,12 +176,6 @@ void UiController::showMessage(const std::string& text) {
 // ============================================================================
 void UiController::runTimers() {
     for (Button& button : buttons_) {
-        if (button.pressed && !button.longPressTriggered && now_ - button.pressStart >= cdpack::delays().cd.longPress) {
-            button.longPressTriggered = true;
-            if (button.spec.name == "bluetooth") {
-                triggerBluetoothInputSelection();
-            }
-        }
         if (isSet(button.autoOffAt) && now_ >= button.autoOffAt) {
             button.on = false;
             button.autoOffAt = TimePoint{};
@@ -230,12 +227,25 @@ void UiController::handleInput(const UiInput& input) {
         case UiInput::Type::PointerCancel:
             for (Button& button : buttons_) {
                 button.pressed = false;
-                button.longPressTriggered = false;
             }
             pressedButton_.clear();
-            btIgnoreRelease_ = false;
             break;
-        case UiInput::Type::BtSelect:
+        case UiInput::Type::ChooseBluetooth:
+        if (isPowerOn() && hasCapability(IPlayerEngine::CAP_BLUETOOTH)) {
+            triggerBluetoothOutputSelection();
+        }
+        break;
+    case UiInput::Type::PairRemote:
+        if (isPowerOn() && hasCapability(IPlayerEngine::CAP_BLUETOOTH)) {
+            triggerBluetoothInputSelection();
+        }
+        break;
+    case UiInput::Type::LearnIr:
+        if (isPowerOn() && engine_.irSensorPresent()) {
+            engine_.startIrLearning();
+        }
+        break;
+    case UiInput::Type::BtSelect:
             // Garde contre le relâchement qui a ouvert la popup
             if (bt_.visible && !bt_.loading && now_ - bt_.listShownAt >= cdpack::delays().cd.btListGuard) {
                 handleBtSelect(input.index);
@@ -295,7 +305,6 @@ void UiController::handlePointerDown(const std::string& target) {
     }
     if (!button->pressed) {
         button->pressed = true;
-        button->longPressTriggered = false;
         button->pressStart = now_;
     }
     pressedButton_ = target;
@@ -313,9 +322,8 @@ void UiController::handlePointerUp(const std::string&) {
         return;
     }
     button->pressed = false;
-    const bool shortPress = !button->longPressTriggered && now_ - button->pressStart < cdpack::delays().cd.longPress;
-    button->longPressTriggered = false;
-    if (shortPress) {
+    // Maintenu trop longtemps : pas d'impulsion
+    if (now_ - button->pressStart < cdpack::delays().cd.longPress) {
         toggleButton(*button);
     }
     if (button->spec.name == "bluetooth") {
@@ -522,10 +530,6 @@ void UiController::bluetoothButtonReleased() {
     if (!button) {
         return;
     }
-    if (btIgnoreRelease_) {
-        btIgnoreRelease_ = false;
-        return;
-    }
     // Second clic pendant l'écoute : arrêt
     if (btListening_) {
         stopBluetoothListening();
@@ -553,7 +557,6 @@ void UiController::triggerBluetoothOutputSelection() {
 
 void UiController::triggerBluetoothInputSelection() {
     startBluetoothListening();
-    btIgnoreRelease_ = true;
     bt_ = BtPopup{};
     pin_ = PinPopup{};
     pin_.visible = true;
@@ -686,7 +689,11 @@ void UiController::handleEvent(const PlayerEvent& event) {
         case PlayerEvent::VOLUME_CHANGED:
             // Liée au système, la télécommande n'indique que le pas à lui appliquer
             if (!systemVolume_.linked()) {
-                volume_ = std::clamp(event.intValue, 0, 100);
+                volume_ = cdp::limitVolume(event.intValue);
+                systemVolume_.set(volume_);      // télécommande : niveau mémorisé
+                if (volume_ != event.intValue) {
+                    engine_.setVolume(systemVolume_.gain(volume_));
+                }
             } else if (event.volumeStep != 0) {
                 applyVolume(volume_ + event.volumeStep);
             } else {

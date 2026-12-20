@@ -1,0 +1,2 @@
+# utilisateur uid groupe gid mot_de_passe dossier shell groupes commentaire
+pi 1000 pi 1000 =1234 /run/media /bin/sh - CDPlat

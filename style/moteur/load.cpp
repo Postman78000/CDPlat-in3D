@@ -214,6 +214,12 @@ struct Loader {
         n.columns = source.value("colonnes", 0);
         n.matrix = source.value("matrice", false);
         n.display = source.value("afficheur", false);
+        n.backdrop = source.contains("fondPochette");
+        if (n.backdrop) {
+            n.veil = color(source["fondPochette"]);
+        }
+        n.coverHidden = source.value("vignette", false);
+        n.spectrumFrame = source.value("cadreSpectre", false);
         n.dimColor = source.contains("couleurSecondaire") ? color(source["couleurSecondaire"]) : n.color;
         n.labels = source.value("libelles", false);
         n.tint = source.value("teinte", false);

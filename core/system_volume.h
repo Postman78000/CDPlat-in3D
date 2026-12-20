@@ -40,8 +40,9 @@ class SystemVolumeSync : public ISystemVolume {
 public:
     using Factory = std::function<std::unique_ptr<IVolumeBackend>()>;
 
-    // `factory` est appelée sur le fil de synchronisation (COM, JNI) ; attend la première lecture
-    SystemVolumeSync(Factory factory, std::chrono::milliseconds period);
+    // `factory` est appelée sur le fil de synchronisation (COM, JNI) ; attend la première lecture.
+    // `startLevel` (0 à 100) est imposé au mixeur dès qu'il est lu ; -1 : niveau du mixeur conservé
+    SystemVolumeSync(Factory factory, std::chrono::milliseconds period, int startLevel = -1);
     ~SystemVolumeSync() override;
     SystemVolumeSync(const SystemVolumeSync&) = delete;
     SystemVolumeSync& operator=(const SystemVolumeSync&) = delete;
@@ -50,7 +51,7 @@ public:
     void setLevel(int level) override;
 
 private:
-    void run(const Factory& factory, std::chrono::milliseconds period);
+    void run(const Factory& factory, std::chrono::milliseconds period, int startLevel);
 
     mutable std::mutex mutex_;
     std::condition_variable wake_;
@@ -60,6 +61,24 @@ private:
     bool stop_{false};
     std::thread thread_;
 };
+
+// Volume imposé au démarrage par CDPLAT_IN3D_START_VOLUME (0 à 100) ; -1 : aucun.
+// Valeur « memoire » (image Raspberry) : le dernier niveau réglé, 0 la première fois
+int startVolume();
+
+// Mode « memoire » : enregistre le niveau, commun aux trois appareils ; sinon sans effet
+void rememberVolume(int level);
+// Mode « memoire » : vrai si le niveau commun a changé depuis `seen` ; il est alors dans `level`
+bool followRemembered(unsigned& seen, int& level);
+
+// Plafond du volume : CDPLAT_IN3D_HDMI_LIMIT (image Raspberry) quand le son sort par HDMI,
+// sinon 100. Certains écrans s'éteignent à plein volume
+int volumeLimit();
+void setVolumeLimit(int limit);    // essais : impose le plafond ; -1 : retour à la détection
+// Niveau ramené entre 0 et le plafond ; un dépassement demandé est à signaler à l'utilisateur
+int limitVolume(int level);
+// Vrai une fois après un dépassement refusé
+bool takeVolumeWarning();
 
 // Volume de cet appareil, partagé par tous les appareils du programme. Nul si
 // CDPLAT_IN3D_SYSTEM_VOLUME vaut 0 (tests) ou si la plateforme n'a pas de mixeur
@@ -77,20 +96,29 @@ public:
 
     // Vrai si un niveau nouveau est arrivé depuis le dernier appel ; il est alors dans `level`
     bool follow(int& level) {
-        if (!system_) {
-            return false;
+        const ISystemVolume::State now = system_ ? system_->state() : ISystemVolume::State{};
+        if (now.level < 0) {
+            if (!followRemembered(remembered_, level)) {    // sans mixeur (HDMI du Raspberry)
+                return false;
+            }
+            level = limitVolume(level);
+            return true;
         }
-        const ISystemVolume::State now = system_->state();
-        if (now.level < 0 || now.revision == seen_) {
+        if (now.revision == seen_) {
             return false;
         }
         seen_ = now.revision;
-        level = now.level;
+        level = limitVolume(now.level);
+        if (level != now.level) {       // monté en dehors du programme
+            set(level);
+        }
+        rememberVolume(level);
         return true;
     }
 
     // Réglage fait dans le programme
     void set(int level) {
+        rememberVolume(level);
         if (linked()) {
             system_->setLevel(std::clamp(level, 0, 100));
             seen_ = system_->state().revision;
@@ -100,6 +128,7 @@ public:
 private:
     std::shared_ptr<ISystemVolume> system_;
     unsigned seen_{0};
+    unsigned remembered_{0};
 };
 
 } // namespace cdp

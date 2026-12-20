@@ -58,7 +58,10 @@ UsbController::UsbController(UsbServices services, UsbHooks hooks)
     }
     // Le volume de l'appareil prime sur ceux qui ont été enregistrés
     systemVolume_ = cdp::VolumeLink(services_.systemVolume);
-    systemVolume_.follow(volume_);
+    if (!systemVolume_.follow(volume_) && cdp::startVolume() >= 0) {
+        volume_ = cdp::startVolume();
+    }
+    volume_ = std::min(volume_, cdp::volumeLimit());
     engine_.setVolume(systemVolume_.gain(volume_));
     scanner_ = std::make_unique<LibraryScanner>(services_.store);
     ReplayGainSettings gain;
@@ -316,22 +319,6 @@ void UsbController::tick(TimePoint now) {
     if (!power_) {
         contactInput_ = ContactInput{};
     }
-    // Appui long sur Lecture, ou sur le nom dans l'afficheur, devant une clé virtuelle (P16)
-    if (power_ && sourceList_ && !keyMenu_.open && !rename_.active && !pressed_.empty() &&
-        !longHandled_ && (pressed_ == "play" || pressed_ == "lcd") &&
-        now_ - pressedAt_ >= cdpack::delays().usb.longPress && selectedIsVirtualKey()) {
-        longHandled_ = true;
-        longMenu_ = true;
-        openKeyMenu();
-    }
-    // Appui long sur DOSS. : choix de la source (issue #27)
-    if (power_ && !pressed_.empty() && !longHandled_ && pressed_ == "navigate" &&
-        now_ - pressedAt_ >= cdpack::delays().usb.longPress && !helpOpen_ && !rename_.active &&
-        !keyMenu_.open && !bluetooth_.visible()) {
-        longHandled_ = true;
-        longMenu_ = true;
-        openSourceList();
-    }
     // Appui long sur Lecture devant un répertoire : le carrousel, sur le premier album de ce répertoire
     if (power_ && !pressed_.empty() && !longHandled_ && pressed_ == "play" && nav_.active &&
         nav_.mode == NavMode::Folders && !sourceList_ && !helpOpen_ && !rename_.active &&
@@ -437,6 +424,12 @@ void UsbController::handle(const UsbInput& input) {
         break;
     case UsbInput::Type::Key:
         key(input);
+        break;
+    case UsbInput::Type::ChooseSource:
+    case UsbInput::Type::ManageKeys:
+        if (power_ && !helpOpen_ && !rename_.active && !keyMenu_.open) {
+            input.type == UsbInput::Type::ManageKeys ? manageKeys() : openSourceList();
+        }
         break;
     }
 }
@@ -786,7 +779,7 @@ void UsbController::key(const UsbInput& input) {
 // ---------------------------------------------------------------- volume
 
 void UsbController::setVolume(int volume, bool show) {
-    volume_ = std::clamp(volume, 0, 100);
+    volume_ = cdp::limitVolume(volume);
     muted_ = false;
     systemVolume_.set(volume_);
     engine_.setVolume(systemVolume_.gain(volume_));
@@ -807,7 +800,7 @@ void UsbController::followSystemVolume() {
     if (!systemVolume_.follow(level)) {
         return;
     }
-    engine_.setVolume(100);
+    engine_.setVolume(systemVolume_.gain(level));
     if (level == volume_) {
         return;
     }
@@ -996,8 +989,8 @@ void UsbController::insertKey(const UsbKey& key) {
     refreshSnapshot(true);
     savedResume_ = services_.store->loadResume(key.id);
     if (savedResume_) {
-        if (!systemVolume_.linked()) {
-            volume_ = std::clamp(savedResume_->volume, 0, 100);
+        if (!systemVolume_.linked() && cdp::startVolume() < 0) {
+            volume_ = std::clamp(savedResume_->volume, 0, cdp::volumeLimit());
             engine_.setVolume(volume_);
         }
         shuffle_ = std::clamp(savedResume_->shuffle, 0, 2);
@@ -1125,6 +1118,7 @@ void UsbController::openSourceList() {
     }
     sourceEntries_.push_back({message("afficheur.source.ajouter"), UsbKey::Kind::LocalFolder, true, true});
     sourceList_ = true;
+    managingKeys_ = false;
     interactionAt_ = now_;
 }
 
@@ -1238,9 +1232,26 @@ void UsbController::showDecoderHelp() {
     helpOpen_ = true;
 }
 
+// Liste des clés pour renommer ou retirer : un dossier ajouté ouvre son menu au lieu d'être inséré
+void UsbController::manageKeys() {
+    openSourceList();
+    managingKeys_ = true;
+    const int shown = sourceSelected_;
+    for (sourceSelected_ = 0; sourceSelected_ < static_cast<int>(sourceKeys_.size()); ++sourceSelected_) {
+        if (selectedIsVirtualKey()) {
+            return;
+        }
+    }
+    sourceSelected_ = shown;
+}
+
 void UsbController::chooseSource() {
     if (sourceSelected_ < 0 || sourceSelected_ >= static_cast<int>(sourceEntries_.size())) {
         sourceList_ = false;
+        return;
+    }
+    if (managingKeys_ && selectedIsVirtualKey()) {
+        openKeyMenu();
         return;
     }
     if (sourceEntries_[static_cast<size_t>(sourceSelected_)].add) {

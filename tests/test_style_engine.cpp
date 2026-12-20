@@ -784,7 +784,7 @@ void testRipples() {
     CHECK(!view.animating());
 }
 
-// Le fond vide, où un appui long ouvre le choix du style, se distingue des touches
+// Le fond vide se distingue des touches
 void testBackground() {
     Style style;
     std::vector<std::string> errors;
@@ -796,6 +796,76 @@ void testBackground() {
     view.render(canvas, demo());
     CHECK(!view.touches(3, 3));
     CHECK(view.touches(1380, 55));     // la touche marche
+}
+
+// Appui : visible même si le doigt est parti avant le dessin, puis effacé après 150 ms
+void testPressMark(const Style& style, const char* out) {
+    View view(style);
+    view.resize(1440, 700);
+    Canvas canvas;
+    canvas.resize(1440, 700);
+    const ScreenState state = demo();
+    const auto shot = [&](double time, const char* name) {
+        view.setTime(time);
+        view.render(canvas, state);
+        if (out && name) {
+            stbi_write_png((std::string(out) + "/appui-" + name + ".png").c_str(), 1440, 700, 4,
+                           canvas.image().rgba.data(), 1440 * 4);
+        }
+        return canvas.image().rgba;
+    };
+    const auto rest = shot(1.0, "repos");
+    CHECK(!view.press(300, 55).empty());
+    view.release(300, 55);
+    CHECK(shot(2.0, "appuye") != rest);
+    CHECK(view.animating());
+    CHECK(shot(2.3, nullptr) == rest);
+    view.press(300, 55);
+    view.release(5, 5);                 // relâché ailleurs : rien ne reste
+    CHECK(shot(3.0, nullptr) == rest);
+}
+
+// Sans analyseur de spectre : ses niveaux ne changent plus rien à l'écran, et la pochette passe en
+// fond de l'afficheur dans les six styles qui l'avaient
+void testBackdrop(const char* out) {
+    auto pixels = std::make_shared<std::vector<uint8_t>>();
+    constexpr int kSide = 300;
+    for (int y = 0; y < kSide; ++y) {
+        for (int x = 0; x < kSide; ++x) {
+            const bool disc = (x - 190) * (x - 190) + (y - 110) * (y - 110) < 70 * 70;
+            pixels->insert(pixels->end(), {static_cast<uint8_t>(disc ? 250 : x * 220 / kSide),
+                                           static_cast<uint8_t>(disc ? 210 : 40 + y * 120 / kSide),
+                                           static_cast<uint8_t>(disc ? 120 : 200 - y * 150 / kSide), 255});
+        }
+    }
+    for (const std::string id : {"champagne", "futuriste", "annees-50", "japonais", "scandinave", "zen"}) {
+        Style style;
+        std::vector<std::string> errors;
+        CHECK(loadStyle(kRoot + "/styles/" + id, style, errors));
+        const struct { const char* name; int w, h; } screens[] = {{"paysage", 1440, 700}, {"portrait", 824, 1830}};
+        for (const auto& screen : screens) {
+            View view(style);
+            view.resize(screen.w, screen.h);
+            view.setSpectrum(false);
+            Canvas canvas;
+            canvas.resize(screen.w, screen.h);
+            ScreenState state = demo();
+            const auto shot = [&] {
+                view.render(canvas, state);
+                return canvas.image().rgba;
+            };
+            const auto bare = shot();
+            state.spectrum.assign(state.spectrum.size(), 100);
+            CHECK(shot() == bare);
+            state.cover.width = state.cover.height = kSide;
+            state.cover.rgba = pixels;
+            CHECK(shot() != bare);
+            if (out) {
+                stbi_write_png((std::string(out) + "/fond-" + id + "-" + screen.name + ".png").c_str(), screen.w,
+                               screen.h, 4, canvas.image().rgba.data(), screen.w * 4);
+            }
+        }
+    }
 }
 
 int main(int argc, char** argv) {
@@ -819,11 +889,13 @@ int main(int argc, char** argv) {
     testStyle(argc > 1 ? argv[1] : nullptr, "futuriste", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "annees-50", false);
     testStyle(argc > 1 ? argv[1] : nullptr, "zen", false);
+    testBackdrop(argc > 1 ? argv[1] : nullptr);
     testRipples();
     testBackground();
     testKanji();
     testTexts(style);
     testTouch(style);
+    testPressMark(style, argc > 1 ? argv[1] : nullptr);
     testUpdate(style);
     testBandDrag(style);
     testPowerAndStop(style);
@@ -860,8 +932,9 @@ int main(int argc, char** argv) {
             const double mean = difference(canvas, std::string("A-champagne-") + screen.name + ".png");
             std::cout << screen.name << " : écart moyen " << mean << '\n';
             // Le spectre de l'aperçu est aléatoire ; les titres en points, demandés, s'écartent aussi de la
-            // maquette, davantage en portrait où ils occupent plus de place
-            CHECK(mean >= 0 && mean < (screen.w < screen.h ? 27 : 16));    // listes agrandies à la demande
+            // maquette, davantage en portrait où ils occupent plus de place. Le spectre a aussi moins de barres et
+            // de briques que la maquette, pour le Raspberry Pi Zero W
+            CHECK(mean >= 0 && mean < (screen.w < screen.h ? 27 : 17));    // listes agrandies à la demande
         }
         if (argc > 1) {
             stbi_write_png((std::string(argv[1]) + "/" + screen.name + ".png").c_str(), screen.w, screen.h, 4,

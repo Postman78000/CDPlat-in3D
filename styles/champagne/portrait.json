@@ -44,23 +44,77 @@
      {
       "type": "rangee",
       "ecart": 10,
-      "h": 44,
+      "h": 56,
       "enfants": [
        {
-        "classe": "touche",
-        "l": 44,
+        "type": "rangee",
+        "l": 46,
         "h": 44,
-        "rayon": 22,
-        "commande": "bluetooth",
+        "ecart": 6,
+        "repartition": "centre",
+        "alignement": "centre",
         "enfants": [
          {
           "type": "icone",
           "trace": "M7 7l10 10-5 5V2l5 5L7 17",
           "l": 20,
           "h": 20,
-          "couleur": "#2c2010",
+          "couleur": "#2c201040",
+          "couleurActive": "#2f5bd8",
+          "actifSi": "bluetooth",
           "plein": false,
           "trait": 2.2
+         },
+         {
+          "type": "pile",
+          "si": "wifi",
+          "l": 20,
+          "h": 20,
+          "enfants": [
+           {
+            "type": "icone",
+            "trace": "M10 19.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi1",
+            "plein": true
+           },
+           {
+            "type": "icone",
+            "trace": "M8.2 14.8a5.5 5.5 0 0 1 7.6 0",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi1",
+            "plein": false,
+            "trait": 2.2
+           },
+           {
+            "type": "icone",
+            "trace": "M5 11.4a10 10 0 0 1 14 0",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi2",
+            "plein": false,
+            "trait": 2.2
+           },
+           {
+            "type": "icone",
+            "trace": "M1.8 8a14.5 14.5 0 0 1 20.4 0",
+            "l": 20,
+            "h": 20,
+            "couleur": "#2c201040",
+            "couleurActive": "#2f5bd8",
+            "actifSi": "wifi3",
+            "plein": false,
+            "trait": 2.2
+           }
+          ]
          }
         ]
        },
@@ -69,13 +123,32 @@
         "l": 44,
         "h": 44,
         "rayon": 22,
+        "commande": "configuration",
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M19.8 10.1L22.4 10.4L22.4 13.6L19.8 13.9L18.9 16.1L20.5 18.2L18.2 20.5L16.1 18.9L13.9 19.8L13.6 22.4L10.4 22.4L10.1 19.8L7.9 18.9L5.8 20.5L3.5 18.2L5.1 16.1L4.2 13.9L1.6 13.6L1.6 10.4L4.2 10.1L5.1 7.9L3.5 5.8L5.8 3.5L7.9 5.1L10.1 4.2L10.4 1.6L13.6 1.6L13.9 4.2L16.1 5.1L18.2 3.5L20.5 5.8L18.9 7.9ZM15.2 12a3.2 3.2 0 1 1-6.4 0a3.2 3.2 0 1 1 6.4 0",
+          "l": 20,
+          "h": 20,
+          "couleur": "#2c2010",
+          "plein": false,
+          "trait": 1.6,
+          "couleurActive": "#2f5bd8"
+         }
+        ]
+       },
+       {
+        "classe": "touche",
+        "l": 56,
+        "h": 56,
+        "rayon": 28,
         "commande": "marche",
         "enfants": [
          {
           "type": "icone",
           "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
-          "l": 20,
-          "h": 20,
+          "l": 28,
+          "h": 28,
           "couleur": "#2c2010",
           "plein": false,
           "trait": 2.4,
@@ -292,7 +365,8 @@
             "corps": 32,
             "couleur": "#ffffff"
            }
-          ]
+          ],
+          "vignette": true
          }
         ]
        },
@@ -338,7 +412,8 @@
             "corps": 24,
             "couleur": "#ffffff"
            }
-          ]
+          ],
+          "vignette": true
          }
         ]
        },
@@ -411,11 +486,11 @@
      {
       "type": "spectre",
       "h": 36,
-      "nombre": 24,
-      "ecart": 3,
+      "nombre": 16,
+      "ecart": 4,
       "segments": [
-       4,
-       6
+       6,
+       9
       ],
       "paliers": [
        [
@@ -490,7 +565,8 @@
       ]
      }
     ],
-    "afficheur": true
+    "afficheur": true,
+    "fondPochette": "#05070d8c"
    },
    {
     "type": "colonne",

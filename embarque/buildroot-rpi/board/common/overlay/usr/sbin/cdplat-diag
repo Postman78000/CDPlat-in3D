@@ -12,6 +12,20 @@ section() { echo; echo "===== $1"; }
     for s in /sys/class/drm/*/status; do echo "$s $(cat "$s")"; done
     section "ecran d'attente"; cat /run/cdplat-splash.log
     section "application"; ps | grep '[c]dplayer'; tail -n 60 /run/cdplat-app.log
+    section "son"; cat /run/cdplat-son.log /proc/asound/cards; i2cdetect -y 1
+    # Sortie utilisee par l'application et lecture en cours (state: RUNNING) au moment du releve
+    section "sortie de l'application"
+    for p in $(pidof cdplayer); do
+        tr '\0' '\n' <"/proc/$p/environ" | grep -E '^(ALSA|CDPLAT)'
+        ls -l "/proc/$p/fd" | grep /dev/snd
+    done
+    for s in /proc/asound/card*/pcm*p/sub0; do
+        echo "--- $s"; cat "$s/status" "$s/hw_params"
+    done
+    section "mixeurs"
+    for c in $(sed -n 's/^ *[0-9]* \[\([^] ]*\).*/\1/p' /proc/asound/cards); do
+        echo "--- $c"; amixer -c "$c" contents
+    done
     section "entrees"; cat /proc/bus/input/devices
     section "usb"; lsusb; cat /run/cdplat-usb.log; blkid; grep -E '^/dev/' /proc/mounts
     section "reseau"; date; ip addr; ip route; cat /run/resolv.conf /run/cdplat-net.log

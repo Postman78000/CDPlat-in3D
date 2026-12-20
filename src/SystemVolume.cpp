@@ -1,11 +1,18 @@
 // Volume du système : Core Audio (Windows), mixeur ALSA (Linux), flux « musique » (Android)
 #include "core/system_volume.h"
 
+#include "core/audio_outputs.h"
+#include "core/platform_paths.h"
+
 #include "../core/platform.h"
 
+#include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 #if defined(__ANDROID__)
@@ -24,8 +31,10 @@
 
 namespace cdp {
 
-SystemVolumeSync::SystemVolumeSync(Factory factory, std::chrono::milliseconds period)
-    : thread_([this, factory = std::move(factory), period] { run(factory, period); }) {
+SystemVolumeSync::SystemVolumeSync(Factory factory, std::chrono::milliseconds period, int startLevel)
+    : thread_([this, factory = std::move(factory), period, startLevel] {
+          run(factory, period, startLevel);
+      }) {
     std::unique_lock<std::mutex> lock(mutex_);
     wake_.wait(lock, [this] { return ready_; });
 }
@@ -54,12 +63,16 @@ void SystemVolumeSync::setLevel(int level) {
     wake_.notify_all();
 }
 
-void SystemVolumeSync::run(const Factory& factory, std::chrono::milliseconds period) {
+void SystemVolumeSync::run(const Factory& factory, std::chrono::milliseconds period, int startLevel) {
     const std::unique_ptr<IVolumeBackend> backend = factory();
     int known = backend ? backend->read() : -1;   // dernière valeur rendue par le mixeur
     std::unique_lock<std::mutex> lock(mutex_);
     if (known >= 0) {
         state_ = {known, 1};
+        if (startLevel >= 0) {
+            state_.level = pending_ = startLevel;
+            startLevel = -1;
+        }
     }
     ready_ = true;
     wake_.notify_all();
@@ -78,6 +91,14 @@ void SystemVolumeSync::run(const Factory& factory, std::chrono::milliseconds per
         lock.lock();
         if (read < 0 || pending_ >= 0) {
             continue;   // mixeur absent, ou nouveau réglage arrivé pendant la lecture
+        }
+        // Mixeur apparu après le démarrage (DAC USB) : il reçoit à son tour le niveau de départ
+        if (startLevel >= 0) {
+            state_.level = pending_ = startLevel;
+            ++state_.revision;
+            startLevel = -1;
+            known = read;
+            continue;
         }
         // Après un réglage, la relecture n'est que l'arrondi du mixeur
         if (wanted < 0 && read != known) {
@@ -232,21 +253,14 @@ private:
     static std::string mixerName() {
         std::string device = audioDeviceName();
         if (device.empty() || device == "default") {
-            device = detectUsbPlaybackDevice();
-            if (device.empty()) {
-                return "default";
-            }
+            device = playbackDevices().front();
         }
         if (device.rfind("bluealsa", 0) == 0) {
             return device;
         }
-        // « plughw:1,0 » ou « hw:1,0 » : le mixeur est celui de la carte, « hw:1 »
-        const size_t colon = device.find("hw:");
-        if (colon == std::string::npos) {
-            return "default";
-        }
-        const std::string card = device.substr(colon + 3);
-        return "hw:" + card.substr(0, card.find(','));
+        // Le mixeur est celui de la carte : « plughw:1,0 » donne « hw:1 »
+        const std::string card = mixerCard(device);
+        return card.empty() ? "default" : card;
     }
 
     snd_mixer_elem_t* open() {
@@ -318,6 +332,146 @@ std::unique_ptr<IVolumeBackend> makeBackend() { return nullptr; }
 
 } // namespace
 
+namespace {
+
+int limitSetting{-1};                  // imposé par les essais
+std::atomic<bool> limitExceeded{false};
+
+// La sortie réellement utilisée est-elle une prise HDMI ?
+bool hdmiOutput() {
+#if CDP_AUDIO_ALSA
+    std::string device = audioDeviceName();
+    if (device.empty() || device == "default") {
+        device = playbackDevices().front();
+    }
+    std::string name = device;
+    if (name == "default") {
+        // Défaut d'ALSA : la carte nommée par ALSA_CARD, sinon la première
+        const char* wanted = std::getenv("ALSA_CARD");
+        for (const SoundCard& card : listSoundCards()) {
+            if (!wanted || card.id == wanted) {
+                return classifyCard(card) == OutputKind::Hdmi;
+            }
+        }
+        return false;
+    }
+    std::transform(name.begin(), name.end(), name.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return name.find("hdmi") != std::string::npos;
+#else
+    return false;
+#endif
+}
+
+bool remembering() {
+    const char* setting = std::getenv("CDPLAT_IN3D_START_VOLUME");
+    return setting && std::strcmp(setting, "memoire") == 0;
+}
+
+// Niveau commun aux appareils, relu du fichier à la première demande
+struct Remembered {
+    std::mutex mutex;
+    int level{-1};
+    unsigned revision{1};
+
+    void load() {
+        if (level < 0) {
+            std::ifstream in(settingsDir() / "volume");
+            int saved = 0;
+            level = in >> saved ? std::clamp(saved, 0, 100) : 0;
+        }
+    }
+};
+
+Remembered& remembered() {
+    static Remembered value;
+    return value;
+}
+
+} // namespace
+
+int startVolume() {
+    if (remembering()) {
+        Remembered& kept = remembered();
+        std::lock_guard<std::mutex> lock(kept.mutex);
+        kept.load();
+        return std::min(kept.level, volumeLimit());
+    }
+    const char* setting = std::getenv("CDPLAT_IN3D_START_VOLUME");
+    if (!setting || !*setting) {
+        return -1;
+    }
+    char* end = nullptr;
+    const long level = std::strtol(setting, &end, 10);
+    return *end == '\0' && level >= 0 && level <= 100 ? static_cast<int>(level) : -1;
+}
+
+int volumeLimit() {
+    if (limitSetting >= 0) {
+        return limitSetting;
+    }
+    static const int limit = [] {
+        const char* setting = std::getenv("CDPLAT_IN3D_HDMI_LIMIT");
+        const int value = setting ? std::atoi(setting) : 0;
+        return value > 0 && value < 100 && hdmiOutput() ? value : 100;
+    }();
+    return limit;
+}
+
+void setVolumeLimit(int limit) { limitSetting = limit; }
+
+int limitVolume(int level) {
+    const int limit = volumeLimit();
+    if (level > limit && limit < 100) {
+        limitExceeded = true;
+    }
+    return std::clamp(level, 0, limit);
+}
+
+bool takeVolumeWarning() { return limitExceeded.exchange(false); }
+
+void rememberVolume(int level) {
+    if (!remembering()) {
+        return;
+    }
+    Remembered& kept = remembered();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.load();
+    level = std::clamp(level, 0, 100);
+    if (level == kept.level) {
+        return;
+    }
+    kept.level = level;
+    ++kept.revision;
+    // Remplacé d'un coup : une coupure de courant ne laisse pas un fichier tronqué
+    std::error_code ec;
+    const std::filesystem::path file = settingsDir() / "volume";
+    const std::filesystem::path partial = settingsDir() / "volume.tmp";
+    std::filesystem::create_directories(file.parent_path(), ec);
+    {
+        std::ofstream out(partial, std::ios::trunc);
+        if (!(out << level << '\n') || !out.flush()) {
+            return;
+        }
+    }
+    std::filesystem::rename(partial, file, ec);
+}
+
+bool followRemembered(unsigned& seen, int& level) {
+    if (!remembering()) {
+        return false;
+    }
+    Remembered& kept = remembered();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.load();
+    if (kept.revision == seen) {
+        return false;
+    }
+    seen = kept.revision;
+    level = kept.level;
+    return true;
+}
+
 std::shared_ptr<ISystemVolume> deviceVolume() {
     const char* setting = std::getenv("CDPLAT_IN3D_SYSTEM_VOLUME");
     if (setting && std::strcmp(setting, "0") == 0) {
@@ -329,7 +483,8 @@ std::shared_ptr<ISystemVolume> deviceVolume() {
     std::lock_guard<std::mutex> lock(mutex);
     std::shared_ptr<ISystemVolume> volume = shared.lock();
     if (!volume) {
-        volume = std::make_shared<SystemVolumeSync>(&makeBackend, std::chrono::milliseconds(200));
+        volume = std::make_shared<SystemVolumeSync>(&makeBackend, std::chrono::milliseconds(200),
+                                                    startVolume());
         shared = volume;
     }
     return volume;

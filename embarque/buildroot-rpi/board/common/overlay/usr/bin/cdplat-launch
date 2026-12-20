@@ -11,6 +11,27 @@ export XDG_CACHE_HOME=/data/cache
 export XDG_RUNTIME_DIR=/run/cdplat
 # Sortie directe sur /dev/fb0 et entrees evdev (aucun serveur graphique)
 export CDPLAT_IN3D_OUTPUT=framebuffer
+# Zero W (ARMv6) : trop faible pour l'analyseur de spectre, la pochette passe en fond d'afficheur
+case "$(uname -m)" in
+    armv6*) export CDPLAT_IN3D_SPECTRUM=0 ;;
+esac
+# Apres un changement de sortie sonore, l'application s'arrete et init la relance par ce script
+export CDPLAT_IN3D_RESPAWN=1
+# Niveau sonore au demarrage : le dernier regle (0 la premiere fois), et non celui de la carte son
+export CDPLAT_IN3D_START_VOLUME=memoire
+# Son par HDMI : volume plafonne a 50 %, certains ecrans s'eteignant au-dela
+export CDPLAT_IN3D_HDMI_LIMIT=50
+# Carte son I2S : son pilote est charge si elle est detectee ; elle devient alors la sortie par
+# defaut, a la place du HDMI ou de la prise jack (un DAC USB reconnu reste prioritaire).
+# Elle occupe GPIO18 (horloge audio) : le recepteur infrarouge est alors cherche sur GPIO26
+# (X400), 25 (IQaudIO) puis 17
+/bin/sh /usr/sbin/cdplat-son >>/run/cdplat-son.log 2>&1
+for carte in IQaudIODAC sndrpihifiberry; do
+    if grep -qs "$carte" /proc/asound/cards; then
+        export ALSA_CARD="$carte"
+        export CDPLAT_IR_GPIO=26,25,17
+    fi
+done
 mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR" /run/dhcpcd
 
 if [ ! -e /run/cdplat-net ]; then

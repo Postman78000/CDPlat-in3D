@@ -784,14 +784,31 @@
      },
      {
       "classe": "touche",
-      "commande": "marche",
+      "commande": "configuration",
       "flex": 1,
       "enfants": [
        {
         "type": "icone",
-        "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
+        "trace": "M19.8 10.1L22.4 10.4L22.4 13.6L19.8 13.9L18.9 16.1L20.5 18.2L18.2 20.5L16.1 18.9L13.9 19.8L13.6 22.4L10.4 22.4L10.1 19.8L7.9 18.9L5.8 20.5L3.5 18.2L5.1 16.1L4.2 13.9L1.6 13.6L1.6 10.4L4.2 10.1L5.1 7.9L3.5 5.8L5.8 3.5L7.9 5.1L10.1 4.2L10.4 1.6L13.6 1.6L13.9 4.2L16.1 5.1L18.2 3.5L20.5 5.8L18.9 7.9ZM15.2 12a3.2 3.2 0 1 1-6.4 0a3.2 3.2 0 1 1 6.4 0",
         "l": 48,
         "h": 48,
+        "couleur": "@texte",
+        "plein": false,
+        "trait": 1.6,
+        "couleurActive": "@or"
+       }
+      ]
+     },
+     {
+      "classe": "touche",
+      "commande": "marche",
+      "flex": 1.6,
+      "enfants": [
+       {
+        "type": "icone",
+        "trace": "M12 3v9M6.3 6.8a8 8 0 1 0 11.4 0",
+        "l": 67,
+        "h": 67,
         "couleur": "@texte",
         "plein": false,
         "trait": 2.4,
@@ -971,23 +988,75 @@
       "espacement": 1
      },
      {
-      "classe": "touche",
-      "commande": "bluetooth",
+      "type": "rangee",
       "flex": 1,
+      "ecart": 6,
+      "repartition": "centre",
+      "alignement": "centre",
       "enfants": [
        {
         "type": "icone",
         "trace": "M7 7l10 10-5 5V2l5 5L7 17",
         "l": 52,
         "h": 52,
-        "couleur": "@texte",
+        "couleur": "#f3efe640",
+        "couleurActive": "@or",
+        "actifSi": "bluetooth",
         "plein": false,
-        "trait": 2.2,
-        "couleurActive": "@or"
+        "trait": 2.2
+       },
+       {
+        "type": "pile",
+        "si": "wifi",
+        "l": 52,
+        "h": 52,
+        "enfants": [
+         {
+          "type": "icone",
+          "trace": "M10 19.5a2 2 0 1 0 4 0a2 2 0 1 0-4 0Z",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi1",
+          "plein": true
+         },
+         {
+          "type": "icone",
+          "trace": "M8.2 14.8a5.5 5.5 0 0 1 7.6 0",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi1",
+          "plein": false,
+          "trait": 2.2
+         },
+         {
+          "type": "icone",
+          "trace": "M5 11.4a10 10 0 0 1 14 0",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi2",
+          "plein": false,
+          "trait": 2.2
+         },
+         {
+          "type": "icone",
+          "trace": "M1.8 8a14.5 14.5 0 0 1 20.4 0",
+          "l": 52,
+          "h": 52,
+          "couleur": "#f3efe640",
+          "couleurActive": "@or",
+          "actifSi": "wifi3",
+          "plein": false,
+          "trait": 2.2
+         }
+        ]
        }
-      ],
-      "corps": 14,
-      "espacement": 1
+      ]
      }
     ],
     "extra": 1,

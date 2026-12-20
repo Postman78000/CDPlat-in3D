@@ -73,6 +73,7 @@ public:
     void startIrLearning() override;
     void cancelIrLearning() override;
     void commitIrLearning() override;
+    bool irSensorPresent() const override;
 
     void enterStandby() override { enqueue(kStandbyEntry); }
     void setPlayModes(bool shuffle, bool repeat) override {

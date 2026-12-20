@@ -1,0 +1,73 @@
+#!/bin/sh
+# Carte son I2S a circuit PCM5122 (Suptronics X400, HiFiBerry DAC+) : son pilote n'est charge
+# que si la carte repond sur le bus I2C, ou pour un DAC sans I2C si audio.conf dit « gpio ». L'adresse du circuit indique le montage :
+#   0x4c : X400 et IQaudIO DAC+     0x4d : HiFiBerry DAC+
+# Lance par cdplat-launch. Les variables ne servent qu'aux essais hors Raspberry.
+BOOT="${CDPLAT_BOOT:-/boot}"
+CONFIGFS="${CDPLAT_CONFIGFS:-/sys/kernel/config}"
+CARDS="${CDPLAT_CARDS:-/proc/asound/cards}"
+CONF="${CDPLAT_AUDIO_CONF:-/data/config/cdplat-in3d/audio.conf}"
+
+presente() {
+    grep -qsE 'sndrpihifiberry|IQaudIODAC' "$CARDS"
+}
+
+# Ampli casque TPA6133A2 (0x60) du X400 et de l'IQaudIO DAC+ : eteint et muet a la mise sous
+# tension, et l'overlay iqaudio-dacplus ne le declare pas. Registre 1 : voies gauche et droite ;
+# registre 2 : coupure levee, volume d'environ -3 dB (le volume se regle dans l'application).
+casque() {
+    grep -qs 'IQaudIODAC' "$CARDS" || return 0
+    if i2cset -y 1 0x60 1 0xc0 && i2cset -y 1 0x60 2 0x30; then
+        echo "ampli casque allume : registre 1 = $(i2cget -y 1 0x60 1), registre 2 = $(i2cget -y 1 0x60 2)"
+    else
+        echo "ampli casque absent ou inaccessible en 0x60"
+    fi
+}
+
+modprobe i2c-dev
+# Le bus I2C (dtparam=i2c_arm=on) peut apparaitre un instant apres le chargement du module
+i=0
+while [ ! -e "${CDPLAT_I2C:-/dev/i2c-1}" ] && [ $i -lt 20 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+
+# Carte deja chargee (par config.txt, par exemple) : il ne reste que l'ampli casque
+if presente; then
+    casque
+    exit 0
+fi
+
+if i2cget -y 1 0x4c >/dev/null 2>&1; then
+    pilote=iqaudio-dacplus
+elif i2cget -y 1 0x4d >/dev/null 2>&1; then
+    pilote=hifiberry-dacplus
+elif grep -qs '^sortie=gpio' "$CONF"; then
+    # DAC sans bus I2C (PCM5102) : indetectable, charge parce que la sortie GPIO est choisie
+    pilote=hifiberry-dac
+else
+    echo "aucune carte son I2S"
+    exit 0
+fi
+
+[ -d "$CONFIGFS/device-tree" ] || mount -t configfs none "$CONFIGFS"
+dossier="$CONFIGFS/device-tree/overlays/cdplat-son"
+# X400 et IQaudIO DAC+ : la variante de l'image reveille aussi l'ampli (GPIO22)
+fichier="$pilote"
+if [ "$pilote" = iqaudio-dacplus ] && [ -f "$BOOT/overlays/$pilote-unmute.dtbo" ]; then
+    fichier="$pilote-unmute"
+fi
+if ! mkdir "$dossier" || ! cat "$BOOT/overlays/$fichier.dtbo" >"$dossier/dtbo"; then
+    echo "carte son detectee, chargement de $pilote impossible"
+    exit 1
+fi
+echo "carte son detectee : $pilote"
+
+# La carte ALSA apparait apres le chargement des modules par udev
+i=0
+while ! presente && [ $i -lt 50 ]; do
+    sleep 0.1
+    i=$((i + 1))
+done
+presente || { echo "carte son absente apres le chargement de $pilote"; exit 1; }
+casque

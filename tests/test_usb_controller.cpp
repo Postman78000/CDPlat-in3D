@@ -811,7 +811,14 @@ void testAacMissing() {
     CHECK(f.view().screen != Screen::DecoderHelp);
 }
 
-// Sous-menu d'une clé virtuelle : appui long sur Lecture, RENOMMER, RETIRER (P16)
+// Menu de la clé virtuelle sélectionnée, par la fenêtre de configuration
+void openFolderMenu(Fixture& f) {
+    f.input(UsbInput::Type::ManageKeys, "");
+    f.tick();
+    f.press("play");
+}
+
+// Sous-menu d'une clé virtuelle : RENOMMER, RETIRER (P16)
 void testKeyMenu() {
     Fixture f;
     f.ready();
@@ -831,14 +838,15 @@ void testKeyMenu() {
     f.press("source");
     CHECK(f.view().sourceSelected == 1);
     f.press("previous");
-    f.hold("play", 700);
+    f.hold("play", 700);                    // plus d'appui long : la clé est validée
     CHECK(f.view().screen != Screen::SourceMenu);
     CHECK(f.until([&] { return f.view().keyKind == UsbKey::Kind::Physical && f.view().trackCount == 5; }));
 
-    // Sur la clé virtuelle : l'appui long ouvre le sous-menu, et ne valide pas au relâchement
-    f.press("source");
-    f.press("next");
-    f.hold("play", 700);
+    // Fenêtre de configuration : la liste s'ouvre sur la clé virtuelle, Lecture ouvre son menu
+    f.input(UsbInput::Type::ManageKeys, "");
+    f.tick();
+    CHECK(f.view().screen == Screen::SourceSelect && f.view().sourceSelected == 1);
+    f.press("play");
     CHECK(f.view().screen == Screen::SourceMenu);
     CHECK(f.view().menuEntries == (std::vector<std::string>{"RENOMMER", "RETIRER"}));
     CHECK(f.view().menuKeyName == original);
@@ -851,11 +859,8 @@ void testKeyMenu() {
     f.press("stop");
     CHECK(f.view().screen == Screen::SourceSelect);
 
-    // Appui court : valide la clé comme avant
-    // Appui long sur le nom dans l'afficheur : même sous-menu
+    // Toucher le nom dans l'afficheur : même sous-menu
     f.input(UsbInput::Type::PointerDown, "lcd");
-    f.tick();
-    f.tick(700);
     f.input(UsbInput::Type::PointerUp, "lcd");
     f.tick();
     CHECK(f.view().screen == Screen::SourceMenu);
@@ -863,7 +868,7 @@ void testKeyMenu() {
     CHECK(f.view().screen == Screen::SourceSelect);
 
     // RENOMMER : saisie au clavier, 30 caractères au plus, Retour arrière, accents conservés
-    f.hold("play", 700);
+    openFolderMenu(f);
     f.press("play");
     CHECK(f.view().screen == Screen::Rename && f.view().renameText == original);
     for (size_t i = 0; i < original.size(); ++i) {
@@ -884,7 +889,7 @@ void testKeyMenu() {
     f.key("Escape");
     CHECK(f.view().screen == Screen::SourceSelect);
     CHECK(f.sources->keys()[1].label == original);
-    f.hold("play", 700);
+    openFolderMenu(f);
     f.press("play");
     for (size_t i = 0; i < original.size(); ++i) {
         f.key("Backspace");
@@ -896,7 +901,7 @@ void testKeyMenu() {
     CHECK(f.view().screen == Screen::SourceSelect);
     CHECK(f.sources->keys()[1].label == "Zoe \xC3\xA9");
     // Un nom vide n'est pas enregistré
-    f.hold("play", 700);
+    openFolderMenu(f);
     f.press("play");
     for (int i = 0; i < 10; ++i) {
         f.key("Backspace");
@@ -909,7 +914,7 @@ void testKeyMenu() {
     CHECK(f.until([&] { return f.view().keyKind == UsbKey::Kind::LocalFolder && f.view().trackCount == 1; }));
     f.press("source");
     CHECK(f.view().sourceSelected == 1);
-    f.hold("play", 700);
+    openFolderMenu(f);
     f.press("next");
     f.press("play");
     CHECK(f.view().screen == Screen::SourceSelect);
@@ -1108,8 +1113,9 @@ void testFolderButtons() {
     CHECK(f.view().screen == Screen::Carousel);
     f.press("navigate");                                            // le carrousel se referme
     CHECK(f.view().screen != Screen::Carousel);
-    // Appui long : le choix de la source, sans l'action de l'appui court au relâchement
-    f.hold("navigate", 3000);
+    // Fenêtre de configuration : le choix de la source
+    f.input(UsbInput::Type::ChooseSource, "");
+    f.tick();
     CHECK(f.view().screen == Screen::SourceSelect);
     f.press("stop");
     // Source inaccessible (clé arrachée) : l'appui court affiche le choix de la source

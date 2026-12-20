@@ -15,7 +15,8 @@ const std::vector<FieldSpec>& fieldCatalog() {
         {"duree", T::Text},       {"reste", T::Text},        {"progression", T::Number},
         {"direct", T::Flag},      {"tampon", T::Number},     {"suivant", T::Text},
         {"format", T::Text},      {"replaygain", T::Text},   {"volume", T::Number},
-        {"muet", T::Flag},        {"bluetooth", T::Flag},    {"niveau_g", T::Number},
+        {"muet", T::Flag},        {"bluetooth", T::Flag},    {"wifi", T::Flag},         {"wifi1", T::Flag},
+        {"wifi2", T::Flag},       {"wifi3", T::Flag},    {"niveau_g", T::Number},
         {"niveau_d", T::Number},  {"liste.info", T::Text},   {"cadran.position", T::Number},
         {"reseau", T::Number},    {"qualite", T::Number},    {"memorisee", T::Flag},
         {"aleatoire", T::Number}, {"repetition", T::Number}, {"message", T::Text},    {"duree_totale", T::Text},
@@ -33,7 +34,7 @@ const std::vector<std::string>& commandCatalog() {
         "fenetre.choisir", "fenetre.defiler", "fenetre.valider",  "fenetre.fermer",  "fenetre.saisie",
         "fenetre.effacer", "style.choisir",
         "egaliseur.bande", "egaliseur.plat",  "egaliseur.actif",  "egaliseur.styles", "egaliseur.style",
-        "egaliseur.lire",  "egaliseur.enregistrer",
+        "egaliseur.lire",  "egaliseur.enregistrer", "configuration",
     };
     return commands;
 }

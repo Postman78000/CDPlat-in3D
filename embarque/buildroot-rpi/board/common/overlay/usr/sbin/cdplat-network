@@ -1,22 +1,48 @@
 #!/bin/sh
-# Reseau en tache de fond : Ethernet + Wi-Fi (si /boot/wpa_supplicant.conf existe).
+# Reseau en tache de fond : Ethernet + Wi-Fi. Reseaux connus : /boot/wpa_supplicant.conf, puis
+# ceux choisis dans l'application (wifi.conf, prioritaires).
+# Argument « wifi » : relit les reseaux et les fait prendre en compte (appel de l'application).
+WPA=/boot/wpa_supplicant.conf
+CHOISIS=/data/config/cdplat-in3d/wifi.conf
+
+# Le fichier de /boot peut venir de Windows : fins de ligne nettoyees dans une copie en RAM
+composer() {
+    (
+        umask 077
+        if [ -f "$WPA" ]; then tr -d '\r' <"$WPA"; else echo "country=FR"; fi
+        echo
+        [ -f "$CHOISIS" ] && cat "$CHOISIS"
+    ) >/run/wpa_supplicant.conf
+}
+
+if [ "$1" = wifi ]; then
+    composer
+    exec wpa_cli -p /run/wpa_supplicant -i wlan0 reconfigure
+fi
+
 ip link set lo up
 
-# Le fichier peut venir de Windows : fins de ligne nettoyees dans une copie en RAM
-WPA=/boot/wpa_supplicant.conf
-if [ -f "$WPA" ]; then
+if [ -e "$WPA" ] || [ -e "$CHOISIS" ] || [ -d /sys/class/ieee80211 ]; then
     # wlan0 apparait apres le chargement du firmware : on attend jusqu'a 10 s
     i=0
     while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
-    (umask 077; tr -d '\r' <"$WPA" >/run/wpa_supplicant.conf)
+    composer
     [ -e /sys/class/net/wlan0 ] && wpa_supplicant -D nl80211 -i wlan0 -c /run/wpa_supplicant.conf \
         -C /run/wpa_supplicant >>/run/cdplat-wpa.log 2>&1 &
 else
-    echo "pas de $WPA : Wi-Fi non configure"
+    echo "ni reseau connu ni puce Wi-Fi : Wi-Fi non configure"
 fi
 
 mkdir -p /run/dhcpcd-db
 dhcpcd -b -q
+
+# Acces a distance (compte « pi ») : SSH sans connexion root, cle de la machine gardee dans /data,
+# et FTP sur les cles USB
+mkdir -p /run/media /data/config/dropbear
+CLE=/data/config/dropbear/ed25519
+[ -s "$CLE" ] || { rm -f "$CLE"; dropbearkey -t ed25519 -f "$CLE" >/dev/null; }
+pidof dropbear >/dev/null || dropbear -w -r "$CLE"
+pidof vsftpd >/dev/null || vsftpd /etc/vsftpd.conf &
 
 # Mise a l'heure : ntpd reste en tache de fond et attend que le reseau arrive
 ntpd -p 0.pool.ntp.org -p 1.pool.ntp.org

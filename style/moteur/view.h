@@ -22,6 +22,8 @@ public:
     void render(Canvas& canvas, const ScreenState& state);
     bool touches(float x, float y);     // une touche ou un réglage est sous ce point
     void setDisc(bool present) { disc_ = present; }   // faux : la touche « CD » disparaît
+    // Faux : pas d'analyseur de spectre, la pochette passe en fond de l'afficheur
+    void setSpectrum(bool shown) { spectrum_ = shown; invalidate(); }
     void setTime(double seconds) { time_ = seconds; }   // horloge des animations
     bool animating() const { return animating_; }       // le dernier dessin bouge avec le temps
     // Ne redessine que ce qui a changé depuis le dernier appel, sur la même toile, et rend les
@@ -64,6 +66,7 @@ private:
     void steps(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
     void weave(Canvas& canvas, const Node& node, const Box& screen);
     void needle(Canvas& canvas, const Node& node, const Box& box, const ScreenState& state);
+    void backdrop(Canvas& canvas, const Node& node, const Box& screen, const Picture& cover);
     void drawMatrix(Canvas& canvas, const TextStyle& style, const std::string& text, const Box& box,
                     Align align);
     void coversBody(Canvas& canvas, const ScreenState& state, const Box& area);
@@ -74,9 +77,12 @@ private:
     void key(Canvas& canvas, const Box& box, const std::string& text, const std::string& command, int value,
              const std::string& typed);
     void arrow(Canvas& canvas, const Box& box, bool up, int value);
+    void eye(Canvas& canvas, const Box& box, bool open);
     TextStyle textStyle(const Node& node, float scale) const;
     Box scaled(const Box& box) const;
     const Zone* zoneAt(float x, float y) const;
+    const Zone* shownPress() const;     // l'appui à montrer : le doigt posé, ou un toucher bref
+    void pressMark(Canvas& canvas, const Box& box, float radius, float cut, float skew);
     Command command(const Zone& zone, Phase phase, float x) const;
 
     const Style& style_;
@@ -86,9 +92,15 @@ private:
     float width_{0}, height_{0};        // écran en unités de la maquette
     std::vector<Zone> zones_;
     std::optional<Zone> held_;
+    std::optional<Zone> flash_;     // touche relâchée avant d'avoir été assez vue
+    double shownAt_{-1};            // premier dessin de l'appui ; négatif : pas encore dessiné
     bool lit_{true};                // appareil en marche : voyants et afficheur
     bool animating_{false};
     bool disc_{true};
+    bool spectrum_{true};
+    bool overCover_{false};         // le dessin en cours est sur la pochette en fond
+    Image cropped_;                 // pochette recadrée à la forme du fond
+    const void* croppedFrom_{nullptr};
     double time_{0};
     int page_{0};                   // page de la grille en boutons
     decltype(Picture::rgba) tinted_;     // pochette dont `tint_` est la couleur

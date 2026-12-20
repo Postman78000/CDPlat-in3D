@@ -103,7 +103,10 @@ RadioUiController::RadioUiController(IRadioBackend& backend, RadioSettings setti
     selected_ = saved_.lastStation;
     // Le volume de l'appareil prime sur celui qui a été enregistré
     systemVolume_ = cdp::VolumeLink(hooks_.systemVolume);
-    systemVolume_.follow(saved_.volume);
+    if (!systemVolume_.follow(saved_.volume) && cdp::startVolume() >= 0) {
+        saved_.volume = cdp::startVolume();
+    }
+    saved_.volume = std::min(saved_.volume, cdp::volumeLimit());
     backend_.setVolume(systemVolume_.gain(saved_.volume));
     backend_.setMuted(saved_.muted);
 }
@@ -726,7 +729,7 @@ void RadioUiController::changeVolume(int delta) {
     if (delta == 0) {
         return;
     }
-    saved_.volume = std::clamp(saved_.volume + delta, 0, 100);
+    saved_.volume = cdp::limitVolume(saved_.volume + delta);
     // Un changement de volume rétablit le son
     if (saved_.muted) {
         saved_.muted = false;
@@ -744,7 +747,7 @@ void RadioUiController::followSystemVolume() {
     if (!systemVolume_.follow(level)) {
         return;
     }
-    backend_.setVolume(100);
+    backend_.setVolume(systemVolume_.gain(level));
     if (level == saved_.volume) {
         return;
     }

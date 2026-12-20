@@ -44,7 +44,8 @@ make -C ~/cdplat-rpi-build/output-rpi4 cdplat-in3d-rebuild all
 | `board/<carte>/buildroot.fragment` | Firmware Wi-Fi |
 | `board/common/linux.fragment` | Noyau dédié : CD USB, FAT/exFAT, DRM et fbdev intégrés ; systèmes de fichiers, Wi-Fi et réseaux inutiles retirés |
 | `board/common/cmdline.txt` | Démarrage silencieux, racine en lecture seule |
-| `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai |
+| `board/common/config-extra.txt` | Ajouté au `config.txt` : pas d'écran arc-en-ciel, pas de délai, bus I2C |
+| `board/common/overlay/usr/sbin/cdplat-son` | Détecte une carte son I2S PCM5122 (Suptronics X400 en `0x4c`, HiFiBerry DAC+ en `0x4d`) et ne charge son pilote que si elle répond ; allume l'ampli casque TPA6133A2 (`0x60`) du X400 et active `unmute_amp` (GPIO22) par une variante de l'overlay construite dans l'image ; journal `/run/cdplat-son.log`. Un DAC sans I2C (PCM5102) est chargé si la sortie choisie est « DAC GPIO » |
 | `board/common/overlay/` | `inittab`, lanceur, réseau, règles udev (montage USB, `/dev/cdrom`) |
 | `board/common/post-build.sh` | Retire la console de connexion et les services inutiles |
 | `board/common/post-image.sh`, `genimage.cfg.in` | Fabrique `sdcard.img` avec les trois partitions |
@@ -75,7 +76,7 @@ vers `/data` :
 |---|---|---|
 | `XDG_DATA_HOME` | `/data/data` | base `cdplat.db`, pochettes |
 | `XDG_CONFIG_HOME` | `/data/config` | `usb.json` (adresse e-mail MusicBrainz), égaliseur, mémoires webradio |
-| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio |
+| `XDG_CACHE_HOME` | `/data/cache` | volume, source et style courants, cache webradio. Au démarrage, `cdplat-launch` reprend le dernier volume réglé, zéro la première fois (`CDPLAT_IN3D_START_VOLUME=memoire`, niveau dans `/data/config/cdplat-in3d/volume`) |
 
 ## Fonctionnement au démarrage
 
@@ -93,10 +94,55 @@ vers `/data` :
 5. Le réseau (Ethernet, Wi-Fi) démarre en arrière-plan, puis `ntpd` met l'horloge à l'heure
    (le Raspberry n'a pas d'horloge sauvegardée, et HTTPS exige une date juste).
 
+## Récepteur infrarouge
+
+Télécommande NEC. Récepteur alimenté en 3,3 V (borne 1), masse sur la borne 6, signal sur GPIO18
+(borne 12). Avec une carte son I2S, GPIO18 porte l'horloge audio : le signal va sur **GPIO26
+(borne 37)**. `cdplat-launch` propose `CDPLAT_IR_GPIO=26,25,17` : la première broche où un
+récepteur est détecté au lancement est écoutée (récepteur intégré d'un X400 compris), à défaut 26.
+
+Un récepteur USB brut (`/dev/lircN`) est aussi lu. Quand un capteur est détecté, le menu de la
+roue crantée propose « Configurer la télécommande infrarouge » (lecteur CD allumé).
+
+## Extinction
+
+Sur Raspberry Pi, éteindre l'appareil par la touche marche arrête le système 5 secondes plus
+tard, sauf remise en marche avant la fin du délai. Attendre la fin de l'arrêt avant de couper le
+courant ; la remise en route demande de couper et rétablir l'alimentation.
+
+## Analyseur de spectre
+
+Sur le Zero W (ARMv6), l'analyseur de spectre est désactivé (`CDPLAT_IN3D_SPECTRUM=0`) : la
+pochette sert de fond à l'afficheur, avec des matrices de points détachées par un contour sombre.
+
+## Accès à distance
+
+Les images ouvrent SSH et FTP avec le compte **`pi`**, mot de passe **`1234`** (nom réseau
+`cdplat`). La connexion `root` est fermée ; `sudo` demande le même mot de passe. Le FTP arrive
+directement sur les clés USB (`/run/media`), montées en écriture quand elles sont en FAT ou exFAT.
+
+Ce mot de passe est trivial et le FTP circule en clair : réserver l'appareil à un réseau de
+confiance, sans redirection de port depuis Internet. Attendre la fin d'un transfert avant de
+couper le courant ou de retirer la clé.
+
+## Sortie sonore
+
+Au premier lancement, l'application demande la sortie : automatique, jack analogique, DAC USB,
+DAC GPIO (I2S) ou HDMI. La **roue crantée** (à côté de Marche) rouvre ce choix. Il est enregistré dans
+`/data/config/cdplat-in3d/audio.conf` (`sortie=auto|jack|usb|gpio|hdmi`), sur la partition
+`data` : il reste après une coupure et après le remplacement de l'application ; réécrire la
+carte SD l'efface. Une sortie choisie mais absente est remplacée par le choix automatique.
+L'application redémarre quand la sortie change.
+
 ## Wi-Fi
 
 La partition de démarrage (visible depuis un PC) contient `wpa_supplicant.conf` : y remplacer
 le nom du réseau et le mot de passe. Écrire de nouveau l'image remet le fichier à zéro.
+
+Le réseau se choisit aussi à l'écran (seulement si aucun câble Ethernet n'est actif) : **roue crantée**, « Réseau Wi-Fi », réseau dans la liste, puis
+clé masquée, affichable avec la touche œil (8 à 63 caractères ; WPA2, WPA3 ou réseau ouvert). Il est enregistré dans
+`/data/config/cdplat-in3d/wifi.conf` et passe avant ceux de la partition de démarrage. Si la
+connexion échoue au bout de 20 s, l'ancien réglage est rétabli.
 
 ## Points de vigilance matériels
 

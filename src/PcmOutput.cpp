@@ -2,6 +2,8 @@
 // L'implémentation de miniaudio est compilée dans AudioOutput.cpp
 #include "core/pcm_output.h"
 
+#include "core/audio_outputs.h"
+
 #include "../core/platform.h"
 #include "Debug.hpp"
 
@@ -68,12 +70,10 @@ public:
         close();
         std::vector<std::string> candidates;
         if (requested_ == "default") {
-            const std::string dac = detectUsbPlaybackDevice();
-            if (!dac.empty()) {
-                candidates.push_back(dac);
-            }
+            candidates = playbackDevices();
+        } else {
+            candidates.push_back(requested_);
         }
-        candidates.push_back(requested_);
         for (const std::string& candidate : candidates) {
             if (configure(candidate, error)) {
                 name_ = candidate;

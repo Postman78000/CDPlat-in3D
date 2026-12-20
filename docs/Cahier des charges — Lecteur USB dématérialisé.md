@@ -439,7 +439,7 @@ Messages d'erreur : RÉSEAU INDISPONIBLE, CLÉ NON MONTÉE, AUCUN FICHIER AUDIO,
 - Icône : un dossier surmonté d'un connecteur USB, à la place du triangle d'éjection.
 - Appui court : l'afficheur passe en sélection de source. La liste montre les clés physiques détectées, les clés virtuelles enregistrées (grisées si hors ligne) et la dernière entrée « + AJOUTER UN DOSSIER… ». Préc./Suiv. déplacent la sélection, Lecture valide, Stop annule. Sans action pendant 8 s, la sélection est annulée. Valider une clé hors ligne relance le test de disponibilité sans changer de source.
 - « + AJOUTER UN DOSSIER… » ouvre le sélecteur de dossier natif, sur son propre thread : `IFileOpenDialog` avec `FOS_PICKFOLDERS` sous Windows ; portail `org.freedesktop.portal.FileChooser` (option `directory`) sous Linux, avec repli sur `zenity --file-selection --directory` puis `kdialog --getexistingdirectory`. Les programmes de repli sont lancés sans interpréteur de commandes. Les chemins UNC et réseau sont acceptés. Sans aucun sélecteur (borne sans bureau), l'afficheur indique « AUCUN SÉLECTEUR DE DOSSIER » ; une clé virtuelle peut alors être déclarée dans le fichier de réglages (§11.3). En plein écran, le sélecteur doit apparaître au premier plan.
-- Appui long (≥ 600 ms) sur Lecture quand une clé virtuelle est sélectionnée : sous-menu RENOMMER / RETIRER **[P16]**. Sur écran tactile, un appui long sur le nom dans l'afficheur fait de même. RENOMMER ouvre une saisie au clavier (30 caractères au plus) ; sans clavier physique, l'entrée est absente.
+- Roue crantée, « Renommer ou retirer un dossier » : la liste des sources s'ouvre sur la première clé virtuelle ; la valider ouvre le sous-menu RENOMMER / RETIRER **[P16]** (remplace l'appui long sur Lecture ou sur le nom). RENOMMER ouvre une saisie au clavier (30 caractères au plus) ; sans clavier physique, l'entrée est absente.
 - Choisir une autre clé enchaîne l'animation de retrait de la clé en place puis l'insertion de la nouvelle (§10). Choisir la clé déjà insérée ferme la liste.
 
 ### 9.6 Interface 2D de secours **[P1]**
@@ -706,7 +706,7 @@ Le développement se fait en 6 jalons. Chacun se termine par un code qui compile
 | P13 | Proposition de reprise ignorée après 5 s sans réponse | EF-PLY-12 | J4 |
 | P14 | Pas de lecture automatique à l'insertion | EF-PLY-18 | J4 |
 | P15 | Positions des éléments, des touches de bascule et du curseur de volume | §9.1, §9.2, §9.7 | J4, sur image |
-| P16 | Sous-menu RENOMMER / RETIRER par appui long sur Lecture (la version 1 disait « sur une clé virtuelle de la liste », la façade n'ayant pas de liste tactile) ; sur écran tactile, un appui long sur le nom dans l'afficheur fait de même | §9.5 | J4 |
+| P16 | Sous-menu RENOMMER / RETIRER par la roue crantée (auparavant : appui long sur Lecture ou sur le nom) | §9.5 | J4 |
 | P17 | Angles de la séquence d'insertion : −25° et +10°, différents de ceux du tiroir CD | §10 | J5, sur image |
 | P18 | Intégration continue souhaitable, non obligatoire pour l'acceptation | §12 | J1 |
 | P19 | Garder le cadre de test du projet au lieu de GoogleTest ou Catch2 | §12 | J1 |

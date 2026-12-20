@@ -135,6 +135,8 @@ public:
     virtual void startIrLearning() {}
     virtual void cancelIrLearning() {}
     virtual void commitIrLearning() {}
+    // Un capteur infrarouge (USB, ou GPIO sur Raspberry) est détecté en ce moment
+    virtual bool irSensorPresent() const { return false; }
 
     // Sélection d'un appareil de la dernière liste Bluetooth. À préférer aux
     // commandes 'A'..'Z', dont certaines lettres ont un autre sens.
@@ -192,6 +194,10 @@ public:
 extern "C" {
     typedef IInterfacePlugin* (*CreatePluginFunc)();
     typedef void (*DestroyPluginFunc)(IInterfacePlugin*);
+    // Facultatif (« pluginExitCode ») : code de retour après un initialize() en échec
+    typedef int (*PluginExitCodeFunc)();
+    // Rendu par « pluginExitCode » après la fermeture : le programme doit être relancé
+    constexpr int kPluginRestartCode = 75;
 }
 
 // Macros to simplify plugin creation
